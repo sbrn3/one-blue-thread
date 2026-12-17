@@ -978,3 +978,106 @@ describe('the Library (interface-audit S13)', () => {
     expect(library).toMatch(/backRef=\{p\.top \? p\.backRef : undefined\}/);
   });
 });
+
+// interface-audit S14 — finishing a reading. Source-walking approximations (no
+// renderer, AGENTS.md); test/session.test.ts and test/dismissalReadiness.test.ts
+// cover the behaviour itself.
+describe('finishing a reading (interface-audit S14)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('Flow animates the new row and silences reminders only after the seal commits, and reports a failure', () => {
+    const flow = read('src/flow/Flow.tsx');
+    const handler = flow.slice(flow.indexOf('const handleSeal = useCallback'), flow.indexOf('const rehearsal = useSealRehearsal'));
+    expect(handler).toMatch(/await session\.seal\(db, log, text, today, \{ readingId: session\.readingId \}\)/);
+    const failed = handler.indexOf('if (!result.ok)');
+    expect(failed).toBeGreaterThan(-1);
+    expect(handler.indexOf('setSealError(result.message)')).toBeGreaterThan(failed);
+    for (const after of ['setJustSealedOn(today)', 'notifier.cancelToday(today)']) {
+      expect(handler.indexOf(after), after).toBeGreaterThan(failed);
+    }
+    // No new reading on the sealed day: the reading guards are not re-armed after a seal.
+    expect(handler).not.toMatch(/readingStartLogged\.current = false/);
+    expect(flow).toMatch(/<SealZone[\s\S]*busy=\{session\.sealing\}[\s\S]*error=\{sealError\}/);
+  });
+
+  it('completion shows from the committed seal; offers sit beside it and only the reader resolves them', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/terminalReady=\{isDismissalReady\(\{ sealed: session\.sealedToday, mutating: session\.sealing \|\| session\.changing \}\)\}/);
+    expect(flow).not.toMatch(/srbaiDue,\s*yearReviewDue:/);
+    // The monthly questions and the year review render inside the end of the reading, as offers.
+    const dismissal = flow.slice(flow.indexOf('<DismissalZone'), flow.indexOf('</DismissalZone>'));
+    expect(dismissal).toMatch(/<SrbaiZone/);
+    expect(dismissal).toMatch(/<YearReviewZone/);
+    // Dismissed flags are set by the reader's own action, never on exit.
+    expect(flow.match(/meta\.set\(db, 'year_review_shown', '1'\)/g)).toHaveLength(1);
+    expect(flow).not.toMatch(/AppState[\s\S]{0,200}(year_review_shown|markApplied|saveSrbai|markLadderResponded)/);
+    // The journal's cloth is the finished book's on a finishing day, else the sealed reading's own.
+    expect(flow).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? sealedWindow\)/);
+    expect(flow).toMatch(/sealedWindow = s\.sealedToday && s\.day === today \? \{ book: s\.book, start: s\.startedOn, end: today \}/);
+  });
+
+  it('the seal has a visible floor, hold feedback, a cancellation note, two taps, an accessible target and a press guard', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    expect(seal).toMatch(/The seal opens when you reach the last verse\./);
+    expect(seal).toMatch(/The seal opens once you start reading\./);
+    expect(seal).toMatch(/Keep holding/);
+    expect(seal).toMatch(/Released early\. Nothing was sealed\./);
+    expect(seal).toMatch(/label="Use two taps instead"/);
+    expect(seal).toMatch(/if \(firing\.current \|\| sealed \|\| busy \|\| !canSeal\) \{\s*if \(!sealed\) unwind\(\);\s*return;/);
+    // Success is felt only once the seal resolves true (or a rehearsal finishes), never on a prop change.
+    expect(seal).toMatch(/if \(ok === false\) unwind\(\);\s*else void Haptics\.notificationAsync\(Haptics\.NotificationFeedbackType\.Success\)/);
+    expect(seal).not.toMatch(/wasSealed/);
+    // The hold pill is itself an accessible button, with a two-tap action.
+    const hold = seal.slice(seal.indexOf('<GestureDetector'), seal.indexOf('</GestureDetector>'));
+    expect(hold).toMatch(/accessibilityRole="button"/);
+    expect(hold).toMatch(/accessibilityLabel="Seal today's reading"/);
+    expect(hold).toMatch(/onAccessibilityAction=/);
+    // A failure is announced and the line unwinds for a retry.
+    expect(seal).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,120}\{error\}/);
+  });
+
+  it('the end of a reading offers a note, learning, reading again, contents, the next book and Done, with labelled report links', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of', 'Done', 'Read the experiment report']) {
+      expect(zone, label).toContain(label);
+    }
+    // A pending report opens from its link; nothing about it is resolved by scrolling past.
+    expect(zone).toMatch(/reportOpen && \(\s*<ReportPrompt/);
+  });
+
+  it('the cloth weaves a new row only on a fresh seal and prints the journal strand in gold', () => {
+    const weave = read('src/flow/WeaveZone.tsx');
+    expect(weave).toMatch(/weaveLastRow=\{animateTodayRow\}/);
+    expect(weave).toMatch(/tokens\.color\.foil/);
+    expect(weave).toMatch(/Reading journal/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/animateTodayRow=\{justSealedOn === today \|\| \(rehearsing && rehearsal === 'sealed'\)\}/);
+  });
+
+  it('Make this my reading goes through the validated command, says when, and has cancel, failure and success', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).toMatch(/previewReadingChange\(\{ book, chapter \}\)/);
+    expect(viewer).toMatch(/makeReading\(\{ book, chapter \}, change\.preview\.token\)/);
+    expect(viewer).toMatch(/when === 'today'/);
+    expect(viewer).toMatch(/label="Cancel"/);
+    expect(viewer).toMatch(/step: 'failed'/);
+    expect(viewer).toMatch(/step: 'done'/);
+    expect(viewer).not.toMatch(/meta\.set\(|current_book|current_chapter/);
+    // A result belongs to the page that asked: a stale page ignores it, and a throw ends in failed.
+    expect(viewer).toMatch(/if \(changeKey\.current !== key\) return;/);
+    expect(viewer).toMatch(/\.catch\(\(\) =>/);
+  });
+
+  it('a sealed day logs no new reading, and exit-book goes through the validated command', () => {
+    const flow = read('src/flow/Flow.tsx');
+    for (const fn of ['const logReadingStart', 'const logScrollEnd']) {
+      const body = flow.slice(flow.indexOf(fn), flow.indexOf('}, [', flow.indexOf(fn)));
+      expect(body, fn).toMatch(/if \(!readingLoggable\(useSession\.getState\(\), today\)\) return;/);
+    }
+    const exit = flow.slice(flow.indexOf('const handleExitBook'), flow.indexOf('const handlePause'));
+    expect(exit).toMatch(/previewReadingChange\(/);
+    expect(exit).toMatch(/makeReading\(/);
+    expect(exit).not.toMatch(/meta\.set\(db, 'current_book'/);
+    expect(flow).toMatch(/exitNotice/);
+  });
+});

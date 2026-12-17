@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isDismissalReady, type DismissalReadinessInput } from '../src/flow/dismissalReadiness';
+import { isDismissalReady, openOffers, type OfferInput } from '../src/flow/dismissalReadiness';
 
-const allClear: DismissalReadinessInput = {
+// interface-audit S14: completion is shown the moment the seal commits. What a
+// seal opens (the monthly questions, the year review, a report, the next-book
+// pick, the book-end learning offer) is offered beside it, never required
+// before it, and nothing here marks any of them answered or dismissed.
+
+const noOffers: OfferInput = {
   srbaiDue: false,
   yearReviewDue: false,
   hasPendingReport: false,
@@ -10,59 +15,70 @@ const allClear: DismissalReadinessInput = {
   promotionResolved: false,
 };
 
-describe('isDismissalReady (§04 zone 5 — the terminal gate)', () => {
-  it('is ready when nothing is due', () => {
-    expect(isDismissalReady(allClear)).toBe(true);
+const everyOffer: OfferInput = {
+  srbaiDue: true,
+  yearReviewDue: true,
+  hasPendingReport: true,
+  needsNextBookPick: true,
+  hasPromotionChoice: true,
+  promotionResolved: false,
+};
+
+describe('isDismissalReady (S14: completion comes from the committed seal)', () => {
+  it('is ready as soon as the seal is committed and nothing is in flight', () => {
+    expect(isDismissalReady({ sealed: true, mutating: false })).toBe(true);
   });
 
-  it('blocks on a due SRBAI', () => {
-    expect(isDismissalReady({ ...allClear, srbaiDue: true })).toBe(false);
+  it('is not ready before the seal commits', () => {
+    expect(isDismissalReady({ sealed: false, mutating: false })).toBe(false);
   });
 
-  it('blocks on a due year review', () => {
-    expect(isDismissalReady({ ...allClear, yearReviewDue: true })).toBe(false);
+  it('is not ready while a seal or a reading change is still in flight', () => {
+    expect(isDismissalReady({ sealed: false, mutating: true })).toBe(false);
+    expect(isDismissalReady({ sealed: true, mutating: true })).toBe(false);
   });
 
-  it('blocks on a pending experiment report', () => {
-    expect(isDismissalReady({ ...allClear, hasPendingReport: true })).toBe(false);
+  it('takes no offer as an input: open offers can never hold completion back', () => {
+    // The input type has only the committed state; every offer stays open beside it.
+    expect(isDismissalReady({ sealed: true, mutating: false })).toBe(true);
+    expect(openOffers(everyOffer)).toHaveLength(5);
+  });
+});
+
+describe('openOffers (S14: unresolved offers, listed separately)', () => {
+  it('lists nothing when nothing is due', () => {
+    expect(openOffers(noOffers)).toEqual([]);
   });
 
-  it('blocks when the next-book queue is empty', () => {
-    expect(isDismissalReady({ ...allClear, needsNextBookPick: true })).toBe(false);
+  it('lists every unresolved offer, in a fixed order', () => {
+    expect(openOffers(everyOffer)).toEqual(['learning', 'next-book', 'monthly-questions', 'year-review', 'report']);
   });
 
-  it('blocks on an unresolved promotion choice', () => {
-    expect(isDismissalReady({ ...allClear, hasPromotionChoice: true, promotionResolved: false })).toBe(false);
+  it('keeps the monthly questions open until they are answered', () => {
+    expect(openOffers({ ...noOffers, srbaiDue: true })).toEqual(['monthly-questions']);
   });
 
-  it('is ready once the book-end offer is resolved — Done, after learning none, one or several', () => {
-    expect(isDismissalReady({ ...allClear, hasPromotionChoice: true, promotionResolved: true })).toBe(true);
+  it('keeps a pending report and the year review open until the reader responds', () => {
+    expect(openOffers({ ...noOffers, hasPendingReport: true })).toEqual(['report']);
+    expect(openOffers({ ...noOffers, yearReviewDue: true })).toEqual(['year-review']);
   });
 
-  it('promotionResolved is irrelevant when there was never a promotion choice to make', () => {
-    expect(isDismissalReady({ ...allClear, hasPromotionChoice: false, promotionResolved: false })).toBe(true);
+  it('keeps the next-book choice open across days until a book is picked', () => {
+    expect(openOffers({ ...noOffers, needsNextBookPick: true })).toEqual(['next-book']);
   });
 
-  it('blocks when every due state overlaps, and only clears once all resolve', () => {
-    const everything: DismissalReadinessInput = {
-      srbaiDue: true,
-      yearReviewDue: true,
-      hasPendingReport: true,
-      needsNextBookPick: true,
-      hasPromotionChoice: true,
-      promotionResolved: false,
-    };
-    expect(isDismissalReady(everything)).toBe(false);
-    expect(isDismissalReady({ ...everything, srbaiDue: false })).toBe(false);
-    expect(
-      isDismissalReady({
-        srbaiDue: false,
-        yearReviewDue: false,
-        hasPendingReport: false,
-        needsNextBookPick: false,
-        hasPromotionChoice: true,
-        promotionResolved: true,
-      }),
-    ).toBe(true);
+  it('drops the book-end learning offer only after Done, after learning none, one or several', () => {
+    expect(openOffers({ ...noOffers, hasPromotionChoice: true })).toEqual(['learning']);
+    expect(openOffers({ ...noOffers, hasPromotionChoice: true, promotionResolved: true })).toEqual([]);
+  });
+
+  it('a resolution with no promotion choice to make offers nothing', () => {
+    expect(openOffers({ ...noOffers, promotionResolved: true })).toEqual([]);
+  });
+
+  it('is pure: reading the offers resolves none of them', () => {
+    const input = { ...everyOffer };
+    openOffers(input);
+    expect(input).toEqual(everyOffer);
   });
 });

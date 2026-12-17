@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
 import type { PendingReport } from '../lab/analysis/report';
@@ -51,6 +51,18 @@ interface DismissalZoneProps {
   onWriteHeadnote: () => void;
   /** The just-finished reading's contents, when it has any headnotes; null shows none (no empty list, no nudge). */
   finishedContents: ContentsRow[] | null;
+  /** The sealed reading's title ("John 3", "Genesis 1–20"), for Read again. */
+  readingLabel: string;
+  /** Back to the top of the sealed reading. */
+  onReadAgain: () => void;
+  /** Learn a passage: the verse sheet on the sealed reading, whose Add to Memory and Later are the S09 picks. */
+  onLearn: () => void;
+  /** The book's contents page in the Library. */
+  onContents?: () => void;
+  /** The reading chosen for the next day ("Mark 4"), or null. */
+  pendingReading: string | null;
+  /** What else the seal opened (the monthly questions, the year review): offers beside completion, never before it. */
+  children?: ReactNode;
 }
 
 function reference(book: string, p: Passage): string {
@@ -88,10 +100,18 @@ export function DismissalZone({
   headnote,
   onWriteHeadnote,
   finishedContents,
+  readingLabel,
+  onReadAgain,
+  onLearn,
+  onContents,
+  pendingReading,
+  children,
 }: DismissalZoneProps) {
   const { palette } = useAppearance(); // the reading light (S11b)
   const label = [styles.promoteLabel, { color: palette.muted }];
   const [pending, setPending] = useState<string | null>(null);
+  // A pending report opens from its own labelled link; passing it by resolves nothing (S14).
+  const [reportOpen, setReportOpen] = useState(false);
   // interface-audit S09: pick any number, then start them. Over the suggested
   // batch size the reader chooses: start them all, or start the batch and
   // keep the rest waiting in Later. Nothing is started before that choice.
@@ -127,9 +147,19 @@ export function DismissalZone({
     else onFinishPromotion();
   };
   const pct = chapterCount > 0 ? Math.round((chapter / chapterCount) * 100) : 0;
+  const bookEndOffer = justFinishedBook !== null && candidates.length > 0 && !promotionResolved;
 
   return (
     <View style={styles.zone}>
+      {/* interface-audit S14: completion first, the moment the seal commits. */}
+      <View style={styles.completion}>
+        <Text style={[styles.sealedHeading, { color: palette.ink }]} accessibilityRole="header">
+          Reading sealed
+        </Text>
+        <Text style={[styles.sealedNote, { color: palette.muted }]}>
+          One more row in your cloth. You can come back to this passage at any time.
+        </Text>
+      </View>
       {justFinishedBook ? (
         <>
           <Text style={[styles.finished, { color: palette.accent }]}>You finished {bookName(justFinishedBook)}.</Text>
@@ -169,7 +199,10 @@ export function DismissalZone({
         </View>
       )}
 
-      {justFinishedBook && candidates.length > 0 && !promotionResolved && (
+      {!bookEndOffer && (
+        <ActionButton label="Learn a passage" variant="link" accessibilityHint="Choose the verses to remember" onPress={onLearn} />
+      )}
+      {bookEndOffer && justFinishedBook && (
         <View style={styles.promoteBlock}>
           <Text style={label}>Learn any of what you marked?</Text>
           {candidates.map((p) => {
@@ -247,6 +280,14 @@ export function DismissalZone({
         </Text>
       ) : null}
 
+      <ActionButton label={`Read again · ${readingLabel}`} variant="link" onPress={onReadAgain} />
+      {!finishedContents && onContents ? (
+        <ActionButton label={`Contents of ${bookName(justFinishedBook ?? book)}`} variant="link" onPress={onContents} />
+      ) : null}
+      {pendingReading ? (
+        <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
+      ) : null}
+
       {needsNextBookPick && (
         <View style={styles.queueBlock}>
           <Text style={label}>What&apos;s next, after {bookName(book)}?</Text>
@@ -261,7 +302,17 @@ export function DismissalZone({
         </View>
       )}
 
-      {pendingReport && (
+      {children ? <View style={styles.offers}>{children}</View> : null}
+
+      {pendingReport && !reportOpen && (
+        <ActionButton
+          label="Read the experiment report"
+          variant="link"
+          accessibilityHint="A finished experiment's result, with Apply or Keep"
+          onPress={() => setReportOpen(true)}
+        />
+      )}
+      {pendingReport && reportOpen && (
         <ReportPrompt
           recommendation={pendingReport.recommendation}
           reportText={pendingReport.reportText}
@@ -285,6 +336,20 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
     gap: 16,
   },
+  completion: { alignSelf: 'stretch', gap: tokens.space[1] },
+  sealedHeading: {
+    fontFamily: tokens.font.display,
+    fontWeight: '700',
+    fontSize: 20,
+    textAlign: 'center',
+  },
+  sealedNote: {
+    fontFamily: tokens.font.display,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  offers: { alignSelf: 'stretch', gap: tokens.space[4] },
   progress: {
     fontFamily: tokens.font.mono,
     fontSize: 13,

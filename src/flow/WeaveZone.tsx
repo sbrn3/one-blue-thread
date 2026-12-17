@@ -33,6 +33,12 @@ interface WeaveZoneProps {
   insetX?: number;
   /** Weave today's row in (S08). Flow sets it only for a seal that just happened. */
   animateTodayRow?: boolean;
+  /**
+   * The reading journal (interface-audit S14): the sealed reading's title over
+   * the cloth, and its closing row printed in gold. The rows stay the bolt's
+   * own, gaps included; only a fresh seal weaves a new one (animateTodayRow).
+   */
+  journal?: { title: string };
 }
 
 /**
@@ -47,7 +53,16 @@ interface WeaveZoneProps {
  * Replaces the calendar-month grid: the zone now answers "how is this book
  * going" rather than "how was this month".
  */
-export function WeaveZone({ book, chapterCount, sealed, streak, compact = false, insetX = 0, animateTodayRow = false }: WeaveZoneProps) {
+export function WeaveZone({
+  book,
+  chapterCount,
+  sealed,
+  streak,
+  compact = false,
+  insetX = 0,
+  animateTodayRow = false,
+  journal,
+}: WeaveZoneProps) {
   const { width: windowWidth } = useWindowDimensions();
   const [measured, setMeasured] = useState<number | null>(null);
   const zoneWidth = measured ?? seedZoneWidth(windowWidth, insetX);
@@ -58,9 +73,18 @@ export function WeaveZone({ book, chapterCount, sealed, streak, compact = false,
   // compact bolt stands on fixed paper and keeps its fixed colours.
   const palette = useReaderPalette();
   const muted = palette && { color: palette.muted };
+  const closingRow = journal !== undefined && sealed[sealed.length - 1] === true;
 
   return (
     <View style={[styles.zone, compact && styles.zoneCompact]} onLayout={(e) => setMeasured(e.nativeEvent.layout.width)}>
+      {journal && (
+        <View style={styles.journal}>
+          <Text style={[styles.label, muted]}>Reading journal</Text>
+          <Text style={[styles.title, palette && { color: palette.ink }]} accessibilityRole="header">
+            {journal.title}
+          </Text>
+        </View>
+      )}
       <View style={styles.headerRow}>
         <Text style={[styles.label, muted]}>
           {bookName(book)} · {chapterCount} {chapterCount === 1 ? 'chapter' : 'chapters'}
@@ -83,6 +107,12 @@ export function WeaveZone({ book, chapterCount, sealed, streak, compact = false,
           />
         )}
       </View>
+      {closingRow && (
+        // The closing row: the book's dye with the seal strand pressed in gold foil.
+        <View style={[styles.closingRow, { width: width > 0 ? width : undefined, backgroundColor: dyeFor(book) }]} accessible={false}>
+          <View style={styles.sealStrand} />
+        </View>
+      )}
       <Text style={[styles.caption, muted]}>
         {read} of {days} day{days === 1 ? '' : 's'} woven
       </Text>
@@ -120,6 +150,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     letterSpacing: 0.5,
     color: tokens.color.thread,
+  },
+  journal: { gap: 4 },
+  title: {
+    fontFamily: tokens.font.display,
+    fontWeight: '900',
+    fontSize: 24,
+    lineHeight: 28,
+    color: tokens.color.ink,
+  },
+  closingRow: {
+    height: 8,
+    justifyContent: 'center',
+    borderRadius: 1,
+  },
+  sealStrand: {
+    height: 2,
+    backgroundColor: tokens.color.foil,
   },
   caption: {
     fontFamily: tokens.font.mono,

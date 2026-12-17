@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Log, meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
-import { useSession } from '../src/state/session';
+import {
+  makeReading,
+  PENDING_READING_KEY,
+  previewReadingChange,
+  readingLoggable,
+  setSessionClock,
+  useSession,
+} from '../src/state/session';
 import type { TextProvider, Verse } from '../src/text/provider';
 import { openTestDb } from './util/testDb';
 
@@ -20,6 +27,7 @@ function setup(now: () => number = () => Date.parse('2026-07-14T12:00:00Z')) {
   const db = openTestDb();
   migrate(db);
   const log = new Log({ db, buildSha: 'test-sha', now });
+  setSessionClock(now); // the session reads the same clock the log stamps with
   const text = fakeText();
   return { db, log, text };
 }
@@ -38,6 +46,10 @@ beforeEach(() => {
     daysInBook: 1,
     justFinishedBook: null,
     nextBookNeeded: false,
+    day: null,
+    sealing: false,
+    readingId: '',
+    pendingReading: null,
   });
 });
 
@@ -172,7 +184,7 @@ describe('session store — verse range read (recall-cloze-ladder)', () => {
 
   async function sealWith(sitting: Verse[]) {
     const { db, log, text } = setup();
-    useSession.setState({ status: 'ready', book: 'genesis', chapter: 1, sittingIndex: 0, sittings: [sitting], portionChapters: [1] });
+    useSession.setState({ status: 'ready', day: '2026-07-14', book: 'genesis', chapter: 1, sittingIndex: 0, sittings: [sitting], portionChapters: [1] });
     log.write({ type: 'reading_start', book: 'genesis', chapter: 1 });
     await useSession.getState().seal(db, log, text, '2026-07-14');
     return db.get<{ first_verse: number | null; last_verse: number | null }>("SELECT first_verse, last_verse FROM days WHERE local_date = '2026-07-14'");
@@ -261,5 +273,520 @@ describe('session store — loading failure and retry (blank-page fix)', () => {
 
     expect(useSession.getState().status).toBe('ready');
     expect(useSession.getState().sittings[0]?.[0]?.text).toBe('FRESH');
+  });
+});
+
+// ── interface-audit S14 — finishing a reading reliably ─────────────────────
+
+const NOON_14 = Date.parse('2026-07-14T12:00:00Z');
+const NOON_15 = Date.parse('2026-07-15T12:00:00Z');
+
+/** A clock the test can move, for the 4 AM race and the next logical day. */
+function clocked() {
+  const clock = { now: NOON_14 };
+  return { clock, ...setup(() => clock.now) };
+}
+
+function place(db: ReturnType<typeof setup>['db'], book: string, chapter = 1, sitting = 0, started = '2026-07-14') {
+  meta.set(db, 'current_book', book);
+  meta.set(db, 'current_chapter', String(chapter));
+  meta.set(db, 'current_sitting', String(sitting));
+  meta.set(db, 'book_started_local_date', started);
+}
+
+function cursorOf(db: ReturnType<typeof setup>['db']) {
+  return [meta.get(db, 'current_book'), meta.get(db, 'current_chapter'), meta.get(db, 'current_sitting')];
+}
+
+function count(db: ReturnType<typeof setup>['db'], type: string): number {
+  return db.all('SELECT id FROM events WHERE type = ?', [type]).length;
+}
+
+function sealedRows(db: ReturnType<typeof setup>['db']): number {
+  return db.all('SELECT local_date FROM days WHERE sealed = 1').length;
+}
+
+/** Every chapter has `n` verses. */
+function versesText(n: number): TextProvider {
+  return {
+    async getChapter(book: string, ch: number): Promise<Verse[]> {
+      return Array.from({ length: n }, (_, i) => ({ book, chapter: ch, verse: i + 1, text: `${book} ${ch}:${i + 1}` }));
+    },
+    attribution: () => null,
+  };
+}
+
+describe('seal — one committed seal per day (S14)', () => {
+  it('a duplicate tap seals once and advances the cursor once', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    const results = await Promise.all([
+      useSession.getState().seal(db, log, text, '2026-07-14'),
+      useSession.getState().seal(db, log, text, '2026-07-14'),
+    ]);
+
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    const refused = results.find((r) => !r.ok) as { ok: false; reason: string } | undefined;
+    expect(['busy', 'already-sealed']).toContain(refused?.reason);
+    expect(count(db, 'seal')).toBe(1);
+    expect(cursorOf(db)).toEqual(['genesis', '2', '0']);
+  });
+
+  it('a relaunch on the sealed day cannot seal again', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    await useSession.getState().seal(db, log, text, '2026-07-14');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    const again = await useSession.getState().seal(db, log, text, '2026-07-14');
+
+    expect(again).toMatchObject({ ok: false, reason: 'already-sealed' });
+    expect(count(db, 'seal')).toBe(1);
+    expect(cursorOf(db)).toEqual(['genesis', '2', '0']);
+  });
+
+  it('refuses when the log already holds a seal for today that the store missed', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    log.write({ type: 'seal', book: 'genesis', chapter: 1, sitting: 0 });
+
+    const result = await useSession.getState().seal(db, log, text, '2026-07-14');
+
+    expect(result).toMatchObject({ ok: false, reason: 'already-sealed' });
+    expect(count(db, 'seal')).toBe(1);
+    expect(cursorOf(db)).toEqual(['genesis', '1', '0']);
+    expect(useSession.getState().sealedToday).toBe(true);
+  });
+
+  it('refuses a reading other than the one on screen, and a day it was not loaded for', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    expect(await useSession.getState().seal(db, log, text, '2026-07-14', { readingId: 'genesis:7:0' })).toMatchObject({
+      ok: false,
+      reason: 'stale-reading',
+    });
+    expect(await useSession.getState().seal(db, log, text, '2026-07-15')).toMatchObject({ ok: false, reason: 'stale-day' });
+    expect(count(db, 'seal')).toBe(0);
+    expect(cursorOf(db)).toEqual(['genesis', '1', '0']);
+
+    const ok = await useSession.getState().seal(db, log, text, '2026-07-14', { readingId: useSession.getState().readingId });
+    expect(ok.ok).toBe(true);
+  });
+
+  it('the 4 AM race: a seal the clock would stamp on the next day rolls back whole', async () => {
+    const { clock, db, log, text } = clocked();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    clock.now = NOON_15; // the logical day turned while the hold ran
+
+    const result = await useSession.getState().seal(db, log, text, '2026-07-14');
+
+    expect(result).toMatchObject({ ok: false, reason: 'day-changed' });
+    expect(count(db, 'seal')).toBe(0);
+    expect(sealedRows(db)).toBe(0);
+    expect(cursorOf(db)).toEqual(['genesis', '1', '0']);
+    expect(useSession.getState()).toMatchObject({ sealedToday: false, sealing: false });
+  });
+
+  it('a failed write rolls back the seal, the day row and the cursor together, and unlocks a retry', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    const failing = {
+      ...db,
+      run(sql: string, params?: Parameters<typeof db.run>[1]) {
+        if (/INTO meta/.test(sql) && params?.[0] === 'current_chapter') throw new Error('disk I/O error');
+        db.run(sql, params);
+      },
+    };
+
+    const result = await useSession.getState().seal(failing, log, text, '2026-07-14');
+
+    expect(result).toMatchObject({ ok: false, reason: 'failed' });
+    expect(count(db, 'seal')).toBe(0);
+    expect(sealedRows(db)).toBe(0);
+    expect(cursorOf(db)).toEqual(['genesis', '1', '0']);
+    expect(useSession.getState()).toMatchObject({ sealedToday: false, sealing: false });
+
+    const retry = await useSession.getState().seal(db, log, text, '2026-07-14');
+    expect(retry.ok).toBe(true);
+    expect(count(db, 'seal')).toBe(1);
+    expect(sealedRows(db)).toBe(1);
+    expect(cursorOf(db)).toEqual(['genesis', '2', '0']);
+  });
+
+  it('a book finish commits the seal, book_finish, the next book_start and the cursor at once', async () => {
+    const { db, log, text } = setup();
+    place(db, 'philemon');
+    meta.set(db, 'next_book', 'james');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    const result = await useSession.getState().seal(db, log, text, '2026-07-14');
+
+    expect(result).toEqual({ ok: true, finishedBook: 'philemon' });
+    expect(count(db, 'book_finish')).toBe(1);
+    expect(db.all("SELECT book FROM events WHERE type = 'book_start'")).toEqual([{ book: 'james' }]);
+    expect(cursorOf(db)).toEqual(['james', '1', '0']);
+  });
+});
+
+describe('seal — the sealed reading stays until the next logical day (S14)', () => {
+  it('a relaunch on the sealed day shows the sealed chapter; the next day moves on', async () => {
+    const { clock, db, log, text } = clocked();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    const sealedId = useSession.getState().readingId;
+    await useSession.getState().seal(db, log, text, '2026-07-14');
+
+    await useSession.getState().load(db, log, text, '2026-07-14'); // relaunch
+    expect(useSession.getState()).toMatchObject({ book: 'genesis', chapter: 1, sittingIndex: 0, sealedToday: true, readingId: sealedId });
+    expect(cursorOf(db)).toEqual(['genesis', '2', '0']); // the next cursor is kept, not lost
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(useSession.getState()).toMatchObject({ book: 'genesis', chapter: 2, sealedToday: false });
+  });
+
+  it('a split chapter keeps its sealed sitting on relaunch and opens the next sitting the next day', async () => {
+    const { clock, db, log } = clocked();
+    const text = versesText(70); // over 1.5 × 40 splits into two sittings in seed mode
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(useSession.getState().sittings).toHaveLength(2);
+    await useSession.getState().seal(db, log, text, '2026-07-14');
+    expect(cursorOf(db)).toEqual(['genesis', '1', '1']);
+
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(useSession.getState()).toMatchObject({ chapter: 1, sittingIndex: 0, sealedToday: true });
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(useSession.getState()).toMatchObject({ chapter: 1, sittingIndex: 1, sealedToday: false });
+    await useSession.getState().seal(db, log, text, '2026-07-15');
+    expect(cursorOf(db)).toEqual(['genesis', '2', '0']);
+  });
+
+  it('a merged portion keeps every merged chapter on relaunch and advances past all of them', async () => {
+    const { clock, db, log, text } = clocked(); // one verse a chapter
+    meta.set(db, 'dose', 'half_sitting'); // a 20-verse target merges short chapters forward
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    const merged = useSession.getState().portionChapters;
+    expect(merged.length).toBeGreaterThan(1);
+    await useSession.getState().seal(db, log, text, '2026-07-14');
+    expect(cursorOf(db)).toEqual(['genesis', String(merged[merged.length - 1] + 1), '0']);
+
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(useSession.getState()).toMatchObject({ chapter: 1, portionChapters: merged, sealedToday: true });
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(useSession.getState().chapter).toBe(merged[merged.length - 1] + 1);
+  });
+
+  it('a relaunch on a book-finish day keeps the finished book and its finish', async () => {
+    const { clock, db, log, text } = clocked();
+    place(db, 'philemon');
+    meta.set(db, 'next_book', 'james');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    await useSession.getState().seal(db, log, text, '2026-07-14');
+
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(useSession.getState()).toMatchObject({ book: 'philemon', justFinishedBook: 'philemon', sealedToday: true });
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(useSession.getState()).toMatchObject({ book: 'james', chapter: 1, justFinishedBook: null, sealedToday: false });
+  });
+
+  it('shows the latest seal of the day when an older build logged two', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis', 4);
+    log.write({ type: 'seal', book: 'genesis', chapter: 1, sitting: 0 });
+    log.write({ type: 'seal', book: 'genesis', chapter: 3, sitting: 0 });
+    log.rebuildDays('2026-07-14');
+
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    expect(useSession.getState()).toMatchObject({ chapter: 3, sealedToday: true });
+    expect(cursorOf(db)).toEqual(['genesis', '4', '0']);
+  });
+
+  it('a skipped next-book pick stays open across days, and a later pick fills the queue', async () => {
+    const { clock, db, log, text } = clocked();
+    place(db, 'philemon'); // nothing queued
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    await useSession.getState().seal(db, log, text, '2026-07-14');
+    expect(useSession.getState().nextBookNeeded).toBe(true);
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(useSession.getState().nextBookNeeded).toBe(true);
+    useSession.getState().pickNextBook(db, 'romans');
+    expect(meta.get(db, 'next_book')).toBe('romans');
+    expect(useSession.getState().nextBookNeeded).toBe(false);
+  });
+});
+
+describe('Make this my reading (S14)', () => {
+  it('is refused until today’s reading is loaded, and for the reading already on screen', async () => {
+    expect(previewReadingChange({ book: 'mark', chapter: 4 }).ok).toBe(false);
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(previewReadingChange({ book: 'genesis', chapter: 1 }).ok).toBe(false);
+    expect(previewReadingChange({ book: 'mark', chapter: 99 }).ok).toBe(false);
+  });
+
+  it('before any reading_start, it replaces today once the chapter has loaded', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    const before = count(db, 'seal') + count(db, 'reading_start');
+
+    const preview = previewReadingChange({ book: 'mark', chapter: 4 });
+    expect(preview).toMatchObject({ ok: true, when: 'today' });
+    const result = await makeReading({ book: 'mark', chapter: 4 }, preview.ok ? preview.token : '');
+
+    expect(result).toEqual({ ok: true, when: 'today' });
+    expect(useSession.getState()).toMatchObject({ status: 'ready', book: 'mark', chapter: 4, sittingIndex: 0, sealedToday: false });
+    expect(cursorOf(db)).toEqual(['mark', '4', '0']);
+    expect(meta.get(db, 'book_started_local_date')).toBe('2026-07-14');
+    expect(db.all("SELECT book, chapter FROM events WHERE type = 'book_start'")).toEqual([{ book: 'mark', chapter: 4 }]);
+    expect(count(db, 'seal') + count(db, 'reading_start')).toBe(before); // history untouched
+  });
+
+  it('a chapter of the same book moves the cursor without starting the book again', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis', 1, 0, '2026-07-01');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    const preview = previewReadingChange({ book: 'genesis', chapter: 12 });
+    await makeReading({ book: 'genesis', chapter: 12 }, preview.ok ? preview.token : '');
+    expect(cursorOf(db)).toEqual(['genesis', '12', '0']);
+    expect(meta.get(db, 'book_started_local_date')).toBe('2026-07-01');
+    expect(count(db, 'book_start')).toBe(0);
+  });
+
+  it('once today’s reading has started, it is staged for the next day and today stays as it is', async () => {
+    const { clock, db, log, text } = clocked();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    log.write({ type: 'reading_start', book: 'genesis', chapter: 1, sitting: 0 });
+
+    const preview = previewReadingChange({ book: 'mark', chapter: 4 });
+    expect(preview).toMatchObject({ ok: true, when: 'next' });
+    expect(await makeReading({ book: 'mark', chapter: 4 }, preview.ok ? preview.token : '')).toEqual({ ok: true, when: 'next' });
+
+    expect(useSession.getState()).toMatchObject({ book: 'genesis', chapter: 1, pendingReading: { book: 'mark', chapter: 4 } });
+    expect(cursorOf(db)).toEqual(['genesis', '1', '0']);
+    expect(count(db, 'book_start')).toBe(0);
+
+    await useSession.getState().load(db, log, text, '2026-07-14'); // a relaunch the same day changes nothing
+    expect(useSession.getState().book).toBe('genesis');
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(useSession.getState()).toMatchObject({ book: 'mark', chapter: 4, pendingReading: null });
+    expect(cursorOf(db)).toEqual(['mark', '4', '0']);
+    expect(meta.get(db, PENDING_READING_KEY)).toBeFalsy();
+    expect(db.all("SELECT local_date, book FROM events WHERE type = 'book_start'")).toEqual([{ local_date: '2026-07-15', book: 'mark' }]);
+  });
+
+  it('after the seal, it is staged too, and the sealed reading and seal stay put until the next day', async () => {
+    const { clock, db, log, text } = clocked();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    await useSession.getState().seal(db, log, text, '2026-07-14');
+
+    const preview = previewReadingChange({ book: 'mark', chapter: 4 });
+    expect(preview).toMatchObject({ ok: true, when: 'next' });
+    await makeReading({ book: 'mark', chapter: 4 }, preview.ok ? preview.token : '');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(useSession.getState()).toMatchObject({ book: 'genesis', chapter: 1, sealedToday: true });
+    expect(cursorOf(db)).toEqual(['genesis', '2', '0']);
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(useSession.getState()).toMatchObject({ book: 'mark', chapter: 4, sealedToday: false });
+    expect(count(db, 'seal')).toBe(1);
+  });
+
+  it('a chapter that fails to load changes nothing', async () => {
+    const { db, log } = setup();
+    const text: TextProvider = {
+      async getChapter(book: string, ch: number): Promise<Verse[]> {
+        if (book === 'mark') throw new Error('offline');
+        return [{ book, chapter: ch, verse: 1, text: 'x' }];
+      },
+      attribution: () => null,
+    };
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    const preview = previewReadingChange({ book: 'mark', chapter: 4 });
+
+    const result = await makeReading({ book: 'mark', chapter: 4 }, preview.ok ? preview.token : '');
+
+    expect(result.ok).toBe(false);
+    expect(cursorOf(db)).toEqual(['genesis', '1', '0']);
+    expect(count(db, 'book_start')).toBe(0);
+    expect(useSession.getState()).toMatchObject({ status: 'ready', book: 'genesis' });
+  });
+
+  it('a preview overtaken by reading is refused with nothing written', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    const preview = previewReadingChange({ book: 'mark', chapter: 4 });
+    log.write({ type: 'reading_start', book: 'genesis', chapter: 1, sitting: 0 });
+
+    const result = await makeReading({ book: 'mark', chapter: 4 }, preview.ok ? preview.token : '');
+
+    expect(result.ok).toBe(false);
+    expect(cursorOf(db)).toEqual(['genesis', '1', '0']);
+    expect(meta.get(db, PENDING_READING_KEY)).toBeFalsy();
+  });
+
+  it('discloses a queued book it uses up, and empties the queue for a real pick', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    meta.set(db, 'next_book', 'mark');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    const preview = previewReadingChange({ book: 'mark', chapter: 1 });
+    expect(preview.ok && preview.effects.join(' ')).toMatch(/queued/i);
+    await makeReading({ book: 'mark', chapter: 1 }, preview.ok ? preview.token : '');
+
+    expect(meta.get(db, 'next_book')).toBeFalsy();
+    expect(useSession.getState().nextBookNeeded).toBe(true);
+  });
+
+  it('a second choice for the next day replaces the first, and says so', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    log.write({ type: 'reading_start', book: 'genesis', chapter: 1, sitting: 0 });
+    const first = previewReadingChange({ book: 'mark', chapter: 4 });
+    await makeReading({ book: 'mark', chapter: 4 }, first.ok ? first.token : '');
+
+    const second = previewReadingChange({ book: 'romans', chapter: 1 });
+    expect(second.ok && second.effects.join(' ')).toMatch(/Mark 4/);
+    await makeReading({ book: 'romans', chapter: 1 }, second.ok ? second.token : '');
+
+    expect(useSession.getState().pendingReading).toEqual({ book: 'romans', chapter: 1 });
+  });
+
+  it('a damaged staged choice is ignored and the cursor is used', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis', 3);
+    meta.set(db, PENDING_READING_KEY, '{"book":"nowhere","chapter":0}');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(useSession.getState()).toMatchObject({ status: 'ready', book: 'genesis', chapter: 3, pendingReading: null });
+  });
+});
+
+describe('S14 review fixes', () => {
+  it('a sealed day logs no new reading: not after the seal, not after a relaunch, and again the next day', async () => {
+    const { clock, db, log, text } = clocked();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(readingLoggable(useSession.getState(), '2026-07-14')).toBe(true);
+    await useSession.getState().seal(db, log, text, '2026-07-14');
+    expect(readingLoggable(useSession.getState(), '2026-07-14')).toBe(false);
+
+    await useSession.getState().load(db, log, text, '2026-07-14'); // relaunch
+    expect(readingLoggable(useSession.getState(), '2026-07-14')).toBe(false);
+    expect(count(db, 'reading_start') + count(db, 'scroll_end')).toBe(0);
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(readingLoggable(useSession.getState(), '2026-07-15')).toBe(true);
+  });
+
+  it('a book finished while a reading is staged keeps the queued book queued and opens the staged one', async () => {
+    const { clock, db, log, text } = clocked(); // one verse a chapter: Genesis 50 is the last portion
+    place(db, 'genesis', 50, 0, '2026-06-01');
+    meta.set(db, 'next_book', 'exodus');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    log.write({ type: 'reading_start', book: 'genesis', chapter: 50, sitting: 0 });
+    const preview = previewReadingChange({ book: 'psalms', chapter: 23 });
+    expect(preview).toMatchObject({ ok: true, when: 'next' });
+    expect(preview.ok && preview.effects.join(' ')).toMatch(/Exodus stays queued/);
+    await makeReading({ book: 'psalms', chapter: 23 }, preview.ok ? preview.token : '');
+
+    const sealed = await useSession.getState().seal(db, log, text, '2026-07-14');
+
+    expect(sealed).toEqual({ ok: true, finishedBook: 'genesis' });
+    expect(meta.get(db, 'next_book')).toBe('exodus');
+    expect(db.all("SELECT book FROM events WHERE type = 'book_start'")).toEqual([{ book: 'psalms' }]);
+    expect(cursorOf(db)).toEqual(['psalms', '23', '0']);
+    expect(useSession.getState().nextBookNeeded).toBe(false);
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(useSession.getState()).toMatchObject({ book: 'psalms', chapter: 23, nextBookNeeded: false, pendingReading: null });
+    expect(meta.get(db, 'next_book')).toBe('exodus');
+    expect(count(db, 'book_start')).toBe(1);
+  });
+
+  it('staging on a started day names the reading it replaces, even when it is today’s chapter again', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis', 3);
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    log.write({ type: 'reading_start', book: 'genesis', chapter: 3, sitting: 0 });
+
+    const other = previewReadingChange({ book: 'mark', chapter: 4 });
+    expect(other.ok && other.effects.join(' ')).toMatch(/replaces Genesis 4/);
+    const again = previewReadingChange({ book: 'genesis', chapter: 3 });
+    expect(again).toMatchObject({ ok: true, when: 'next' });
+    expect(again.ok && again.effects.join(' ')).toMatch(/replaces Genesis 4/);
+  });
+
+  it('after 4 AM a preview and an older token are refused, with nothing written', async () => {
+    const { clock, db, log, text } = clocked();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    const preview = previewReadingChange({ book: 'mark', chapter: 4 });
+    clock.now = NOON_15;
+
+    expect(previewReadingChange({ book: 'mark', chapter: 4 })).toMatchObject({ ok: false });
+    const result = await makeReading({ book: 'mark', chapter: 4 }, preview.ok ? preview.token : '');
+
+    expect(result.ok).toBe(false);
+    expect(cursorOf(db)).toEqual(['genesis', '1', '0']);
+    expect(count(db, 'book_start')).toBe(0);
+    expect(meta.get(db, PENDING_READING_KEY)).toBeFalsy();
+  });
+
+  it('the session keeps the sealed reading’s own start for the journal', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis', 1, 0, '2026-07-10');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    await useSession.getState().seal(db, log, text, '2026-07-14');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(useSession.getState().startedOn).toBe('2026-07-10');
+  });
+});
+
+describe('S14 review fixes — the queue after a finish', () => {
+  it('staging after a seal that started the queued book puts that book back in the queue, and says so', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis', 50, 0, '2026-06-01');
+    meta.set(db, 'next_book', 'exodus');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    await useSession.getState().seal(db, log, text, '2026-07-14'); // consumes Exodus and starts it
+    expect(meta.get(db, 'next_book')).toBeFalsy();
+
+    const preview = previewReadingChange({ book: 'psalms', chapter: 23 });
+    expect(preview.ok && preview.effects.join(' ')).toMatch(/Exodus goes back in the queue/);
+    await makeReading({ book: 'psalms', chapter: 23 }, preview.ok ? preview.token : '');
+
+    expect(meta.get(db, 'next_book')).toBe('exodus');
+    expect(useSession.getState().nextBookNeeded).toBe(false);
   });
 });
