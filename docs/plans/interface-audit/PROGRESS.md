@@ -26,6 +26,7 @@ S11 done | files 15 | focused 127 pass | suite 1047 pass | types pass | Read re-
 S11b done | files 28 | focused 256 pass | suite 1135 pass | types pass | ReaderPalette context, reader-only; day look nearly unchanged (ink15 to rule, ink40/60 to muted) | gap HeadnoteSheet, ReportPrompt+PhaseChart, Translation sheet stay fixed light cards; Memory/review use reviewInk not reviewGround (readable); cloth dye and mark tints left as art
 S12 done | files 11 | focused 230 pass | suite 1161 pass | types pass | dirty-exit confirm wired (S10 gap closed); no schema change | deviation Add to Memory previews in the verse sheet, then memory.add (same path as the Memory tab) | gap Library listing of bookmarks and notes (S13); held tab switch covered only by reducer tests
 S13 done | files 12 | focused 165 pass | suite 1183 pass | types pass | ChapterViewer on resolveChapter attribution (carry-forward closed) | gap Knot settings still opens its own ChapterViewer over history (S15: pass text or retire); no discard prompt for headnote edits in a Library chapter page; Library rows open passages only, no edit or remove
+S14 done | files 12 | focused 302 pass | suite 1230 pass | types pass | checkpoint: android export ok (21 MB hbc) | review medium: 3 important + 7 nits, 9 fixed, 1 declined (knot bolt on finishing day needs Knot.tsx to pass finishedBookWindow: S15) | gap staged choice can only be replaced, not cancelled; Knot ChapterViewer duplicate modal (S15)
 
 `SNN status | files N | focused result | suite result | types result | gap …`
 
