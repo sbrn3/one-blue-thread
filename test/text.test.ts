@@ -3,7 +3,17 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ApiBibleProvider, parseChapter, resolveNivBibleId } from '../src/text/apiBible';
 import { CANON } from '../src/text/canon';
-import { BundledProvider, ChainedProvider, type BundledBible } from '../src/text/provider';
+import { createTextProvider, resolveRange } from '../src/text';
+import { writeCachedChapter } from '../src/text/chapterCache';
+import {
+  BundledProvider,
+  ChainedProvider,
+  resolveChapter,
+  resolvePassage,
+  type BundledBible,
+  type TextProvider,
+  type Verse,
+} from '../src/text/provider';
 import { splitSittings } from '../src/text/sittings';
 import { migrate, MIGRATIONS, schemaVersion } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
@@ -169,5 +179,167 @@ describe('ChainedProvider — NIV over WEB floor', () => {
     const verses = await chain.getChapter('john', 3);
     expect(verses.find((v) => v.verse === 16)?.text).toMatch(/loved the world/);
     expect(chain.attribution()).toBeNull(); // WEB served it
+  });
+});
+
+// ── S05: self-contained chapter results ─────────────────────────────
+// Controllable fakes: each call parks until the test settles it, so the
+// tests choose the order in which licensed and offline requests finish —
+// no timers, no network.
+
+const LICENSED_NOTICE = 'Licensed notice © Example';
+
+function verseRun(book: string, chapter: number, nums: number[], tag: string): Verse[] {
+  return nums.map((verse) => ({ book, chapter, verse, text: `${tag} ${chapter}:${verse}` }));
+}
+
+function parkedProvider(tag: string, notice: string | null) {
+  const calls: Array<{
+    book: string;
+    chapter: number;
+    resolve: (v: Verse[]) => void;
+    reject: (e: Error) => void;
+  }> = [];
+  const provider: TextProvider = {
+    getChapter(book, chapter) {
+      return new Promise<Verse[]>((resolve, reject) => calls.push({ book, chapter, resolve, reject }));
+    },
+    attribution: () => notice,
+  };
+  const call = (chapter: number) => {
+    const c = calls.filter((x) => x.chapter === chapter).pop(); // newest request for that chapter
+    if (!c) throw new Error(`no parked ${tag} call for chapter ${chapter}`);
+    return c;
+  };
+  return {
+    provider,
+    serve: (chapter: number, nums = [1, 2, 3]) => call(chapter).resolve(verseRun('john', chapter, nums, tag)),
+    fail: (chapter: number) => call(chapter).reject(new Error(`${tag} offline`)),
+  };
+}
+
+function plainProvider(tag: string, notice: string | null, nums = [1, 2, 3]): TextProvider {
+  return {
+    async getChapter(book, chapter) {
+      return verseRun(book, chapter, nums, tag);
+    },
+    attribution: () => notice,
+  };
+}
+
+const flush = () => new Promise<void>((r) => setImmediate(r));
+
+describe('resolveChapter — source and notice captured per request (S05)', () => {
+  for (const order of ['licensed settles first', 'offline settles first'] as const) {
+    it(`concurrent licensed and fallback requests keep their own source when the ${order}`, async () => {
+      const licensed = parkedProvider('NIV', LICENSED_NOTICE);
+      const chain = new ChainedProvider([
+        { id: 'NIV', provider: licensed.provider },
+        { id: 'WEB', provider: plainProvider('WEB', null) },
+      ]);
+
+      const a = chain.resolveChapter('john', 1); // will be served by the licensed provider
+      const b = chain.resolveChapter('john', 2); // licensed fails, falls to WEB
+      await flush();
+
+      if (order === 'licensed settles first') {
+        licensed.serve(1);
+        await flush();
+        licensed.fail(2);
+      } else {
+        licensed.fail(2);
+        await flush();
+        licensed.serve(1);
+      }
+      const [ra, rb] = await Promise.all([a, b]);
+
+      expect(ra).toMatchObject({ book: 'john', chapter: 1, source: 'NIV', attribution: LICENSED_NOTICE });
+      expect(ra.verses.every((v) => v.text.startsWith('NIV'))).toBe(true);
+      expect(rb).toMatchObject({ book: 'john', chapter: 2, source: 'WEB', attribution: null });
+      expect(rb.verses.every((v) => v.text.startsWith('WEB'))).toBe(true);
+    });
+  }
+
+  it('an empty licensed response is rejected and the floor serves the whole chapter', async () => {
+    const chain = new ChainedProvider([
+      { id: 'NIV', provider: plainProvider('NIV', LICENSED_NOTICE, []) },
+      { id: 'WEB', provider: plainProvider('WEB', null) },
+    ]);
+    const r = await chain.resolveChapter('john', 3);
+    expect(r.source).toBe('WEB');
+    expect(r.verses.map((v) => v.text)).toEqual(['WEB 3:1', 'WEB 3:2', 'WEB 3:3']);
+    // compatibility path agrees
+    expect((await chain.getChapter('john', 3))[0].text).toBe('WEB 3:1');
+  });
+
+  it('throws when every provider fails or is empty', async () => {
+    const chain = new ChainedProvider([plainProvider('A', null, []), plainProvider('B', null, [])]);
+    await expect(chain.resolveChapter('john', 1)).rejects.toThrow();
+  });
+
+  it('resolveChapter() wraps simple provider fakes and bundled WEB', async () => {
+    const r = await resolveChapter(plainProvider('X', 'X notice'), 'john', 1);
+    expect(r).toMatchObject({ source: 'unlabelled', attribution: 'X notice', chapter: 1 });
+    const w = await resolveChapter(new BundledProvider(web), 'john', 3);
+    expect(w).toMatchObject({ source: 'WEB', attribution: null });
+    expect(w.verses.find((v) => v.verse === 16)?.text).toMatch(/loved the world/);
+  });
+
+  it('createTextProvider labels the licensed source and its notice, reading only the existing cache', async () => {
+    const db = openTestDb();
+    migrate(db);
+    writeCachedChapter(db, 'NIV', 'john', 1, verseRun('john', 1, [1, 2], 'NIV'), () => 1);
+    const text = createTextProvider({ db, provider: 'niv', apiKey: 'k' });
+    const r = await resolveChapter(text, 'john', 1);
+    expect(r.source).toBe('NIV');
+    expect(r.attribution).toMatch(/New International Version/);
+    expect(db.all('SELECT * FROM chapter_cache')).toHaveLength(1); // resolver adds no store of its own
+
+    const offline = await resolveChapter(createTextProvider({ db, provider: null, apiKey: null }), 'john', 1);
+    expect(offline).toMatchObject({ source: 'WEB', attribution: null });
+  });
+});
+
+describe('resolvePassage — one complete range in one translation (S05)', () => {
+  it('returns the exact range with the serving source', async () => {
+    const r = await resolvePassage(plainProvider('NIV', LICENSED_NOTICE, [1, 2, 3, 4]), 'john', 1, 2, 3);
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.verses.map((v) => v.verse)).toEqual([2, 3]);
+    expect(r.chapter.attribution).toBe(LICENSED_NOTICE);
+  });
+
+  it('an incomplete licensed range is rejected and offers WEB for the whole range, never mixed', async () => {
+    const holey = plainProvider('NIV', LICENSED_NOTICE, [1, 2]); // verse 3 missing
+    const r = await resolvePassage(holey, 'john', 1, 1, 3, plainProvider('WEB', null, [1, 2, 3, 4]));
+    expect(r.status).toBe('incomplete');
+    if (r.status !== 'incomplete') return;
+    expect(r.reason).toBe('hole');
+    expect(r.offer?.chapter.source).toBe('unlabelled');
+    expect(r.offer?.verses.map((v) => v.text)).toEqual(['WEB 1:1', 'WEB 1:2', 'WEB 1:3']);
+  });
+
+  it('an unreachable chain reports failure, and a retry once the licensed text returns is NIV again', async () => {
+    const licensed = parkedProvider('NIV', LICENSED_NOTICE);
+    const chain = new ChainedProvider([{ id: 'NIV', provider: licensed.provider }]);
+    const first = resolvePassage(chain, 'john', 4, 1, 2);
+    await flush();
+    licensed.fail(4);
+    expect((await first).status).toBe('failed');
+
+    const retry = resolvePassage(chain, 'john', 4, 1, 2);
+    await flush();
+    licensed.serve(4, [1, 2]);
+    const r = await retry;
+    expect(r.status).toBe('ok');
+    if (r.status === 'ok') expect(r.chapter.source).toBe('NIV');
+  });
+
+  it('resolveRange in src/text offers bundled WEB when the range is incomplete', async () => {
+    const r = await resolveRange(plainProvider('NIV', LICENSED_NOTICE, [1]), 'john', 3, 16, 17);
+    expect(r.status).toBe('incomplete');
+    if (r.status !== 'incomplete') return;
+    expect(r.offer?.chapter.source).toBe('WEB');
+    expect(r.offer?.verses.map((v) => v.verse)).toEqual([16, 17]);
   });
 });

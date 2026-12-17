@@ -6,8 +6,8 @@ import type { SqlDb } from '../log/db';
 import { daysBetweenInclusive } from '../log/time';
 import { CANON, nextBook } from '../text/canon';
 import { bundledChapterCount } from '../text';
-import type { TextProvider } from '../text/provider';
-import { buildDailyPortion, type Sitting } from '../text/sittings';
+import type { ChapterSource, TextProvider } from '../text/provider';
+import { buildDailyPortion, type DailyPortion, type Sitting } from '../text/sittings';
 
 // §04 — one book at a time. Onboarding (§05) requires picking both a
 // current book and a next one before it can complete, so by the time
@@ -27,7 +27,10 @@ export interface SessionState {
   sittings: Sitting[];
   /** WEB-canon chapter numbers merged into today's portion (§21.2) — length 1 unless a short chapter merged forward. */
   portionChapters: number[];
+  /** Source and notice of each portion chapter, parallel to portionChapters (S05). Kept as-is when a reload fails or goes stale. */
+  portionSources: ChapterSource[];
   sealedToday: boolean;
+  /** Every distinct notice in today's portion, joined. Per-chapter notices live in portionSources. */
   attribution: string | null;
   daysInBook: number;
   justFinishedBook: string | null; // set for one render after book_finish, for the dismissal copy
@@ -45,10 +48,16 @@ async function loadPortion(
   book: string,
   chapter: number,
   today: string,
-): Promise<{ sittings: Sitting[]; chapters: number[] }> {
+): Promise<DailyPortion> {
   const target = todaysTarget(db, today);
   const totalChapters = bundledChapterCount(book);
   return buildDailyPortion(text, book, chapter, totalChapters, target);
+}
+
+/** The portion's notices, from its own chapter results — never from the provider's mutable last-used state. */
+function portionAttribution(sources: ChapterSource[]): string | null {
+  const notices = [...new Set(sources.map((s) => s.attribution).filter((a): a is string => a !== null))];
+  return notices.length > 0 ? notices.join('\n') : null;
 }
 
 // Guards overlapping load()/retry calls: a load only commits if it is still
@@ -64,6 +73,7 @@ export const useSession = create<SessionState>((set, get) => ({
   sittingIndex: 0,
   sittings: [],
   portionChapters: [],
+  portionSources: [],
   sealedToday: false,
   attribution: null,
   daysInBook: 1,
@@ -85,8 +95,9 @@ export const useSession = create<SessionState>((set, get) => ({
 
     let sittings: Sitting[];
     let chapters: number[];
+    let chapterSources: ChapterSource[];
     try {
-      ({ sittings, chapters } = await loadPortion(db, text, book, chapter, today));
+      ({ sittings, chapters, chapterSources } = await loadPortion(db, text, book, chapter, today));
     } catch (e) {
       if (generation !== loadGeneration) return; // superseded by a newer load()/retry
       set({ status: 'error', error: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
@@ -116,7 +127,8 @@ export const useSession = create<SessionState>((set, get) => ({
       sittings,
       portionChapters: chapters,
       sealedToday,
-      attribution: text.attribution(),
+      portionSources: chapterSources,
+      attribution: portionAttribution(chapterSources),
       daysInBook: daysBetweenInclusive(bookStarted ?? today, today),
       justFinishedBook: null,
       nextBookNeeded: !meta.get(db, 'next_book'),

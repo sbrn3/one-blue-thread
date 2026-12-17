@@ -1,7 +1,14 @@
 import type { SqlDb } from '../log/db';
 import { ApiBibleProvider } from './apiBible';
 import { EsvProvider } from './esv';
-import { BundledProvider, ChainedProvider, type BundledBible, type TextProvider } from './provider';
+import {
+  BundledProvider,
+  ChainedProvider,
+  resolvePassage,
+  type BundledBible,
+  type PassageResult,
+  type TextProvider,
+} from './provider';
 
 // Metro bundles the JSON into the app binary — offline, always available.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -55,11 +62,36 @@ export function createTextProvider(cfg: TextConfig): TextProvider {
 
   const primary =
     cfg.provider === 'niv'
-      ? new ApiBibleProvider({ apiKey: cfg.apiKey, db: cfg.db })
-      : new EsvProvider({ apiKey: cfg.apiKey, db: cfg.db });
+      ? { id: 'NIV', provider: new ApiBibleProvider({ apiKey: cfg.apiKey, db: cfg.db }) }
+      : { id: 'ESV', provider: new EsvProvider({ apiKey: cfg.apiKey, db: cfg.db }) };
 
-  return new ChainedProvider([primary, bundled]);
+  return new ChainedProvider([primary, { id: bundled.sourceId, provider: bundled }]);
 }
 
-export { BundledProvider, ChainedProvider } from './provider';
-export type { BundledBible, TextProvider, Verse } from './provider';
+/**
+ * One complete verse range in one translation. When `text` cannot serve
+ * the whole range, the result is rejected and carries the entire range
+ * from bundled WEB as `offer`, to be shown as WEB, never merged in.
+ */
+export function resolveRange(
+  text: TextProvider,
+  book: string,
+  chapter: number,
+  fromVerse: number,
+  toVerse: number,
+): Promise<PassageResult> {
+  return resolvePassage(text, book, chapter, fromVerse, toVerse, new BundledProvider(WEB));
+}
+
+export { BundledProvider, ChainedProvider, resolveChapter, resolvePassage, UNLABELLED_SOURCE } from './provider';
+export type {
+  BundledBible,
+  ChapterResult,
+  ChapterSource,
+  LabelledProvider,
+  PassageOk,
+  PassageResult,
+  PassageUnavailable,
+  TextProvider,
+  Verse,
+} from './provider';

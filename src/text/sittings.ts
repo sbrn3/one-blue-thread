@@ -1,4 +1,4 @@
-import type { TextProvider, Verse } from './provider';
+import { resolveChapter, type ChapterResult, type ChapterSource, type TextProvider, type Verse } from './provider';
 
 // §04 — chapters over the threshold (default 40 verses) split into
 // sittings: "Psalm 119 · sitting 2 of 4". Computed at book-selection
@@ -64,6 +64,17 @@ export interface DailyPortion {
   sittings: Sitting[];
   /** WEB-canon chapter numbers included, in order — length 1 unless a merge occurred. */
   chapters: number[];
+  /** Source and notice of each chapter, parallel to `chapters`. A merged portion may mix sources. */
+  chapterSources: ChapterSource[];
+}
+
+/** Source of the chapter a portion verse came from; Verse itself carries no source. */
+export function sourceOfVerse(portion: Pick<DailyPortion, 'chapterSources'>, verse: Verse): ChapterSource | null {
+  return portion.chapterSources.find((s) => s.chapter === verse.chapter) ?? null;
+}
+
+function sourceOf(r: ChapterResult): ChapterSource {
+  return { chapter: r.chapter, source: r.source, attribution: r.attribution };
 }
 
 /**
@@ -86,22 +97,26 @@ export async function buildDailyPortion(
   totalChapters: number,
   target: number | null,
 ): Promise<DailyPortion> {
-  const first = await text.getChapter(book, chapter);
+  const head = await resolveChapter(text, book, chapter);
+  const first = head.verses;
   // `?? 40` only catches null/undefined, so a stored 0 used to reach
   // splitSittings and hang the JS thread. Normalise anything unusable to
   // null here, which means seed mode: no fixed target, just this chapter.
   const safeTarget = target !== null && Number.isFinite(target) && target > 0 ? target : null;
   if (safeTarget === null || first.length >= safeTarget) {
-    return { sittings: splitSittings(first, safeTarget ?? 40), chapters: [chapter] };
+    return { sittings: splitSittings(first, safeTarget ?? 40), chapters: [chapter], chapterSources: [sourceOf(head)] };
   }
 
   let verses = first;
   const chapters = [chapter];
+  const chapterSources = [sourceOf(head)];
   let next = chapter;
   while (verses.length < safeTarget && next < totalChapters) {
     next += 1;
-    verses = verses.concat(await text.getChapter(book, next));
+    const r = await resolveChapter(text, book, next);
+    verses = verses.concat(r.verses);
     chapters.push(next);
+    chapterSources.push(sourceOf(r));
   }
-  return { sittings: [verses], chapters };
+  return { sittings: [verses], chapters, chapterSources };
 }
