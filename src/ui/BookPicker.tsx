@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bundledChapterCount } from '../text';
 import { CANON, type Book } from '../text/canon';
+import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
 interface BookPickerProps {
@@ -14,22 +15,37 @@ interface BookPickerProps {
 
 const DEFAULT_RECOMMENDED = ['philippians', 'mark', 'james', 'psalms'];
 
+// On the reader (book end, the lapse row: S11b) it takes the reading light; in
+// onboarding it keeps its fixed colours. The field and the pick circle are
+// meaningful edges, so they draw in `edge`.
+const readerTone = byPalette((p) => ({
+  row: { borderBottomColor: p.rule },
+  ink: { color: p.ink },
+  muted: { color: p.muted },
+  accent: { color: p.accent },
+  pick: { borderColor: p.edge },
+  pickSelected: { borderColor: p.accent, backgroundColor: p.accent },
+  search: { borderColor: p.edge, color: p.ink },
+  placeholder: p.muted,
+}));
+
 function BookRow({ book, selected, onPress }: { book: Book; selected: boolean; onPress: () => void }) {
   const chapters = bundledChapterCount(book.id);
+  const t = readerTone(useReaderPalette());
   return (
     <Pressable
-      style={styles.row}
+      style={[styles.row, t?.row]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
     >
       <View>
-        <Text style={styles.rowTitle}>{book.name}</Text>
-        <Text style={styles.rowSub}>
+        <Text style={[styles.rowTitle, t?.ink]}>{book.name}</Text>
+        <Text style={[styles.rowSub, t?.muted]}>
           {chapters} {chapters === 1 ? 'chapter' : 'chapters'}
         </Text>
       </View>
-      <View style={[styles.pick, selected && styles.pickSelected]} />
+      <View style={[styles.pick, t?.pick, selected && [styles.pickSelected, t?.pickSelected]]} />
     </Pressable>
   );
 }
@@ -43,6 +59,7 @@ function BookRow({ book, selected, onPress }: { book: Book; selected: boolean; o
 export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAULT_RECOMMENDED }: BookPickerProps) {
   const [query, setQuery] = useState('');
   const [browseOpen, setBrowseOpen] = useState(false);
+  const t = readerTone(useReaderPalette());
 
   const pool = CANON.filter((b) => b.id !== excludeId);
   const filtered = query ? pool.filter((b) => b.name.toLowerCase().includes(query.toLowerCase())) : pool;
@@ -53,9 +70,9 @@ export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAUL
   return (
     <View>
       <TextInput
-        style={styles.search}
+        style={[styles.search, t?.search]}
         placeholder="Search any of the 66 books…"
-        placeholderTextColor={tokens.color.ink40}
+        placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
         value={query}
         onChangeText={setQuery}
         autoCapitalize="none"
@@ -63,7 +80,7 @@ export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAUL
 
       {!query && recommendedBooks.length > 0 && (
         <>
-          <Text style={styles.sectionLabel}>A few common starting points</Text>
+          <Text style={[styles.sectionLabel, t?.muted]}>A few common starting points</Text>
           {recommendedBooks.map((b) => (
             <BookRow key={b.id} book={b} selected={selected === b.id} onPress={() => onSelect(b.id)} />
           ))}
@@ -71,18 +88,18 @@ export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAUL
       )}
 
       <Pressable
-        style={styles.browseToggle}
+        style={[styles.browseToggle, t?.row]}
         onPress={() => setBrowseOpen((o) => !o)}
         accessibilityRole="button"
         accessibilityState={{ expanded: browseOpen || !!query }}
       >
-        <Text style={styles.browseLabel}>Browse all 66 books</Text>
-        <Text style={styles.browseArrow}>{browseOpen || query ? '↑' : '↓'}</Text>
+        <Text style={[styles.browseLabel, t?.accent]}>Browse all 66 books</Text>
+        <Text style={[styles.browseArrow, t?.accent]}>{browseOpen || query ? '↑' : '↓'}</Text>
       </Pressable>
 
       {(browseOpen || query) &&
         (filtered.length === 0 ? (
-          <Text style={styles.noResults}>No book matches &quot;{query}&quot;.</Text>
+          <Text style={[styles.noResults, t?.muted]}>No book matches &quot;{query}&quot;.</Text>
         ) : (
           filtered.map((b) => <BookRow key={b.id} book={b} selected={selected === b.id} onPress={() => onSelect(b.id)} />)
         ))}

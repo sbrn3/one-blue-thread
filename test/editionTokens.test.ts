@@ -155,7 +155,30 @@ const lightPairs: Pair[] = Object.entries(tokens.light.palette).flatMap(([name, 
   [`${name}: accent on soft (selected)`, p.accent, p.soft, TEXT],
   [`${name}: ink on soft`, p.ink, p.soft, TEXT],
   [`${name}: muted on soft`, p.muted, p.soft, TEXT],
+  // S11b: every reading-path surface now takes the palette, so each text role
+  // also has to hold on the soft fill (hints, picked rows, remembered rows)
+  // and a meaningful line has to hold on both grounds.
+  [`${name}: initial on soft`, p.initial, p.soft, TEXT],
+  [`${name}: mark on soft`, p.mark, p.soft, TEXT],
+  [`${name}: edge on soft`, p.edge, p.soft, LINE],
+  [`${name}: focus on soft`, p.focus, p.soft, LINE],
+  [`${name}: ink on rule (an unpicked chip or quiet button)`, p.ink, p.rule, TEXT],
+  [`${name}: paper label on ink (primary button)`, p.paper, p.ink, TEXT],
+  [`${name}: paper label on accent (pressed primary)`, p.paper, p.accent, TEXT],
 ] as Pair[]);
+
+describe('every reading light has a full palette', () => {
+  // `rule` is the decorative divider (see LightPalette in tokens.ts) and is not
+  // held to 3:1; anything that carries meaning draws in `edge`, tested above.
+  it.each(LIGHT_NAMES.filter((n) => n !== 'auto'))('%s', (name) => {
+    const p = tokens.light.palette[name as keyof typeof tokens.light.palette];
+    expect(Object.keys(p).sort()).toEqual(
+      ['accent', 'edge', 'focus', 'initial', 'ink', 'mark', 'muted', 'onAccent', 'paper', 'rule', 'soft'],
+    );
+    for (const v of Object.values(p)) expect(v).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(contrast(p.rule, p.paper)).toBeGreaterThan(1);
+  });
+});
 
 describe('contrast table', () => {
   it.each([...basePairs, ...lightPairs])('%s', (_label, fg, bg, min) => {

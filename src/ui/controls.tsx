@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
 // Shared accessible primitives (docs/plans/app-quality-foundations). Each
@@ -25,6 +26,34 @@ import { tokens } from './tokens';
 // with it). Labels never clip: controls grow taller as their text wraps.
 
 const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
+// On the reader (S11b) every control takes the reading light's palette; the
+// overlay sits after the fixed style, and off the reader it is null.
+const readerTone = byPalette((p) => ({
+  focus: { outlineColor: p.focus },
+  action: {
+    primary: { base: { backgroundColor: p.ink }, pressed: { backgroundColor: p.accent }, label: { color: p.paper } },
+    secondary: { base: { borderColor: p.ink }, pressed: { borderColor: p.accent }, label: { color: p.ink } },
+    quiet: { base: { backgroundColor: p.rule }, pressed: { backgroundColor: p.rule }, label: { color: p.ink } },
+    link: { base: {}, pressed: {}, label: { color: p.muted } },
+  } as Partial<Record<ActionVariant, { base: ViewStyle; pressed: ViewStyle; label: TextStyle }>>,
+  // An unpicked chip and a quiet button sit on the rule tone, as they sat on ink15.
+  chip: { backgroundColor: p.rule },
+  chipSelected: { backgroundColor: p.accent },
+  chipLabel: { color: p.ink },
+  onAccent: { color: p.onAccent },
+  check: p.onAccent,
+  iconSelected: { backgroundColor: p.soft, borderColor: p.accent },
+  row: { borderBottomColor: p.rule },
+  ink: { color: p.ink },
+  mark: { color: p.mark },
+  muted: { color: p.muted },
+  glyph: p.muted,
+  glyphDanger: p.mark,
+  input: { borderColor: p.edge, color: p.ink },
+  inputError: { borderColor: p.mark },
+  placeholder: p.muted,
+}));
 
 /** Keyboard and switch-access focus, drawn as an outline ring. */
 function useFocusRing() {
@@ -77,6 +106,8 @@ export function ActionButton({
   const ring = useFocusRing();
   const isDisabled = disabled || busy;
   const v = variantStyles[variant];
+  const t = readerTone(useReaderPalette());
+  const tv = t?.action[variant];
   return (
     <Pressable
       ref={ref}
@@ -92,14 +123,15 @@ export function ActionButton({
       style={({ pressed }) => [
         styles.actionBase,
         v.base,
-        pressed && !isDisabled && v.pressed,
+        tv?.base,
+        pressed && !isDisabled && [v.pressed, tv?.pressed],
         isDisabled && styles.disabled,
-        ring.focused && (variant === 'reversed' ? styles.focusedOnReview : styles.focused),
+        ring.focused && (variant === 'reversed' ? styles.focusedOnReview : [styles.focused, t?.focus]),
         style,
       ]}
     >
-      {busy ? <ActivityIndicator size="small" color={v.label.color as string} /> : null}
-      <Text style={[styles.actionLabel, v.label]}>{label}</Text>
+      {busy ? <ActivityIndicator size="small" color={(tv?.label.color ?? v.label.color) as string} /> : null}
+      <Text style={[styles.actionLabel, v.label, tv?.label]}>{label}</Text>
     </Pressable>
   );
 }
@@ -116,6 +148,7 @@ interface ChoiceChipProps {
 /** A single choice in a row of mutually exclusive options — grade/Likert/weekday rows. */
 export function ChoiceChip({ label, onPress, selected = false, disabled = false, accessibilityHint, style }: ChoiceChipProps) {
   const ring = useFocusRing();
+  const t = readerTone(useReaderPalette());
   return (
     <Pressable
       onPress={onPress}
@@ -128,15 +161,16 @@ export function ChoiceChip({ label, onPress, selected = false, disabled = false,
       accessibilityState={{ selected, disabled }}
       style={({ pressed }) => [
         styles.chip,
-        selected && styles.chipSelected,
+        t?.chip,
+        selected && [styles.chipSelected, t?.chipSelected],
         pressed && !disabled && styles.chipPressed,
         disabled && styles.disabled,
-        ring.focused && styles.focused,
+        ring.focused && [styles.focused, t?.focus],
         style,
       ]}
     >
-      {selected && <Check color={tokens.color.paper} />}
-      <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>{label}</Text>
+      {selected && <Check color={t?.check ?? tokens.color.paper} />}
+      <Text style={[styles.chipLabel, t?.chipLabel, selected && [styles.chipLabelSelected, t?.onAccent]]}>{label}</Text>
     </Pressable>
   );
 }
@@ -167,6 +201,7 @@ export function IconButton({
   ref,
 }: IconButtonProps) {
   const ring = useFocusRing();
+  const t = readerTone(useReaderPalette());
   return (
     <Pressable
       ref={ref}
@@ -181,10 +216,10 @@ export function IconButton({
       accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
       style={({ pressed }) => [
         styles.iconButton,
-        selected && styles.iconSelected,
+        selected && [styles.iconSelected, t?.iconSelected],
         pressed && !disabled && styles.iconButtonPressed,
         disabled && styles.disabled,
-        ring.focused && styles.focused,
+        ring.focused && [styles.focused, t?.focus],
         style,
       ]}
     >
@@ -213,6 +248,7 @@ interface RuledRowProps {
 export function RuledRow({ title, detail, onPress, icon, tone = 'default', disabled = false, accessibilityHint, style, ref }: RuledRowProps) {
   const ring = useFocusRing();
   const danger = tone === 'danger';
+  const t = readerTone(useReaderPalette());
   return (
     <Pressable
       ref={ref}
@@ -226,18 +262,19 @@ export function RuledRow({ title, detail, onPress, icon, tone = 'default', disab
       accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.row,
+        t?.row,
         pressed && !disabled && styles.rowPressed,
         disabled && styles.disabled,
-        ring.focused && styles.focused,
+        ring.focused && [styles.focused, t?.focus],
         style,
       ]}
     >
       {icon}
       <View style={styles.rowCopy}>
-        <Text style={[styles.rowTitle, danger && styles.rowDanger]}>{title}</Text>
-        {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
+        <Text style={[styles.rowTitle, t?.ink, danger && [styles.rowDanger, t?.mark]]}>{title}</Text>
+        {detail ? <Text style={[styles.rowDetail, t?.muted]}>{detail}</Text> : null}
       </View>
-      <Glyph d={NEXT} color={danger ? tokens.color.madder : tokens.color.ink60} />
+      <Glyph d={NEXT} color={danger ? (t?.glyphDanger ?? tokens.color.madder) : (t?.glyph ?? tokens.color.ink60)} />
     </Pressable>
   );
 }
@@ -255,9 +292,10 @@ interface LabelledFieldProps extends Omit<TextInputProps, 'style' | 'accessibili
 /** A text field with its label above and its hint or error below. */
 export function LabelledField({ label, hint, error, style, inputStyle, multiline, onFocus, onBlur, ...input }: LabelledFieldProps) {
   const ring = useFocusRing();
+  const t = readerTone(useReaderPalette());
   return (
     <View style={[styles.field, style]}>
-      <Text style={styles.fieldLabel} importantForAccessibility="no" accessibilityElementsHidden>
+      <Text style={[styles.fieldLabel, t?.ink]} importantForAccessibility="no" accessibilityElementsHidden>
         {label}
       </Text>
       <TextInput
@@ -273,16 +311,17 @@ export function LabelledField({ label, hint, error, style, inputStyle, multiline
         }}
         accessibilityLabel={label}
         accessibilityHint={error ? `Error: ${error}` : hint}
-        placeholderTextColor={tokens.color.ink40}
+        placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
         style={[
           styles.input,
+          t?.input,
           multiline && styles.inputMultiline,
-          error ? styles.inputError : null,
-          ring.focused && styles.focused,
+          error ? [styles.inputError, t?.inputError] : null,
+          ring.focused && [styles.focused, t?.focus],
           inputStyle,
         ]}
       />
-      {error ? <Text style={styles.fieldError} accessibilityLiveRegion="polite">{error}</Text> : hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
+      {error ? <Text style={[styles.fieldError, t?.mark]} accessibilityLiveRegion="polite">{error}</Text> : hint ? <Text style={[styles.fieldHint, t?.muted]}>{hint}</Text> : null}
     </View>
   );
 }

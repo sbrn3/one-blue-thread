@@ -7,6 +7,7 @@ import { lightFor, type ArtRef } from './art/registry';
 import { ActionButton, ChoiceChip } from './controls';
 import { MotionPreference } from './motion';
 import { ActionBar, Page, PageHeader } from './Page';
+import { ReaderPalette } from './readerPalette';
 import { Sheet } from './Sheet';
 import { LIGHT_NAMES, tokens, type Light, type LightChoice, type LightPalette } from './tokens';
 
@@ -82,6 +83,15 @@ const Context = createContext<AppearanceValue>({
 
 export function useAppearance(): AppearanceValue {
   return useContext(Context);
+}
+
+/**
+ * Gives what it holds the reader's tone (./readerPalette): the resolved light's
+ * palette. Only the Read pane and the reader's own sheets are wrapped in it.
+ */
+export function ReaderTone({ children }: { children: ReactNode }) {
+  const { palette } = useAppearance();
+  return <ReaderPalette.Provider value={palette}>{children}</ReaderPalette.Provider>;
 }
 
 const readHour = () => new Date().getHours();
@@ -186,27 +196,29 @@ function LightSheet({ visible, reference, onClose }: { visible: boolean; referen
   const a = useAppearance();
   return (
     <Sheet visible={visible} onRequestClose={onClose}>
-      <Page
-        tone="reader"
-        header={<PageHeader title="Reading light" onBack={onClose} backLabel="Close" tone="reader" />}
-        footer={
-          <ActionBar tone="reader">
-            <ActionButton label="Done" onPress={onClose} />
-          </ActionBar>
-        }
-      >
-        {reference && a.artwork ? <Engraving reference={reference} light={a.resolved} style={styles.plate} /> : null}
-        <View style={styles.chips} accessibilityLabel="Reading light">
-          {LIGHT_NAMES.map((choice) => (
-            <ChoiceChip key={choice} label={LIGHT_LABEL[choice]} selected={a.light === choice} onPress={() => a.setLight(choice)} />
-          ))}
-        </View>
-        <Text style={styles.note}>
-          {a.light === 'auto'
-            ? `Auto follows the local time when the app opens: ${LIGHT_LABEL[a.resolved].toLowerCase()} now.`
-            : 'This light stays until you change it.'}
-        </Text>
-      </Page>
+      <ReaderTone>
+        <Page
+          tone="reader"
+          header={<PageHeader title="Reading light" onBack={onClose} backLabel="Close" tone="reader" />}
+          footer={
+            <ActionBar tone="reader">
+              <ActionButton label="Done" onPress={onClose} />
+            </ActionBar>
+          }
+        >
+          {reference && a.artwork ? <Engraving reference={reference} light={a.resolved} style={styles.plate} /> : null}
+          <View style={styles.chips} accessibilityLabel="Reading light">
+            {LIGHT_NAMES.map((choice) => (
+              <ChoiceChip key={choice} label={LIGHT_LABEL[choice]} selected={a.light === choice} onPress={() => a.setLight(choice)} />
+            ))}
+          </View>
+          <Text style={[styles.note, { color: a.palette.muted }]}>
+            {a.light === 'auto'
+              ? `Auto follows the local time when the app opens: ${LIGHT_LABEL[a.resolved].toLowerCase()} now.`
+              : 'This light stays until you change it.'}
+          </Text>
+        </Page>
+      </ReaderTone>
     </Sheet>
   );
 }
@@ -215,38 +227,41 @@ function LightSheet({ visible, reference, onClose }: { visible: boolean; referen
 function TypeSheet({ visible, onClose, onLight }: { visible: boolean; onClose: () => void; onLight: () => void }) {
   const a = useAppearance();
   const sample = tokens.reading.scripture;
+  const label = [styles.label, { color: a.palette.muted }];
   return (
     <Sheet visible={visible} onRequestClose={onClose}>
-      <Page
-        tone="reader"
-        header={<PageHeader title="Reading settings" onBack={onClose} backLabel="Close" tone="reader" />}
-        footer={
-          <ActionBar tone="reader">
-            <ActionButton label="Done" onPress={onClose} />
-          </ActionBar>
-        }
-      >
-        <Text style={styles.label}>Text size</Text>
-        <Text
-          style={[styles.sample, { fontSize: sample.fontSize * a.textScale, lineHeight: sample.lineHeight * a.textScale }]}
-          accessibilityElementsHidden
-          importantForAccessibility="no"
+      <ReaderTone>
+        <Page
+          tone="reader"
+          header={<PageHeader title="Reading settings" onBack={onClose} backLabel="Close" tone="reader" />}
+          footer={
+            <ActionBar tone="reader">
+              <ActionButton label="Done" onPress={onClose} />
+            </ActionBar>
+          }
         >
-          Aa
-        </Text>
-        <View style={styles.chips}>
-          {tokens.reading.scale.map((_, i) => (
-            <ChoiceChip key={i} label={SIZE_LABEL[i] ?? String(i + 1)} selected={a.scaleIndex === i} onPress={() => a.setScale(i)} />
-          ))}
-        </View>
-        <Text style={styles.label}>Page</Text>
-        <View style={styles.chips}>
-          <ChoiceChip label="Show artwork" selected={a.artwork} onPress={() => a.setArtwork(!a.artwork)} />
-          <ChoiceChip label="Reduce motion" selected={a.reduceMotion} onPress={() => a.setReduceMotion(!a.reduceMotion)} />
-        </View>
-        <Text style={styles.note}>Your phone’s own reduce-motion setting always applies as well.</Text>
-        <ActionButton label={`Reading light: ${LIGHT_LABEL[a.light]}`} variant="secondary" onPress={onLight} style={styles.lightRow} />
-      </Page>
+          <Text style={label}>Text size</Text>
+          <Text
+            style={[styles.sample, { color: a.palette.ink, fontSize: sample.fontSize * a.textScale, lineHeight: sample.lineHeight * a.textScale }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            Aa
+          </Text>
+          <View style={styles.chips}>
+            {tokens.reading.scale.map((_, i) => (
+              <ChoiceChip key={i} label={SIZE_LABEL[i] ?? String(i + 1)} selected={a.scaleIndex === i} onPress={() => a.setScale(i)} />
+            ))}
+          </View>
+          <Text style={label}>Page</Text>
+          <View style={styles.chips}>
+            <ChoiceChip label="Show artwork" selected={a.artwork} onPress={() => a.setArtwork(!a.artwork)} />
+            <ChoiceChip label="Reduce motion" selected={a.reduceMotion} onPress={() => a.setReduceMotion(!a.reduceMotion)} />
+          </View>
+          <Text style={[styles.note, { color: a.palette.muted }]}>Your phone’s own reduce-motion setting always applies as well.</Text>
+          <ActionButton label={`Reading light: ${LIGHT_LABEL[a.light]}`} variant="secondary" onPress={onLight} style={styles.lightRow} />
+        </Page>
+      </ReaderTone>
     </Sheet>
   );
 }
@@ -260,11 +275,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
-    color: tokens.color.ink60,
     marginTop: tokens.space[4],
     marginBottom: tokens.space[2],
   },
-  sample: { fontFamily: tokens.font.scripture, color: tokens.color.ink, marginBottom: tokens.space[2] },
-  note: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20, color: tokens.color.ink60 },
+  sample: { fontFamily: tokens.font.scripture, marginBottom: tokens.space[2] },
+  note: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20 },
   lightRow: { marginTop: tokens.space[6] },
 });

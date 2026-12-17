@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { IconButton } from './controls';
+import { ReaderPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
 // The shared page (docs/plans/interface-audit S02). One owner of the safe
@@ -21,7 +22,10 @@ import { tokens } from './tokens';
 // target, a scrolling body, and fixed controls that sit above the keyboard and
 // the bottom inset and grow when their labels wrap.
 
-/** The grounds a page can stand on. Lighting palettes apply on the reader ground in later sessions. */
+/**
+ * The grounds a page can stand on. The reader ground takes the reading light's
+ * palette where the reader provides one (S11b, ./readerPalette); the others are fixed.
+ */
 export type PageTone = 'paper' | 'reader' | 'review';
 
 const GROUND: Record<PageTone, string> = {
@@ -72,7 +76,8 @@ interface PageHeaderProps {
 
 /** A page's top bar: Back, a wrapping title, and its own actions. */
 export function PageHeader({ title, onBack, backLabel = 'Back', right, titleRef, tone = 'paper' }: PageHeaderProps) {
-  const ink = INK[tone];
+  const palette = useReaderPalette();
+  const ink = tone === 'reader' && palette ? palette.ink : INK[tone];
   return (
     <View style={styles.header}>
       {onBack ? (
@@ -101,9 +106,13 @@ interface ActionBarProps {
 
 /** The fixed controls under a page body. Its actions stack and grow; the Page adds the bottom inset. */
 export function ActionBar({ children, note, tone = 'paper' }: ActionBarProps) {
+  const reader = useReaderPalette();
+  const palette = tone === 'reader' ? reader : null;
   return (
-    <View style={[styles.bar, tone === 'review' ? styles.barReview : null]}>
-      {note ? <Text style={[styles.barNote, tone === 'review' ? styles.barNoteReview : null]}>{note}</Text> : null}
+    <View style={[styles.bar, tone === 'review' ? styles.barReview : null, palette && { borderTopColor: palette.rule }]}>
+      {note ? (
+        <Text style={[styles.barNote, tone === 'review' ? styles.barNoteReview : null, palette && { color: palette.muted }]}>{note}</Text>
+      ) : null}
       {children}
     </View>
   );
@@ -126,13 +135,15 @@ interface PageProps {
 /** A full page: the one owner of safe-area insets for whatever it holds. */
 export function Page({ children, header, footer, tone = 'paper', scroll = true, scrollRef, contentStyle }: PageProps) {
   const insets = useSafeAreaInsets();
+  const palette = useReaderPalette();
+  const ground = tone === 'reader' && palette ? palette.paper : GROUND[tone];
   const sides = { paddingLeft: insets.left, paddingRight: insets.right };
   const body = (
     <View style={[styles.column, styles.body, contentStyle]}>{children}</View>
   );
-  return (
+  const page = (
     <KeyboardAvoidingView
-      style={[styles.page, sides, { backgroundColor: GROUND[tone], paddingTop: insets.top }]}
+      style={[styles.page, sides, { backgroundColor: ground, paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       {header ? <View style={styles.column}>{header}</View> : null}
@@ -155,6 +166,8 @@ export function Page({ children, header, footer, tone = 'paper', scroll = true, 
       ) : null}
     </KeyboardAvoidingView>
   );
+  // A fixed ground: whatever it holds keeps its fixed colours, even when it was opened from the reader.
+  return tone === 'reader' ? page : <ReaderPalette.Provider value={null}>{page}</ReaderPalette.Provider>;
 }
 
 const styles = StyleSheet.create({

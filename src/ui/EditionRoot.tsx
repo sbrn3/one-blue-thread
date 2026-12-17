@@ -17,7 +17,7 @@ import { dueBadge, initialNav, onBack, reduceRoute, type Tab } from '../state/na
 import { useSession } from '../state/session';
 import { bundledChapterCount } from '../text';
 import { bookName, CANON } from '../text/canon';
-import { Appearance } from './Appearance';
+import { Appearance, ReaderTone, useAppearance } from './Appearance';
 import { Contents } from './Contents';
 import { OverviewLink } from './OverviewLink';
 import { Page, PageHeader, focusOn } from './Page';
@@ -175,15 +175,18 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   return (
     <Appearance db={db}>
       <View style={styles.root}>
-        <StatusBar style={nav.review ? 'light' : 'dark'} />
+        <ReaderStatusBar review={nav.review !== null} reading={nav.tab === 'read'} />
         <View style={styles.panes}>
           <View {...pane('read')}>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
-              <Flow services={services} active={nav.tab === 'read'} day={day}
-                topSignal={readTop}
-                onChapters={openBook}
-                onTranslationChanged={onTranslationChanged}
-              />
+              {/* The reader and its sheets take the reading light; the Knot beside it keeps its paper. */}
+              <ReaderTone>
+                <Flow services={services} active={nav.tab === 'read'} day={day}
+                  topSignal={readTop}
+                  onChapters={openBook}
+                  onTranslationChanged={onTranslationChanged}
+                />
+              </ReaderTone>
             </SafeAreaInsetsContext.Provider>
             <Knot services={services} day={day} onTranslationChanged={onTranslationChanged} />
           </View>
@@ -270,6 +273,15 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
       </View>
     </Appearance>
   );
+}
+
+/**
+ * Light status-bar icons over a dark ground: the focused review, and the reader
+ * under Night light (S11b). It sits inside <Appearance> to read the resolved light.
+ */
+function ReaderStatusBar({ review, reading }: { review: boolean; reading: boolean }) {
+  const { resolved } = useAppearance();
+  return <StatusBar style={review || (reading && resolved === 'night') ? 'light' : 'dark'} />;
 }
 
 function entryFor(h: Headnote): HistoryEntry {

@@ -15,6 +15,7 @@ import {
   type Span,
 } from './loom';
 import { easing, useMotion } from './motion';
+import { useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -47,6 +48,8 @@ interface ClothProps {
  * over at alternating crossings.
  */
 export function Cloth({ width, maxHeight, chapterCount, sealed, dye, weaveLastRow = false }: ClothProps) {
+  // On the reader the bare warp takes the reading light's meaningful-line colour (S11b); in the Knot, its fixed warp.
+  const warp = useReaderPalette()?.edge ?? tokens.color.warp;
   const { g, spans, size, woven } = useMemo(() => {
     const geo = geometry(width, maxHeight, chapterCount, sealed);
     return {
@@ -81,7 +84,7 @@ export function Cloth({ width, maxHeight, chapterCount, sealed, dye, weaveLastRo
               <Path
                 key={`w${i}-${span.from}`}
                 d={warpPath(g, i, span.from, span.to)}
-                stroke={tokens.color.warp}
+                stroke={warp}
                 strokeWidth={2.5 * (1 - slack * 0.2)}
                 strokeOpacity={0.95 - slack * 0.4}
                 strokeLinecap="round"
@@ -118,7 +121,7 @@ export function Cloth({ width, maxHeight, chapterCount, sealed, dye, weaveLastRo
                   // warpPath already pads half a row either side, so a single
                   // row is exactly the segment that should ride over the weft.
                   d={warpPath(g, i, j, j)}
-                  stroke={tokens.color.warp}
+                  stroke={warp}
                   strokeWidth={2.5}
                   strokeOpacity={0.95}
                   strokeLinecap="round"

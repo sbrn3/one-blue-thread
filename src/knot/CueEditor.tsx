@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Cue } from '../cue';
 import { ActionButton } from '../ui/controls';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 
 interface CueEditorProps {
@@ -30,7 +31,16 @@ function formatHour(h: number | null): string {
  * format, literally. The standing warning is load-bearing: changing
  * the cue often weakens it, since sameness is the active ingredient.
  */
+// On the reader (the lapse row, S11b) it takes the reading light; in Settings it keeps its fixed colours.
+const readerTone = byPalette((p) => ({
+  warning: { color: p.muted },
+  sentence: { color: p.ink },
+  blank: { color: p.accent },
+  input: { color: p.accent, borderBottomColor: p.accent },
+}));
+
 export function CueEditor({ cue, onSave }: CueEditorProps) {
+  const t = readerTone(useReaderPalette());
   const current = cue ?? DEFAULT_CUE;
   const [editing, setEditing] = useState<'anchor' | 'place' | null>(null);
   const [draft, setDraft] = useState('');
@@ -67,15 +77,15 @@ export function CueEditor({ cue, onSave }: CueEditorProps) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.warning}>
+      <Text style={[styles.warning, t?.warning]}>
         Changing your cue often weakens it — sameness is what builds the habit.
       </Text>
 
-      <Text style={styles.sentence}>
+      <Text style={[styles.sentence, t?.sentence]}>
         After{' '}
         {editing === 'anchor' ? (
           <TextInput
-            style={styles.input}
+            style={[styles.input, t?.input]}
             value={draft}
             onChangeText={setDraft}
             onBlur={commitEdit}
@@ -83,14 +93,14 @@ export function CueEditor({ cue, onSave }: CueEditorProps) {
             autoFocus
           />
         ) : (
-          <Text style={styles.blank} onPress={() => startEdit('anchor')}>
+          <Text style={[styles.blank, t?.blank]} onPress={() => startEdit('anchor')}>
             {current.anchor}
           </Text>
         )}
         {',\n'}I read in{' '}
         {editing === 'place' ? (
           <TextInput
-            style={styles.input}
+            style={[styles.input, t?.input]}
             value={draft}
             onChangeText={setDraft}
             onBlur={commitEdit}
@@ -98,11 +108,11 @@ export function CueEditor({ cue, onSave }: CueEditorProps) {
             autoFocus
           />
         ) : (
-          <Text style={styles.blank} onPress={() => startEdit('place')}>
+          <Text style={[styles.blank, t?.blank]} onPress={() => startEdit('place')}>
             {current.place}
           </Text>
         )}
-        {".\n"}If I haven't by <Text style={styles.blank}>{formatHour(current.nudgeHour)}</Text>, remind me.
+        {".\n"}If I haven't by <Text style={[styles.blank, t?.blank]}>{formatHour(current.nudgeHour)}</Text>, remind me.
       </Text>
 
       <View style={styles.stepper}>

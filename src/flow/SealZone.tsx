@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
+import { useAppearance } from '../ui/Appearance';
 import { ActionButton } from '../ui/controls';
 import { fellLineLength, fellLinePath, lineAmp } from '../ui/fellLine';
 import { useHoldGesture } from '../ui/holdGesture';
@@ -75,6 +76,9 @@ export function SealZone({
   dayLabel = null,
   onLineLayout,
 }: SealZoneProps) {
+  // The reading light (S11b): the line, the pill and its label take the palette.
+  const { palette } = useAppearance();
+  const { ink, accent } = palette;
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   const [twoTapArmed, setTwoTapArmed] = useState(false);
   const ringProgress = useSharedValue(sealed ? 1 : 0);
@@ -176,13 +180,13 @@ export function SealZone({
     const holding = ringProgress.value > 0 && sealFade.value === 0;
     return {
       opacity: 1 - sealFade.value,
-      borderColor: holding ? tokens.color.thread : tokens.color.ink,
+      borderColor: holding ? accent : ink,
       transform: [{ scale: holding ? 0.985 : 1 }],
     };
-  });
+  }, [accent, ink]);
   const pillLabelStyle = useAnimatedStyle(() => ({
-    color: ringProgress.value > 0 && sealFade.value === 0 ? tokens.color.thread : tokens.color.ink,
-  }));
+    color: ringProgress.value > 0 && sealFade.value === 0 ? accent : ink,
+  }), [accent, ink]);
   const sealedStyle = useAnimatedStyle(() => ({ opacity: sealFade.value }));
 
   // Report the line's content-Y (zone y + row y + half the row) so the rail can
@@ -213,9 +217,9 @@ export function SealZone({
       >
         {/* the warp line at rest, and the weft passing along it */}
         <Svg style={styles.line} width={rowWidth} height={ROW_H} pointerEvents="none" accessible={false}>
-          <Path d={barePath} stroke={tokens.color.warp} strokeWidth={1.6} strokeOpacity={0.45} strokeLinecap="round" fill="none" />
+          <Path d={barePath} stroke={palette.edge} strokeWidth={1.6} strokeOpacity={0.45} strokeLinecap="round" fill="none" />
           <AnimatedPath
-            stroke={tokens.color.thread}
+            stroke={accent}
             strokeWidth={3}
             strokeOpacity={0.95}
             fill="none"
@@ -234,14 +238,14 @@ export function SealZone({
             accessibilityLabel="Seal today's reading"
             accessibilityState={{ disabled: !canSeal }}
           >
-            <Animated.View style={[styles.pill, pillStyle]} pointerEvents={sealed ? 'none' : 'auto'}>
+            <Animated.View style={[styles.pill, { backgroundColor: palette.paper }, pillStyle]} pointerEvents={sealed ? 'none' : 'auto'}>
               {pillBody}
             </Animated.View>
           </Pressable>
         ) : (
           <GestureDetector gesture={composed}>
             <Animated.View
-              style={[styles.pill, pillStyle, !canSeal && styles.disabled]}
+              style={[styles.pill, { backgroundColor: palette.paper }, pillStyle, !canSeal && styles.disabled]}
               accessible={false}
               pointerEvents={sealed ? 'none' : 'auto'}
             >
@@ -251,8 +255,8 @@ export function SealZone({
         )}
 
         {sealed ? (
-          <Animated.View style={[styles.sealedWrap, sealedStyle]} pointerEvents="none">
-            <Text style={styles.sealedLabel}>{typeof dayLabel === 'number' ? `Sealed · day ${dayLabel}` : 'Sealed'}</Text>
+          <Animated.View style={[styles.sealedWrap, { backgroundColor: palette.paper }, sealedStyle]} pointerEvents="none">
+            <Text style={[styles.sealedLabel, { color: accent }]}>{typeof dayLabel === 'number' ? `Sealed · day ${dayLabel}` : 'Sealed'}</Text>
           </Animated.View>
         ) : null}
       </View>
@@ -306,8 +310,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space[6],
     borderRadius: tokens.radius.pill,
     borderWidth: 1,
-    borderColor: tokens.color.ink,
-    backgroundColor: tokens.color.paper,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -318,7 +320,6 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.display,
     fontWeight: '700',
     fontSize: 14,
-    color: tokens.color.ink,
   },
   disabled: {
     opacity: 0.4,
@@ -328,14 +329,12 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: 12,
     paddingVertical: 4,
-    backgroundColor: tokens.color.paper,
   },
   sealedLabel: {
     fontFamily: tokens.font.mono,
     fontSize: 13,
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: tokens.color.thread,
   },
   twoTapLink: {
     alignSelf: 'center',

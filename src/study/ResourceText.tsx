@@ -1,12 +1,15 @@
 import { Fragment } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { tokens } from '../ui/tokens';
+import { tokens, type LightPalette } from '../ui/tokens';
 import type { ResourceBlock, ResourceInline } from './types';
 
-function Inline({ part, onOpenArticle }: { part:ResourceInline; onOpenArticle?:(id:string)=>void }) {
+// A palette recolours the text for the reading light (S11b: VerseContextSheet on the reader).
+// Omitted, the original fixed colours, for the Library's dictionary on its own paper.
+function Inline({ part, onOpenArticle, palette }: { part:ResourceInline; onOpenArticle?:(id:string)=>void; palette?:LightPalette }) {
+  const reference=[styles.reference, palette && { color:palette.muted }];
   if (typeof part === 'string') return <>{part}</>;
   if (part.t === 'em') return <Text style={styles.em}>{part.v}</Text>;
-  if (part.t === 'ref') return <Text style={styles.reference}>{part.v}</Text>;
+  if (part.t === 'ref') return <Text style={reference}>{part.v}</Text>;
   // No documented 44pt alternate route to this specific article exists
   // from inside another article's body (unlike ScriptureZone's inline
   // terms, which always resolve via VerseContextSheet's Dictionary
@@ -14,15 +17,16 @@ function Inline({ part, onOpenArticle }: { part:ResourceInline; onOpenArticle?:(
   // typed `hitSlop` in this RN version, and wrapping it in a Pressable
   // would break the surrounding inline prose flow.
   return onOpenArticle ? (
-    <Text accessibilityRole="link" accessibilityLabel={`Open dictionary article ${part.v}`} accessibilityHint="Opens another dictionary article" style={styles.link} onPress={()=>onOpenArticle(part.id)}>{part.v}</Text>
-  ) : <Text style={styles.reference}>{part.v}</Text>;
+    <Text accessibilityRole="link" accessibilityLabel={`Open dictionary article ${part.v}`} accessibilityHint="Opens another dictionary article" style={[styles.link, palette && { color:palette.accent }]} onPress={()=>onOpenArticle(part.id)}>{part.v}</Text>
+  ) : <Text style={reference}>{part.v}</Text>;
 }
 
-export function ResourceText({ content, onOpenArticle }: { content:ResourceBlock[]; onOpenArticle?:(id:string)=>void }) {
+export function ResourceText({ content, onOpenArticle, palette }: { content:ResourceBlock[]; onOpenArticle?:(id:string)=>void; palette?:LightPalette }) {
+  const ink=palette && { color:palette.ink };
   return <View style={styles.wrap}>{content.map((block,index) => {
-    if (block.t === 'omit') return <Text key={index} style={styles.omit}>{block.c.map((part,i)=><Inline key={i} part={part}/>)}</Text>;
-    const rendered=<Text style={[styles.body,block.t==='h'&&styles.heading]}>{block.c.map((part,i)=><Fragment key={i}><Inline part={part} onOpenArticle={onOpenArticle}/></Fragment>)}</Text>;
-    if(block.t==='li')return <View key={index} style={styles.listItem}><Text style={styles.bullet}>{'\u2022'}</Text>{rendered}</View>;
+    if (block.t === 'omit') return <Text key={index} style={[styles.omit, palette && { color:palette.muted }]}>{block.c.map((part,i)=><Inline key={i} part={part} palette={palette}/>)}</Text>;
+    const rendered=<Text style={[styles.body,block.t==='h'&&styles.heading,ink]}>{block.c.map((part,i)=><Fragment key={i}><Inline part={part} onOpenArticle={onOpenArticle} palette={palette}/></Fragment>)}</Text>;
+    if(block.t==='li')return <View key={index} style={styles.listItem}><Text style={[styles.bullet,ink]}>{'\u2022'}</Text>{rendered}</View>;
     return <View key={index}>{rendered}</View>;
   })}</View>;
 }

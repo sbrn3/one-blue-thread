@@ -639,7 +639,9 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).toMatch(/\{ribbon \? \(/);
     expect(root).toMatch(/const ribbon = nav\.review === null/);
     expect(root).toMatch(/SafeAreaInsetsContext\.Provider/);
-    expect(root).toMatch(/<StatusBar style=\{nav\.review \? 'light' : 'dark'\}/);
+    // S11b: light icons for the review, and for the reader under Night (test/appearancePalette.test.ts).
+    expect(root).toMatch(/<ReaderStatusBar review=\{nav\.review !== null\}/);
+    expect(root).toMatch(/<StatusBar style=\{review \|\| \(reading && resolved === 'night'\) \? 'light' : 'dark'\} \/>/);
     expect(root).toMatch(/<BookShelf[\s\S]*CANON|CANON[\s\S]*<BookShelf/);
   });
 

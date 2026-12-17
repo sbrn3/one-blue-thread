@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Cloth } from '../ui/Cloth';
 import { dyeFor } from '../ui/dye';
 import { bookName } from '../text/canon';
+import { useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import {
   boltHeight,
@@ -53,15 +54,19 @@ export function WeaveZone({ book, chapterCount, sealed, streak, compact = false,
   const width = clothWidthFor(zoneWidth, compact);
   const days = sealed.length;
   const read = sealed.filter(Boolean).length;
+  // On the reader the bolt's words take the reading light (S11b); the Knot's
+  // compact bolt stands on fixed paper and keeps its fixed colours.
+  const palette = useReaderPalette();
+  const muted = palette && { color: palette.muted };
 
   return (
     <View style={[styles.zone, compact && styles.zoneCompact]} onLayout={(e) => setMeasured(e.nativeEvent.layout.width)}>
       <View style={styles.headerRow}>
-        <Text style={styles.label}>
+        <Text style={[styles.label, muted]}>
           {bookName(book)} · {chapterCount} {chapterCount === 1 ? 'chapter' : 'chapters'}
         </Text>
         {streak != null && (
-          <Text style={styles.streak}>
+          <Text style={[styles.streak, palette && { color: palette.accent }]}>
             {streak} day{streak === 1 ? '' : 's'}
           </Text>
         )}
@@ -78,7 +83,7 @@ export function WeaveZone({ book, chapterCount, sealed, streak, compact = false,
           />
         )}
       </View>
-      <Text style={styles.caption}>
+      <Text style={[styles.caption, muted]}>
         {read} of {days} day{days === 1 ? '' : 's'} woven
       </Text>
     </View>

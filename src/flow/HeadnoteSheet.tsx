@@ -5,6 +5,7 @@ import { headnoteRange } from '../headnote';
 import { PassagePicker } from '../knot/PassagePicker';
 import type { TextProvider } from '../text/provider';
 import { HeadnoteEditor } from '../ui/HeadnoteEditor';
+import { ReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 
 export interface NarrowedRange {
@@ -72,48 +73,52 @@ export function HeadnoteSheet({ visible, heading, passageLabel, initialText, tex
 
   return (
     <Modal visible={visible} transparent animationType={reducedMotion ? 'none' : tokens.motion.sheet} onShow={focusClose} onRequestClose={picking ? () => setPicking(false) : onClose}>
-      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <View style={[styles.sheet, picking && styles.sheetTall]} accessibilityViewIsModal>
-          <View style={styles.head}>
-            <Text accessibilityRole="header" style={styles.title}>
-              {heading}
-            </Text>
-            <Pressable ref={closeRef} accessibilityRole="button" accessibilityLabel="Close without saving" style={styles.control} onPress={onClose}>
-              <Text style={styles.controlText}>Close</Text>
-            </Pressable>
-          </View>
-          {visible && picking && narrowable ? (
-            <View style={styles.picker}>
-              <PassagePicker
-                mode="headnote"
-                text={text}
-                initial={narrowed ? { book: narrowable.book, chapter: narrowed.chapter, start: narrowed.start, end: narrowed.end } : narrowable}
-                onConfirm={(ref) => {
-                  setNarrowed({ chapter: ref.chapter, start: ref.verseStart, end: ref.verseEnd });
-                  setPicking(false);
-                }}
-                onCancel={() => setPicking(false)}
-              />
+      {/* S11b: the sheet, its editor and the passage picker stay on their fixed paper
+          in every reading light, so its controls take their fixed colours too. */}
+      <ReaderPalette.Provider value={null}>
+        <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <View style={[styles.sheet, picking && styles.sheetTall]} accessibilityViewIsModal>
+            <View style={styles.head}>
+              <Text accessibilityRole="header" style={styles.title}>
+                {heading}
+              </Text>
+              <Pressable ref={closeRef} accessibilityRole="button" accessibilityLabel="Close without saving" style={styles.control} onPress={onClose}>
+                <Text style={styles.controlText}>Close</Text>
+              </Pressable>
             </View>
-          ) : (
-            <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-              {visible && (
-                <HeadnoteEditor
-                  key={openKey}
-                  heading={heading}
-                  passageLabel={label}
-                  initialText={draft}
-                  onTextChange={setDraft}
-                  onSave={(words) => onSave(words, narrowed)}
-                  onDelete={onDelete}
-                  onChooseVerses={narrowable ? () => setPicking(true) : undefined}
-                  onWholePassage={showWhole ? () => setNarrowed(null) : undefined}
+            {visible && picking && narrowable ? (
+              <View style={styles.picker}>
+                <PassagePicker
+                  mode="headnote"
+                  text={text}
+                  initial={narrowed ? { book: narrowable.book, chapter: narrowed.chapter, start: narrowed.start, end: narrowed.end } : narrowable}
+                  onConfirm={(ref) => {
+                    setNarrowed({ chapter: ref.chapter, start: ref.verseStart, end: ref.verseEnd });
+                    setPicking(false);
+                  }}
+                  onCancel={() => setPicking(false)}
                 />
-              )}
-            </ScrollView>
-          )}
-        </View>
-      </KeyboardAvoidingView>
+              </View>
+            ) : (
+              <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+                {visible && (
+                  <HeadnoteEditor
+                    key={openKey}
+                    heading={heading}
+                    passageLabel={label}
+                    initialText={draft}
+                    onTextChange={setDraft}
+                    onSave={(words) => onSave(words, narrowed)}
+                    onDelete={onDelete}
+                    onChooseVerses={narrowable ? () => setPicking(true) : undefined}
+                    onWholePassage={showWhole ? () => setNarrowed(null) : undefined}
+                  />
+                )}
+              </ScrollView>
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      </ReaderPalette.Provider>
     </Modal>
   );
 }

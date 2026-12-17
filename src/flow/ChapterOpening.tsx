@@ -74,6 +74,8 @@ export function ChapterOpening({
 }: ChapterOpeningProps) {
   const long = `${title} ${numeral}`.length > LONG_TITLE;
   const night = light === 'night';
+  // Every line and glyph takes the reading light's palette (S11b), so Night is legible.
+  const p = tokens.light.palette[light];
   return (
     <View>
       <View style={styles.topRow}>
@@ -84,18 +86,18 @@ export function ChapterOpening({
           style={styles.dateButton}
         >
           <View style={styles.dateRow}>
-            <Glyph d={night ? MOON : SUN} sun={!night} color={tokens.color.initial} size={20} />
-            <Text style={styles.date}>{dateLabel}</Text>
+            <Glyph d={night ? MOON : SUN} sun={!night} color={p.initial} size={20} />
+            <Text style={[styles.date, { color: p.ink }]}>{dateLabel}</Text>
           </View>
         </IconButton>
         <View style={styles.actions}>
           <IconButton accessibilityLabel="Text size" onPress={onTextSize}>
-            <Text style={styles.textSize} accessibilityElementsHidden importantForAccessibility="no">
+            <Text style={[styles.textSize, { color: p.ink }]} accessibilityElementsHidden importantForAccessibility="no">
               Aa
             </Text>
           </IconButton>
           <IconButton accessibilityLabel="Settings" onPress={onSettings}>
-            <Glyph d={GEAR} color={tokens.color.ink} />
+            <Glyph d={GEAR} color={p.ink} />
           </IconButton>
         </View>
       </View>
@@ -107,16 +109,16 @@ export function ChapterOpening({
           style={styles.titleButton}
         >
           <View style={styles.titleLine}>
-            <Text style={[styles.title, long && styles.titleLong]} accessibilityRole="header">
-              <Text style={styles.titleName}>{title}</Text> <Text style={styles.numeral}>{numeral}</Text>
+            <Text style={[styles.title, long && styles.titleLong, { color: p.ink }]} accessibilityRole="header">
+              <Text style={styles.titleName}>{title}</Text> <Text style={{ color: p.initial }}>{numeral}</Text>
             </Text>
-            <Glyph d={DOWN} color={tokens.color.ink} size={18} />
+            <Glyph d={DOWN} color={p.ink} size={18} />
           </View>
         </IconButton>
         <IconButton accessibilityLabel={`Translation: ${translationName}`} onPress={onTranslation}>
           <View style={styles.translationRow}>
-            <Text style={styles.translation}>{translation}</Text>
-            <Glyph d={DOWN} color={tokens.color.thread} size={14} />
+            <Text style={[styles.translation, { color: p.accent }]}>{translation}</Text>
+            <Glyph d={DOWN} color={p.accent} size={14} />
           </View>
         </IconButton>
       </View>
@@ -142,7 +144,6 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.display,
     fontWeight: '600',
     fontSize: 15,
-    color: tokens.color.ink,
     flexShrink: 1,
   },
   actions: { flexDirection: 'row', alignItems: 'center' },
@@ -150,7 +151,6 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.scriptureItalic,
     fontSize: 24,
     lineHeight: 28,
-    color: tokens.color.ink,
   },
   titleRow: {
     flexDirection: 'row',
@@ -169,18 +169,15 @@ const styles = StyleSheet.create({
     fontSize: 58,
     lineHeight: 64,
     letterSpacing: -1.5,
-    color: tokens.color.ink,
   },
   titleLong: { fontSize: 40, lineHeight: 46, letterSpacing: -1 },
   titleName: { fontFamily: tokens.font.scriptureItalic },
-  numeral: { color: tokens.color.initial },
   translationRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
   translation: {
     fontFamily: tokens.font.display,
     fontWeight: '700',
     fontSize: 13,
     letterSpacing: 1,
-    color: tokens.color.thread,
   },
   // Full bleed: the engraving runs through the Page body's gutter to both edges.
   plate: {
