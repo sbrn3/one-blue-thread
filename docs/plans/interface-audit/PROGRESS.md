@@ -11,6 +11,7 @@ S00 planning | files 3 | focused documentation checks passed | suite not run | t
 Approved by the owner 2026-12-17 for orchestrated execution (see orchestration.md). Append one line per completed or blocked session using the format below.
 
 S00 done | files orchestration.md, edition/index.cjs, edition/index/ | scheduler on Hermes 1.0.0 identical to Node | suite 662 pass | types pass | gap no device or visual checks (owner decision), Metro exports map unproven until S04
+S01 done | files 7 | scheduler+boundaries+leitner 21/21 | suite 672 pass | types pass | gap srs-kit is BSD-3-Clause (recorded); Hermes via Metro unproven until S04
 
 `SNN status | files N | focused result | suite result | types result | gap …`
 
