@@ -1,42 +1,86 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useEffect } from 'react';
+import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActionButton } from './controls';
 import { tokens } from './tokens';
+
+export type FeedbackKind = 'pending' | 'empty' | 'error';
+
+interface FeedbackStateProps {
+  kind: FeedbackKind;
+  /** What is happening or what happened, in plain words. */
+  title: string;
+  /** Calm, already-allowlisted copy — never raw error text/stack traces. */
+  message?: string;
+  /** The way forward: Retry for an error, the next step for an empty state. */
+  action?: { label: string; onPress: () => void; busy?: boolean };
+  /**
+   * The context the state belongs to (the search query, the unsaved form) stays
+   * on screen above it, so a retry never costs the reader what they typed.
+   */
+  children?: ReactNode;
+  /** Fill the page (the root fallback) or sit inline among other content. */
+  fill?: boolean;
+  style?: StyleProp<ViewStyle>;
+}
+
+/**
+ * Pending, empty and failed states, one primitive (docs/plans/interface-audit
+ * S02). Each is told apart by its words and a mark (spinner, or none), never
+ * by colour alone. The outcome is announced once when the kind or title
+ * changes. Presentational only — no database/service import, so it can render
+ * even when the thing that failed was constructing those services.
+ */
+export function FeedbackState({ kind, title, message, action, children, fill = false, style }: FeedbackStateProps) {
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(message ? `${title}. ${message}` : title);
+  }, [kind, title, message]);
+
+  return (
+    <View style={[fill ? styles.fill : styles.inline, style]}>
+      {children}
+      <View style={styles.state} accessibilityRole={kind === 'error' ? 'alert' : 'summary'}>
+        {kind === 'pending' ? <ActivityIndicator size="small" color={tokens.color.thread} /> : null}
+        <Text style={styles.title}>{title}</Text>
+        {message ? <Text style={styles.message}>{message}</Text> : null}
+        {action ? (
+          <ActionButton
+            label={action.label}
+            onPress={action.onPress}
+            busy={action.busy}
+            variant={kind === 'error' ? 'primary' : 'secondary'}
+            style={styles.action}
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+}
 
 interface ErrorStateProps {
   /** Calm, already-allowlisted copy — never raw error text/stack traces. */
   message: string;
   onRetry: () => void;
+  title?: string;
 }
 
-/**
- * The root-level "no route is blank" fallback (docs/plans/app-quality-foundations).
- * Presentational only — no database/service import, so it can render even
- * when the thing that failed was constructing those services.
- */
-export function ErrorState({ message, onRetry }: ErrorStateProps) {
-  return (
-    <View style={styles.wrap} accessibilityRole="alert">
-      <Text style={styles.title}>Couldn’t load today’s reading</Text>
-      <Text style={styles.message}>{message}</Text>
-      <Pressable
-        onPress={onRetry}
-        style={({ pressed }) => [styles.retry, pressed && styles.retryPressed]}
-        accessibilityRole="button"
-        accessibilityLabel="Retry"
-      >
-        <Text style={styles.retryLabel}>Retry</Text>
-      </Pressable>
-    </View>
-  );
+/** The root-level "no route is blank" fallback (docs/plans/app-quality-foundations). */
+export function ErrorState({ message, onRetry, title = 'Couldn’t load today’s reading' }: ErrorStateProps) {
+  return <FeedbackState kind="error" fill title={title} message={message} action={{ label: 'Retry', onPress: onRetry }} />;
 }
 
 const styles = StyleSheet.create({
-  wrap: {
+  fill: {
     flex: 1,
-    alignItems: 'center',
     justifyContent: 'center',
-    padding: 32,
-    gap: 14,
+    padding: tokens.space[8],
     backgroundColor: tokens.color.paper,
+  },
+  inline: {
+    paddingVertical: tokens.space[6],
+  },
+  state: {
+    alignItems: 'center',
+    gap: tokens.space[3],
   },
   title: {
     fontFamily: tokens.font.display,
@@ -51,23 +95,7 @@ const styles = StyleSheet.create({
     color: tokens.color.ink60,
     textAlign: 'center',
   },
-  retry: {
-    marginTop: 8,
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 10,
-    backgroundColor: tokens.color.thread,
-  },
-  retryPressed: {
-    opacity: 0.85,
-  },
-  retryLabel: {
-    fontFamily: tokens.font.display,
-    fontWeight: '700',
-    fontSize: 15,
-    color: tokens.color.paper,
+  action: {
+    marginTop: tokens.space[2],
   },
 });

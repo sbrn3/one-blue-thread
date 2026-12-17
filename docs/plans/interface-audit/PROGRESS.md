@@ -12,6 +12,7 @@ Approved by the owner 2026-12-17 for orchestrated execution (see orchestration.m
 
 S00 done | files orchestration.md, edition/index.cjs, edition/index/ | scheduler on Hermes 1.0.0 identical to Node | suite 662 pass | types pass | gap no device or visual checks (owner decision), Metro exports map unproven until S04
 S01 done | files 7 | scheduler+boundaries+leitner 21/21 | suite 672 pass | types pass | gap srs-kit is BSD-3-Clause (recorded); Hermes via Metro unproven until S04
+S02 done | files 8 + brand-voice inventory line (orchestrator) | focused 125 pass | suite 765 pass | types pass | gap added edge token (mockup border <3:1 at dawn/dusk); focus, TalkBack, 200% text not device-checked
 
 `SNN status | files N | focused result | suite result | types result | gap …`
 

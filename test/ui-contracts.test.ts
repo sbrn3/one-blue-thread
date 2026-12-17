@@ -74,7 +74,6 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/study/VerseContextSheet.tsx',
   'src/ui/BookPicker.tsx',
   'src/ui/Contents.tsx', // each row is 48pt tall (minHeight 48)
-  'src/ui/FeedbackState.tsx',
   'src/ui/HeadnoteEditor.tsx', // links and Delete at tokens.control.minTarget; the field is multi-line
   'src/ui/KeyGuide.tsx', // the signup link sits at tokens.control.minTarget
   'src/ui/LaunchWeave.tsx',
@@ -207,6 +206,110 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
         ).toBe(false);
       }
     }
+  });
+});
+
+// docs/plans/interface-audit S02 — the shared page and controls. Source-walking
+// approximations (the suite has no renderer, AGENTS.md); the device checks the
+// plan names are recorded as gaps instead.
+describe('edition primitives (interface-audit S02)', () => {
+  const ui = (name: string) => codeOf(join(SRC, 'ui', name));
+  const PRIMITIVES = ['Page.tsx', 'controls.tsx', 'Sheet.tsx', 'FeedbackState.tsx'];
+
+  it('the shared primitives carry no colour literals; every colour comes from tokens', () => {
+    for (const name of PRIMITIVES) {
+      const code = ui(name);
+      expect(code, `${name} has a hex colour literal`).not.toMatch(/['"]#[0-9a-f]{3,8}['"]/i);
+      expect(code, `${name} has an rgba literal`).not.toMatch(/rgba?\(/i);
+    }
+  });
+
+  it('Page exports Page, PageHeader and ActionBar and is the one safe-area owner', () => {
+    const page = ui('Page.tsx');
+    for (const name of ['Page', 'PageHeader', 'ActionBar']) expect(page).toMatch(new RegExp(`export function ${name}\\b`));
+    expect(page.match(/useSafeAreaInsets\(\)/g)).toHaveLength(1);
+  });
+
+  it('Page avoids the keyboard and keeps its fixed controls outside the scrolling body', () => {
+    const page = ui('Page.tsx');
+    expect(page).toMatch(/<KeyboardAvoidingView/);
+    expect(page).toMatch(/<ScrollView/);
+    expect(page).toMatch(/maxWidth: tokens\.reading\.measure/);
+    const scrollClose = page.indexOf('</ScrollView>');
+    const footer = page.indexOf('{footer}');
+    expect(scrollClose).toBeGreaterThan(-1);
+    expect(footer, 'the footer renders after the scroll body closes').toBeGreaterThan(scrollClose);
+  });
+
+  it('the page header is an accessible header with a labelled Back target and a focus ref', () => {
+    const page = ui('Page.tsx');
+    expect(page).toMatch(/accessibilityRole="header"/);
+    expect(page).toMatch(/backLabel = 'Back'/);
+    expect(page).toMatch(/export function focusOn\b/);
+    expect(page).toMatch(/export function useFocusReturn\b/);
+  });
+
+  it('controls grow with their text: no clipped labels and no fixed heights', () => {
+    const controls = ui('controls.tsx');
+    expect(controls).not.toMatch(/numberOfLines/);
+    expect(controls).not.toMatch(/\bheight:\s*\d/);
+  });
+
+  it('every pressable control keeps the 44 pt floor and shows focus', () => {
+    const controls = ui('controls.tsx');
+    const pressables = controls.match(/<Pressable[\s>]/g) ?? [];
+    // ActionButton, ChoiceChip, IconButton, RuledRow.
+    expect(pressables.length).toBeGreaterThanOrEqual(4);
+    expect((controls.match(/minHeight: tokens\.control\.minTarget/g) ?? []).length).toBeGreaterThanOrEqual(pressables.length);
+    expect((controls.match(/onFocus=\{ring\.onFocus\}/g) ?? []).length).toBe(pressables.length);
+    expect(controls).toMatch(/outlineColor: tokens\.color\.focus/);
+  });
+
+  it('controls supply a ruled row and a labelled field, and selection or error is never colour alone', () => {
+    const controls = ui('controls.tsx');
+    expect(controls).toMatch(/export function RuledRow\b/);
+    expect(controls).toMatch(/export function LabelledField\b/);
+    // Selected chips draw a check mark, errors are written out, busy shows a spinner.
+    expect(controls).toMatch(/selected && <Check/);
+    expect(controls).toMatch(/\{error \? <Text/);
+    expect(controls).toMatch(/busy \? <ActivityIndicator/);
+  });
+
+  it('Sheet ignores hardware Back while it is falling away, owns a gesture root and hides the background', () => {
+    const sheet = ui('Sheet.tsx');
+    expect(sheet).toMatch(/if \(!visible\) return;/);
+    expect(sheet).toMatch(/<GestureHandlerRootView/);
+    expect(sheet.indexOf('<GestureHandlerRootView')).toBeGreaterThan(sheet.indexOf('<Modal'));
+    expect(sheet).toMatch(/accessibilityViewIsModal/);
+    expect(sheet.match(/<Modal[\s>]/g)).toHaveLength(1);
+  });
+
+  it('Sheet moves focus in on show and back to the opener once it has gone', () => {
+    const sheet = ui('Sheet.tsx');
+    expect(sheet).toMatch(/initialFocusRef/);
+    expect(sheet).toMatch(/returnFocusRef/);
+    expect(sheet).toMatch(/focusOn\(/);
+  });
+
+  it('FeedbackState covers pending, empty and error, announces the outcome and keeps context', () => {
+    const fb = ui('FeedbackState.tsx');
+    expect(fb).toMatch(/export function FeedbackState\b/);
+    expect(fb).toMatch(/export function ErrorState\b/);
+    expect(fb).toMatch(/'pending' \| 'empty' \| 'error'/);
+    expect(fb).toMatch(/announceForAccessibility/);
+    // Announced once per new outcome, not again on every render.
+    expect(fb).toMatch(/\[kind, title, message\]\)/);
+    expect(fb).toMatch(/\{children\}/);
+    expect(fb, 'retry reuses ActionButton, not a raw Pressable').not.toMatch(RAW_INTERACTIVE);
+  });
+
+  it('the local reduce-motion preference defaults to off and combines with the OS setting', () => {
+    const motion = ui('motion.ts');
+    expect(motion).toMatch(/createContext\(false\)/);
+    expect(motion).toMatch(/export const MotionPreference\b/);
+    expect(motion).toMatch(/const reduced = osReduced \|\| localReduced;/);
+    // Under reduction an animation is replaced by its final pose, not a 0 ms tween.
+    expect(motion).toMatch(/reduced \? target : withTiming/);
   });
 });
 
