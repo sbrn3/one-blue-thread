@@ -17,6 +17,7 @@ S03 done | files 5 | focused 64 pass | suite 780 pass | types pass | gap lace, f
 S04 done | files 8 | focused 72 pass | suite 788 pass | types pass | checkpoint: android export ok (20 MB hbc, harness folded out of release); Metro resolves ts-fsrs+srs-kit and repo hermesc compiles adapter bundle | Metro-built adapter ran on Hermes 1.0.0: preview==grade, learn→review, lapse→relearning 10 min, 0 random calls, final due identical to Node | gap Library tabs/search, night review ground not built
 S05 done | files 6 | focused 67 pass | suite 804 pass | types pass | gap empty licensed chapter now falls through to labelled WEB; ranges complete if both ends present (NIV/ESV omit verses); Flow/ChapterViewer/MemoryModal still on getChapter until S09/S11/S13
 S06 done | files 11 + headnote.test format-1 fix (orchestrator) | focused 143 pass | suite 866 pass | types pass | review: v1 restore imported before activation, pre-edition write not atomic, both fixed | gap nativeIo pre-edition slot not device-tested; full reset also clears pre-edition slot
+S05b fix | files 4 + 30 s timeouts on 3 heavy tests (orchestrator) | suite 869 pass x3 | types pass | range ends skipped mid-chapter (Mt 17:21) now resolve in licensed text; FeedbackState announces errors once | gap a translation omitting a chapter's last verse still gets the WEB offer
 
 `SNN status | files N | focused result | suite result | types result | gap …`
 

@@ -84,8 +84,9 @@ export type PassageResult = PassageOk | PassageUnavailable;
 
 /**
  * One complete verse range from one translation. The range is complete
- * when the serving chapter holds both requested end verses; interior gaps
- * are allowed because licensed translations omit some verses by design.
+ * when the serving chapter has verses at or beyond both ends of it; a number
+ * skipped inside the chapter is allowed, even at an end of the range,
+ * because licensed translations omit some verses by design.
  * `floor` is consulted only to build a whole-range offer.
  */
 export async function resolvePassage(
@@ -121,8 +122,14 @@ async function attemptPassage(
   if (verses.length === 0) {
     return { status: 'incomplete', reason: 'empty', source: chapter.source, message: `No verses in ${ref}`, offer: null };
   }
-  const has = (n: number) => verses.some((v) => v.verse === n);
-  if (!has(fromVerse) || !has(toVerse)) {
+  // A verse number the chapter skips while holding verses on both sides of
+  // it is a deliberate omission (NIV/ESV print no Matthew 17:21). Missing
+  // with nothing beyond it, or nothing before it, means truncated text.
+  const nums = chapter.verses.map((v) => v.verse);
+  const first = Math.min(...nums);
+  const last = Math.max(...nums);
+  const truncated = fromVerse < first || toVerse > last;
+  if (truncated) {
     return { status: 'incomplete', reason: 'hole', source: chapter.source, message: `Incomplete ${ref}`, offer: null };
   }
   return { status: 'ok', chapter, verses };

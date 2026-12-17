@@ -32,13 +32,16 @@ interface FeedbackStateProps {
  */
 export function FeedbackState({ kind, title, message, action, children, fill = false, style }: FeedbackStateProps) {
   useEffect(() => {
+    // Pending is transient and stays silent; empty and error are announced
+    // here and only here (no alert role as well, which would say it twice).
+    if (kind === 'pending') return;
     AccessibilityInfo.announceForAccessibility(message ? `${title}. ${message}` : title);
   }, [kind, title, message]);
 
   return (
     <View style={[fill ? styles.fill : styles.inline, style]}>
       {children}
-      <View style={styles.state} accessibilityRole={kind === 'error' ? 'alert' : 'summary'}>
+      <View style={styles.state} accessibilityRole="summary">
         {kind === 'pending' ? <ActivityIndicator size="small" color={tokens.color.thread} /> : null}
         <Text style={styles.title}>{title}</Text>
         {message ? <Text style={styles.message}>{message}</Text> : null}

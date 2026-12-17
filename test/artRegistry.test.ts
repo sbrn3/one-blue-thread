@@ -147,7 +147,7 @@ describe('light', () => {
 });
 
 describe('geometry', () => {
-  it('is keyed by reference: the same paths on any date, with no unseeded randomness', () => {
+  it('is keyed by reference: the same paths on any date, with no unseeded randomness', { timeout: 30_000 }, () => {
     const random = vi.spyOn(Math, 'random').mockImplementation(() => {
       throw new Error('Math.random');
     });
@@ -178,7 +178,7 @@ describe('geometry', () => {
     }
   });
 
-  it('bounds the path count and never emits a non-finite coordinate', () => {
+  it('bounds the path count and never emits a non-finite coordinate', { timeout: 30_000 }, () => {
     const arts: [string, Art][] = [
       ...SCENES.flatMap((s): [string, Art][] => [
         [s, landscapePaths(s)],

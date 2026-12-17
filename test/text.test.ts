@@ -31,7 +31,7 @@ describe('bundled WEB data (W2)', () => {
     for (const b of CANON) expect(web.books[b.id], b.id).toBeDefined();
   });
 
-  it('every chapter in the canon renders (non-empty verses, positive numbers)', async () => {
+  it('every chapter in the canon renders (non-empty verses, positive numbers)', { timeout: 30_000 }, async () => {
     const p = new BundledProvider(web);
     for (const b of CANON) {
       const chapters = web.books[b.id];
@@ -317,6 +317,30 @@ describe('resolvePassage — one complete range in one translation (S05)', () =>
     expect(r.reason).toBe('hole');
     expect(r.offer?.chapter.source).toBe('unlabelled');
     expect(r.offer?.verses.map((v) => v.text)).toEqual(['WEB 1:1', 'WEB 1:2', 'WEB 1:3']);
+  });
+
+  // Matthew 17 without verse 21, as NIV and ESV print it (an omission, not a fault).
+  const withoutV21 = [...Array.from({ length: 20 }, (_, i) => i + 1), 22, 23, 24, 25, 26, 27];
+
+  it('a range ending on an omitted verse resolves in the licensed translation', async () => {
+    const r = await resolvePassage(plainProvider('NIV', LICENSED_NOTICE, withoutV21), 'matthew', 17, 19, 21);
+    expect(r.status).toBe('ok');
+    if (r.status === 'ok') expect(r.verses.map((v) => v.verse)).toEqual([19, 20]);
+  });
+
+  it('a range starting on an omitted verse resolves in the licensed translation', async () => {
+    const r = await resolvePassage(plainProvider('NIV', LICENSED_NOTICE, withoutV21), 'matthew', 17, 21, 23);
+    expect(r.status).toBe('ok');
+    if (r.status === 'ok') expect(r.verses.map((v) => v.verse)).toEqual([22, 23]);
+  });
+
+  it('a truncated chapter still fails as a hole', async () => {
+    const truncated = Array.from({ length: 20 }, (_, i) => i + 1); // stops at 20 of 27
+    const r = await resolvePassage(plainProvider('NIV', LICENSED_NOTICE, truncated), 'matthew', 17, 19, 22);
+    expect(r).toMatchObject({ status: 'incomplete', reason: 'hole' });
+    const late = Array.from({ length: 20 }, (_, i) => i + 8); // starts at 8
+    const head = await resolvePassage(plainProvider('NIV', LICENSED_NOTICE, late), 'matthew', 17, 6, 9);
+    expect(head).toMatchObject({ status: 'incomplete', reason: 'hole' });
   });
 
   it('an unreachable chain reports failure, and a retry once the licensed text returns is NIV again', async () => {
