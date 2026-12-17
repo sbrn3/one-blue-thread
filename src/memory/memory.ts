@@ -3,11 +3,12 @@ import { meta } from '../log/log';
 import type { Log } from '../log/log';
 import { logicalDate } from '../log/time';
 import type { Grade, Passage, ReviewCardRow } from '../log/types';
-import { allocateReviewCardId, reviewsInitialised } from './importLegacy';
+import { toCloze } from './cloze';
+import { allocateReviewCardId, importLegacy, reviewsInitialised } from './importLegacy';
 import { DAILY_RECALL_CAP, MAX_RECALL_CAP, reschedule } from './leitner';
 import { effectiveRung, nextRung } from './ladder';
-import { clockDay, recallBatchSize, type ReviewClock } from './queue';
-import { admitCard } from './reviewPolicy';
+import { cardKind, clockDay, eligibility, recallBatchSize, type Eligibility, type QueueKind, type ReviewClock } from './queue';
+import { admitCard, type Presentation } from './reviewPolicy';
 import {
   appendHistory,
   cardForPassage,
@@ -22,6 +23,21 @@ import {
 export type PassageResult =
   | { ok: true; id: number }
   | { ok: false; reason: 'duplicate' | 'invalid' | 'missing' };
+
+/** One learned passage as Browse shows it: its card, and where that card stands now. */
+export interface BrowseEntry {
+  passage: Passage;
+  /** Null only before activation, or for a passage whose card is missing. */
+  card: ReviewCardRow | null;
+  kind: QueueKind | null;
+  eligibility: Eligibility | null;
+}
+
+/**
+ * Picker saves that were later marked while reading (meta, a JSON id list).
+ * Unmarking one puts it back in Later as a picker save instead of deleting it.
+ */
+const MARKED_SAVES_KEY = 'later_marked_saves';
 
 export interface PassageRef {
   book: string;
@@ -42,10 +58,18 @@ export class Memory {
   /** A tap while reading. No text is stored — only the reference. */
   markCandidate(r: PassageRef, now: () => number = Date.now): void {
     // Already marked, or already being learned: nothing new to mark.
-    const existing = this.db.get<{ id:number }>(
-      `SELECT id FROM passages WHERE book = ? AND chapter = ? AND verse_start = ? AND verse_end = ?`,
+    const existing = this.db.get<{ id: number; source: string | null; promoted_at: number | null }>(
+      `SELECT id, source, promoted_at FROM passages WHERE book = ? AND chapter = ? AND verse_start = ? AND verse_end = ?`,
       [r.book, r.chapter, r.verseStart, r.verseEnd],
     );
+    if (existing && existing.promoted_at === null && existing.source === 'added') {
+      // Saved from the picker, now marked while reading: from here it is a real
+      // mark, and it remembers it was saved, so an unmark returns it to Later.
+      this.db.run('UPDATE passages SET source = NULL, marked_at = ? WHERE id = ?', [now(), existing.id]);
+      this.setMarkedSaves([...this.markedSaves(), existing.id]);
+      this.log.write({ type: 'candidate_marked', book: r.book, chapter: r.chapter });
+      return;
+    }
     if (existing) return;
     this.db.run(
       `INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box)
@@ -62,11 +86,44 @@ export class Memory {
    * decision made at book-end and is never touched here.
    */
   unmarkCandidate(r: PassageRef): void {
-    this.db.run(
-      `DELETE FROM passages
-         WHERE book = ? AND chapter = ? AND verse_start = ? AND verse_end = ? AND promoted_at IS NULL`,
+    const rows = this.db.all<{ id: number }>(
+      `SELECT id FROM passages
+         WHERE book = ? AND chapter = ? AND verse_start = ? AND verse_end = ? AND promoted_at IS NULL AND source IS NULL`,
       [r.book, r.chapter, r.verseStart, r.verseEnd],
     );
+    for (const { id } of rows) this.unmarkOne(id);
+  }
+
+  /** Deletes a reading mark, or returns a once-saved one to Later as a picker save. */
+  private unmarkOne(id: number): void {
+    const saves = this.markedSaves();
+    if (saves.includes(id)) {
+      this.db.run("UPDATE passages SET source = 'added' WHERE id = ? AND promoted_at IS NULL", [id]);
+      this.setMarkedSaves(saves.filter((x) => x !== id));
+      return;
+    }
+    this.db.run('DELETE FROM passages WHERE id = ? AND promoted_at IS NULL AND source IS NULL', [id]);
+  }
+
+  private markedSaves(): number[] {
+    try {
+      const raw: unknown = JSON.parse(meta.get(this.db, MARKED_SAVES_KEY) ?? '[]');
+      return Array.isArray(raw) ? raw.filter((x): x is number => Number.isInteger(x)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private setMarkedSaves(ids: number[]): void {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0 && meta.get(this.db, MARKED_SAVES_KEY) === null) return;
+    meta.set(this.db, MARKED_SAVES_KEY, JSON.stringify(unique));
+  }
+
+  /** A row that is learned or gone is no longer a once-saved mark. */
+  private forgetMarkedSave(id: number): void {
+    const saves = this.markedSaves();
+    if (saves.includes(id)) this.setMarkedSaves(saves.filter((x) => x !== id));
   }
 
   /**
@@ -103,19 +160,22 @@ export class Memory {
 
   candidates(book: string): Passage[] {
     return this.db.all<Passage>(
-      'SELECT * FROM passages WHERE book = ? AND promoted_at IS NULL ORDER BY marked_at DESC',
+      'SELECT * FROM passages WHERE book = ? AND promoted_at IS NULL AND source IS NULL ORDER BY marked_at DESC',
       [book],
     );
   }
 
   /** Removes exactly one unpromoted candidate, including in databases that predate de-duplication. */
   unmarkCandidateById(id: number): void {
-    this.db.run('DELETE FROM passages WHERE id = ? AND promoted_at IS NULL', [id]);
+    const row = this.db.get<{ source: string | null }>('SELECT source FROM passages WHERE id = ? AND promoted_at IS NULL', [id]);
+    if (!row) return;
+    if (row.source === null && this.markedSaves().includes(id)) this.unmarkOne(id);
+    else this.db.run('DELETE FROM passages WHERE id = ? AND promoted_at IS NULL', [id]);
   }
 
   candidatesForChapter(book: string, chapter: number): Passage[] {
     return this.db.all<Passage>(
-      'SELECT * FROM passages WHERE book = ? AND chapter = ? AND promoted_at IS NULL ORDER BY verse_start, verse_end, marked_at',
+      'SELECT * FROM passages WHERE book = ? AND chapter = ? AND promoted_at IS NULL AND source IS NULL ORDER BY verse_start, verse_end, marked_at',
       [book, chapter],
     );
   }
@@ -138,11 +198,66 @@ export class Memory {
     );
   }
 
+  /** Browse: every learned passage with its card and its eligibility at `clock`. Reads only. */
+  browse(clock: ReviewClock = { now: Date.now() }): BrowseEntry[] {
+    return this.db
+      .all<Passage>('SELECT * FROM passages WHERE promoted_at IS NOT NULL ORDER BY book, chapter, verse_start, id')
+      .map((passage) => {
+        const card = cardForPassage(this.db, passage.id) ?? null;
+        return {
+          passage,
+          card,
+          kind: card ? cardKind(card) : null,
+          eligibility: card ? eligibility(card, clock) : null,
+        };
+      });
+  }
+
   /** Verses marked while reading and not yet learned, newest first. */
   marked(): Passage[] {
     return this.db.all<Passage>(
       'SELECT * FROM passages WHERE promoted_at IS NULL AND source IS NULL ORDER BY marked_at DESC, id DESC',
     );
+  }
+
+  /**
+   * Later: everything waiting to be learned, reading marks and picker saves
+   * alike, newest first. Neither has a card until it is started.
+   */
+  later(): Passage[] {
+    return this.db.all<Passage>(
+      'SELECT * FROM passages WHERE promoted_at IS NULL ORDER BY marked_at DESC, id DESC',
+    );
+  }
+
+  /**
+   * The picker's "Save for later": an unscheduled passage with source
+   * 'added'. Not an E4 mark (marksPerChapter, the book-end offer and the
+   * chapter's mark highlights all skip it) and no card until it is started.
+   * An exact range already waiting keeps its one row; one being learned is
+   * refused as a duplicate.
+   */
+  saveForLater(r: PassageRef, now: () => number = Date.now): PassageResult {
+    if (!validRange(r.verseStart, r.verseEnd)) return { ok: false, reason: 'invalid' };
+    return this.inTx((): PassageResult => {
+      const range = { book: r.book, chapter: r.chapter, verse_start: r.verseStart, verse_end: r.verseEnd };
+      if (this.isLearned(range, null)) return { ok: false, reason: 'duplicate' };
+      const waiting = this.db.get<{ id: number }>(
+        `SELECT id FROM passages
+          WHERE promoted_at IS NULL AND book = ? AND chapter = ? AND verse_start = ? AND verse_end = ?
+          ORDER BY id LIMIT 1`,
+        [r.book, r.chapter, r.verseStart, r.verseEnd],
+      );
+      if (waiting) return { ok: true, id: waiting.id };
+      this.db.run(
+        `INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box, source)
+         VALUES (?, ?, ?, ?, ?, 1, 'added')`,
+        [r.book, r.chapter, r.verseStart, r.verseEnd, now()],
+      );
+      const id = this.db.get<{ id: number }>('SELECT last_insert_rowid() AS id')?.id ?? 0;
+      this.log.write({ type: 'passage_added', book: r.book, chapter: r.chapter });
+      return { ok: true, id };
+    });
   }
 
   /**
@@ -260,6 +375,7 @@ export class Memory {
       const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
       if (!row) return;
       this.db.run('DELETE FROM passages WHERE id = ?', [id]);
+      this.forgetMarkedSave(id);
       const card = this.activated() ? cardForPassage(this.db, id) : undefined;
       if (!card) {
         this.log.write({ type: 'passage_deleted', book: row.book, chapter: row.chapter });
@@ -336,6 +452,7 @@ export class Memory {
     if (this.isLearned(row, id)) return { ok: false, reason: 'duplicate' };
 
     this.db.run('UPDATE passages SET promoted_at = ?, due_date = ? WHERE id = ?', [clock.now, clockDay(clock), id]);
+    this.forgetMarkedSave(id);
     this.log.write({ type: 'passage_promoted', book: row.book, chapter: row.chapter });
     if (this.activated()) {
       this.ensureCardIn(id, clock, false);
@@ -481,4 +598,142 @@ function validRange(start: number, end: number): boolean {
 
 function clampCap(n: number): number {
   return Math.min(MAX_RECALL_CAP, Math.max(1, Math.round(n)));
+}
+
+// ---------------------------------------------------------------------------
+// Activation (interface-audit S09, release safety). The point of no return is
+// the first review card. Before it: a pre-edition snapshot, written once and
+// awaited. Only then, in one transaction, the legacy import and its marker.
+
+/** What activation needs from the backup: Backup itself satisfies this. */
+export interface PreEditionSafety {
+  writePreEditionSnapshot(now?: () => number): Promise<void>;
+  listRecoverySnapshots(): Promise<readonly { readonly handle: { readonly slot: string } }[]>;
+}
+
+/**
+ * Why activation stopped: 'passphrase' when backups are encrypted but the
+ * passphrase is not available on this device (the reader sets or confirms it
+ * in Settings, then retries; nothing is ever written unencrypted instead).
+ * 'failed' for anything else.
+ */
+export type ActivationFailure = 'passphrase' | 'failed';
+
+export type ActivationResult =
+  | { readonly ok: true; readonly already: boolean; readonly imported: number }
+  | { readonly ok: false; readonly reason: ActivationFailure; readonly message: string };
+
+/** Backup's own wording for an encrypted snapshot with no passphrase stored. */
+export function activationFailure(e: unknown): ActivationFailure {
+  return /passphrase/i.test(messageOf(e)) ? 'passphrase' : 'failed';
+}
+
+const inFlight = new WeakMap<SqlDb, Promise<ActivationResult>>();
+
+async function hasPreEditionSnapshot(safety: PreEditionSafety): Promise<boolean> {
+  try {
+    return (await safety.listRecoverySnapshots()).some((s) => s.handle.slot === 'pre-edition');
+  } catch {
+    return false;
+  }
+}
+
+function messageOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * Hands scheduling to the review store, once per device. An activated store
+ * returns at once and is never snapshotted or imported again. Otherwise the
+ * pre-edition snapshot must exist first: one already in its slot (a retry
+ * after a failed activation) counts; else it is written and awaited, and a
+ * failure activates nothing. Concurrent calls share one attempt.
+ */
+export function activateReviews(
+  db: SqlDb,
+  safety: PreEditionSafety,
+  at: () => { now: number; today: string },
+): Promise<ActivationResult> {
+  if (reviewsInitialised(db)) return Promise.resolve({ ok: true, already: true, imported: 0 });
+  const running = inFlight.get(db);
+  if (running) return running;
+  const attempt = (async (): Promise<ActivationResult> => {
+    if (!(await hasPreEditionSnapshot(safety))) {
+      try {
+        await safety.writePreEditionSnapshot(() => at().now);
+      } catch (e) {
+        // A write that lost a race with a complete snapshot still leaves one in place.
+        if (!(await hasPreEditionSnapshot(safety))) return { ok: false, reason: activationFailure(e), message: messageOf(e) };
+      }
+    }
+    if (reviewsInitialised(db)) return { ok: true, already: true, imported: 0 };
+    try {
+      let imported = 0;
+      db.tx(() => {
+        imported = importLegacy(db, at()).imported.length;
+      });
+      return { ok: true, already: false, imported };
+    } catch (e) {
+      return { ok: false, reason: 'failed', message: messageOf(e) };
+    }
+  })();
+  inFlight.set(db, attempt);
+  void attempt.finally(() => inFlight.delete(db));
+  return attempt;
+}
+
+// ---------------------------------------------------------------------------
+// The two faces of a review card, built from the passage text and the card's
+// presentation. The front holds no hidden word: a blank holds nothing, and a
+// stub only the first letter the hint already shows.
+
+export type FrontPiece = { readonly text: string } | { readonly blank: true } | { readonly stub: string };
+export interface BackPiece {
+  readonly text: string;
+  readonly filled?: boolean;
+}
+
+export function reviewFaces(
+  text: string,
+  presentation: Presentation,
+  passageId: number,
+): { prompt: FrontPiece[]; answer: BackPiece[] } {
+  const words = text.trim();
+  const cloze = presentation.fullRecall ? null : toCloze(words, presentation.rung, passageId);
+  if (!cloze) {
+    return { prompt: [{ text: 'Say the passage from memory.' }], answer: [{ text: words }] };
+  }
+  const prompt: FrontPiece[] = [];
+  const answer: BackPiece[] = [];
+  cloze.forEach((t, i) => {
+    const space = i < cloze.length - 1 ? ' ' : '';
+    if (!t.hidden) {
+      prompt.push({ text: t.text + space });
+      answer.push({ text: t.text + space });
+      return;
+    }
+    if (t.lead) prompt.push({ text: t.lead });
+    prompt.push(presentation.hint === 'stub' ? { stub: t.stub } : { blank: true });
+    prompt.push({ text: t.trail + space });
+    if (t.lead) answer.push({ text: t.lead });
+    answer.push({ text: t.word, filled: true });
+    answer.push({ text: t.trail + space });
+  });
+  return { prompt: prompt.filter((p) => !('text' in p) || p.text !== ''), answer: answer.filter((p) => p.text !== '') };
+}
+
+/**
+ * One outcome for several starts at once (the book end): how many started,
+ * and why any did not. Null when nothing was asked.
+ */
+export function summarisePromotions(results: readonly PassageResult[]): string | null {
+  if (results.length === 0) return null;
+  const started = results.filter((r) => r.ok).length;
+  const count = (reason: string) => results.filter((r) => !r.ok && r.reason === reason).length;
+  const parts = [`Started ${started === 0 ? 'none' : started}.`];
+  const dup = count('duplicate');
+  if (dup > 0) parts.push(`${dup} ${dup === 1 ? 'was' : 'were'} already being learned.`);
+  const gone = count('missing') + count('invalid');
+  if (gone > 0) parts.push(`${gone} ${gone === 1 ? 'is' : 'are'} gone.`);
+  return parts.join(' ');
 }

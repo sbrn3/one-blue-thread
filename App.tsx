@@ -1,6 +1,7 @@
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { installGlobalErrorHandler, logError, registerErrorDb } from './src/errors';
@@ -13,7 +14,8 @@ import { RECONCILE_STEPS } from './src/lab/steps';
 import { BUILD_SHA } from './src/log/buildSha';
 import { meta } from './src/log/log';
 import { OnboardingFlow } from './src/onboarding';
-import { createServices, openDb } from './src/services';
+import { createServices, openDb, type ReviewsStatus } from './src/services';
+import { useMemoryEpoch } from './src/state/memoryEpoch';
 import { mark } from './src/startup/timing';
 import { tokens } from './src/ui/tokens';
 
@@ -95,6 +97,45 @@ function AppRuntime() {
     servicesRef.current = services;
   }, [services]);
 
+  // interface-audit S09: every committed review reaches Memory's surfaces once.
+  useEffect(() => useMemoryEpoch.getState().bindReviewStore(services.reviews), [services]);
+
+  // Activation runs once, after tidyMarks, and never holds Read: until it is
+  // ready Memory shows that it is getting ready, and on failure a scoped retry.
+  const [reviewsStatus, setReviewsStatus] = useState<ReviewsStatus>(() =>
+    services.reviewsActive() ? { kind: 'ready' } : { kind: 'pending' },
+  );
+  const activateReviews = useCallback(() => {
+    const current = servicesRef.current;
+    setReviewsStatus((s) => (s.kind === 'ready' ? s : { kind: 'pending' }));
+    current.activateReviews().then(
+      (r) => {
+        if (r.ok) {
+          setReviewsStatus({ kind: 'ready' });
+          current.reviews.announce();
+          return;
+        }
+        logError(db, `review activation failed: ${r.message}`);
+        setReviewsStatus({ kind: 'failed', reason: r.reason, message: r.message });
+      },
+      (e: unknown) => {
+        const message = e instanceof Error ? e.message : String(e);
+        logError(db, `review activation failed: ${message}`);
+        setReviewsStatus({ kind: 'failed', reason: 'failed', message });
+      },
+    );
+  }, [db]);
+  const reviewsGate = useMemo(() => ({ status: reviewsStatus, retry: activateReviews }), [reviewsStatus, activateReviews]);
+  // A failure may be passing (storage busy, a passphrase set meanwhile):
+  // try again each time the app comes back to the foreground, as well as on tap.
+  useEffect(() => {
+    if (!onboarded || reviewsStatus.kind !== 'failed') return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') activateReviews();
+    });
+    return () => sub.remove();
+  }, [onboarded, reviewsStatus.kind, activateReviews]);
+
   useEffect(() => {
     if (!onboarded) return;
     const services = servicesRef.current;
@@ -107,6 +148,9 @@ function AppRuntime() {
     // fix/marked-list — drop repeated marks (the July re-tap bug) and marks of
     // passages already being learned. Idempotent; cheap on every launch.
     services.memory.tidyMarks();
+    // interface-audit S09: hand scheduling to the review store (snapshot
+    // first). Not awaited: Read never waits on it.
+    activateReviews();
 
     // §19 — marks deploy boundaries on the phase chart / amendment log.
     // Never fires on the very first-ever open (nothing to compare against).
@@ -124,12 +168,12 @@ function AppRuntime() {
     void services.backup.snapshotIfDue().catch((e: unknown) => {
       logError(db, `weekly recovery snapshot failed: ${e instanceof Error ? e.message : String(e)}`);
     });
-  }, [onboarded, db]); // NOT `services` — see servicesRef above
+  }, [onboarded, db, activateReviews]); // NOT `services` — see servicesRef above
 
   return onboarded ? (
     <>
       <Flow services={services} />
-      <Knot services={services} onTranslationChanged={handleTranslationChanged} />
+      <Knot services={services} reviews={reviewsGate} onTranslationChanged={handleTranslationChanged} />
     </>
   ) : (
     <OnboardingFlow services={services} onDone={() => setOnboarded(true)} />

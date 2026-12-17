@@ -5,11 +5,14 @@ import type { SqlDb, SqlParam } from '../src/log/db';
 import { Log, meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import type { ReviewCardRow, ReviewHistoryRow } from '../src/log/types';
-import { importLegacy } from '../src/memory/importLegacy';
-import { Memory } from '../src/memory/memory';
+import { IMPORT_MARKER_KEY, importLegacy, reviewsInitialised } from '../src/memory/importLegacy';
+import { activateReviews, Memory, reviewFaces, summarisePromotions, type PreEditionSafety } from '../src/memory/memory';
 import { ReviewStore, type ReviewSnapshot, type ReviewToken } from '../src/memory/reviewStore';
 import { createScheduler, getScheduler } from '../src/memory/scheduler';
 import { useMemoryEpoch } from '../src/state/memoryEpoch';
+import { Backup } from '../src/backup';
+import type { CryptoLike } from '../src/backup/crypto';
+import type { BackupIO } from '../src/backup/io';
 import { openTestDb } from './util/testDb';
 
 // The review store (docs/plans/interface-audit, S08): every rating, undo and
@@ -587,5 +590,416 @@ describe('the new-card batch', () => {
     const r = await f.store.rate(tokenOf(s), 'good');
     if (!r.ok) throw new Error(r.reason);
     expect(r.snapshot.admitted).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// interface-audit S09: activation, the reviewer's edges and the picker's Later.
+
+/** A database as the v14 release left it: learned passages and no review cards. */
+function legacyDb(learned: number) {
+  const raw = openTestDb();
+  migrate(raw);
+  const log = new Log({ db: raw, buildSha: 'test-sha', now: () => T });
+  const memory = new Memory(raw, log);
+  for (let i = 0; i < learned; i++) {
+    memory.add({ book: 'psalms', chapter: 23, verseStart: i + 1, verseEnd: i + 1 }, TODAY, () => T - DAY + i);
+  }
+  return { db: raw, log, memory };
+}
+
+/** Fake pre-edition IO: records every call, can fail the first writes, and can start with a snapshot already in place. */
+function fakeSafety(db: SqlDb, opts: { fail?: number; existing?: boolean; listFails?: boolean } = {}) {
+  const calls: string[] = [];
+  const atWrite: { cards: number; activated: boolean }[] = [];
+  let failures = opts.fail ?? 0;
+  let stored = opts.existing ?? false;
+  const safety: PreEditionSafety = {
+    async writePreEditionSnapshot() {
+      calls.push('write');
+      atWrite.push({
+        cards: db.get<{ n: number }>('SELECT COUNT(*) AS n FROM review_cards')?.n ?? 0,
+        activated: reviewsInitialised(db),
+      });
+      if (stored) throw new Error('A pre-edition snapshot already exists');
+      if (failures > 0) {
+        failures--;
+        throw new Error('disk full');
+      }
+      stored = true;
+    },
+    async listRecoverySnapshots() {
+      calls.push('list');
+      if (opts.listFails) throw new Error('storage unavailable');
+      return stored ? [{ handle: { slot: 'pre-edition' as const }, exportedAt: 1, encrypted: false }] : [];
+    },
+  };
+  return { safety, calls, atWrite };
+}
+
+const AT = () => ({ now: T, today: TODAY });
+const cardCount = (db: SqlDb) => db.get<{ n: number }>('SELECT COUNT(*) AS n FROM review_cards')?.n ?? 0;
+
+describe('activation (release safety)', () => {
+  it('a failing pre-edition snapshot activates nothing: no marker, no cards, and the old schedule still stands', async () => {
+    const { db, memory } = legacyDb(2);
+    const { safety, calls } = fakeSafety(db, { fail: 1 });
+    const r = await activateReviews(db, safety, AT);
+    expect(r).toMatchObject({ ok: false });
+    expect(calls).toContain('write');
+    expect(meta.get(db, IMPORT_MARKER_KEY)).toBeNull();
+    expect(cardCount(db)).toBe(0);
+    expect(reviewsInitialised(db)).toBe(false);
+    expect(memory.due(TODAY)).toHaveLength(2);
+  });
+
+  it('a retry after a failed snapshot writes it first, then imports and marks inside one transaction', async () => {
+    const { db } = legacyDb(2);
+    const io = fakeSafety(db, { fail: 1 });
+    expect((await activateReviews(db, io.safety, AT)).ok).toBe(false);
+    const r = await activateReviews(db, io.safety, AT);
+    expect(r).toMatchObject({ ok: true, imported: 2, already: false });
+    // Both writes ran before anything was imported.
+    expect(io.atWrite).toEqual([
+      { cards: 0, activated: false },
+      { cards: 0, activated: false },
+    ]);
+    expect(cardCount(db)).toBe(2);
+    expect(meta.get(db, IMPORT_MARKER_KEY)).not.toBeNull();
+  });
+
+  it('a complete pre-edition snapshot already in its slot counts as success and is never overwritten', async () => {
+    const { db } = legacyDb(1);
+    const io = fakeSafety(db, { existing: true });
+    const r = await activateReviews(db, io.safety, AT);
+    expect(r).toMatchObject({ ok: true, imported: 1 });
+    expect(io.calls).not.toContain('write');
+  });
+
+  it('when the snapshot cannot be written or listed, activation is refused', async () => {
+    const { db } = legacyDb(1);
+    const io = fakeSafety(db, { fail: 5, listFails: true });
+    expect((await activateReviews(db, io.safety, AT)).ok).toBe(false);
+    expect(cardCount(db)).toBe(0);
+  });
+
+  it('a fresh install still activates, with an empty snapshot', async () => {
+    const { db } = legacyDb(0);
+    const io = fakeSafety(db);
+    expect(await activateReviews(db, io.safety, AT)).toMatchObject({ ok: true, imported: 0 });
+    expect(io.calls).toContain('write');
+    expect(reviewsInitialised(db)).toBe(true);
+  });
+
+  it('an activated store is never snapshotted or imported again, and concurrent calls activate once', async () => {
+    const { db } = legacyDb(2);
+    const io = fakeSafety(db);
+    const [a, b] = await Promise.all([activateReviews(db, io.safety, AT), activateReviews(db, io.safety, AT)]);
+    expect([a.ok, b.ok]).toEqual([true, true]);
+    expect(io.calls.filter((c) => c === 'write')).toHaveLength(1);
+    const ids = db.all<{ card_id: number }>('SELECT card_id FROM review_cards ORDER BY card_id');
+    const again = await activateReviews(db, io.safety, AT);
+    expect(again).toMatchObject({ ok: true, already: true, imported: 0 });
+    expect(io.calls.filter((c) => c === 'write')).toHaveLength(1);
+    expect(db.all('SELECT card_id FROM review_cards ORDER BY card_id')).toEqual(ids);
+  });
+
+  it('after activation the old grader is refused and its due list is empty', async () => {
+    const { db, memory } = legacyDb(1);
+    await activateReviews(db, fakeSafety(db).safety, AT);
+    const before = JSON.stringify(db.all('SELECT * FROM passages'));
+    expect(memory.due(TODAY)).toEqual([]);
+    expect(() => memory.grade(1, 'held', TODAY)).toThrow(/retired/);
+    expect(JSON.stringify(db.all('SELECT * FROM passages'))).toBe(before);
+  });
+});
+
+describe('the reviewer edges', () => {
+  it('an interrupted answer load writes nothing, and an answer from another translation is refused', () => {
+    const f = setup();
+    const s = opened(f);
+    const before = f.dump();
+    expect(f.store.reveal(tokenOf(s), { source: WEB, complete: false })).toMatchObject({ ok: false, reason: 'unavailable' });
+    expect(f.dump()).toBe(before);
+    const moved = f.store.open({ source: 'ESV' });
+    if (!moved.ok) throw new Error('open');
+    // The load that started under WEB lands after the switch: stale, nothing written.
+    const after = f.dump();
+    expect(f.store.reveal(tokenOf(moved.snapshot), COMPLETE)).toMatchObject({ ok: false, reason: 'stale' });
+    expect(f.dump()).toBe(after);
+  });
+
+  it('exiting while a grade is pending commits that grade exactly once', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow = createScheduler(async (config) => {
+      await gate;
+      const { DefaultScheduler } = await import('ts-fsrs');
+      return DefaultScheduler(config);
+    });
+    const f = setup({ scheduler: slow });
+    const s = revealed(f);
+    const pending = f.store.rate(tokenOf(s), 'good');
+    expect(f.store.exit().ok).toBe(true);
+    release();
+    const r = await pending;
+    expect(r.ok).toBe(true);
+    expect(eventsOf(f, 'recall_graded')).toHaveLength(1);
+    expect(f.store.peek().current?.cardId).not.toBe(s.current?.cardId);
+  });
+
+  it('the front never carries a hidden word; stubs keep only their first letter; full recall shows no words', () => {
+    const text = 'Your word is a lamp to my feet, and a light for my path.';
+    const stub = reviewFaces(text, { rung: 1, step: 1, hint: 'stub', fullRecall: false }, 7);
+    const hidden = stub.answer.filter((p) => p.filled).map((p) => p.text.replace(/[^\p{L}]/gu, ''));
+    expect(hidden.length).toBeGreaterThan(0);
+    const front = JSON.stringify(stub.prompt);
+    for (const word of hidden) expect(front).not.toContain(word);
+    expect(stub.prompt.some((p) => 'stub' in p)).toBe(true);
+    expect(stub.answer.map((p) => p.text).join('')).toBe(text);
+
+    const gap = reviewFaces(text, { rung: 2, step: 2, hint: 'gap', fullRecall: false }, 7);
+    expect(gap.prompt.some((p) => 'blank' in p)).toBe(true);
+    expect(gap.prompt.some((p) => 'stub' in p)).toBe(false);
+
+    const whole = reviewFaces(text, { rung: 7, step: 4, hint: 'none', fullRecall: true }, 7);
+    expect(JSON.stringify(whole.prompt)).not.toMatch(/lamp|light|feet|path/);
+    expect(whole.answer.map((p) => p.text).join('')).toBe(text);
+  });
+});
+
+describe('Saved for later (the picker)', () => {
+  it('a picker save waits in Later without a card, and is never an E4 mark or a book-end offer', () => {
+    const { db, memory } = legacyDb(0);
+    db.run(`INSERT INTO days (local_date, book, chapter, sealed, dose) VALUES (?, 'john', 3, 1, 'chapter')`, [TODAY]);
+    const marksBefore = memory.marksPerChapter(TODAY, TODAY);
+    const saved = memory.saveForLater({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 17 }, () => T);
+    expect(saved.ok).toBe(true);
+    expect(memory.later().map((p) => p.id)).toContain(saved.ok ? saved.id : -1);
+    expect(memory.candidates('john')).toEqual([]);
+    expect(memory.candidatesForChapter('john', 3)).toEqual([]);
+    expect(memory.marked()).toEqual([]);
+    expect(memory.marksPerChapter(TODAY, TODAY)).toBe(marksBefore);
+    expect(db.all("SELECT id FROM events WHERE type = 'candidate_marked'")).toEqual([]);
+    expect(cardCount(db)).toBe(0);
+    // Saving the same range again keeps one row; a reading mark stays in Later too.
+    expect(memory.saveForLater({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 17 }, () => T)).toEqual(saved);
+    memory.markCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 }, () => T + 1);
+    expect(memory.later()).toHaveLength(2);
+  });
+
+  it('a range already being learned cannot be saved for later; learning a saved one creates its card', async () => {
+    const { db, memory } = legacyDb(0);
+    await activateReviews(db, fakeSafety(db).safety, AT);
+    memory.add({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, TODAY, () => T);
+    expect(memory.saveForLater({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => T)).toEqual({
+      ok: false,
+      reason: 'duplicate',
+    });
+    const saved = memory.saveForLater({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 2 }, () => T);
+    if (!saved.ok) throw new Error('save');
+    expect(cardCount(db)).toBe(1);
+    expect(memory.learnRange(saved.id, 1, 2, TODAY, () => T).ok).toBe(true);
+    expect(cardCount(db)).toBe(2);
+    expect(memory.later()).toEqual([]);
+  });
+});
+
+describe('explicit early review (S09, story 10)', () => {
+  async function rateFirst(f: Fixture, rating: 'easy' | 'good'): Promise<number> {
+    const s = revealed(f);
+    const r = await f.store.rate(tokenOf(s), rating);
+    if (!r.ok) throw new Error(r.reason);
+    return s.current!.cardId;
+  }
+
+  it('a card not yet due is reviewed only with the explicit intent, leaves the due order alone, and undoes', async () => {
+    const f = setup({ learned: 3 });
+    const id = await rateFirst(f, 'easy'); // scheduled days ahead
+    const due = f.store.peek();
+    const early = f.store.peekEarly(id);
+    if (!early) throw new Error('no early target');
+    const token = early.token;
+    const untouched = f.dump();
+    // Without the intent: refused, nothing written.
+    expect(await f.store.preview(token)).toMatchObject({ ok: false, reason: 'stale' });
+    expect(f.store.reveal(token, COMPLETE)).toMatchObject({ ok: false });
+    expect(await f.store.rate(token, 'good')).toMatchObject({ ok: false, reason: 'stale' });
+    expect(f.dump()).toBe(untouched);
+    // With it: reveal and preview still write nothing.
+    expect(f.store.reveal(token, { source: WEB, complete: false }, { early: true })).toMatchObject({ ok: false, reason: 'unavailable' });
+    expect(f.store.reveal(token, COMPLETE, { early: true }).ok).toBe(true);
+    const p = await f.store.preview(token, { early: true });
+    if (!p.ok) throw new Error(p.reason);
+    expect(f.dump()).toBe(untouched);
+    const before = card(f, id);
+    const r = await f.store.rate(token, 'good', { early: true, shown: p.choices });
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.snapshot.ids).toEqual(due.ids);
+    expect(r.snapshot.current?.cardId).toBe(due.current?.cardId);
+    expect(card(f, id).revision).toBe(before.revision + 1);
+    expect(card(f, id).card_json).not.toBe(before.card_json);
+    expect(eventsOf(f, 'recall_graded')).toHaveLength(2);
+    // The same token cannot rate twice.
+    expect(await f.store.rate(token, 'good', { early: true })).toMatchObject({ ok: false, reason: 'stale' });
+    // The early review keeps its own undo; the queue's slot still names the queue's last rating.
+    expect(r.early).toBeDefined();
+    expect(r.snapshot.undo).toEqual(due.undo);
+    const u = f.store.undoEarly(r.early!);
+    expect(u.ok).toBe(true);
+    expect(f.store.undoEarly(r.early!)).toMatchObject({ ok: false, reason: 'stale' });
+    const restored = card(f, id);
+    expect(restored.card_json).toBe(before.card_json);
+    expect(restored.due_day).toBe(before.due_day);
+    expect(restored.revision).toBe(before.revision + 2);
+  });
+
+  it('a waiting learning step can be reviewed early; a ready, paused or buried card cannot', async () => {
+    const f = setup({ learned: 2 });
+    const id = await rateFirst(f, 'good'); // a 10-minute step
+    expect(f.store.peekEarly(id)).not.toBeNull();
+    const t = f.store.peekEarly(id)!.token;
+    expect(f.store.reveal(t, COMPLETE, { early: true }).ok).toBe(true);
+    expect((await f.store.rate(t, 'good', { early: true })).ok).toBe(true);
+
+    const s = f.store.peek();
+    expect(f.store.peekEarly(s.current!.cardId)).toBeNull(); // ready: review it normally
+    const paused = f.store.pause(tokenOf(s));
+    if (!paused.ok) throw new Error(paused.reason);
+    expect(f.store.peekEarly(s.current!.cardId)).toBeNull();
+  });
+});
+
+describe('unbury', () => {
+  it('brings a buried card back today, records it, and undo buries it again', () => {
+    const f = setup();
+    const s = opened(f);
+    const id = s.current!.cardId;
+    const b = f.store.bury(tokenOf(s));
+    if (!b.ok) throw new Error(b.reason);
+    expect(b.snapshot.ids).not.toContain(id);
+    const buried = card(f, id);
+    expect(f.store.unbury({ cardId: id, revision: buried.revision - 1 })).toMatchObject({ ok: false, reason: 'stale' });
+    const u = f.store.unbury({ cardId: id, revision: buried.revision });
+    if (!u.ok) throw new Error(u.reason);
+    expect(card(f, id).buried_until).toBeNull();
+    expect(u.snapshot.ids).toContain(id);
+    expect(u.snapshot.undo).toEqual({ kind: 'unburied', cardId: id });
+    expect(history(f).at(-1)).toMatchObject({ action: 'resumed', card_id: id });
+    expect(eventsOf(f, 'recall_resumed')).toHaveLength(1);
+    expect(f.store.undo().ok).toBe(true);
+    expect(card(f, id).buried_until).toBe(buried.buried_until);
+    expect(f.store.peek().ids).not.toContain(id);
+    // A card that is not buried cannot be unburied.
+    const other = f.store.peek().current!;
+    expect(f.store.unbury({ cardId: other.cardId, revision: other.revision })).toMatchObject({ ok: false, reason: 'not-ready' });
+  });
+});
+
+describe('activation blocked by the backup passphrase', () => {
+  const backupIo = (db: SqlDb) =>
+    ({
+      async getSecret() {
+        return null;
+      },
+      async writePreEditionSnapshot() {
+        throw new Error('disk full');
+      },
+      async listRecoverySnapshots() {
+        return [];
+      },
+    }) as unknown as BackupIO;
+
+  it('names a missing passphrase and its way out; other failures stay generic; nothing falls back unencrypted', async () => {
+    const { db } = legacyDb(1);
+    meta.set(db, 'backup_encrypted', '1');
+    const writes: string[] = [];
+    const io = backupIo(db);
+    io.writePreEditionSnapshot = async (content) => {
+      writes.push(content);
+    };
+    const r = await activateReviews(db, new Backup(db, {} as CryptoLike, io), AT);
+    expect(r).toMatchObject({ ok: false, reason: 'passphrase' });
+    expect(writes).toEqual([]); // never written in the clear
+    expect(cardCount(db)).toBe(0);
+
+    meta.set(db, 'backup_encrypted', '0');
+    const generic = await activateReviews(db, new Backup(db, {} as CryptoLike, backupIo(db)), AT);
+    expect(generic).toMatchObject({ ok: false, reason: 'failed' });
+  });
+});
+
+describe('early review: review fixes', () => {
+  async function rate(f: Fixture, rating: 'easy' | 'good'): Promise<number> {
+    const s = revealed(f);
+    const r = await f.store.rate(tokenOf(s), rating);
+    if (!r.ok) throw new Error(r.reason);
+    return s.current!.cardId;
+  }
+
+  it('a waiting step that falls due while the reader is on it still takes the answer, as a due rating', async () => {
+    const f = setup({ learned: 1 });
+    const id = await rate(f, 'good'); // a 10-minute step
+    const t = f.store.peekEarly(id)!.token;
+    expect(f.store.reveal(t, COMPLETE, { early: true }).ok).toBe(true);
+    f.clock.now = T + 11 * MIN; // the step fell due mid-recall
+    f.store.refresh(); // another surface re-read the queue meanwhile
+    const r = await f.store.rate(t, 'good', { early: true });
+    expect(r.ok).toBe(true);
+    expect(eventsOf(f, 'recall_graded')).toHaveLength(2);
+    expect(f.store.peek().ids).not.toContain(id);
+  });
+
+  it("an early rating never takes over the queue's undo, and the queue's Undo never undoes the early card", async () => {
+    const f = setup({ learned: 3 });
+    const a = await rate(f, 'easy');
+    const b = await rate(f, 'easy');
+    expect(f.store.peek().undo).toEqual({ kind: 'rated', cardId: b });
+    const t = f.store.peekEarly(a)!.token;
+    f.store.reveal(t, COMPLETE, { early: true });
+    const early = await f.store.rate(t, 'hard', { early: true });
+    if (!early.ok) throw new Error(early.reason);
+    const aAfter = card(f, a);
+    expect(f.store.peek().undo).toEqual({ kind: 'rated', cardId: b });
+    expect(f.store.undo().ok).toBe(true); // takes back b only
+    expect(card(f, a).card_json).toBe(aAfter.card_json);
+    expect(f.store.undoEarly(early.early!).ok).toBe(true);
+  });
+});
+
+describe('a picker save marked while reading', () => {
+  it('unmarking it puts it back in Later as a picker save, not gone', () => {
+    const { db, memory } = legacyDb(0);
+    const ref = { book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 };
+    const saved = memory.saveForLater(ref, () => T);
+    if (!saved.ok) throw new Error('save');
+    memory.markCandidate(ref, () => T + 1);
+    expect(memory.marked().map((p) => p.id)).toEqual([saved.id]);
+    memory.unmarkCandidate(ref);
+    expect(memory.marked()).toEqual([]);
+    expect(memory.later()).toMatchObject([{ id: saved.id, source: 'added' }]);
+    // By id too, and a plain reading mark is still deleted.
+    memory.markCandidate(ref, () => T + 2);
+    memory.unmarkCandidateById(saved.id);
+    expect(memory.later()).toMatchObject([{ id: saved.id, source: 'added' }]);
+    memory.markCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 }, () => T + 3);
+    memory.unmarkCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 });
+    expect(memory.later()).toHaveLength(1);
+    expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM passages')?.n).toBe(1);
+  });
+});
+
+describe('the book-end multi-start outcome', () => {
+  it('says what happened to every pick in one message', () => {
+    expect(summarisePromotions([{ ok: true, id: 1 }, { ok: true, id: 2 }, { ok: false, reason: 'duplicate' }])).toBe(
+      'Started 2. 1 was already being learned.',
+    );
+    expect(summarisePromotions([{ ok: false, reason: 'missing' }, { ok: false, reason: 'missing' }])).toBe(
+      'Started none. 2 are gone.',
+    );
+    expect(summarisePromotions([{ ok: true, id: 1 }])).toBe('Started 1.');
+    expect(summarisePromotions([])).toBeNull();
   });
 });

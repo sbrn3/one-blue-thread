@@ -1,9 +1,12 @@
-import { type ReactNode, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import type { ReviewRating } from '../memory/scheduler';
 import { REVIEW_RATINGS } from '../memory/scheduler';
 import { RecallMark } from '../ui/art/Binding';
 import { ActionButton } from '../ui/controls';
+import { useMotion } from '../ui/motion';
 import { Page } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 
@@ -19,9 +22,16 @@ import { tokens } from '../ui/tokens';
 // - Reveal and grading are distinct press identities. The reveal button and
 //   each grade button have their own keys, and every action fires on release
 //   only, so the release that reveals the answer cannot land as a grade.
+// - interface-audit S09: Show answer also reveals when dragged right by 28% of
+//   its width; a vertical scroll or a shorter drag cancels and reveals
+//   nothing. A face takes one action: a repeated key or a second tap before
+//   the caller answers is dropped, so one face can never submit twice.
 
-/** One piece of a prompt: words, or a blank. A blank holds no text at all. */
-export type PromptPart = { readonly text: string } | { readonly blank: true };
+/**
+ * One piece of a prompt: words, a blank, or a stub. A blank holds no text at
+ * all; a stub holds only the first letter the hint shows on screen.
+ */
+export type PromptPart = { readonly text: string } | { readonly blank: true } | { readonly stub: string };
 
 /** One piece of an answer; `filled` marks a word that was blank on the front. */
 export interface AnswerPart {
@@ -63,10 +73,10 @@ const GRADE_LABEL: Record<ReviewRating, string> = { again: 'Again', hard: 'Hard'
 /** Answers longer than this set smaller and ranged left, and the page scrolls. */
 const LONG_ANSWER = 120;
 
-/** What a screen reader says for the front: each blank is the word "blank". */
+/** What a screen reader says for the front: each blank is the word "blank", each stub its first letter. */
 function promptLabel(prompt: readonly PromptPart[]): string {
   return prompt
-    .map((part) => ('blank' in part ? ' blank ' : part.text))
+    .map((part) => ('blank' in part ? ' blank ' : 'stub' in part ? ` blank, starts with ${part.stub} ` : part.text))
     .join('')
     .replace(/\s+/g, ' ')
     .trim();
@@ -80,6 +90,11 @@ function FrontText({ prompt, long }: { prompt: readonly PromptPart[]; long: bool
           <Text key={i} style={styles.blank}>
             {BLANK}
           </Text>
+        ) : 'stub' in part ? (
+          <Text key={i} style={styles.blank}>
+            {part.stub}
+            {STUB_GAP}
+          </Text>
         ) : (
           <Text key={i}>{part.text}</Text>
         ),
@@ -89,6 +104,66 @@ function FrontText({ prompt, long }: { prompt: readonly PromptPart[]; long: bool
 }
 
 const BLANK = '      ';
+const STUB_GAP = '    ';
+
+/** The share of its width a rightward drag must travel to reveal. */
+export const REVEAL_SHARE = 0.28;
+
+/**
+ * Show answer, by tap or by a rightward drag past REVEAL_SHARE. A vertical
+ * move fails the drag (the page scrolls instead) and a short drag springs
+ * back: neither reveals, and once the drag has begun the touch is cancelled
+ * for the button underneath, so it cannot land as a tap either.
+ */
+function RevealControl({ onReveal, pending }: { onReveal: () => void; pending: boolean }) {
+  const { reduced } = useMotion();
+  const width = useSharedValue(1);
+  const travel = useSharedValue(0);
+  const latest = useRef(onReveal);
+  latest.current = onReveal;
+  const fire = useCallback(() => latest.current(), []);
+  const drag = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(!pending)
+        .activeOffsetX(12)
+        .failOffsetY([-10, 10])
+        .onUpdate((e) => {
+          travel.value = Math.max(0, e.translationX) / width.value;
+        })
+        .onEnd((e) => {
+          if (Math.max(0, e.translationX) / width.value >= REVEAL_SHARE) runOnJS(fire)();
+        })
+        .onFinalize(() => {
+          travel.value = 0;
+        }),
+    [pending, fire, travel, width],
+  );
+  const moved = useAnimatedStyle(() => ({
+    transform: [{ translateX: reduced ? 0 : Math.min(1, travel.value / REVEAL_SHARE) * 13 }],
+  }));
+  return (
+    <GestureDetector gesture={drag}>
+      <Animated.View
+        style={moved}
+        onLayout={(e) => {
+          width.value = Math.max(1, e.nativeEvent.layout.width);
+        }}
+      >
+        <ActionButton
+          key="reveal"
+          label="Show answer"
+          variant="reversed"
+          onPress={onReveal}
+          disabled={pending}
+          busy={pending}
+          accessibilityHint="Or drag it to the right"
+          style={styles.reveal}
+        />
+      </Animated.View>
+    </GestureDetector>
+  );
+}
 
 function BackText({ answer, long }: { answer: readonly AnswerPart[]; long: boolean }) {
   return (
@@ -172,6 +247,43 @@ export function ReviewCard({
   const { fontScale, width } = useWindowDimensions();
   // Four across until the text is large or the screen narrow, then two rows of two.
   const twoRows = fontScale >= 1.3 || width < 340;
+  // One action per face: a repeated key or a second tap before the caller
+  // answers is dropped. A pending action that ends without moving the face
+  // (an error) opens the face again for a retry.
+  const faceKey = `${reference}|${face.side}`;
+  const acted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pending) acted.current = null;
+  }, [faceKey, pending, error, face]);
+  const once = useCallback(
+    (act: () => void) => {
+      if (pending || acted.current === faceKey) return;
+      acted.current = faceKey;
+      act();
+    },
+    [faceKey, pending],
+  );
+  const reveal = useCallback(() => once(onReveal), [once, onReveal]);
+  const grade = useCallback((rating: ReviewRating) => once(() => onGrade(rating)), [once, onGrade]);
+
+  // The next card is announced by its reference, once.
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(reference);
+  }, [reference]);
+
+  const actions =
+    face.side === 'front'
+      ? [{ name: 'activate', label: 'Show answer' }]
+      : REVIEW_RATINGS.map((rating) => ({ name: rating, label: `${GRADE_LABEL[rating]}, next in ${face.waits[rating]}` }));
+  const onAction = (name: string) => {
+    if (face.side === 'front') {
+      if (name === 'activate') reveal();
+      return;
+    }
+    const rating = REVIEW_RATINGS.find((r) => r === name);
+    if (rating) grade(rating);
+  };
+
   const length = face.side === 'front' ? promptLabel(face.prompt).length : face.answer.reduce((n, p) => n + p.text.length, 0);
   const long = length > LONG_ANSWER;
 
@@ -185,15 +297,7 @@ export function ReviewCard({
       ) : null}
       {pending && face.side === 'back' ? <ActivityIndicator size="small" color={tokens.color.reversed} /> : null}
       {face.side === 'front' ? (
-        <ActionButton
-          key="reveal"
-          label="Show answer"
-          variant="reversed"
-          onPress={onReveal}
-          disabled={pending}
-          busy={pending}
-          style={styles.reveal}
-        />
+        <RevealControl onReveal={reveal} pending={pending} />
       ) : (
         <View style={styles.grades}>
           {REVIEW_RATINGS.map((rating) => (
@@ -202,7 +306,7 @@ export function ReviewCard({
               rating={rating}
               wait={face.waits[rating]}
               pending={pending}
-              onGrade={onGrade}
+              onGrade={grade}
               twoRows={twoRows}
             />
           ))}
@@ -214,7 +318,12 @@ export function ReviewCard({
   return (
     <Page tone="review" header={header} footer={footer} contentStyle={[styles.body, long && styles.bodyLong]}>
       <RecallMark style={long ? styles.markLong : styles.mark} />
-      <Text style={styles.reference} accessibilityRole="header">
+      <Text
+        style={styles.reference}
+        accessibilityRole="header"
+        accessibilityActions={pending ? [] : actions}
+        onAccessibilityAction={(e) => onAction(e.nativeEvent.actionName)}
+      >
         {reference}
       </Text>
       {face.side === 'front' ? <FrontText prompt={face.prompt} long={long} /> : <BackText answer={face.answer} long={long} />}

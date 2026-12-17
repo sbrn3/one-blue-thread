@@ -8,7 +8,12 @@ import type { SqlDb } from '../log/db';
 import { openAppDb } from '../log/expoDb';
 import { Log, meta } from '../log/log';
 import { migrate } from '../log/schema';
-import { Memory } from '../memory/memory';
+import { logicalToday } from '../log/time';
+import { reviewsInitialised } from '../memory/importLegacy';
+import { activateReviews, Memory, type ActivationFailure, type ActivationResult } from '../memory/memory';
+import type { ReviewClock } from '../memory/queue';
+import { ReviewStore } from '../memory/reviewStore';
+import { getScheduler } from '../memory/scheduler';
 import { Notifier } from '../notify';
 import { PartnerService } from '../partner';
 import { nativePartnerIo } from '../partner/nativeIo';
@@ -24,6 +29,16 @@ export interface Services {
   study: StudyProvider;
   cue: CueService;
   memory: Memory;
+  /** The one writer of review cards. Its scheduler loads lazily, at the first preview or rating. */
+  reviews: ReviewStore;
+  /** True once this device's reviews are activated (the review store owns scheduling). */
+  reviewsActive: () => boolean;
+  /**
+   * Activates reviews once per device: the pre-edition snapshot first, then
+   * the legacy import and its marker in one transaction. Never blocks Read;
+   * an activated store returns at once and is never imported again.
+   */
+  activateReviews: () => Promise<ActivationResult>;
   notifier: Notifier;
   backup: Backup;
   partner: PartnerService;
@@ -59,5 +74,36 @@ export function createServices(db: SqlDb): Services {
   const notifier = new Notifier(db, ExpoNotifications);
   const backup = new Backup(db, expoCrypto, nativeBackupIo);
   const partner = new PartnerService(db, log, nativePartnerIo);
-  return { db, log, text, translation, study, cue, memory, notifier, backup, partner };
+  // One clock for every review action: the device's instant and zone.
+  const clock = (): ReviewClock => ({ now: Date.now() });
+  const reviews = new ReviewStore({ db, log, scheduler: getScheduler, clock });
+  return {
+    db,
+    log,
+    text,
+    translation,
+    study,
+    cue,
+    memory,
+    reviews,
+    reviewsActive: () => reviewsInitialised(db),
+    activateReviews: () => activateReviews(db, backup, () => ({ now: Date.now(), today: logicalToday() })),
+    notifier,
+    backup,
+    partner,
+  };
+}
+
+/**
+ * Where activation stands, for Memory's surfaces. Read never waits on it:
+ * 'pending' and 'failed' only hold back review, and 'failed' offers a retry.
+ */
+export type ReviewsStatus =
+  | { kind: 'pending' }
+  | { kind: 'ready' }
+  | { kind: 'failed'; reason: ActivationFailure; message: string };
+
+export interface ReviewsGate {
+  status: ReviewsStatus;
+  retry: () => void;
 }

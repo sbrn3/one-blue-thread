@@ -321,6 +321,13 @@ describe('edition primitives (interface-audit S02)', () => {
 // docs/plans/recall-cloze-ladder — the recall cards and the narrowed probe.
 describe('recall cloze ladder contracts', () => {
   const flow = (name: string) => codeOf(join(SRC, 'flow', name));
+  const fnBodyOf = (code: string, name: string) => {
+    const start = code.indexOf(`function ${name}(`);
+    expect(start, `function ${name} not found`).toBeGreaterThan(-1);
+    const rest = code.slice(start + 1);
+    const end = rest.search(/\n(?:export |function |const |interface |type )/);
+    return end === -1 ? rest : rest.slice(0, end);
+  };
 
   it('the memory library is exactly one Modal; its screens never open another', () => {
     expect(flow('../knot/MemoryModal.tsx').match(/<(Modal|Sheet)[\s>]/g)).toHaveLength(1);
@@ -334,12 +341,54 @@ describe('recall cloze ladder contracts', () => {
     expect(flow('ProbeZone.tsx')).not.toContain('numberOfLines');
   });
 
-  it('RecallZone draws cloze cards with an accessible paragraph label and step bars', () => {
+  // interface-audit S09 replaced the array of cards with one focused question
+  // over the review store. The cloze ladder, its hint styles and its fallback
+  // labels carry over through reviewFaces and ReviewCard.
+  it('RecallZone is one focused question over the review store, drawn by ReviewCard', () => {
     const src = flow('RecallZone.tsx');
-    expect(src).toContain("from '../memory/cloze'");
-    expect(src).toContain('hintStyle');
-    expect(src).toContain('Step ${step} of 4');
-    expect(src).toContain('blank, starts with');
+    expect(src).toMatch(/reviewFaces\(/);
+    expect(src).toMatch(/<ReviewCard\b/);
+    expect(src).toMatch(/resolveRange\(/);
+    expect(src).not.toMatch(/passages\.map|remaining\.map|\bpassages\b/);
+    expect(src).not.toMatch(RAW_INTERACTIVE);
+  });
+
+  it('the cloze faces keep the hint ladder and their fallback labels, and hide the answer', () => {
+    const memory = codeOf(join(SRC, 'memory', 'memory.ts'));
+    const card = codeOf(join(SRC, 'review', 'ReviewCard.tsx'));
+    expect(memory).toContain("from './cloze'");
+    expect(memory).toMatch(/presentation\.hint === 'stub' \? \{ stub: t\.stub \} : \{ blank: true \}/);
+    // A stub carries only its first letter; a blank nothing. The label says so.
+    expect(card).toMatch(/\| \{ readonly stub: string \}/);
+    expect(card).toContain('blank, starts with');
+    expect(fnBodyOf(card, 'promptLabel')).toMatch(/'blank'/);
+  });
+
+  it('only the review store grades: each rate call comes from a press, and no timer ever reveals or grades', () => {
+    const src = flow('RecallZone.tsx');
+    // The queue reviewer and the early review: one press handler each.
+    expect(src.match(/store\.rate\(/g)).toHaveLength(2);
+    expect(src.match(/const grade = useCallback\(\s*async \(rating: ReviewRating\) => \{[^}]*store\.rate\(/g)).toHaveLength(2);
+    // Every early call carries the explicit intent.
+    expect(src).toMatch(/store\.rate\(target\.token, rating, \{ early: true, shown \}\)/);
+    expect(src).toMatch(/store\.preview\(target\.token, \{ early: true \}\)/);
+    for (const m of src.matchAll(/set(?:Timeout|Interval)\(([^;]*)/g)) {
+      expect(m[1], 'a timer touches a card').not.toMatch(/rate|reveal|grade|present/);
+    }
+  });
+
+  it('there is one grader: no caller of Memory.grade or Memory.due remains in src', () => {
+    for (const f of walk(SRC)) {
+      const path = toRepoPath(f);
+      if (path === 'src/memory/memory.ts') continue;
+      expect(codeOf(f), path).not.toMatch(/\bmemory\.(grade|due)\(|\.due\(today\)|\.grade\(id, g/);
+    }
+    const flowSrc = flow('Flow.tsx');
+    expect(flowSrc).not.toMatch(/<RecallZone|recall_shown_today|handleGradeRecall/);
+    // The probe is a separate practice and stays.
+    expect(flowSrc).toMatch(/<ProbeZone/);
+    const memory = codeOf(join(SRC, 'memory', 'memory.ts'));
+    expect(memory).toMatch(/if \(this\.activated\(\)\) throw new Error\('memory: the Leitner grader is retired/);
   });
 
   it('nothing in /src/memory uses Math.random (the hidden words are seeded)', () => {
@@ -461,5 +510,83 @@ describe('edition checkpoint (interface-audit S04)', () => {
     expect(app).toMatch(/<GestureHandlerRootView/);
     expect(app).toMatch(/<SafeAreaProvider/);
     expect(app).toMatch(/<ErrorBoundary>/);
+  });
+});
+
+// interface-audit S09 — both grading paths replaced by the review store.
+// Source-walking approximations (no renderer, AGENTS.md).
+describe('review cutover (interface-audit S09)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('Show answer reveals on a tap or a rightward drag past 28%, and a vertical or short drag cancels', () => {
+    const card = read('src/review/ReviewCard.tsx');
+    expect(card).toMatch(/export const REVEAL_SHARE = 0\.28;/);
+    expect(card).toMatch(/Gesture\.Pan\(\)/);
+    expect(card).toMatch(/\.activeOffsetX\(12\)/);
+    expect(card).toMatch(/\.failOffsetY\(\[-10, 10\]\)/);
+    expect(card).toMatch(/>= REVEAL_SHARE\) runOnJS\(fire\)\(\)/);
+    // The drag lives on the reveal control only, never on the ratings.
+    expect(card.match(/<GestureDetector/g)).toHaveLength(1);
+    expect(card.indexOf('<GestureDetector')).toBeLessThan(card.indexOf('function Counts'));
+  });
+
+  it('one face takes one action: repeats and double taps are dropped, and native actions are exposed', () => {
+    const card = read('src/review/ReviewCard.tsx');
+    expect(card).toMatch(/if \(pending \|\| acted\.current === faceKey\) return;/);
+    expect(card).toMatch(/onGrade=\{grade\}/);
+    expect(card).toMatch(/accessibilityActions=\{pending \? \[\] : actions\}/);
+    expect(card).toMatch(/announceForAccessibility\(reference\)/);
+  });
+
+  it('early review is explicit and its consequence is said first; unbury and the passphrase way out are offered', () => {
+    const modal = read('src/knot/MemoryModal.tsx');
+    expect(modal).toMatch(/Reviewing early counts as a real review and may set a shorter next interval/);
+    expect(modal).toMatch(/<EarlyConfirm[\s\S]*onStart=\{\(\) => go\(\{ kind: 'early'/);
+    expect(modal).toMatch(/store\.unbury\(target\)/);
+    expect(modal).toMatch(/status\.reason === 'passphrase'/);
+    expect(modal).toMatch(/Set or confirm your backup\s+passphrase in Settings/);
+  });
+
+  it('review fixes: picks are never lost, early undo is scoped, setup states count what waits and retry on foreground', () => {
+    const dismissal = read('src/flow/DismissalZone.tsx');
+    expect(dismissal).toMatch(/if \(pickedNow\.length > 0\) setAsking\(true\);/);
+    expect(dismissal).toMatch(/label="Keep in Later"/);
+    const recall = read('src/flow/RecallZone.tsx');
+    expect(recall).toMatch(/store\.undoEarly\(saved\.receipt\)/);
+    expect(recall.match(/gen !== generation\.current/g)?.length).toBeGreaterThanOrEqual(4);
+    const modal = read('src/knot/MemoryModal.tsx');
+    expect(modal).not.toMatch(/Go to Settings/);
+    expect(modal).toMatch(/waiting\. Reviews resume once setup finishes\./);
+    const knot = read('src/knot/Knot.tsx');
+    expect(knot).toMatch(/'getting ready' : 'needs attention'/);
+    const app = read('App.tsx');
+    expect(app).toMatch(/reviewsStatus\.kind !== 'failed'\) return;[\s\S]*AppState\.addEventListener/);
+  });
+
+  it('the knot counts Memory from the review queue, never the old schedule', () => {
+    const knot = read('src/knot/Knot.tsx');
+    expect(knot).toMatch(/services\.reviews\.peek\(\)/);
+    expect(knot).not.toMatch(/due_date/);
+  });
+
+  it('App activates reviews after tidyMarks, without waiting on it, and binds the store once', () => {
+    const app = read('App.tsx');
+    const tidy = app.indexOf('services.memory.tidyMarks();');
+    const activate = app.indexOf('activateReviews();', tidy);
+    expect(tidy).toBeGreaterThan(-1);
+    expect(activate).toBeGreaterThan(tidy);
+    expect(app).not.toMatch(/await [\w.]*activateReviews\(/);
+    expect(app).toMatch(/bindReviewStore\(services\.reviews\)/);
+  });
+
+  it('the picker saves for later without a mark, and the book end asks before starting over the batch size', () => {
+    const picker = read('src/knot/PassagePicker.tsx');
+    expect(picker).toMatch(/label="Save for later"/);
+    const memoryModal = read('src/knot/MemoryModal.tsx');
+    expect(memoryModal).toMatch(/memory\.saveForLater\(/);
+    expect(memoryModal).not.toMatch(/markCandidate/);
+    const dismissal = read('src/flow/DismissalZone.tsx');
+    expect(dismissal).toMatch(/planAdmission\(/);
+    expect(dismissal).toMatch(/keep \$\{plan\.remainder\.length\} in Later/);
   });
 });

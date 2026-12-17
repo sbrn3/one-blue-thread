@@ -13,6 +13,7 @@ import {
   resume,
   reviewDueDay,
   suspend,
+  unbury,
 } from '../src/memory/reviewPolicy';
 import {
   CardState,
@@ -241,18 +242,43 @@ describe('pause, resume and bury', () => {
 
   it('offers only the actions that make sense, and refuses the rest', async () => {
     const s = await getScheduler();
-    expect(cardActions(legacyRow(), at(T))).toEqual({ reveal: true, rate: true, pause: true, resume: false, bury: true });
+    expect(cardActions(legacyRow(), at(T))).toEqual({ reveal: true, rate: true, pause: true, resume: false, bury: true, unbury: false, early: false });
     const paused = suspend(legacyRow(), at(T));
-    expect(cardActions(paused, at(T))).toEqual({ reveal: false, rate: false, pause: false, resume: true, bury: false });
+    expect(cardActions(paused, at(T))).toEqual({ reveal: false, rate: false, pause: false, resume: true, bury: false, unbury: false, early: false });
     expect(() => suspend(paused, at(T))).toThrow(/not available/);
     expect(() => bury(paused, at(T))).toThrow(/not available/);
     expect(() => applyRating(s, paused, 'good', at(T))).toThrow(/not ready/);
     expect(() => resume(legacyRow(), at(T))).toThrow(/not available/);
     const buried = bury(legacyRow(), at(T));
-    expect(cardActions(buried, at(T))).toEqual({ reveal: false, rate: false, pause: true, resume: false, bury: false });
+    expect(cardActions(buried, at(T))).toEqual({ reveal: false, rate: false, pause: true, resume: false, bury: false, unbury: true, early: false });
     const stepping = applyRating(s, legacyRow(), 'good', at(T)).row;
-    expect(cardActions(stepping, at(T + MIN))).toEqual({ reveal: false, rate: false, pause: true, resume: false, bury: true });
+    expect(cardActions(stepping, at(T + MIN))).toEqual({ reveal: false, rate: false, pause: true, resume: false, bury: true, unbury: false, early: true });
     const future = legacyRow({ due_day: '2026-07-20' });
-    expect(cardActions(future, at(T))).toMatchObject({ rate: false, bury: false, pause: true });
+    expect(cardActions(future, at(T))).toMatchObject({ rate: false, bury: false, pause: true, early: true });
+  });
+
+  // interface-audit S09: unbury and explicit early review.
+  it('unbury brings a buried card back today with its schedule untouched, and refuses any other card', () => {
+    const row = legacyRow();
+    const buried = bury(row, at(T));
+    const back = unbury(buried, at(T));
+    expect(back).toEqual({ ...buried, buried_until: null, revision: buried.revision + 1, updated_at: T });
+    expect(deriveQueue([back], at(T)).ids).toEqual([row.card_id]);
+    expect(() => unbury(row, at(T))).toThrow(/not available/);
+  });
+
+  it('rates a card that is not yet due only with the explicit early intent', async () => {
+    const s = await getScheduler();
+    const future = legacyRow({ due_day: '2026-07-20' });
+    expect(() => applyRating(s, future, 'good', at(T))).toThrow(/not ready/);
+    const early = applyRating(s, future, 'good', at(T), { early: true });
+    expect(early.row.revision).toBe(future.revision + 1);
+    expect(early.row.mode).toBe('fsrs');
+    const stepping = applyRating(s, legacyRow(), 'good', at(T)).row;
+    expect(() => applyRating(s, stepping, 'good', at(T + MIN))).toThrow(/not ready/);
+    expect(applyRating(s, stepping, 'good', at(T + MIN), { early: true }).row.revision).toBe(stepping.revision + 1);
+    // Early never reaches a paused or buried card.
+    expect(() => applyRating(s, suspend(future, at(T)), 'good', at(T), { early: true })).toThrow(/not ready/);
+    expect(() => applyRating(s, bury(legacyRow(), at(T)), 'good', at(T), { early: true })).toThrow(/not ready/);
   });
 });

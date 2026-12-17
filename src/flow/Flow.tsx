@@ -22,11 +22,12 @@ import { contentsFor, getHeadnote, headnoteRange, latestSeal, removeHeadnote, sa
 import { computeStreak, meta } from '../log/log';
 import type { Services } from '../services';
 import { useHeadnoteEpoch } from '../state/headnoteEpoch';
+import { summarisePromotions } from '../memory/memory';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { useSession } from '../state/session';
 import { logicalToday } from '../log/time';
-import type { Grade, Passage } from '../log/types';
+import type { Passage } from '../log/types';
 import { bundledChapterCount } from '../text';
 import { bookName } from '../text/canon';
 import { RELEASES, WHATS_NEW_SEEN_KEY, latestReleaseId, unseenReleases } from '../whatsNew';
@@ -34,7 +35,6 @@ import { ArrivalZone } from './ArrivalZone';
 import { LapseZone } from './LapseZone';
 import { BeforeYouRead } from './BeforeYouRead';
 import { ProbeZone } from './ProbeZone';
-import { RecallZone } from './RecallZone';
 import { ScriptureZone, type ScriptureZoneHandle } from './ScriptureZone';
 import { StudyHint } from './StudyHint';
 import { WhatsNewCard } from './WhatsNewCard';
@@ -385,7 +385,6 @@ export function Flow({ services }: FlowProps) {
   // mark) bump this so the reading screen re-reads; see memoryEpoch.ts.
   const memoryEpoch = useMemoryEpoch((st) => st.epoch);
   const bumpMemory = useMemoryEpoch((st) => st.bump);
-  const setShownToday = useMemoryEpoch((st) => st.setShownToday);
 
   // The book-end offer: the marks as they stood when the book finished.
   // Learning one keeps it in the list (shown "Learning ✓"); deleting one in
@@ -521,15 +520,12 @@ export function Flow({ services }: FlowProps) {
     refreshChapterCandidates();
   }, [memory, refreshChapterCandidates]);
 
+  // interface-audit S09: several picks start together, with one combined outcome.
   const handlePromote = useCallback(
-    (id: number) => {
-      const result = memory.promote(id, today);
-      if (result.ok) {
-        setPromotionMessage(null);
-        bumpMemory();
-      } else {
-        setPromotionMessage(result.reason === 'duplicate' ? "You're already learning that passage." : 'That passage is gone.');
-      }
+    (ids: readonly number[]) => {
+      const results = ids.map((id) => memory.promote(id, today));
+      setPromotionMessage(summarisePromotions(results));
+      if (results.some((r) => r.ok)) bumpMemory();
     },
     [memory, today, bumpMemory],
   );
@@ -541,73 +537,11 @@ export function Flow({ services }: FlowProps) {
     [session, db],
   );
 
-  // §04 zone 1b — only if due; the zone does not exist otherwise.
-  // docs/plans/recall-settings — up to the reader's daily cap, and the set is
-  // frozen for the day: grading a card never pulls the next due one in.
-  // On a library change (epoch) the shown cards are re-read — deleted ones
-  // go, ones graded in the library go, ones graded here stay (shown done) —
-  // and new due cards are added only while fewer than the cap were shown
-  // today, so raising the cap adds cards.
-  const [dueToday, setDueToday] = useState<Passage[]>([]);
-  const recallShownLogged = useRef(false);
-  const shownToday = useRef<{ date: string; ids: number[] }>({ date: '', ids: [] });
-  const zoneGraded = useRef<Set<number>>(new Set());
-
-  useEffect(() => {
-    if (session.status !== 'ready') return;
-    if (shownToday.current.date !== today) {
-      // Restored from meta so an app restart mid-day keeps the same set.
-      let saved: { date: string; ids: number[] } | null = null;
-      try {
-        saved = JSON.parse(meta.get(db, 'recall_shown_today') ?? 'null');
-      } catch {
-        saved = null;
-      }
-      shownToday.current = saved && saved.date === today && Array.isArray(saved.ids) ? saved : { date: today, ids: [] };
-      zoneGraded.current = new Set();
-      recallShownLogged.current = false;
-    }
-    const shown = shownToday.current.ids;
-    const cap = memory.recallCap();
-    for (const p of memory.due(today)) {
-      if (shown.length >= cap) break;
-      if (!shown.includes(p.id)) shown.push(p.id);
-    }
-    const byId = new Map(memory.learned().map((p) => [p.id, p]));
-    const visible = shown
-      .map((id) => byId.get(id))
-      .filter((p): p is Passage => !!p && ((p.due_date !== null && p.due_date <= today) || zoneGraded.current.has(p.id)));
-    setDueToday(visible);
-    setShownToday([...shown]);
-    meta.set(db, 'recall_shown_today', JSON.stringify({ date: today, ids: shown }));
-    if (visible.length > 0 && !recallShownLogged.current) {
-      recallShownLogged.current = true;
-      log.write({ type: 'recall_shown' });
-    }
-  }, [session.status, memory, today, log, db, memoryEpoch, setShownToday]);
-
-  const getVerseText = useCallback(
-    async (p: Passage) => {
-      const verses = await text.getChapter(p.book, p.chapter);
-      return verses
-        .filter((v) => v.verse >= p.verse_start && v.verse <= p.verse_end)
-        .map((v) => v.text)
-        .join(' ');
-    },
-    [text],
-  );
-
-  const handleGradeRecall = useCallback(
-    (id: number, grade: Grade) => {
-      zoneGraded.current.add(id); // stays on screen as done; deliberately no epoch bump
-      memory.grade(id, grade, today);
-    },
-    [memory, today],
-  );
-
-  const handleSkipRecall = useCallback(() => {
-    log.write({ type: 'recall_skipped' });
-  }, [log]);
+  // interface-audit S09: review moved to the review store and its focused
+  // reviewer (Memory). The reading screen no longer grades, caps or keeps a
+  // shown-today list; its memory row stays empty until S11 gives Read its own
+  // entry to review. ProbeZone below is a separate practice and is unchanged.
+  const noDueCards = useMemo(() => [] as Passage[], []);
 
   // §10/E9 — the next-day recall probe. Decided (and persisted) once
   // per day; resolveTodaysProbe() is itself idempotent, so re-running
@@ -764,7 +698,7 @@ export function Flow({ services }: FlowProps) {
           input={{
             lapse: lapseKind,
             probe,
-            due: dueToday,
+            due: noDueCards,
             whatsNewLines: sittingVerses.length > 0 ? whatsNew.reduce((n, r) => n + r.lines.length, 0) : 0,
           }}
           renderBody={(kind, finish) => {
@@ -804,16 +738,7 @@ export function Flow({ services }: FlowProps) {
                   />
                 ) : null;
               case 'memory':
-                return (
-                  <RecallZone
-                    flush
-                    passages={dueToday}
-                    getVerseText={getVerseText}
-                    onGrade={handleGradeRecall}
-                    onSkip={handleSkipRecall}
-                    onFinished={finish}
-                  />
-                );
+                return null;
               case 'whatsNew':
                 return (
                   <WhatsNewCard
@@ -894,6 +819,7 @@ export function Flow({ services }: FlowProps) {
               justFinishedBook={session.justFinishedBook}
               candidates={candidates}
               onPromote={handlePromote}
+              batchSize={memory.suggestedBatchSize()}
               learnedIds={learnedIds}
               promotionMessage={promotionMessage}
               promotionResolved={promotionResolved}

@@ -1,116 +1,362 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet } from '../ui/Sheet';
 import { AccessibilityInfo, findNodeHandle, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { RecallZone } from '../flow/RecallZone';
-import type { Grade, Passage } from '../log/types';
-import { effectiveRung, ladderStep } from '../memory/ladder';
+import { EarlyReview, RecallZone } from '../flow/RecallZone';
+import { logicalToday } from '../log/time';
+import type { Passage } from '../log/types';
 import { MAX_RECALL_CAP } from '../memory/leitner';
-import type { Memory, PassageRef, PassageResult } from '../memory/memory';
+import { reviewFaces, type BrowseEntry, type Memory, type PassageRef, type PassageResult } from '../memory/memory';
+import { intervalLabel, presentation } from '../memory/reviewPolicy';
+import type { ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/reviewStore';
+import type { ReviewsGate, ReviewsStatus } from '../services';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { bookName } from '../text/canon';
 import type { TextProvider, Verse } from '../text/provider';
-import { ActionButton } from '../ui/controls';
+import { ActionButton, ChoiceChip, RuledRow } from '../ui/controls';
 import { tokens } from '../ui/tokens';
-import { groupMarks, markedLabel } from './markGroups';
 import { PassagePicker, type PickerMode } from './PassagePicker';
 
 interface MemoryModalProps {
   visible: boolean;
   memory: Memory;
+  /** The one writer of review cards (interface-audit S09). */
+  store: ReviewStore;
+  /** Activation state and its retry: nothing here writes until it is ready. */
+  reviews: ReviewsGate;
   text: TextProvider;
-  today: string;
+  /** Kept for the host's signature; actions read the logical day when they happen. */
+  today?: string;
   onClose: () => void;
 }
 
+// Screens hold ids only, never passage snapshots: each render re-reads.
 type Screen =
-  | { kind: 'list' }
-  | { kind: 'passage'; id: number }
+  | { kind: 'home' }
+  | { kind: 'browse'; tab: BrowseTab }
+  | { kind: 'later' }
+  | { kind: 'passage'; id: number; from: 'browse' | 'later' }
+  | { kind: 'preview'; id: number }
   | { kind: 'picker'; mode: PickerMode; id?: number; initial?: { book: string; chapter: number; start: number; end: number } }
-  | { kind: 'review'; passages: Passage[] };
+  | { kind: 'review' }
+  | { kind: 'early'; cardId: number };
 
-const STEP_WORDS = ['', 'a few key words hidden', 'about half the key words hidden', 'nearly all the key words hidden', 'the whole passage hidden'];
+type BrowseTab = 'all' | 'due' | 'paused' | 'buried';
+const TABS: { key: BrowseTab; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'due', label: 'Due' },
+  { key: 'paused', label: 'Paused' },
+  { key: 'buried', label: 'Buried' },
+];
+
+const KIND_LABEL = { new: 'New', learning: 'Learning', review: 'Review' } as const;
 
 function reference(p: Pick<Passage, 'book' | 'chapter' | 'verse_start' | 'verse_end'>): string {
   const range = p.verse_start === p.verse_end ? `${p.verse_start}` : `${p.verse_start}–${p.verse_end}`;
   return `${bookName(p.book)} ${p.chapter}:${range}`;
 }
 
-function daysUntil(today: string, date: string | null): number {
-  if (!date) return 0;
-  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-function dueLabel(today: string, date: string | null): string {
-  const n = daysUntil(today, date);
-  if (n <= 0) return 'due today';
-  if (n === 1) return 'tomorrow';
-  return `in ${n} days`;
+/** Where a card stands, in words: the mockup's stateText. */
+export function stateText(entry: BrowseEntry, now: number, today: string): string {
+  const { card, kind, eligibility } = entry;
+  if (!card || !kind || !eligibility) return 'Getting ready';
+  if (eligibility === 'paused') return 'Paused';
+  if (eligibility === 'buried') return 'Buried until tomorrow';
+  const label = KIND_LABEL[kind];
+  if (eligibility === 'ready') return `${label} · Due now`;
+  if (eligibility === 'waiting' && card.due_ms !== null) return `${label} · Due in ${intervalLabel(card.due_ms - now)}`;
+  const days = Math.max(1, daysBetween(today, card.due_day));
+  return `${label} · Due in ${days}d`;
 }
 
 function refusal(r: PassageResult, label: string): string | null {
   if (r.ok) return null;
-  if (r.reason === 'duplicate') return `You're already learning ${label}.`;
+  if (r.reason === 'duplicate') return `${label} is already in Memory.`;
   if (r.reason === 'invalid') return 'Pick a first and last verse.';
   return 'That passage is gone.';
 }
 
-function Bars({ step }: { step: number }) {
+function outcomeMessage(r: ReviewOutcome): string | null {
+  if (r.ok) return null;
+  if (r.reason === 'stale' || r.reason === 'expired') return 'That card changed. Check it and try again.';
+  if (r.reason === 'not-ready') return "That isn't available for this card now.";
+  return "That wasn't saved. Try again.";
+}
+
+export interface MemoryHomeProps {
+  snapshot: ReviewSnapshot;
+  status: ReviewsStatus;
+  onRetry: () => void;
+  cardCount: number;
+  /** Passages being learned; until setup finishes they wait without a card. */
+  learningCount: number;
+  laterCount: number;
+  batchSize: number;
+  onBatchSize: (n: number) => void;
+  onReview: () => void;
+  onBrowse: () => void;
+  onLater: () => void;
+  onAdd: () => void;
+  onClose: () => void;
+  /** A waiting learning step, offered early (after the consequence is shown). */
+  onReviewEarly?: () => void;
+  /** Opens Browse on the Buried tab. */
+  onBuried?: () => void;
+  now: number;
+  headingRef?: Ref<Text>;
+}
+
+/** Shown before any early review starts. */
+export const EARLY_CONSEQUENCE =
+  'Reviewing early counts as a real review and may set a shorter next interval than waiting would. Your due cards keep their order.';
+
+/**
+ * The Memory overview (interface-audit S09; mockup `memory`): what is due,
+ * by kind, with Review now, then Browse, Saved for later and Add. First use,
+ * a learning break, caught up, all paused, getting ready and a failed setup
+ * each say so in words. Hosted by MemoryModal under the knot until S10 gives
+ * it a tab of its own.
+ */
+export function MemoryHome({
+  snapshot,
+  status,
+  onRetry,
+  cardCount,
+  learningCount,
+  laterCount,
+  batchSize,
+  onBatchSize,
+  onReview,
+  onBrowse,
+  onLater,
+  onAdd,
+  onClose,
+  onReviewEarly,
+  onBuried,
+  now,
+  headingRef,
+}: MemoryHomeProps) {
+  const ready = status.kind === 'ready';
+  const due = snapshot.counts.new + snapshot.counts.learning + snapshot.counts.review;
+  // Nothing is reviewed until setup finishes; say how much is waiting for it.
+  const waiting =
+    learningCount === 0
+      ? 'Reviews start once setup finishes.'
+      : `${learningCount} ${learningCount === 1 ? 'passage is' : 'passages are'} waiting. Reviews resume once setup finishes.`;
+  const resume = snapshot.version > 0 && snapshot.current !== null && snapshot.side === 'back';
+
+  let hero: ReactNode;
+  if (status.kind === 'pending') {
+    hero = (
+      <>
+        <Text style={styles.heroTitle}>Getting Memory ready</Text>
+        <Text style={styles.heroNote} accessibilityLiveRegion="polite">
+          Keeping a copy of your data first. Reading is not affected. {waiting}
+        </Text>
+      </>
+    );
+  } else if (status.kind === 'failed' && status.reason === 'passphrase') {
+    hero = (
+      <>
+        <Text style={styles.heroTitle}>Memory needs your backup passphrase</Text>
+        <Text style={styles.heroNote} accessibilityRole="alert">
+          Before this update changes anything, Memory keeps an encrypted copy of your data. Your backups are encrypted,
+          but the passphrase isn&apos;t available on this device, so nothing has changed yet. Set or confirm your backup
+          passphrase in Settings, under Safekeeping, then try again. Reading works as before. {waiting}
+        </Text>
+        <ActionButton label="Close" variant="reversed" onPress={onClose} />
+        <ActionButton label="Try again" variant="reversed" onPress={onRetry} />
+      </>
+    );
+  } else if (status.kind === 'failed') {
+    hero = (
+      <>
+        <Text style={styles.heroTitle}>Memory isn&apos;t ready</Text>
+        <Text style={styles.heroNote} accessibilityRole="alert">
+          The copy of your data made before this update couldn&apos;t be saved, so nothing has changed. Reading works as
+          before. {waiting} Memory tries again the next time you open the app.
+        </Text>
+        <ActionButton label="Try again" variant="reversed" onPress={onRetry} />
+      </>
+    );
+  } else if (due > 0) {
+    hero = (
+      <>
+        <Text style={styles.heroTitle}>
+          <Text style={styles.heroCount}>{due}</Text> {due === 1 ? 'card' : 'cards'} due
+        </Text>
+        <View style={styles.counts} accessible accessibilityLabel={`${snapshot.counts.new} New, ${snapshot.counts.learning} Learning, ${snapshot.counts.review} Review`}>
+          <Text style={styles.count}>
+            <Text style={styles.countNumber}>{snapshot.counts.new}</Text> New
+          </Text>
+          <Text style={styles.count}>
+            <Text style={styles.countNumber}>{snapshot.counts.learning}</Text> Learning
+          </Text>
+          <Text style={styles.count}>
+            <Text style={styles.countNumber}>{snapshot.counts.review}</Text> Review
+          </Text>
+        </View>
+        <ActionButton label={resume ? 'Resume review' : 'Review now'} variant="reversed" onPress={onReview} />
+      </>
+    );
+  } else if (snapshot.status === 'empty') {
+    hero = (
+      <>
+        <Text style={styles.heroTitle}>Your first card</Text>
+        <Text style={styles.heroNote}>Choose a verse in Read, or add a passage here.</Text>
+        <ActionButton label="Choose a passage" variant="reversed" onPress={onAdd} />
+      </>
+    );
+  } else if (snapshot.status === 'waiting' && snapshot.waitingUntil !== null) {
+    hero = (
+      <>
+        <Text style={styles.heroTitle}>Learning break</Text>
+        <Text style={styles.heroNote} accessibilityLiveRegion="polite">
+          The next card returns in {intervalLabel(snapshot.waitingUntil - now)}.
+        </Text>
+        {onReviewEarly ? <ActionButton label="Review it early" variant="reversed" onPress={onReviewEarly} /> : null}
+      </>
+    );
+  } else {
+    hero = (
+      <>
+        <Text style={styles.heroTitle}>Caught up</Text>
+        <Text style={styles.heroNote}>
+          {snapshot.status === 'paused' ? 'All your cards are paused.' : 'Nothing else is due today.'}
+        </Text>
+        {snapshot.counts.buried > 0 && onBuried ? (
+          <ActionButton
+            label={`See ${snapshot.counts.buried} buried until tomorrow`}
+            variant="reversed"
+            onPress={onBuried}
+          />
+        ) : null}
+      </>
+    );
+  }
+
   return (
-    <View style={styles.bars} accessible accessibilityLabel={`Step ${step} of 4`}>
-      {[1, 2, 3, 4].map((n) => (
-        <View key={n} style={[styles.bar, n <= step && styles.barOn]} />
-      ))}
-    </View>
+    <ScrollView contentContainerStyle={styles.scroll}>
+      <View style={styles.headerRow}>
+        <Text ref={headingRef} style={styles.bigTitle} accessibilityRole="header">
+          Memory
+        </Text>
+        <Pressable style={styles.headerBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
+          <Text style={styles.headerBtnText}>Close</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.hero}>{hero}</View>
+
+      <Text style={styles.section} accessibilityRole="header">
+        Your passages
+      </Text>
+      <RuledRow title="Browse cards" detail={`${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`} onPress={onBrowse} disabled={!ready} />
+      <RuledRow title="Saved for later" detail={`${laterCount} waiting`} onPress={onLater} disabled={!ready} />
+      <RuledRow title="Add a passage" detail="Choose a book and verses" onPress={onAdd} disabled={!ready} />
+
+      <View style={styles.capRow}>
+        <View style={styles.capCopy}>
+          <Text style={styles.capText}>Suggested batch size</Text>
+          <Text style={styles.capNote}>
+            How many new passages to start at once. Only a suggestion: due cards are never held back.
+          </Text>
+        </View>
+        <View
+          style={styles.stepper}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel="Suggested batch size"
+          accessibilityValue={{ min: 1, max: MAX_RECALL_CAP, now: batchSize, text: String(batchSize) }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(e) => onBatchSize(batchSize + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+        >
+          <Pressable style={styles.stepBtn} onPress={() => onBatchSize(batchSize - 1)} disabled={batchSize <= 1} importantForAccessibility="no">
+            <Text style={[styles.stepGlyph, batchSize <= 1 && styles.dim]}>−</Text>
+          </Pressable>
+          <Text style={styles.stepValue}>{batchSize}</Text>
+          <Pressable
+            style={styles.stepBtn}
+            onPress={() => onBatchSize(batchSize + 1)}
+            disabled={batchSize >= MAX_RECALL_CAP}
+            importantForAccessibility="no"
+          >
+            <Text style={[styles.stepGlyph, batchSize >= MAX_RECALL_CAP && styles.dim]}>+</Text>
+          </Pressable>
+        </View>
+      </View>
+    </ScrollView>
   );
 }
 
 /**
- * docs/plans/recall-settings, direction A (mockup.html#option-a) — the
- * memory library: every passage you're learning and every verse you've
- * marked, the daily cap, Review now, and a page per passage to practise,
- * edit, start over or delete it. One Modal, rendered as a sibling inside the
- * knot's modal tree; the passage page, picker and review are screens inside
- * it, never a second Modal (test/ui-contracts.test.ts). Nothing here can
- * touch seal, streak, weave, dose or the experiments — it only calls Memory.
+ * The memory library (docs/plans/recall-settings, reworked in interface-audit
+ * S09): the Memory overview, Browse, Saved for later, a page per passage, the
+ * picker and the focused reviewer. One Sheet; every screen lives inside it
+ * (test/ui-contracts.test.ts). Review goes only through the review store:
+ * nothing here grades, and every library change is announced once.
  */
-export function MemoryModal({ visible, memory, text, today, onClose }: MemoryModalProps) {
+export function MemoryModal({ visible, memory, store, reviews, text, onClose }: MemoryModalProps) {
   const insets = useSafeAreaInsets();
+  const epoch = useMemoryEpoch((s) => s.epoch);
   const bump = useMemoryEpoch((s) => s.bump);
-  const shownToday = useMemoryEpoch((s) => s.shownToday);
-  const [screen, setScreen] = useState<Screen>({ kind: 'list' });
+  const [screen, setScreen] = useState<Screen>({ kind: 'home' });
   const [tick, setTick] = useState(0);
-  const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null);
+  const [confirm, setConfirm] = useState<'reset' | 'delete' | 'early' | null>(null);
+  const [earlyFor, setEarlyFor] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const [pageText, setPageText] = useState<{ key: string; text: string | null; failed: boolean } | null>(null);
   const chapters = useRef(new Map<string, Verse[]>());
   const headingRef = useRef<Text>(null);
   const pickerBack = useRef<(() => void) | null>(null);
+  const ready = reviews.status.kind === 'ready';
 
-  const learned = useMemo(() => (visible ? memory.learned() : []), [visible, memory, tick]);
-  const marked = useMemo(() => (visible ? memory.marked() : []), [visible, memory, tick]);
-  const markGroups = useMemo(() => groupMarks(marked), [marked]);
-  const cap = useMemo(() => memory.recallCap(), [memory, tick]);
-  const due = learned.filter((p) => daysUntil(today, p.due_date) <= 0);
+  const snapshot = useMemo(() => store.peek(), [store, visible, tick, epoch, reviews.status, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const entries = useMemo(() => (visible ? memory.browse({ now }) : []), [visible, memory, tick, epoch, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const later = useMemo(() => (visible ? memory.later() : []), [visible, memory, tick, epoch]); // eslint-disable-line react-hooks/exhaustive-deps
+  const batchSize = useMemo(() => memory.suggestedBatchSize(), [memory, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The learning step that returns soonest, for the waiting state's early offer.
+  const waitingCard = useMemo(() => {
+    const waiting = entries
+      .filter((e) => e.eligibility === 'waiting' && e.card?.due_ms != null)
+      .sort((a, b) => (a.card!.due_ms ?? 0) - (b.card!.due_ms ?? 0));
+    return waiting[0]?.card?.card_id ?? null;
+  }, [entries]);
+
+  /** A library change, committed: tell every surface once. */
   const changed = useCallback(() => {
     setTick((t) => t + 1);
-    bump();
-  }, [bump]);
+    if (ready) store.announce();
+    else bump();
+  }, [ready, store, bump]);
 
   const go = useCallback((next: Screen) => {
     setConfirm(null);
+    setEarlyFor(null);
     setMessage(null);
+    setRevealed(false);
+    setNow(Date.now());
     setScreen(next);
   }, []);
 
-  // Each visit starts on the list.
+  // Each visit starts on the overview.
   useEffect(() => {
-    if (visible) {
-      setScreen({ kind: 'list' });
-      setTick((t) => t + 1);
-    }
-  }, [visible]);
+    if (visible) go({ kind: 'home' });
+  }, [visible, go]);
+
+  // A learning break counts down; nothing here touches a card.
+  useEffect(() => {
+    if (!visible || screen.kind === 'review') return;
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, [visible, screen.kind]);
 
   // Move screen-reader focus to the new screen's heading.
   useEffect(() => {
@@ -119,7 +365,7 @@ export function MemoryModal({ visible, memory, text, today, onClose }: MemoryMod
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
   }, [screen.kind, visible]);
 
-  // One fetch per chapter for the session — the list never loads text.
+  // One fetch per chapter for the session; the lists never load text.
   const chapterText = useCallback(
     async (p: Pick<Passage, 'book' | 'chapter' | 'verse_start' | 'verse_end'>): Promise<string> => {
       const key = `${p.book}:${p.chapter}`;
@@ -135,8 +381,13 @@ export function MemoryModal({ visible, memory, text, today, onClose }: MemoryMod
     },
     [text],
   );
+  useEffect(() => {
+    chapters.current.clear();
+  }, [text]);
 
-  const current = screen.kind === 'passage' ? [...learned, ...marked].find((p) => p.id === screen.id) ?? null : null;
+  const pageId = screen.kind === 'passage' || screen.kind === 'preview' ? screen.id : null;
+  const entry = pageId === null ? null : entries.find((e) => e.passage.id === pageId) ?? null;
+  const current: Passage | null = pageId === null ? null : entry?.passage ?? later.find((p) => p.id === pageId) ?? null;
   const currentKey = current ? `${current.id}:${current.verse_start}-${current.verse_end}` : null;
   useEffect(() => {
     if (!current || !currentKey) return;
@@ -149,48 +400,65 @@ export function MemoryModal({ visible, memory, text, today, onClose }: MemoryMod
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentKey]);
+  }, [currentKey, chapterText]);
 
   const back = useCallback(() => {
-    if (screen.kind === 'list') onClose();
+    if (screen.kind === 'home' && earlyFor !== null) setEarlyFor(null);
+    else if (screen.kind === 'home') onClose();
     else if (screen.kind === 'picker' && pickerBack.current) pickerBack.current();
-    else if (screen.kind === 'picker' && screen.mode === 'edit' && screen.id !== undefined) go({ kind: 'passage', id: screen.id });
-    else go({ kind: 'list' });
-  }, [screen, onClose, go]);
+    else if (screen.kind === 'passage') go(screen.from === 'browse' ? { kind: 'browse', tab: 'all' } : { kind: 'later' });
+    else if (screen.kind === 'preview') go({ kind: 'passage', id: screen.id, from: 'browse' });
+    else if (screen.kind === 'early') go({ kind: 'home' });
+    else if (screen.kind === 'review') {
+      store.exit();
+      go({ kind: 'home' });
+    } else go({ kind: 'home' });
+  }, [screen, earlyFor, onClose, go, store]);
 
-  const startReview = (ids: Passage[]) => go({ kind: 'review', passages: ids });
-  const reviewNow = () => {
-    const shown = new Set(shownToday);
-    startReview([...due.filter((p) => !shown.has(p.id)), ...due.filter((p) => shown.has(p.id))]);
+  const pickerDone = (mode: PickerMode, id?: number) => {
+    if (mode === 'edit' && id !== undefined) go({ kind: 'passage', id, from: 'browse' });
+    else if (mode === 'learn') go({ kind: 'later' });
+    else go({ kind: 'home' });
   };
 
   const onConfirmPicker = (ref: PassageRef) => {
-    if (screen.kind !== 'picker') return;
+    if (screen.kind !== 'picker' || !ready) return;
     const label = reference({ book: ref.book, chapter: ref.chapter, verse_start: ref.verseStart, verse_end: ref.verseEnd });
+    const today = logicalToday();
     let result: PassageResult;
     if (screen.mode === 'add') result = memory.add(ref, today);
     else if (screen.mode === 'edit' && screen.id !== undefined) result = memory.editRange(screen.id, ref.verseStart, ref.verseEnd);
-    else if (screen.mode === 'learn' && screen.id !== undefined) {
-      result = memory.learnRange(screen.id, ref.verseStart, ref.verseEnd, today);
-    } else return;
+    else if (screen.mode === 'learn' && screen.id !== undefined) result = memory.learnRange(screen.id, ref.verseStart, ref.verseEnd, today);
+    else return;
     const why = refusal(result, label);
+    if (why) {
+      setMessage(why); // the picker keeps its book, chapter and range for a retry
+      return;
+    }
+    changed();
+    pickerDone(screen.mode, screen.id);
+  };
+
+  const onSaveForLater = (ref: PassageRef) => {
+    if (!ready) return;
+    const label = reference({ book: ref.book, chapter: ref.chapter, verse_start: ref.verseStart, verse_end: ref.verseEnd });
+    const why = refusal(memory.saveForLater(ref), label);
     if (why) {
       setMessage(why);
       return;
     }
     changed();
-    if (screen.mode === 'edit' && screen.id !== undefined) go({ kind: 'passage', id: screen.id });
-    else go({ kind: 'list' });
+    go({ kind: 'later' });
   };
 
-  const setCap = (n: number) => {
-    memory.setRecallCap(n);
-    changed();
-  };
-
-  const gradeInReview = (id: number, g: Grade) => {
-    memory.grade(id, g, today);
-    changed();
+  const cardAction = (kind: 'pause' | 'resume' | 'unbury') => {
+    const card = entry?.card;
+    if (!card) return;
+    const target = { cardId: card.card_id, revision: card.revision };
+    const r = kind === 'pause' ? store.pause(target) : kind === 'unbury' ? store.unbury(target) : store.resumeCard(target);
+    const why = outcomeMessage(r);
+    setMessage(why);
+    setTick((t) => t + 1);
   };
 
   const header = (title: string, action: string, onAction: () => void, label?: string) => (
@@ -204,140 +472,127 @@ export function MemoryModal({ visible, memory, text, today, onClose }: MemoryMod
     </View>
   );
 
+  const browseTab = screen.kind === 'browse' ? screen.tab : 'all';
+  const listed = entries.filter((e) =>
+    browseTab === 'all'
+      ? true
+      : browseTab === 'due'
+        ? e.eligibility === 'ready'
+        : browseTab === 'paused'
+          ? e.eligibility === 'paused'
+          : e.eligibility === 'buried',
+  );
+  const today = logicalToday();
+  const words = current && pageText?.key === currentKey ? pageText.text : null;
+
   return (
     <Sheet visible={visible} onRequestClose={back}>
+      {screen.kind === 'review' || screen.kind === 'early' ? (
+        // The reviewer is a full Page, the one safe-area owner, so it skips the library's padding.
+        <View style={styles.full} accessibilityViewIsModal>
+          {screen.kind === 'review' ? (
+            <RecallZone store={store} text={text} onExit={() => go({ kind: 'home' })} />
+          ) : (
+            <EarlyReview store={store} text={text} cardId={screen.cardId} onDone={() => go({ kind: 'home' })} />
+          )}
+        </View>
+      ) : (
       <View style={[styles.wrap, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]} accessibilityViewIsModal>
-        {screen.kind === 'list' && (
+        {screen.kind === 'home' && earlyFor !== null && (
+          <EarlyConfirm onStart={() => go({ kind: 'early', cardId: earlyFor })} onCancel={() => setEarlyFor(null)} />
+        )}
+        {screen.kind === 'home' && earlyFor === null && (
+          <MemoryHome
+            snapshot={snapshot}
+            status={reviews.status}
+            onRetry={reviews.retry}
+            cardCount={entries.length}
+            learningCount={entries.length}
+            laterCount={later.length}
+            batchSize={batchSize}
+            onBatchSize={(n) => {
+              memory.setRecallCap(n);
+              setTick((t) => t + 1);
+            }}
+            onReview={() => go({ kind: 'review' })}
+            onBrowse={() => go({ kind: 'browse', tab: 'all' })}
+            onLater={() => go({ kind: 'later' })}
+            onAdd={() => go({ kind: 'picker', mode: 'add' })}
+            onClose={onClose}
+            onReviewEarly={waitingCard ? () => setEarlyFor(waitingCard) : undefined}
+            onBuried={() => go({ kind: 'browse', tab: 'buried' })}
+            now={now}
+            headingRef={headingRef}
+          />
+        )}
+
+        {screen.kind === 'browse' && (
           <ScrollView contentContainerStyle={styles.scroll}>
-            {header('Memory', 'Close', onClose)}
-
-            <View style={styles.capRow}>
-              <Text style={styles.capText}>Each day, show</Text>
-              <View
-                style={styles.stepper}
-                accessible
-                accessibilityRole="adjustable"
-                accessibilityLabel="Passages shown each day"
-                accessibilityValue={{ min: 1, max: MAX_RECALL_CAP, now: cap, text: String(cap) }}
-                accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-                onAccessibilityAction={(e) => setCap(cap + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
-              >
-                <Pressable style={styles.stepBtn} onPress={() => setCap(cap - 1)} disabled={cap <= 1} importantForAccessibility="no">
-                  <Text style={[styles.stepGlyph, cap <= 1 && styles.dim]}>−</Text>
-                </Pressable>
-                <Text style={styles.stepValue}>{cap}</Text>
-                <Pressable style={styles.stepBtn} onPress={() => setCap(cap + 1)} disabled={cap >= MAX_RECALL_CAP} importantForAccessibility="no">
-                  <Text style={[styles.stepGlyph, cap >= MAX_RECALL_CAP && styles.dim]}>+</Text>
-                </Pressable>
-              </View>
+            {header('Browse cards', '‹ Memory', () => go({ kind: 'home' }), 'Back to Memory')}
+            <View style={styles.tabs} accessibilityRole="tablist">
+              {TABS.map((t) => (
+                <ChoiceChip key={t.key} label={t.label} selected={browseTab === t.key} onPress={() => go({ kind: 'browse', tab: t.key })} />
+              ))}
             </View>
+            {listed.length === 0 ? <Text style={styles.empty}>No cards here.</Text> : null}
+            {listed.map((e) => (
+              <RuledRow
+                key={e.passage.id}
+                title={reference(e.passage)}
+                detail={stateText(e, now, today)}
+                onPress={() => go({ kind: 'passage', id: e.passage.id, from: 'browse' })}
+              />
+            ))}
+          </ScrollView>
+        )}
 
-            <View style={styles.toolbar}>
-              {due.length > 0 && <ActionButton label={`Review now · ${due.length} due`} onPress={reviewNow} />}
-              <ActionButton label="Add a passage" variant="secondary" onPress={() => go({ kind: 'picker', mode: 'add' })} />
-            </View>
-
-            <Text style={styles.label}>Learning · {learned.length}</Text>
-            {learned.length === 0 && (
-              <Text style={styles.empty}>Nothing learned yet. Add a passage, or mark a verse while reading.</Text>
-            )}
-            {learned.map((p) => {
-              const when = dueLabel(today, p.due_date);
-              return (
-                <Pressable
-                  key={p.id}
-                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-                  onPress={() => go({ kind: 'passage', id: p.id })}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${reference(p)}, step ${ladderStep(effectiveRung(p.rung, p.box))} of 4, ${when}`}
-                >
-                  <Text style={styles.ref}>{reference(p)}</Text>
-                  <View style={styles.rowMeta}>
-                    <Bars step={ladderStep(effectiveRung(p.rung, p.box))} />
-                    <Text style={[styles.when, when === 'due today' && styles.whenDue]}>{when}</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-
-            {marked.length > 0 && <Text style={styles.label}>Marked · {marked.length}</Text>}
-            {markGroups.map((g) => (
-              <View key={g.book}>
-                <Text style={styles.bookHeading} accessibilityRole="header">
-                  {bookName(g.book)}
-                </Text>
-                {g.marks.map((p) => (
-                  <View key={p.id} style={styles.row}>
-                    <Pressable
-                      style={styles.markRef}
-                      onPress={() => go({ kind: 'passage', id: p.id })}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Marked, ${reference(p)}, ${markedLabel(p.marked_at)}`}
-                    >
-                      <Text style={styles.ref}>
-                        <Text style={styles.markDot}>● </Text>
-                        {reference(p)}
-                      </Text>
-                      <Text style={styles.when}>{markedLabel(p.marked_at)}</Text>
-                    </Pressable>
-                    <ActionButton
-                      label="Learn this"
-                      variant="secondary"
-                      onPress={() =>
-                        go({
-                          kind: 'picker',
-                          mode: 'learn',
-                          id: p.id,
-                          initial: { book: p.book, chapter: p.chapter, start: p.verse_start, end: p.verse_end },
-                        })
-                      }
-                    />
-                  </View>
-                ))}
-              </View>
+        {screen.kind === 'later' && (
+          <ScrollView contentContainerStyle={styles.scroll}>
+            {header('Saved for later', '‹ Memory', () => go({ kind: 'home' }), 'Back to Memory')}
+            {later.length === 0 ? (
+              <Text style={styles.empty}>Mark a verse while reading, or add a passage and choose Save for later.</Text>
+            ) : null}
+            {later.map((p) => (
+              <RuledRow
+                key={p.id}
+                title={reference(p)}
+                detail={p.source === 'added' ? 'Saved from the picker' : `Marked while reading ${bookName(p.book)} ${p.chapter}`}
+                onPress={() => go({ kind: 'passage', id: p.id, from: 'later' })}
+              />
             ))}
           </ScrollView>
         )}
 
         {screen.kind === 'passage' && (
           <ScrollView contentContainerStyle={styles.scroll}>
-            {header(current ? reference(current) : 'Memory', '‹ Memory', () => go({ kind: 'list' }), 'Back to Memory')}
+            {header(
+              current ? reference(current) : 'Card details',
+              screen.from === 'browse' ? '‹ Browse' : '‹ Later',
+              back,
+              screen.from === 'browse' ? 'Back to Browse cards' : 'Back to Saved for later',
+            )}
             {!current ? (
-              <Text style={styles.empty}>That passage is gone.</Text>
+              <Text style={styles.empty}>This passage was removed.</Text>
             ) : (
               <>
-                {current.promoted_at !== null && <Bars step={ladderStep(effectiveRung(current.rung, current.box))} />}
+                {entry ? <Text style={styles.eyebrow}>{stateText(entry, now, today)}</Text> : null}
                 {pageText?.key === currentKey && pageText.failed ? (
-                  <Text style={styles.message}>Couldn&apos;t load the text. It will show when you practise.</Text>
+                  <Text style={styles.message}>Couldn&apos;t load the text. It shows again when it can be loaded.</Text>
                 ) : (
-                  <Text style={styles.passageText}>{(pageText?.key === currentKey && pageText.text) || 'Loading…'}</Text>
+                  <Text style={styles.passageText}>{words || 'Loading…'}</Text>
                 )}
                 {text.attribution() ? <Text style={styles.attribution}>{text.attribution()}</Text> : null}
-                <View style={styles.facts}>
-                  {current.promoted_at !== null ? (
-                    <>
-                      <Text style={styles.fact}>
-                        Step {ladderStep(effectiveRung(current.rung, current.box))} of 4 — {STEP_WORDS[ladderStep(effectiveRung(current.rung, current.box))]}
-                      </Text>
-                      <Text style={styles.fact}>
-                        {daysUntil(today, current.due_date) <= 0 ? 'Due today' : `Next due ${dueLabel(today, current.due_date)}`}
-                      </Text>
-                    </>
-                  ) : (
-                    <Text style={styles.fact}>Marked, not learning yet</Text>
-                  )}
-                  <Text style={styles.fact}>
-                    {current.source === 'added' ? 'Added from the picker' : `Marked while reading ${bookName(current.book)} ${current.chapter}`}
-                  </Text>
-                </View>
+                <Text style={styles.fact}>
+                  {current.source === 'added' ? 'Added from the picker' : `Marked while reading ${bookName(current.book)} ${current.chapter}`}
+                </Text>
+                {message ? <Text style={styles.message} accessibilityRole="alert">{message}</Text> : null}
 
                 {confirm === null && (
                   <View style={styles.stack}>
-                    {current.promoted_at !== null ? (
-                      <ActionButton label="Practise now" onPress={() => startReview([current])} />
-                    ) : (
+                    {current.promoted_at === null ? (
                       <ActionButton
-                        label="Learn this"
+                        label="Start learning"
+                        disabled={!ready}
                         onPress={() =>
                           go({
                             kind: 'picker',
@@ -347,10 +602,18 @@ export function MemoryModal({ visible, memory, text, today, onClose }: MemoryMod
                           })
                         }
                       />
+                    ) : (
+                      <ActionButton
+                        label="Preview"
+                        variant="secondary"
+                        accessibilityHint="Shows the card without grading it. Nothing is saved."
+                        onPress={() => go({ kind: 'preview', id: current.id })}
+                      />
                     )}
                     <ActionButton
                       label="Edit verses"
                       variant="secondary"
+                      disabled={!ready}
                       onPress={() =>
                         go({
                           kind: 'picker',
@@ -360,23 +623,43 @@ export function MemoryModal({ visible, memory, text, today, onClose }: MemoryMod
                         })
                       }
                     />
+                    {entry?.card && (entry.eligibility === 'scheduled' || entry.eligibility === 'waiting') ? (
+                      <ActionButton label="Review early" variant="secondary" onPress={() => setConfirm('early')} />
+                    ) : null}
+                    {entry?.card && entry.eligibility === 'buried' ? (
+                      <ActionButton label="Unbury now" variant="secondary" onPress={() => cardAction('unbury')} />
+                    ) : null}
+                    {entry?.card ? (
+                      entry.eligibility === 'paused' ? (
+                        <ActionButton label="Resume card" variant="secondary" onPress={() => cardAction('resume')} />
+                      ) : (
+                        <ActionButton label="Pause card" variant="secondary" onPress={() => cardAction('pause')} />
+                      )
+                    ) : null}
                     {current.promoted_at !== null && (
-                      <ActionButton label="Start over" variant="secondary" onPress={() => setConfirm('reset')} />
+                      <ActionButton label="Start over" variant="secondary" disabled={!ready} onPress={() => setConfirm('reset')} />
                     )}
-                    <Pressable style={styles.danger} onPress={() => setConfirm('delete')} accessibilityRole="button" accessibilityLabel="Delete">
+                    <Pressable style={styles.danger} onPress={() => setConfirm('delete')} disabled={!ready} accessibilityRole="button" accessibilityLabel="Delete">
                       <Text style={styles.dangerText}>Delete</Text>
                     </Pressable>
                   </View>
                 )}
 
+                {confirm === 'early' && entry?.card && (
+                  <EarlyConfirm
+                    onStart={() => go({ kind: 'early', cardId: entry.card!.card_id })}
+                    onCancel={() => setConfirm(null)}
+                  />
+                )}
+
                 {confirm === 'reset' && (
                   <View style={styles.confirm}>
-                    <Text style={styles.confirmText}>Start over? Its schedule goes back to the beginning.</Text>
+                    <Text style={styles.confirmText}>Start over? Its schedule goes back to the beginning, as a new card.</Text>
                     <View style={styles.toolbar}>
                       <ActionButton
                         label="Start over"
                         onPress={() => {
-                          memory.reset(current.id, today);
+                          memory.reset(current.id, logicalToday());
                           setConfirm(null);
                           changed();
                         }}
@@ -388,14 +671,17 @@ export function MemoryModal({ visible, memory, text, today, onClose }: MemoryMod
 
                 {confirm === 'delete' && (
                   <View style={styles.confirm}>
-                    <Text style={[styles.confirmText, styles.dangerCopy]}>Delete {reference(current)}? This can&apos;t be undone.</Text>
+                    <Text style={[styles.confirmText, styles.dangerCopy]}>
+                      Delete {reference(current)}? Its card and schedule go too. This can&apos;t be undone.
+                    </Text>
                     <View style={styles.toolbar}>
                       <Pressable
                         style={styles.danger}
                         onPress={() => {
+                          const from = screen.from;
                           memory.remove(current.id);
                           changed();
-                          go({ kind: 'list' });
+                          go(from === 'browse' ? { kind: 'browse', tab: 'all' } : { kind: 'later' });
                         }}
                         accessibilityRole="button"
                         accessibilityLabel={`Delete ${reference(current)}`}
@@ -411,6 +697,25 @@ export function MemoryModal({ visible, memory, text, today, onClose }: MemoryMod
           </ScrollView>
         )}
 
+        {screen.kind === 'preview' && (
+          <ScrollView contentContainerStyle={styles.scroll}>
+            {header('Preview', '‹ Card', back, 'Back to the card')}
+            <Text style={styles.fact}>A look at the card. Nothing is graded or saved, and its schedule is unchanged.</Text>
+            {!current || !entry?.card ? (
+              <Text style={styles.empty}>This card was removed.</Text>
+            ) : !words ? (
+              <Text style={styles.empty}>{pageText?.key === currentKey && pageText.failed ? "Couldn't load the text." : 'Loading…'}</Text>
+            ) : (
+              <PreviewFace
+                reference={reference(current)}
+                faces={reviewFaces(words, presentation(entry.card), current.id)}
+                revealed={revealed}
+                onReveal={() => setRevealed(true)}
+              />
+            )}
+          </ScrollView>
+        )}
+
         {screen.kind === 'picker' && (
           <View style={styles.pickerWrap}>
             <PassagePicker
@@ -421,27 +726,82 @@ export function MemoryModal({ visible, memory, text, today, onClose }: MemoryMod
               onSelectionChange={() => setMessage(null)}
               backRef={pickerBack}
               onConfirm={onConfirmPicker}
-              onCancel={() => (screen.mode === 'edit' && screen.id !== undefined ? go({ kind: 'passage', id: screen.id }) : go({ kind: 'list' }))}
+              onSaveForLater={screen.mode === 'add' ? onSaveForLater : undefined}
+              onCancel={() => pickerDone(screen.mode === 'add' ? 'add' : screen.mode, screen.id)}
             />
           </View>
         )}
-
-        {screen.kind === 'review' && (
-          <ScrollView contentContainerStyle={styles.scroll}>
-            {header('Review', '‹ Memory', () => go({ kind: 'list' }), 'Back to Memory')}
-            <RecallZone
-              passages={screen.passages}
-              getVerseText={chapterText}
-              onGrade={gradeInReview}
-              onSkip={() => go({ kind: 'list' })}
-              doneLabel="All reviewed."
-              flush
-            />
-            <ActionButton label="Back to Memory" variant="secondary" onPress={() => go({ kind: 'list' })} />
-          </ScrollView>
-        )}
       </View>
+      )}
     </Sheet>
+  );
+}
+
+/** The consequence of reviewing early, said before it starts. */
+function EarlyConfirm({ onStart, onCancel }: { onStart: () => void; onCancel: () => void }) {
+  return (
+    <View style={styles.confirm}>
+      <Text style={styles.confirmTitle} accessibilityRole="header">
+        Review early?
+      </Text>
+      <Text style={styles.confirmText}>{EARLY_CONSEQUENCE}</Text>
+      <View style={styles.toolbar}>
+        <ActionButton label="Review early" onPress={onStart} />
+        <ActionButton label="Cancel" variant="link" onPress={onCancel} />
+      </View>
+    </View>
+  );
+}
+
+/** Preview's two faces, on paper: the question, then the answer. No ratings. */
+function PreviewFace({
+  reference: ref,
+  faces,
+  revealed,
+  onReveal,
+}: {
+  reference: string;
+  faces: ReturnType<typeof reviewFaces>;
+  revealed: boolean;
+  onReveal: () => void;
+}) {
+  return (
+    <View style={styles.preview}>
+      <Text style={styles.previewRef}>{ref}</Text>
+      {revealed ? (
+        <Text style={styles.passageText}>
+          {faces.answer.map((p, i) => (
+            <Text key={i} style={p.filled ? styles.filled : undefined}>
+              {p.text}
+            </Text>
+          ))}
+        </Text>
+      ) : (
+        <Text
+          style={styles.passageText}
+          accessibilityLabel={faces.prompt
+            .map((p) => ('blank' in p ? ' blank ' : 'stub' in p ? ` blank, starts with ${p.stub} ` : p.text))
+            .join('')
+            .replace(/\s+/g, ' ')
+            .trim()}
+        >
+          {faces.prompt.map((p, i) =>
+            'blank' in p ? (
+              <Text key={i} style={styles.filled}>
+                {'      '}
+              </Text>
+            ) : 'stub' in p ? (
+              <Text key={i} style={styles.filled}>
+                {`${p.stub}    `}
+              </Text>
+            ) : (
+              <Text key={i}>{p.text}</Text>
+            ),
+          )}
+        </Text>
+      )}
+      {!revealed ? <ActionButton label="Show the words" variant="secondary" onPress={onReveal} /> : null}
+    </View>
   );
 }
 
@@ -451,6 +811,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.color.paper,
     paddingHorizontal: 24,
   },
+  full: { flex: 1, backgroundColor: tokens.color.reviewInk },
   scroll: {
     paddingBottom: 40,
     gap: 4,
@@ -464,6 +825,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingBottom: 8,
+  },
+  bigTitle: {
+    flex: 1,
+    fontFamily: tokens.font.scripture,
+    fontSize: 44,
+    lineHeight: 50,
+    color: tokens.color.ink,
   },
   title: {
     flex: 1,
@@ -483,17 +851,45 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: tokens.color.ink40,
   },
+  hero: {
+    backgroundColor: tokens.color.reviewInk,
+    marginHorizontal: -24,
+    paddingHorizontal: 24,
+    paddingVertical: tokens.space[6],
+    gap: tokens.space[3],
+  },
+  heroTitle: {
+    fontFamily: tokens.font.scripture,
+    fontSize: 30,
+    lineHeight: 36,
+    color: tokens.color.reversed,
+  },
+  heroCount: { fontFamily: tokens.font.scriptureItalic, color: tokens.color.foil },
+  heroNote: { fontFamily: tokens.font.display, fontSize: 15, lineHeight: 22, color: tokens.color.reversed },
+  counts: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[4] },
+  count: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.reviewMuted },
+  countNumber: { fontWeight: '700', color: tokens.color.reversed },
+  section: {
+    fontFamily: tokens.font.scripture,
+    fontSize: 22,
+    color: tokens.color.ink,
+    paddingTop: tokens.space[6],
+    paddingBottom: tokens.space[2],
+  },
   capRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    gap: 12,
+    paddingTop: tokens.space[6],
   },
+  capCopy: { flex: 1, gap: 2 },
   capText: {
     fontFamily: tokens.font.display,
     fontSize: 14,
     color: tokens.color.ink,
   },
+  capNote: { fontFamily: tokens.font.display, fontSize: 12, color: tokens.color.ink40 },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -522,6 +918,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: tokens.color.ink,
   },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], paddingBottom: tokens.space[2] },
   toolbar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -529,81 +926,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 4,
   },
-  label: {
-    fontFamily: tokens.font.mono,
-    fontSize: 11,
-    letterSpacing: 1.3,
-    textTransform: 'uppercase',
-    color: tokens.color.ink40,
-    paddingTop: 18,
-    paddingBottom: 6,
-  },
   empty: {
     fontFamily: tokens.font.display,
     fontSize: 14,
     color: tokens.color.ink40,
     paddingVertical: 8,
   },
-  row: {
-    minHeight: tokens.control.minTarget + 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: tokens.color.ink15,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  ref: {
-    flexShrink: 1,
-    fontFamily: tokens.font.mono,
-    fontSize: 13,
-    letterSpacing: 0.5,
-    color: tokens.color.ink,
-  },
-  markRef: {
-    flex: 1,
-    minHeight: tokens.control.minTarget,
-    justifyContent: 'center',
-  },
-  bookHeading: {
+  eyebrow: {
     fontFamily: tokens.font.display,
-    fontWeight: '700',
-    fontSize: 14,
-    color: tokens.color.ink,
-    paddingTop: 12,
-    paddingBottom: 4,
-  },
-  markDot: {
-    color: tokens.color.madder,
-  },
-  rowMeta: {
-    alignItems: 'flex-end',
-    gap: 4,
-  },
-  when: {
-    fontFamily: tokens.font.mono,
-    fontSize: 11,
-    color: tokens.color.ink40,
-  },
-  whenDue: {
-    color: tokens.color.thread,
-    fontWeight: '600',
-  },
-  bars: {
-    flexDirection: 'row',
-    gap: 3,
-  },
-  bar: {
-    width: 14,
-    height: 3,
-    backgroundColor: tokens.color.ink15,
-  },
-  barOn: {
-    backgroundColor: tokens.color.thread,
+    fontSize: 13,
+    color: tokens.color.ink60,
   },
   passageText: {
     fontFamily: tokens.font.scriptureItalic,
@@ -612,19 +944,23 @@ const styles = StyleSheet.create({
     color: tokens.color.ink,
     paddingVertical: 8,
   },
+  filled: {
+    color: tokens.color.thread,
+    textDecorationLine: 'underline',
+    textDecorationColor: tokens.color.thread,
+  },
+  preview: { gap: tokens.space[3], paddingTop: tokens.space[3] },
+  previewRef: { fontFamily: tokens.font.scriptureItalic, fontSize: 22, color: tokens.color.thread },
   attribution: {
     fontFamily: tokens.font.mono,
     fontSize: 10,
     color: tokens.color.ink40,
   },
-  facts: {
-    gap: 4,
-    paddingVertical: 12,
-  },
   fact: {
     fontFamily: tokens.font.mono,
     fontSize: 12,
     color: tokens.color.ink40,
+    paddingVertical: 6,
   },
   stack: {
     gap: 8,
@@ -646,6 +982,12 @@ const styles = StyleSheet.create({
   confirm: {
     gap: 8,
     paddingTop: 4,
+  },
+  confirmTitle: {
+    fontFamily: tokens.font.display,
+    fontWeight: '700',
+    fontSize: 18,
+    color: tokens.color.ink,
   },
   confirmText: {
     fontFamily: tokens.font.display,

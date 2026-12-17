@@ -30,10 +30,10 @@ import { getSupportSummary, hasSupportAttention } from '../lab/diagnostics';
 import { getProfile } from '../lab/profile';
 import { computeStreak, meta } from '../log/log';
 import { logicalToday } from '../log/time';
-import type { Services } from '../services';
+import type { ReviewsGate, Services } from '../services';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
-import { ActionButton } from '../ui/controls';
+import { ActionButton, RuledRow } from '../ui/controls';
 import { fellLinePath, fellLinePoints } from '../ui/fellLine';
 import { easing, useMotion } from '../ui/motion';
 import { tokens } from '../ui/tokens';
@@ -50,6 +50,8 @@ import { MoreSection, type MoreSectionKey } from './MoreSection';
 
 interface KnotProps {
   services: Services;
+  /** Where review activation stands, and its retry (interface-audit S09). */
+  reviews: ReviewsGate;
   /** The reader switched translation — App.tsx rebuilds services so it takes effect. */
   onTranslationChanged: () => void;
 }
@@ -66,7 +68,7 @@ type SectionKey = 'practice' | 'more';
  * nothing is promoted or auto-expanded; only Support carries a "Needs
  * attention" marker (and lights the gear's dot). Backup state never does.
  */
-export function Knot({ services, onTranslationChanged }: KnotProps) {
+export function Knot({ services, reviews, onTranslationChanged }: KnotProps) {
   const { db, log, text, cue } = services;
   const today = useRef(logicalToday()).current;
   const reducedMotion = useReducedMotion();
@@ -146,14 +148,25 @@ export function Knot({ services, onTranslationChanged }: KnotProps) {
     return db.all(`SELECT 1 FROM days WHERE sealed = 1 AND book IS NOT NULL LIMIT 1`).length > 0;
   }, [open, db]);
 
-  // The Memory row's counts — re-read on open and whenever the library or
-  // the reading screen changes a passage (the epoch).
+  // The Memory row's counts, from the review queue (interface-audit S09) —
+  // re-read on open and after every commit (the epoch). Never the old
+  // scheduler: the due count is the cards ready now, as the reviewer sees them.
   const memoryEpoch = useMemoryEpoch((st) => st.epoch);
   const memoryCounts = useMemo(() => {
-    if (!open) return { due: 0, total: 0 };
-    const learned = services.memory.learned();
-    return { due: learned.filter((p) => p.due_date !== null && p.due_date <= today).length, total: learned.length };
-  }, [open, services.memory, today, memoryEpoch]);
+    if (!open) return { due: 0, total: 0, learning: 0, later: 0 };
+    // Until activation is ready the queue is empty, so count the passages
+    // themselves rather than show zeros.
+    const learning = services.memory.learned().length;
+    const later = services.memory.later().length;
+    const { counts } = services.reviews.peek();
+    return { due: counts.new + counts.learning + counts.review, total: counts.total, learning, later };
+  }, [open, services.reviews, services.memory, memoryEpoch, reviews.status]);
+  const memoryNotReady =
+    reviews.status.kind === 'ready'
+      ? null
+      : `${memoryCounts.learning} ${memoryCounts.learning === 1 ? 'passage' : 'passages'} · ${memoryCounts.later} in Later · ${
+          reviews.status.kind === 'pending' ? 'getting ready' : 'needs attention'
+        }`;
 
   // Re-read on every open — a Support-worthy error may have happened since
   // the knot was last opened.
@@ -285,7 +298,11 @@ export function Knot({ services, onTranslationChanged }: KnotProps) {
               </DisclosureSection>
               <HeadingWeft index={0} />
 
-              <MemoryStrip due={memoryCounts.due} total={memoryCounts.total} onOpen={() => setMemoryOpen(true)} />
+              {memoryNotReady ? (
+                <RuledRow title="Memory" detail={memoryNotReady} onPress={() => setMemoryOpen(true)} />
+              ) : (
+                <MemoryStrip due={memoryCounts.due} total={memoryCounts.total} onOpen={() => setMemoryOpen(true)} />
+              )}
               <HeadingWeft index={1} />
 
               <ChapterStrip hasHistory={hasHistory} onOpen={() => setHistoryOpen(true)} />
@@ -348,6 +365,8 @@ export function Knot({ services, onTranslationChanged }: KnotProps) {
             <MemoryModal
               visible={memoryOpen}
               memory={services.memory}
+              store={services.reviews}
+              reviews={reviews}
               text={text}
               today={today}
               onClose={() => setMemoryOpen(false)}

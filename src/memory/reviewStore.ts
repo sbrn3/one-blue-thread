@@ -20,11 +20,13 @@ import {
 import {
   applyRating,
   bury as buryRow,
+  cardActions,
   modelCard,
   presentation,
   previewChoices,
   resume as resumeRow,
   suspend,
+  unbury as unburyRow,
   type PolicyOptions,
   type Presentation,
   type ReviewChoices,
@@ -63,7 +65,7 @@ export interface CardTarget {
   readonly version?: number;
 }
 
-export type UndoKind = 'rated' | 'paused' | 'buried';
+export type UndoKind = 'rated' | 'paused' | 'buried' | 'unburied';
 
 export interface ReviewCurrent {
   readonly cardId: number;
@@ -119,8 +121,20 @@ export type ReviewRefusal =
   /** A write failed or a stored model is damaged; nothing was written. */
   | 'error';
 
+/**
+ * What an early rating hands back to the early-review screen: its own undo.
+ * The queue's undo slot is never touched by an early review.
+ */
+export interface EarlyReceipt {
+  readonly cardId: number;
+  readonly eventId: number;
+  readonly afterRevision: number;
+  readonly before: ReviewCardRow;
+  readonly day: string;
+}
+
 export type ReviewOutcome =
-  | { readonly ok: true; readonly snapshot: ReviewSnapshot }
+  | { readonly ok: true; readonly snapshot: ReviewSnapshot; readonly early?: EarlyReceipt }
   | { readonly ok: false; readonly reason: ReviewRefusal; readonly message?: string; readonly choices?: ReviewChoices };
 
 export type PreviewOutcome =
@@ -132,6 +146,11 @@ export interface ReviewStoreDeps {
   readonly log: Log;
   readonly scheduler: () => Promise<Scheduler>;
   readonly clock: () => ReviewClock;
+}
+
+/** interface-audit S09: an action on a card reviewed early carries the reader's explicit intent. */
+export interface EarlyIntent {
+  readonly early?: boolean;
 }
 
 export interface RateOptions extends PolicyOptions {
@@ -266,7 +285,7 @@ function parseUndo(raw: string | null | undefined): UndoSnapshot | null {
   if (!raw) return null;
   try {
     const u = JSON.parse(raw) as UndoSnapshot;
-    const kinds: readonly string[] = ['rated', 'paused', 'buried'];
+    const kinds: readonly string[] = ['rated', 'paused', 'buried', 'unburied'];
     if (!u || !kinds.includes(u.kind) || !Number.isInteger(u.eventId) || !Number.isInteger(u.cardId)) return null;
     if (!Number.isInteger(u.afterRevision) || !u.before || u.before.card_id !== u.cardId || !u.session) return null;
     if (!Array.isArray(u.session.orderedIds) || !u.session.admissions) return null;
@@ -442,7 +461,18 @@ export class ReviewStore {
    * Turns the card over once its answer is loaded. The answer must be the
    * complete range in the session's translation; anything else is refused.
    */
-  reveal(token: ReviewToken, answer: { source: string | null; complete: boolean }): ReviewOutcome {
+  reveal(token: ReviewToken, answer: { source: string | null; complete: boolean }, intent: EarlyIntent = {}): ReviewOutcome {
+    if (intent.early) {
+      // An early card is not the session's: turning it over is the screen's
+      // own state, so this checks and writes nothing.
+      try {
+        this.checkEarly(token, this.clock());
+        if (!answer.complete) throw new Refused('unavailable');
+        return { ok: true, snapshot: this.peek() };
+      } catch (e) {
+        return refusal(e);
+      }
+    }
     return this.commit((clock) => {
       const { stored, session } = this.check(token, clock);
       if (session.side !== 'front') throw new Refused('stale');
@@ -458,8 +488,11 @@ export class ReviewStore {
     const clock = this.clock();
     try {
       const scheduler = await this.loadScheduler();
-      const { row, session } = this.check(token, clock);
-      return { ok: true, choices: previewChoices(scheduler, row, { ...clock, day: session.day }, opts) };
+      const { row, day } = opts.early ? this.checkEarly(token, clock) : (() => {
+        const c = this.check(token, clock);
+        return { row: c.row, day: c.session.day };
+      })();
+      return { ok: true, choices: previewChoices(scheduler, row, { ...clock, day }, opts) };
     } catch (e) {
       return refusal(e);
     }
@@ -478,6 +511,19 @@ export class ReviewStore {
         return refusal(e);
       }
       let choices: ReviewChoices | undefined;
+      if (opts.early) {
+        let receipt: EarlyReceipt | undefined;
+        const early = this.commit(
+          (c) =>
+            this.rateEarly(scheduler, token, rating, opts, c, {
+              changed: (fresh) => (choices = fresh),
+              receipt: (r) => (receipt = r),
+            }),
+          clock,
+        );
+        if (!early.ok && early.reason === 'changed') return { ...early, choices };
+        return early.ok && receipt ? { ...early, early: receipt } : early;
+      }
       const out = this.commit((c) => {
         const { stored, row, passage, session } = this.check(token, c, { ready: false });
         const at: ReviewClock = { ...c, day: session.day };
@@ -581,6 +627,74 @@ export class ReviewStore {
     return this.cardAction(target, 'buried');
   }
 
+  /**
+   * Takes back one early rating, from the early-review screen that made it.
+   * Leaves the queue's own undo slot as it is (its revision check refuses
+   * anything this made stale).
+   */
+  undoEarly(receipt: EarlyReceipt): ReviewOutcome {
+    return this.commit((clock) => {
+      const stored = readSession(this.db);
+      const row = readCard(this.db, receipt.cardId);
+      if (!row || row.revision !== receipt.afterRevision) throw new Refused('stale');
+      const passage = passageOf(this.db, row);
+      if (!passage || row.passage_id !== receipt.before.passage_id) throw new Refused('stale');
+      const day = effectiveDay(stored.session?.day, clock);
+      if (receipt.day !== day) throw new Refused('expired');
+      const at: ReviewClock = { ...clock, day };
+      const restored: ReviewCardRow = { ...receipt.before, revision: row.revision + 1, updated_at: clock.now };
+      updateCard(this.db, restored);
+      const eventId = writeEvent(this.db, this.log, 'recall_undone', passage);
+      appendHistory(this.db, {
+        eventId,
+        cardId: row.card_id,
+        action: 'undone',
+        linkedEventId: receipt.eventId,
+        clockMs: clock.now,
+        day,
+        before: row,
+        after: restored,
+      });
+      const r = revalidate(stored.session, liveCards(this.db), at);
+      return { stored, session: writeSession(this.db, stored, r.session, stored.undo, clock.now), written: true };
+    });
+  }
+
+  /** Brings a buried card back into today's queue. Undoable; the schedule is untouched. */
+  unbury(target: CardTarget): ReviewOutcome {
+    return this.cardAction(target, 'unburied');
+  }
+
+  /**
+   * A card the reader may review early, with its token: a later day or a
+   * waiting learning step. Null for a card that is ready (review it in the
+   * queue), paused, buried or gone. Writes nothing.
+   */
+  peekEarly(cardId: number): { token: ReviewToken; current: ReviewCurrent } | null {
+    const clock = this.clock();
+    const stored = readSession(this.db);
+    const row = readCard(this.db, cardId);
+    if (!row) return null;
+    const p = passageOf(this.db, row);
+    if (!p) return null;
+    const day = effectiveDay(stored.session?.day, clock);
+    if (!cardActions(row, { ...clock, day }).early) return null;
+    return {
+      token: { version: stored.row?.version ?? 0, cardId: row.card_id, revision: row.revision },
+      current: {
+        cardId: row.card_id,
+        revision: row.revision,
+        passageId: p.id,
+        book: p.book,
+        chapter: p.chapter,
+        verseStart: p.verse_start,
+        verseEnd: p.verse_end,
+        kind: cardKind(row),
+        presentation: presentation(row),
+      },
+    };
+  }
+
   /** Puts a paused card back. Clears the undo slot (resume is not undoable). */
   resumeCard(target: CardTarget): ReviewOutcome {
     return this.cardAction(target, 'resumed');
@@ -588,7 +702,7 @@ export class ReviewStore {
 
   // -------------------------------------------------------------------------
 
-  private cardAction(target: CardTarget, action: 'paused' | 'buried' | 'resumed'): ReviewOutcome {
+  private cardAction(target: CardTarget, action: 'paused' | 'buried' | 'resumed' | 'unburied'): ReviewOutcome {
     return this.commit((clock) => {
       const stored = readSession(this.db);
       if (target.version !== undefined && target.version !== stored.session?.version) throw new Refused('stale');
@@ -603,15 +717,26 @@ export class ReviewStore {
 
       let next: ReviewCardRow;
       try {
-        next = action === 'paused' ? suspend(row, at) : action === 'buried' ? buryRow(row, at) : resumeRow(row, at);
+        next =
+          action === 'paused'
+            ? suspend(row, at)
+            : action === 'buried'
+              ? buryRow(row, at)
+              : action === 'unburied'
+                ? unburyRow(row, at)
+                : resumeRow(row, at);
       } catch {
         throw new Refused('not-ready');
       }
       updateCard(this.db, next);
+      // An unbury has no event type or history action of its own (log/types.ts):
+      // it is logged as recall_resumed / 'resumed'; before_json and after_json
+      // show buried_until cleared, where a resume clears paused.
       const type: EventType =
         action === 'paused' ? 'recall_paused' : action === 'buried' ? 'recall_buried' : 'recall_resumed';
       const eventId = writeEvent(this.db, this.log, type, passage);
-      appendHistory(this.db, { eventId, cardId: row.card_id, action, clockMs: clock.now, day, before: row, after: next });
+      const recorded = action === 'unburied' ? 'resumed' : action;
+      appendHistory(this.db, { eventId, cardId: row.card_id, action: recorded, clockMs: clock.now, day, before: row, after: next });
       const moved = prior.currentId === row.card_id ? { ...prior, currentId: null, currentRevision: null } : prior;
       const r = revalidate(moved, liveCards(this.db), at);
       const undo: UndoSnapshot | null =
@@ -620,6 +745,75 @@ export class ReviewStore {
           : { kind: action, eventId, cardId: row.card_id, afterRevision: next.revision, before: row, session: prior };
       return { stored, session: writeSession(this.db, stored, r.session, undo, clock.now), written: true };
     });
+  }
+
+  /**
+   * The token must name the card as the reader saw it, at the session's
+   * version, and the card must still be reviewable early. Not the session's
+   * current card: an early review never takes the queue's place.
+   */
+  private checkEarly(token: ReviewToken, clock: ReviewClock) {
+    const stored = readSession(this.db);
+    // Not the session's version: queue commits elsewhere must not lose the
+    // reader's answer. The card's revision names exactly what they saw.
+    const row = readCard(this.db, token.cardId);
+    if (!row || row.revision !== token.revision) throw new Refused('stale');
+    const passage = passageOf(this.db, row);
+    if (!passage) throw new Refused('stale');
+    const day = effectiveDay(stored.session?.day, clock);
+    if (stored.session && stored.session.day !== day) throw new Refused('expired');
+    // A waiting step that fell due while the reader was on it is still taken:
+    // it is simply rated as due. Paused and buried cards are out of reach.
+    const e = eligibility(row, { ...clock, day });
+    if (e === 'paused' || e === 'buried') throw new Refused('not-ready');
+    return { stored, row, passage, day };
+  }
+
+  /** One early rating, inside the caller's transaction. The due cards keep their order and the current card. */
+  private rateEarly(
+    scheduler: Scheduler,
+    token: ReviewToken,
+    rating: ReviewRating,
+    opts: RateOptions,
+    c: ReviewClock,
+    out: { changed: (fresh: ReviewChoices) => void; receipt: (r: EarlyReceipt) => void },
+  ): { stored: StoredSession; session: QueueSession; written: boolean } {
+    const { stored, row, passage, day } = this.checkEarly(token, c);
+    const at: ReviewClock = { ...c, day };
+    if (row.card_json !== null) {
+      const last = modelCard(scheduler, row, c.now).lastReviewAt;
+      if (last !== null && c.now < last) throw new Refused('clock');
+    }
+    const policy: PolicyOptions = { ...opts, early: true };
+    if (opts.shown) {
+      const now = previewChoices(scheduler, row, at, policy);
+      if (labelsChanged(opts.shown, now)) {
+        out.changed(now);
+        throw new Refused('changed');
+      }
+    }
+    const prior = revalidate(stored.session, liveCards(this.db), at).session;
+    const result = applyRating(scheduler, row, rating, at, policy);
+    const introduces = firstIntroduction(this.db, row);
+    updateCard(this.db, result.row);
+    const eventId = writeEvent(this.db, this.log, 'recall_graded', passage);
+    appendHistory(this.db, {
+      eventId,
+      cardId: row.card_id,
+      action: 'rated',
+      rating,
+      clockMs: c.now,
+      day,
+      revlogJson: JSON.stringify(result.revlog),
+      before: result.before,
+      after: result.row,
+      configVersion: SCHEDULER_CONFIG_VERSION,
+    });
+    const r = revalidate(prior, liveCards(this.db), at);
+    const next = introduces ? withAdmission(r.session, row.card_id) : r.session;
+    out.receipt({ cardId: row.card_id, eventId, afterRevision: result.row.revision, before: result.before, day });
+    // The queue's undo slot stays as it was.
+    return { stored, session: writeSession(this.db, stored, next, stored.undo, c.now), written: true };
   }
 
   private settle(source: string | null | undefined): ReviewOutcome {

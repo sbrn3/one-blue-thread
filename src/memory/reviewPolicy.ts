@@ -32,6 +32,12 @@ import {
 export interface PolicyOptions {
   /** The reader recites the whole passage: masks are bypassed. */
   readonly fullRecall?: boolean;
+  /**
+   * interface-audit S09: the reader chose, for this one action, to review a
+   * card before it is due (a later day, or a learning step still waiting).
+   * Never stored as a mode. Paused and buried cards stay out of reach.
+   */
+  readonly early?: boolean;
 }
 
 export interface ReviewChoice {
@@ -67,6 +73,10 @@ export interface CardActions {
   readonly pause: boolean;
   readonly resume: boolean;
   readonly bury: boolean;
+  /** Back today, out of turn: only a buried card. */
+  readonly unbury: boolean;
+  /** Reviewable early, with the reader's explicit intent: a later day or a waiting step. */
+  readonly early: boolean;
 }
 
 export interface Presentation {
@@ -199,7 +209,15 @@ export function cardActions(row: ReviewCardRow, clock: ReviewClock): CardActions
     pause: e !== 'paused',
     resume: e === 'paused',
     bury: e === 'ready' || e === 'waiting',
+    unbury: e === 'buried',
+    early: e === 'scheduled' || e === 'waiting',
   };
+}
+
+/** Ready now, or (with the explicit early intent) reviewable early. */
+export function rateable(row: ReviewCardRow, clock: ReviewClock, opts: PolicyOptions = {}): boolean {
+  const e = eligibility(row, clock);
+  return e === 'ready' || (opts.early === true && (e === 'scheduled' || e === 'waiting'));
 }
 
 /** Applies one of the four ratings to a ready card. The old three grades never reach here. */
@@ -211,7 +229,7 @@ export function applyRating(
   opts: PolicyOptions = {},
 ): RatingResult {
   if (!isReviewRating(rating)) throw new Error(`review: ${JSON.stringify(rating)} is not a rating`);
-  if (eligibility(row, clock) !== 'ready') throw new Error(`review: card ${row.card_id} is not ready`);
+  if (!rateable(row, clock, opts)) throw new Error(`review: card ${row.card_id} is not ready`);
   const { card, revlog } = scheduler.grade(modelCard(scheduler, row, clock.now), rating, clock.now);
   const choice = choiceFrom(row, rating, card, revlog, clock, opts);
   const next: ReviewCardRow = {
@@ -239,6 +257,12 @@ export function suspend(row: ReviewCardRow, clock: ReviewClock): ReviewCardRow {
 export function resume(row: ReviewCardRow, clock: ReviewClock): ReviewCardRow {
   if (!cardActions(row, clock).resume) refuse('resume', row);
   return { ...row, paused: 0, revision: row.revision + 1, updated_at: clock.now };
+}
+
+/** Unbury: back in today's queue; schedule untouched. */
+export function unbury(row: ReviewCardRow, clock: ReviewClock): ReviewCardRow {
+  if (!cardActions(row, clock).unbury) refuse('unbury', row);
+  return { ...row, buried_until: null, revision: row.revision + 1, updated_at: clock.now };
 }
 
 /** Bury: out until the next logical day; schedule untouched. */

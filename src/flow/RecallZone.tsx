@@ -1,270 +1,581 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import type { Grade, Passage } from '../log/types';
-import { toCloze } from '../memory/cloze';
-import type { ClozeToken } from '../memory/cloze';
-import { effectiveRung, hintStyle, ladderStep } from '../memory/ladder';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { reviewFaces } from '../memory/memory';
+import { intervalLabel, type ReviewChoices } from '../memory/reviewPolicy';
+import type { EarlyReceipt, ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/reviewStore';
+import { REVIEW_RATINGS, type ReviewRating } from '../memory/scheduler';
+import { ReviewCard, type ReviewFace } from '../review/ReviewCard';
+import { resolveRange, UNLABELLED_SOURCE, type TextProvider } from '../text';
 import { bookName } from '../text/canon';
-import { ActionButton, ChoiceChip } from '../ui/controls';
+import { ActionButton, IconButton } from '../ui/controls';
+import { Page, PageHeader } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 
+// interface-audit S09: the focused reviewer. One card at a time, driven only
+// by the review store: it opens the session, loads the exact range in the
+// session's translation, turns the card over once the answer is complete,
+// and hands the store the rating the reader pressed. It never advances a card
+// itself, and nothing here grades on a timer: the only timers re-check the
+// queue (a learning step falling due, or the foreground returning).
+
 interface RecallZoneProps {
-  passages: Passage[]; // the reading screen passes up to the reader's daily cap; the memory library passes its review queue
-  getVerseText: (p: Passage) => Promise<string>;
-  onGrade: (id: number, grade: Grade) => void;
-  onSkip: () => void;
-  /** Shown once every card is graded or skipped. */
-  doneLabel?: string;
-  /** Drop the zone's own side padding when it sits inside a padded sheet (the memory library). */
-  flush?: boolean;
-  /** Every card graded, or recall skipped. The "Before you read" list folds its row (S06). */
-  onFinished?: () => void;
+  store: ReviewStore;
+  text: TextProvider;
+  /** Called once the session has been left (exit keeps card, side and undo). */
+  onExit: () => void;
 }
 
-function reference(p: Passage): string {
-  const range = p.verse_start === p.verse_end ? `${p.verse_start}` : `${p.verse_start}-${p.verse_end}`;
-  return `${bookName(p.book)} ${p.chapter}:${range}`;
+const CREDIT: Record<string, string> = { WEB: 'World English Bible', NIV: 'New International Version', ESV: 'English Standard Version' };
+const UNDO = 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11';
+
+type Loaded =
+  | { key: string; status: 'loading' }
+  | { key: string; status: 'ok'; text: string; source: string; credit: string; note: string | null }
+  | { key: string; status: 'failed'; message: string };
+
+function reference(c: NonNullable<ReviewSnapshot['current']>): string {
+  const range = c.verseStart === c.verseEnd ? `${c.verseStart}` : `${c.verseStart}–${c.verseEnd}`;
+  return `${bookName(c.book)} ${c.chapter}:${range}`;
 }
 
-/** What a hidden word shows: a ruled gap of underscores, or its first letter plus dashes. */
-function hiddenLabel(t: Extract<ClozeToken, { hidden: true }>, style: 'stub' | 'gap' | 'none'): string {
-  if (style === 'stub') return `${t.lead}${t.stub}${'–'.repeat(Math.max(2, t.width - 1))}${t.trail}`;
-  return `${t.lead}${'_'.repeat(Math.max(3, t.width))}${t.trail}`;
-}
-
-/** Text is cached per passage AND range, so an edited passage never shows its old verses. */
-function textKey(p: Passage): string {
-  return `${p.id}:${p.verse_start}-${p.verse_end}`;
-}
-
-/** One label for the whole paragraph — a nested-Text tree is read as a single node. */
-function paragraphLabel(clozeTokens: ClozeToken[], style: 'stub' | 'gap' | 'none'): string {
-  return clozeTokens
-    .map((t) => (!t.hidden ? t.text : style === 'stub' ? `blank, starts with ${t.stub}` : 'blank'))
-    .join(' ');
-}
-
-/**
- * §04 zone 1b / §21 — up to 2 memory passages. Each is a cloze card:
- * some key words hidden (more as the passage is held), or the whole
- * passage at the top of the ladder. You recall, reveal, self-grade.
- * Skippable in one tap; a failed recall (grading "lost") is
- * consequence-free — Memory.grade() has no import capable of touching
- * seal, streak, weave, or dose (§13.6). The caller doesn't render this
- * zone at all when nothing is due — there is deliberately no empty state.
- * (docs/plans/recall-cloze-ladder)
- */
-export function RecallZone({ passages, getVerseText, onGrade, onSkip, doneLabel = 'Recall done for today.', flush = false, onFinished }: RecallZoneProps) {
-  const [texts, setTexts] = useState<Record<string, string>>({});
-  const [revealedIds, setRevealedIds] = useState<Set<number>>(new Set());
-  const [done, setDone] = useState<Set<number>>(new Set());
-  const [skipped, setSkipped] = useState(false);
-  const loading = useRef<Set<string>>(new Set());
-
-  const remaining = passages.filter((p) => !done.has(p.id));
-  const finished = skipped || (passages.length > 0 && remaining.length === 0);
-  const finishedRef = useRef(onFinished);
-  finishedRef.current = onFinished;
-  useEffect(() => {
-    if (finished) finishedRef.current?.();
-  }, [finished]);
-
-  // Load each passage's text up front so the cloze card can be drawn;
-  // a failed load just leaves the plain reference-only card.
-  const load = async (p: Passage): Promise<string | null> => {
-    try {
-      return await getVerseText(p);
-    } catch {
+/** Plain words for a refusal; null when the screen simply re-reads the queue. */
+function refusalText(r: Extract<ReviewOutcome, { ok: false }>): string | null {
+  switch (r.reason) {
+    case 'unavailable':
+      return "The whole passage couldn't load, so it can't be shown yet.";
+    case 'changed':
+      return 'The next intervals changed. Check them, then choose again.';
+    case 'clock':
+      return "Your device's clock is behind your last review. Check the date and time, then try again.";
+    case 'error':
+      return "That wasn't saved. Try again.";
+    default:
       return null;
-    }
-  };
+  }
+}
+
+let textIds = 0;
+
+export function RecallZone({ store, text, onExit }: RecallZoneProps) {
+  const [snap, setSnap] = useState<ReviewSnapshot>(() => store.peek());
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [choices, setChoices] = useState<{ key: string; choices: ReviewChoices } | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [more, setMore] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const live = useRef(true);
+  const generation = useRef(0);
+  const presented = useRef(new Set<string>());
+  // Each provider gets its own id, so a switch reloads the text even for the same card.
+  const textId = useMemo(() => ++textIds, [text]);
 
   useEffect(() => {
-    for (const p of passages) {
-      const k = textKey(p);
-      if (texts[k] !== undefined || loading.current.has(k)) continue;
-      loading.current.add(k);
-      void load(p).then((t) => {
-        loading.current.delete(k);
-        if (t !== null) setTexts((prev) => ({ ...prev, [k]: t }));
-      });
-    }
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  const snapRef = useRef(snap);
+  snapRef.current = snap;
+
+  const apply = useCallback(
+    (r: ReviewOutcome) => {
+      if (!live.current) return;
+      if (r.ok) {
+        setSnap(r.snapshot);
+        setError(null);
+        return;
+      }
+      if (r.reason === 'busy') return;
+      if (r.reason === 'changed' && r.choices && snapRef.current.token) {
+        const t = snapRef.current.token;
+        setChoices({ key: `${t.version}:${t.cardId}:${t.revision}`, choices: r.choices });
+      }
+      const words = refusalText(r);
+      if (words) {
+        setError(words);
+        return;
+      }
+      // stale, expired, not-ready, not-revealed, nothing: re-read the queue as it now stands.
+      const fresh = store.refresh();
+      if (fresh.ok) setSnap(fresh.snapshot);
+      else setError("Memory couldn't be read. Try again.");
+    },
+    [store],
+  );
+  // Open (or resume) at mount and on every provider change: a new source
+  // turns a shown answer face down before it can be graded.
+  useEffect(() => {
+    apply(store.open({ source: text.sourceId ?? UNLABELLED_SOURCE }));
+  }, [store, text, apply]);
+
+  // Commits made elsewhere (the library, another surface) reach this screen.
+  useEffect(() => store.subscribe((s) => live.current && setSnap(s)), [store]);
+
+  // Back in the foreground: re-check. A day may have turned, a step fallen due.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') apply(store.refresh());
+    });
+    return () => sub.remove();
+  }, [store, apply]);
+
+  // While nothing is ready, wake when the queue next changes on its own, and
+  // keep the waiting clock current. Neither timer touches a card.
+  const idle = !snap.current;
+  useEffect(() => {
+    if (!idle) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    const wake = snap.nextWake;
+    const timer =
+      wake === null ? null : setTimeout(() => apply(store.refresh()), Math.min(2 ** 31 - 1, Math.max(0, wake - Date.now()) + 50));
+    return () => {
+      clearInterval(tick);
+      if (timer) clearTimeout(timer);
+    };
+  }, [idle, snap.nextWake, store, apply]);
+
+  const current = snap.current;
+  const tokenKey = snap.token ? `${snap.token.version}:${snap.token.cardId}:${snap.token.revision}` : null;
+  const textKey = current
+    ? `${current.cardId}:${current.revision}:${current.book}:${current.chapter}:${current.verseStart}-${current.verseEnd}:${textId}:${attempt}`
+    : null;
+
+  // The exact range, in one translation. A request answered after the card or
+  // provider moved on is dropped.
+  useEffect(() => {
+    if (!current || !textKey) return;
+    const gen = ++generation.current;
+    setLoaded({ key: textKey, status: 'loading' });
+    resolveRange(text, current.book, current.chapter, current.verseStart, current.verseEnd).then(
+      (r) => {
+        if (!live.current || gen !== generation.current) return;
+        const ok = r.status === 'ok' ? r : r.offer;
+        if (!ok) {
+          setLoaded({ key: textKey, status: 'failed', message: r.status === 'ok' ? '' : r.message });
+          return;
+        }
+        const source = ok.chapter.source;
+        setLoaded({
+          key: textKey,
+          status: 'ok',
+          text: ok.verses.map((v) => v.text).join(' '),
+          source,
+          credit: ok.chapter.attribution ?? CREDIT[source] ?? source,
+          note: r.status === 'ok' ? null : `Shown in the ${CREDIT[source] ?? source}: ${r.message}`,
+        });
+      },
+      (e: unknown) => {
+        if (!live.current || gen !== generation.current) return;
+        setLoaded({ key: textKey, status: 'failed', message: e instanceof Error ? e.message : String(e) });
+      },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [passages]);
+  }, [textKey]);
 
-  // Memoized so a re-render never re-picks the hidden words.
-  const clozes = useMemo(() => {
-    const out: Record<number, ClozeToken[] | null> = {};
-    for (const p of passages) {
-      const t = texts[textKey(p)];
-      out[p.id] = t === undefined ? null : toCloze(t, effectiveRung(p.rung, p.box), p.id);
-    }
-    return out;
-  }, [passages, texts]);
+  const ready = loaded && loaded.key === textKey && loaded.status === 'ok' ? loaded : null;
 
-  const reveal = async (p: Passage) => {
-    if (texts[textKey(p)] === undefined) {
-      const t = (await load(p)) ?? (await load(p)); // one retry
-      if (t === null) return; // stay on the card; Reveal can be pressed again
-      setTexts((prev) => ({ ...prev, [textKey(p)]: t }));
-    }
-    setRevealedIds((prev) => new Set(prev).add(p.id));
-  };
+  // The text arrived in another translation than the session's: move the
+  // session to it first (the store turns a shown answer face down).
+  useEffect(() => {
+    if (ready && ready.source !== snap.source) apply(store.open({ source: ready.source }));
+  }, [ready, snap.source, store, apply]);
 
-  const grade = (p: Passage, g: Grade) => {
-    onGrade(p.id, g);
-    setDone((prev) => new Set(prev).add(p.id));
-  };
+  const inSource = ready !== null && ready.source === snap.source;
 
-  const skipAll = () => {
-    onSkip();
-    setSkipped(true);
-  };
+  // One real presentation per card revision; the store ignores repeats.
+  useEffect(() => {
+    if (!inSource || !snap.token || !tokenKey || presented.current.has(tokenKey)) return;
+    presented.current.add(tokenKey);
+    const r = store.present(snap.token);
+    if (!r.ok) apply(r);
+  }, [inSource, snap.token, tokenKey, store, apply]);
 
-  if (skipped || remaining.length === 0) {
+  // The waits on the four buttons, read without writing.
+  useEffect(() => {
+    if (snap.side !== 'back' || !snap.token || !tokenKey) return;
+    if (choices?.key === tokenKey) return;
+    let on = true;
+    void store.preview(snap.token).then((r) => {
+      if (!on || !live.current) return;
+      if (r.ok) setChoices({ key: tokenKey, choices: r.choices });
+      else apply(r);
+    });
+    return () => {
+      on = false;
+    };
+  }, [snap.side, snap.token, tokenKey, choices?.key, store, apply]);
+
+  const shown = choices && choices.key === tokenKey ? choices.choices : null;
+
+  const reveal = useCallback(() => {
+    if (!snap.token || !ready) return;
+    apply(store.reveal(snap.token, { source: ready.source, complete: true }));
+  }, [snap.token, ready, store, apply]);
+
+  const grade = useCallback(
+    async (rating: ReviewRating) => {
+      if (!snap.token || !shown) return;
+      setPending(true);
+      const r = await store.rate(snap.token, rating, { shown });
+      if (!live.current) return;
+      setPending(false);
+      apply(r);
+    },
+    [snap.token, shown, store, apply],
+  );
+
+  const exit = useCallback(() => {
+    store.exit();
+    onExit();
+  }, [store, onExit]);
+
+  const undo = useCallback(() => {
+    setMore(false);
+    apply(store.undo({ version: snap.version }));
+  }, [store, snap.version, apply]);
+
+  const setAside = useCallback(
+    (kind: 'bury' | 'pause') => {
+      setMore(false);
+      if (!snap.token) return;
+      apply(kind === 'bury' ? store.bury(snap.token) : store.pause(snap.token));
+    },
+    [store, snap.token, apply],
+  );
+
+  const header = (
+    <View>
+      <PageHeader
+        title="Memory review"
+        onBack={exit}
+        backLabel="Exit review"
+        tone="review"
+        right={
+          <View style={styles.headerActions}>
+            <IconButton accessibilityLabel="Undo last action" onPress={undo} disabled={!snap.undo || pending}>
+              <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
+                <Path d={UNDO} stroke={tokens.color.reversed} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+            </IconButton>
+            {current ? (
+              <IconButton accessibilityLabel="More card actions" onPress={() => setMore((m) => !m)} selected={more}>
+                <Text style={styles.moreGlyph}>⋯</Text>
+              </IconButton>
+            ) : null}
+          </View>
+        }
+      />
+      {more && current ? (
+        <View style={styles.moreRow}>
+          <ActionButton label="Bury until tomorrow" variant="reversed" onPress={() => setAside('bury')} disabled={pending} />
+          <ActionButton label="Pause card" variant="reversed" onPress={() => setAside('pause')} disabled={pending} />
+        </View>
+      ) : null}
+    </View>
+  );
+
+  if (!current) {
     return (
-      <View style={[styles.zone, flush && styles.flush]}>
-        <Text style={styles.done}>{doneLabel}</Text>
-      </View>
+      <Page tone="review" header={header} footer={<View style={styles.footer}><ActionButton label="Back to Memory" variant="reversed" onPress={exit} /></View>} contentStyle={styles.idle}>
+        <IdleState snap={snap} now={now} />
+        {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+      </Page>
     );
   }
 
-  return (
-    <View style={[styles.zone, flush && styles.flush]}>
-      {remaining.map((p) => {
-        const rung = effectiveRung(p.rung, p.box);
-        const step = ladderStep(rung);
-        const style = hintStyle(rung);
-        const cloze = clozes[p.id];
-        const isRevealed = revealedIds.has(p.id);
-        return (
-          <View key={p.id} style={styles.card}>
-            <View style={styles.refRow}>
-              <Text style={styles.reference}>{reference(p)}</Text>
-              <View style={styles.bars} accessible accessibilityLabel={`Step ${step} of 4`}>
-                {[1, 2, 3, 4].map((n) => (
-                  <View key={n} style={[styles.bar, n <= step && styles.barOn]} />
-                ))}
-              </View>
+  const ref = reference(current);
+  if (!ready || !inSource) {
+    const failed = loaded && loaded.key === textKey && loaded.status === 'failed' ? loaded : null;
+    return (
+      <Page
+        tone="review"
+        header={header}
+        footer={
+          failed ? (
+            <View style={styles.footer}>
+              <ActionButton label="Try again" variant="reversed" onPress={() => setAttempt((a) => a + 1)} />
             </View>
-            {!isRevealed && cloze && (
-              <Text style={styles.revealed} accessibilityLabel={paragraphLabel(cloze, style)}>
-                {cloze.map((t, i) => (
-                  <Text key={i}>
-                    {i > 0 ? ' ' : ''}
-                    {t.hidden ? <Text style={[styles.hint, style === 'stub' && styles.stub]}>{hiddenLabel(t, style)}</Text> : t.text}
-                  </Text>
-                ))}
-              </Text>
-            )}
-            {!isRevealed && !cloze && texts[textKey(p)] !== undefined && (
-              <Text style={styles.fromMemory}>Say it from memory</Text>
-            )}
-            {isRevealed ? (
-              <>
-                <Text style={styles.revealed}>
-                  {cloze
-                    ? cloze.map((t, i) => (
-                        <Text key={i}>
-                          {i > 0 ? ' ' : ''}
-                          {t.hidden ? <Text style={styles.hint}>{t.text}</Text> : t.text}
-                        </Text>
-                      ))
-                    : texts[textKey(p)]}
-                </Text>
-                <View style={styles.gradeRow}>
-                  <ChoiceChip label="Held it" onPress={() => grade(p, 'held')} />
-                  <ChoiceChip label="Partly" onPress={() => grade(p, 'partial')} />
-                  <ChoiceChip label="Lost it" onPress={() => grade(p, 'lost')} />
-                </View>
-              </>
-            ) : (
-              <ActionButton label="Reveal" variant="secondary" onPress={() => void reveal(p)} style={styles.revealBtn} />
-            )}
-          </View>
-        );
-      })}
-      <ActionButton
-        label="Skip"
-        variant="link"
-        onPress={skipAll}
-        accessibilityHint="Skip recall for today"
-        style={styles.skipBtn}
-      />
-    </View>
+          ) : null
+        }
+        contentStyle={styles.idle}
+      >
+        <Text style={styles.idleTitle} accessibilityRole="header">
+          {ref}
+        </Text>
+        {failed ? (
+          <Text style={styles.idleNote} accessibilityRole="alert">
+            {`The passage couldn't load, so this card can't be shown or graded yet.${failed.message ? ` ${failed.message}` : ''}`}
+          </Text>
+        ) : (
+          <Text style={styles.idleNote} accessibilityLiveRegion="polite">
+            Loading the passage…
+          </Text>
+        )}
+      </Page>
+    );
+  }
+
+  const faces = reviewFaces(ready.text, current.presentation, current.passageId);
+  const face: ReviewFace =
+    snap.side === 'front'
+      ? { side: 'front', prompt: faces.prompt }
+      : {
+          side: 'back',
+          answer: faces.answer,
+          waits: Object.fromEntries(REVIEW_RATINGS.map((r) => [r, shown ? shown[r].label : '…'])) as Record<ReviewRating, string>,
+        };
+
+  return (
+    <ReviewCard
+      reference={ref}
+      face={face}
+      credit={ready.note ? `${ready.credit}. ${ready.note}` : ready.credit}
+      onReveal={reveal}
+      onGrade={(r) => void grade(r)}
+      pending={pending || (snap.side === 'back' && !shown)}
+      error={error}
+      counts={{ new: snap.counts.new, learning: snap.counts.learning, review: snap.counts.review, active: current.kind }}
+      header={header}
+    />
+  );
+}
+
+/** Nothing ready: first use, a learning break, caught up, or everything paused. */
+function IdleState({ snap, now }: { snap: ReviewSnapshot; now: number }) {
+  let title: string;
+  let note: string;
+  if (snap.status === 'empty') {
+    title = 'Your first card';
+    note = 'Choose a verse in Read, or add a passage in Memory.';
+  } else if (snap.status === 'waiting' && snap.waitingUntil !== null) {
+    title = 'Learning break';
+    note = `The next card returns in ${intervalLabel(snap.waitingUntil - now)}.`;
+  } else if (snap.status === 'paused') {
+    title = 'Caught up';
+    note = 'All your cards are paused.';
+  } else {
+    title = 'Caught up';
+    note =
+      snap.nextWake !== null && snap.nextWake > now
+        ? `Your next review is in ${intervalLabel(snap.nextWake - now)}.`
+        : 'Nothing else is due today.';
+  }
+  return (
+    <>
+      <Text style={styles.idleTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      <Text style={styles.idleNote} accessibilityLiveRegion="polite">
+        {note}
+      </Text>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  zone: {
-    paddingHorizontal: 32,
-    paddingVertical: 24,
-    gap: 16,
-  },
-  flush: {
-    paddingHorizontal: 0,
-    paddingVertical: 8,
-  },
-  card: {
-    gap: 10,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.color.ink15,
-  },
-  refRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  reference: {
-    fontFamily: tokens.font.mono,
-    fontSize: 13,
-    letterSpacing: 0.5,
-    color: tokens.color.ink40,
-  },
-  bars: {
-    flexDirection: 'row',
-    gap: 3,
-  },
-  bar: {
-    width: 14,
-    height: 3,
-    backgroundColor: tokens.color.ink15,
-  },
-  barOn: {
-    backgroundColor: tokens.color.thread,
-  },
-  fromMemory: {
-    fontFamily: tokens.font.mono,
-    fontSize: 12,
-    color: tokens.color.ink40,
-  },
-  hint: {
-    color: tokens.color.thread,
-  },
-  stub: {
-    fontWeight: '600',
-  },
-  revealBtn: {
-    alignSelf: 'flex-start',
-  },
-  revealed: {
-    fontFamily: tokens.font.scriptureItalic,
-    fontSize: 18,
-    lineHeight: 27,
-    color: tokens.color.ink,
-  },
-  gradeRow: {
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  moreGlyph: { fontFamily: tokens.font.display, fontSize: 22, color: tokens.color.reversed },
+  moreRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: tokens.space[2],
+    paddingHorizontal: tokens.space[4],
+    paddingBottom: tokens.space[2],
   },
-  skipBtn: {
-    alignSelf: 'flex-start',
+  idle: { justifyContent: 'center', gap: tokens.space[3], paddingVertical: tokens.space[6] },
+  idleTitle: {
+    fontFamily: tokens.font.scriptureItalic,
+    fontSize: 28,
+    lineHeight: 34,
+    color: tokens.color.foil,
   },
-  done: {
-    fontFamily: tokens.font.mono,
-    fontSize: 12,
-    color: tokens.color.ink40,
-  },
+  idleNote: { fontFamily: tokens.font.display, fontSize: 16, lineHeight: 23, color: tokens.color.reversed },
+  error: { fontFamily: tokens.font.display, fontWeight: '600', fontSize: 14, color: tokens.color.reversed },
+  footer: { paddingHorizontal: tokens.space[4], paddingTop: tokens.space[2], paddingBottom: tokens.space[4] },
+  doneActions: { gap: tokens.space[2] },
 });
+
+/**
+ * interface-audit S09, story 10: one card reviewed early, by the reader's
+ * explicit choice (the consequence was shown before this opens). Every store
+ * call carries the early intent; the due queue keeps its order and its
+ * current card. Turning the card over writes nothing; the rating commits
+ * through the same atomic path and can be undone.
+ */
+export function EarlyReview({
+  store,
+  text,
+  cardId,
+  onDone,
+}: {
+  store: ReviewStore;
+  text: TextProvider;
+  cardId: number;
+  onDone: () => void;
+}) {
+  const [target] = useState(() => store.peekEarly(cardId));
+  const [side, setSide] = useState<'front' | 'back' | 'done'>('front');
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [shown, setShown] = useState<ReviewChoices | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ label: string; receipt: EarlyReceipt | null; undone: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const live = useRef(true);
+  const generation = useRef(0);
+  // As in RecallZone: a provider switch reloads, and a late answer is dropped.
+  const textId = useMemo(() => ++textIds, [text]);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  const key = target ? `${target.token.cardId}:${target.token.revision}:${textId}:${attempt}` : null;
+  useEffect(() => {
+    if (!target || !key) return;
+    const c = target.current;
+    const gen = ++generation.current;
+    setLoaded({ key, status: 'loading' });
+    // A new translation turns the card back to its question before grading.
+    setSide((s) => (s === 'back' ? 'front' : s));
+    setShown(null);
+    resolveRange(text, c.book, c.chapter, c.verseStart, c.verseEnd).then(
+      (r) => {
+        if (!live.current || gen !== generation.current) return;
+        const ok = r.status === 'ok' ? r : r.offer;
+        if (!ok) {
+          setLoaded({ key, status: 'failed', message: r.status === 'ok' ? '' : r.message });
+          return;
+        }
+        const source = ok.chapter.source;
+        setLoaded({
+          key,
+          status: 'ok',
+          text: ok.verses.map((v) => v.text).join(' '),
+          source,
+          credit: ok.chapter.attribution ?? CREDIT[source] ?? source,
+          note: r.status === 'ok' ? null : `Shown in the ${CREDIT[source] ?? source}: ${r.message}`,
+        });
+      },
+      (e: unknown) => {
+        if (!live.current || gen !== generation.current) return;
+        setLoaded({ key, status: 'failed', message: e instanceof Error ? e.message : String(e) });
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  useEffect(() => {
+    if (side !== 'back' || !target || shown) return;
+    void store.preview(target.token, { early: true }).then((r) => {
+      if (!live.current) return;
+      if (r.ok) setShown(r.choices);
+      else setError("This card changed. Go back and open it again.");
+    });
+  }, [side, target, shown, store]);
+
+  const ready = loaded && loaded.key === key && loaded.status === 'ok' ? loaded : null;
+
+  const reveal = useCallback(() => {
+    if (!target || !ready) return;
+    const r = store.reveal(target.token, { source: ready.source, complete: true }, { early: true });
+    if (r.ok) setSide('back');
+    else setError(refusalText(r) ?? 'This card changed. Go back and open it again.');
+  }, [target, ready, store]);
+
+  const grade = useCallback(
+    async (rating: ReviewRating) => {
+      if (!target || !shown) return;
+      setPending(true);
+      const r = await store.rate(target.token, rating, { early: true, shown });
+      if (!live.current) return;
+      setPending(false);
+      if (r.ok) {
+        setSaved({ label: shown[rating].label, receipt: r.early ?? null, undone: false });
+        setSide('done');
+      } else {
+        if (r.reason === 'changed' && r.choices) setShown(r.choices);
+        setError(refusalText(r) ?? 'This card changed. Go back and open it again.');
+      }
+    },
+    [target, shown, store],
+  );
+
+  const header = <PageHeader title="Early review" onBack={onDone} backLabel="Back to Memory" tone="review" />;
+  const idle = (title: string, note: string, footer: ReactNode = null) => (
+    <Page
+      tone="review"
+      header={header}
+      footer={<View style={styles.footer}>{footer ?? <ActionButton label="Back to Memory" variant="reversed" onPress={onDone} />}</View>}
+      contentStyle={styles.idle}
+    >
+      <Text style={styles.idleTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      <Text style={styles.idleNote} accessibilityLiveRegion="polite">
+        {note}
+      </Text>
+    </Page>
+  );
+
+  if (!target) return idle('Not available early', 'This card is due now, paused, buried or gone. Due cards are reviewed in the queue.');
+  const ref = reference(target.current);
+  if (side === 'done' && saved) {
+    return idle(
+      saved.undone ? 'Taken back' : 'Saved',
+      saved.undone ? 'The early review was undone. The card keeps its earlier schedule.' : `Reviewed early. Next review in ${saved.label}.`,
+      <View style={styles.doneActions}>
+        {!saved.undone && saved.receipt ? (
+          <ActionButton
+            label="Undo"
+            variant="reversed"
+            onPress={() => {
+              if (!saved.receipt) return;
+              // Only this early review: the queue's own Undo is left alone.
+              const u = store.undoEarly(saved.receipt);
+              if (u.ok) setSaved({ ...saved, undone: true });
+              else setError("That couldn't be undone.");
+            }}
+          />
+        ) : null}
+        <ActionButton label="Back to Memory" variant="reversed" onPress={onDone} />
+      </View>,
+    );
+  }
+  if (!ready) {
+    const failed = loaded && loaded.key === key && loaded.status === 'failed' ? loaded : null;
+    return failed
+      ? idle(ref, `The passage couldn't load, so this card can't be reviewed yet.${failed.message ? ` ${failed.message}` : ''}`, (
+          <ActionButton label="Try again" variant="reversed" onPress={() => setAttempt((a) => a + 1)} />
+        ))
+      : idle(ref, 'Loading the passage…');
+  }
+  const faces = reviewFaces(ready.text, target.current.presentation, target.current.passageId);
+  const face: ReviewFace =
+    side === 'front'
+      ? { side: 'front', prompt: faces.prompt }
+      : {
+          side: 'back',
+          answer: faces.answer,
+          waits: Object.fromEntries(REVIEW_RATINGS.map((r) => [r, shown ? shown[r].label : '…'])) as Record<ReviewRating, string>,
+        };
+  return (
+    <ReviewCard
+      reference={ref}
+      face={face}
+      credit={ready.note ? `${ready.credit}. ${ready.note}` : ready.credit}
+      onReveal={reveal}
+      onGrade={(r) => void grade(r)}
+      pending={pending || (side === 'back' && !shown)}
+      error={error}
+      header={header}
+    />
+  );
+}

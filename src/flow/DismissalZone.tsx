@@ -4,6 +4,7 @@ import { headnoteReference, type ContentsRow, type Headnote } from '../headnote'
 import type { PendingReport } from '../lab/analysis/report';
 import type { PhaseMetric } from '../lab/analysis/reversal';
 import type { Passage } from '../log/types';
+import { planAdmission, type AdmissionPlan } from '../memory/queue';
 import { bookName } from '../text/canon';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
@@ -20,7 +21,10 @@ interface DismissalZoneProps {
   justFinishedBook: string | null;
   /** Unpromoted candidates from the just-finished book (§21) — offered once, at book end. */
   candidates: Passage[];
-  onPromote: (id: number) => void;
+  /** Starts these picks together; the caller shows one combined outcome as promotionMessage. */
+  onPromote: (ids: readonly number[]) => void;
+  /** The suggested batch size for starting new cards (interface-audit S09). A suggestion: the reader may start all. */
+  batchSize: number;
   /** Offered marks already being learned — shown "Learning ✓" (docs/plans/recall-settings: pick none, one or several). */
   learnedIds: Set<number>;
   /** A refused "Learn this" (already learning that range, or the mark is gone). */
@@ -67,6 +71,7 @@ export function DismissalZone({
   justFinishedBook,
   candidates,
   onPromote,
+  batchSize,
   learnedIds,
   promotionMessage,
   promotionResolved,
@@ -84,6 +89,40 @@ export function DismissalZone({
   finishedContents,
 }: DismissalZoneProps) {
   const [pending, setPending] = useState<string | null>(null);
+  // interface-audit S09: pick any number, then start them. Over the suggested
+  // batch size the reader chooses: start them all, or start the batch and
+  // keep the rest waiting in Later. Nothing is started before that choice.
+  const [picked, setPicked] = useState<number[]>([]);
+  const [plan, setPlan] = useState<AdmissionPlan | null>(null);
+  // Done with picks still pending asks first: picks are never lost silently.
+  const [asking, setAsking] = useState(false);
+  const [finishAfter, setFinishAfter] = useState(false);
+  const togglePick = (id: number) => {
+    setPlan(null);
+    setAsking(false);
+    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+  const start = (ids: readonly number[], finish = finishAfter) => {
+    if (ids.length > 0) onPromote(ids);
+    setPicked([]);
+    setPlan(null);
+    setAsking(false);
+    setFinishAfter(false);
+    if (finish) onFinishPromotion();
+  };
+  const startPicked = (finish = false) => {
+    const next = planAdmission(picked.filter((id) => !learnedIds.has(id)), batchSize);
+    setAsking(false);
+    if (next.overSuggestion) {
+      setFinishAfter(finish);
+      setPlan(next);
+    } else start(next.batch, finish);
+  };
+  const pickedNow = picked.filter((id) => !learnedIds.has(id));
+  const done = () => {
+    if (pickedNow.length > 0) setAsking(true);
+    else onFinishPromotion();
+  };
   const pct = chapterCount > 0 ? Math.round((chapter / chapterCount) * 100) : 0;
 
   return (
@@ -132,28 +171,74 @@ export function DismissalZone({
           <Text style={styles.promoteLabel}>Learn any of what you marked?</Text>
           {candidates.map((p) => {
             const learning = learnedIds.has(p.id);
+            const on = !learning && picked.includes(p.id);
             const ref = reference(justFinishedBook, p);
             return (
               <Pressable
                 key={p.id}
-                style={[styles.candidateRow, learning && styles.candidateLearning]}
-                onPress={() => onPromote(p.id)}
+                style={[styles.candidateRow, (learning || on) && styles.candidateLearning]}
+                onPress={() => togglePick(p.id)}
                 disabled={learning}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: learning }}
-                accessibilityLabel={learning ? `${ref}, learning` : `Learn ${ref}`}
+                accessibilityRole="checkbox"
+                accessibilityState={{ disabled: learning, checked: on }}
+                accessibilityLabel={learning ? `${ref}, learning` : ref}
               >
                 <Text style={styles.candidateText}>
                   {ref}
-                  {learning ? '  · Learning ✓' : '  · Learn this'}
+                  {learning ? '  · Learning ✓' : on ? '  · Picked ✓' : '  · Pick'}
                 </Text>
               </Pressable>
             );
           })}
-          {promotionMessage ? <Text style={styles.promotionMessage}>{promotionMessage}</Text> : null}
-          <ActionButton label="Done" variant="secondary" onPress={onFinishPromotion} />
+          {pickedNow.length > 0 && !plan && !asking ? (
+            <ActionButton label={`Start learning ${pickedNow.length}`} onPress={() => startPicked()} />
+          ) : null}
+          {asking && !plan ? (
+            <View style={styles.planBlock}>
+              <Text style={styles.planText}>
+                {`You picked ${pickedNow.length} but haven't started ${pickedNow.length === 1 ? 'it' : 'them'}. Marks you don't start stay in Later.`}
+              </Text>
+              <ActionButton
+                label={`Start learning ${pickedNow.length} picked ${pickedNow.length === 1 ? 'passage' : 'passages'}`}
+                onPress={() => startPicked(true)}
+              />
+              <ActionButton label="Keep in Later" variant="secondary" onPress={() => start([], true)} />
+              <ActionButton label="Back to my picks" variant="link" onPress={() => setAsking(false)} />
+            </View>
+          ) : null}
+          {plan ? (
+            <View style={styles.planBlock}>
+              <Text style={styles.planText}>
+                {`You picked ${plan.batch.length + plan.remainder.length}. The suggested batch is ${plan.batch.length}; the rest can wait in Later.`}
+              </Text>
+              <ActionButton
+                label={`Start ${plan.batch.length}, keep ${plan.remainder.length} in Later`}
+                onPress={() => start(plan.batch)}
+              />
+              <ActionButton
+                label={`Start all ${plan.batch.length + plan.remainder.length}`}
+                variant="secondary"
+                onPress={() => start([...plan.batch, ...plan.remainder])}
+              />
+              <ActionButton
+                label="Cancel"
+                variant="link"
+                onPress={() => {
+                  setPlan(null);
+                  setFinishAfter(false);
+                }}
+              />
+            </View>
+          ) : null}
+          {!asking && !plan ? <ActionButton label="Done" variant="secondary" onPress={done} /> : null}
         </View>
       )}
+      {/* The combined outcome stays visible after Done, too. */}
+      {justFinishedBook && promotionMessage ? (
+        <Text style={styles.promotionMessage} accessibilityLiveRegion="polite">
+          {promotionMessage}
+        </Text>
+      ) : null}
 
       {needsNextBookPick && (
         <View style={styles.queueBlock}>
@@ -235,6 +320,8 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.color.dyeSoft,
     borderColor: tokens.color.thread,
   },
+  planBlock: { alignSelf: 'stretch', alignItems: 'center', gap: tokens.space[2] },
+  planText: { fontFamily: tokens.font.display, fontSize: 14, color: tokens.color.ink, textAlign: 'center' },
   promotionMessage: {
     fontFamily: tokens.font.mono,
     fontSize: 12,
