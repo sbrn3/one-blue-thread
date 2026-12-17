@@ -24,6 +24,7 @@ S09 done | files 12 + reviewStore/reviewPolicy (extended) | focused 209 pass | s
 S10 done | files 9 | focused 186 pass | suite 1017 pass | types pass | checkpoint: android export ok | gap dirty-exit confirm UI not wired (S12 drafts), Read re-tap does not scroll to top, badge ticks every 15 s for time-based steps (commits refresh at once)
 S11 done | files 15 | focused 127 pass | suite 1047 pass | types pass | Read re-tap scrolls to top (S10 gap closed) | gap Night palette not applied to ChapterOpening, Seal, Weave, Dismissal, Lapse, Probe, StudyHint, VerseContextSheet, status bar, review (S11b) ; Knot gear overlaps opening Aa row (S15)
 S11b done | files 28 | focused 256 pass | suite 1135 pass | types pass | ReaderPalette context, reader-only; day look nearly unchanged (ink15 to rule, ink40/60 to muted) | gap HeadnoteSheet, ReportPrompt+PhaseChart, Translation sheet stay fixed light cards; Memory/review use reviewInk not reviewGround (readable); cloth dye and mark tints left as art
+S12 done | files 11 | focused 230 pass | suite 1161 pass | types pass | dirty-exit confirm wired (S10 gap closed); no schema change | deviation Add to Memory previews in the verse sheet, then memory.add (same path as the Memory tab) | gap Library listing of bookmarks and notes (S13); held tab switch covered only by reducer tests
 
 `SNN status | files N | focused result | suite result | types result | gap …`
 
