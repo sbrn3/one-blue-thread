@@ -1,28 +1,20 @@
 import { StatusBar } from 'expo-status-bar';
-import { type RefObject, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { AppState, BackHandler, StyleSheet, View, useWindowDimensions, type Text, type ViewProps } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../errors/ErrorBoundary';
 import { Flow } from '../flow/Flow';
 import type { DraftGuard } from '../flow/HeadnoteSheet';
-import { contentsFor, getHeadnote, type Headnote } from '../headnote';
 import { Knot } from '../knot';
-import { ChapterViewer } from '../knot/ChapterViewer';
-import type { HistoryEntry } from '../knot/history';
 import { MemoryTab } from '../knot/MemoryModal';
-import { BookShelf, type ShelfBook } from '../library/BookShelf';
-import type { SqlDb } from '../log/db';
+import { Library } from '../library/Library';
 import type { ReviewsGate, Services } from '../services';
 import { useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { useMemoryEpoch } from '../state/memoryEpoch';
-import { dueBadge, initialNav, onBack, reduceRoute, type Tab } from '../state/navigation';
+import { dueBadge, initialNav, onBack, reduceRoute, type Frame, type Tab } from '../state/navigation';
 import { useSession } from '../state/session';
-import { bundledChapterCount } from '../text';
-import { bookName, CANON } from '../text/canon';
 import { Appearance, ReaderTone, useAppearance } from './Appearance';
-import { Contents } from './Contents';
-import { OverviewLink } from './OverviewLink';
-import { Page, PageHeader, focusOn } from './Page';
+import { focusOn } from './Page';
 import { ThreadTabs } from './ThreadTabs';
 import { tokens } from './tokens';
 
@@ -41,9 +33,11 @@ interface EditionRootProps {
  * Read, Memory and Library each keep a stable home along one ribbon. Read is
  * always mounted; Memory and Library mount on their first visit. A hidden pane
  * stays mounted and laid out, so it keeps its place, but it sits offscreen,
- * takes no touch and is hidden from screen readers. Over the panes sit the
- * focused review (no ribbon) and one contextual sheet, a recorded chapter.
- * Hardware Back goes to Memory's own pages first, then to the route reducer
+ * takes no touch and is hidden from screen readers. Over the panes sits the
+ * focused review (no ribbon). The Library's pages, a recorded chapter
+ * included, are frames in its own stack (S13), never a sheet over the routes.
+ * Hardware Back goes to Memory's own pages, or the top Library page's inner
+ * screen, first, then to the route reducer
  * (src/state/navigation.ts), then to the system. The reader's appearance
  * (light, size, artwork and the local reduce-motion choice) wraps every tab
  * and overlay (S11).
@@ -140,13 +134,21 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     [nav.confirm, setDraftDirty],
   );
 
+  // Library pages arrive from the route generation they were started in.
+  const libraryPush = useCallback((frame: Frame) => dispatch({ type: 'push', frame, generation: navRef.current.generation }), []);
+  const libraryReplace = useCallback((frame: Frame) => dispatch({ type: 'replace', frame, generation: navRef.current.generation }), []);
+  const libraryAnchor = useCallback((anchor: string) => dispatch({ type: 'anchor', anchor }), []);
+  const resume = useCallback(() => select('read'), [select]);
+
   // Hardware Back. Open sheets and the settings sheet are their own windows
   // and take it first; this sees only what is left.
   const memoryBack = useRef<(() => boolean) | null>(null);
+  const libraryBack = useRef<(() => boolean) | null>(null);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       const s = navRef.current;
       if (s.tab === 'memory' && !s.dirty && memoryBack.current?.()) return true;
+      if (s.tab === 'library' && !s.dirty && libraryBack.current?.()) return true;
       const r = onBack(s);
       if (r.handled) dispatch({ type: 'back' });
       return r.handled;
@@ -157,39 +159,17 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   // Focus after a route change. A tab press leaves focus on the tab; Memory
   // moves its own; a Library page takes it on its title.
   const libraryTitle = useRef<Text>(null);
-  const bookTitle = useRef<Text>(null);
-  const libraryTop = nav.stacks.library[nav.stacks.library.length - 1];
+  const libraryDepth = nav.stacks.library.length;
   useEffect(() => {
-    if (!nav.focus || nav.focus.startsWith('pane:') || nav.tab !== 'library' || nav.sheet) return;
-    focusOn(libraryTop.key === 'book' ? bookTitle : libraryTitle);
-  }, [nav.focus, nav.tab, nav.sheet, libraryTop.key]);
+    if (!nav.focus || nav.focus.startsWith('pane:') || nav.tab !== 'library') return;
+    focusOn(libraryTitle);
+  }, [nav.focus, nav.tab, libraryDepth]);
 
-  // The contextual sheet holds a headnote's day; the chapter is re-read from it.
-  const [contentsEpoch, setContentsEpoch] = useState(0);
-  // A headnote or note committed on Read refreshes the Library too (S12).
+  // A headnote, note or bookmark committed anywhere refreshes the Library (S12).
   const headnoteEpoch = useHeadnoteEpoch((s) => s.epoch);
-  const viewing = useMemo<HistoryEntry | null>(() => {
-    if (!nav.sheet) return null;
-    const h = getHeadnote(db, nav.sheet.id);
-    return h ? entryFor(h) : null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, nav.sheet, contentsEpoch]);
-  useEffect(() => {
-    if (nav.sheet && viewing === null) dispatch({ type: 'dismiss' }); // its headnote is gone
-  }, [nav.sheet, viewing]);
-
   const session = useSession();
-  const books = useMemo<ShelfBook[]>(
-    () =>
-      CANON.map((b) => {
-        const n = bundledChapterCount(b.id);
-        return {
-          id: b.id,
-          name: b.name,
-          detail: `${n} ${n === 1 ? 'chapter' : 'chapters'}`,
-          resume: b.id === session.book ? `${bookName(b.id)} ${session.chapter}` : undefined,
-        };
-      }),
+  const place = useMemo(
+    () => (session.book && session.chapter ? { book: session.book, chapter: session.chapter } : null),
     [session.book, session.chapter],
   );
 
@@ -237,55 +217,26 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
           {visited.library && (
             <View {...pane('library')}>
               <SafeAreaInsetsContext.Provider value={paneInsets}>
-                {libraryTop.key === 'book' && libraryTop.id ? (
-                  <LibraryBook
-                    db={db}
-                    book={libraryTop.id}
-                    refreshKey={contentsEpoch + headnoteEpoch}
-                    titleRef={bookTitle}
-                    onBack={back}
-                    onOpen={(h) =>
-                      dispatch({
-                        type: 'sheet',
-                        sheet: { key: 'chapter', id: h.localDate },
-                        caller: `headnote:${h.localDate}`,
-                        generation: nav.generation,
-                      })
-                    }
-                  />
-                ) : (
-                  <Page scroll={false}>
-                    <BookShelf
-                      books={books}
-                      layout="covers"
-                      onOpenBook={(id) => {
-                        dispatch({ type: 'anchor', anchor: `book:${id}` });
-                        dispatch({ type: 'push', frame: { key: 'book', id }, generation: nav.generation });
-                      }}
-                      onResume={() => select('read')}
-                      header={
-                        <Text ref={libraryTitle} style={styles.pageTitle} accessibilityRole="header">
-                          Library
-                        </Text>
-                      }
-                    />
-                  </Page>
-                )}
+                <Library
+                  db={db}
+                  text={text}
+                  study={services.study}
+                  stack={nav.stacks.library}
+                  active={nav.tab === 'library'}
+                  place={place}
+                  refreshKey={headnoteEpoch}
+                  onPush={libraryPush}
+                  onReplace={libraryReplace}
+                  onBack={back}
+                  onResume={resume}
+                  onAnchor={libraryAnchor}
+                  titleRef={libraryTitle}
+                  backRef={libraryBack}
+                />
               </SafeAreaInsetsContext.Provider>
             </View>
           )}
         </View>
-
-        {/* The one contextual sheet, above every route. */}
-        <ChapterViewer
-          entry={viewing}
-          text={text}
-          db={db}
-          onClose={() => {
-            dispatch({ type: 'dismiss' });
-            setContentsEpoch((n) => n + 1); // a headnote may have been edited there
-          }}
-        />
 
         {ribbon ? (
           <View style={[styles.ribbon, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -306,86 +257,9 @@ function ReaderStatusBar({ review, reading }: { review: boolean; reading: boolea
   return <StatusBar style={review || (reading && resolved === 'night') ? 'light' : 'dark'} />;
 }
 
-function entryFor(h: Headnote): HistoryEntry {
-  return {
-    local_date: h.localDate,
-    book: h.book,
-    chapter: h.chapter,
-    sitting: null,
-    highlight: h.verseStart != null && h.verseEnd != null ? { start: h.verseStart, end: h.verseEnd } : undefined,
-  };
-}
-
-function monthYear(date: string): string {
-  return new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-}
-
-/**
- * A book in the Library: its overview and, per reading, its headnotes as
- * contents. Each opens the recorded chapter. Full book pages arrive in S13.
- */
-function LibraryBook({
-  db,
-  book,
-  refreshKey,
-  titleRef,
-  onBack,
-  onOpen,
-}: {
-  db: SqlDb;
-  book: string;
-  refreshKey: number;
-  titleRef: RefObject<Text | null>;
-  onBack: () => void;
-  onOpen: (h: Headnote) => void;
-}) {
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const readings = useMemo(() => contentsFor(db, book).filter((r) => r.hasHeadnotes), [db, book, refreshKey]);
-  return (
-    <Page header={<PageHeader title={bookName(book)} onBack={onBack} backLabel="Back to Library" titleRef={titleRef} />}>
-      <OverviewLink book={book} lead="" />
-      {readings.length === 0 ? (
-        <Text style={styles.empty}>No headnotes in {bookName(book)} yet.</Text>
-      ) : (
-        readings.map((r, i) => (
-          <View key={`${r.startedOn}-${i}`} style={styles.reading}>
-            <Text style={styles.label}>
-              Contents · {monthYear(r.startedOn)}
-              {i > 0 ? ' · earlier reading' : r.finished ? '' : ' · reading now'}
-            </Text>
-            <Contents rows={r.rows} onOpen={onOpen} />
-          </View>
-        ))
-      )}
-    </Page>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.color.paper },
   panes: { flex: 1 },
   pane: { backgroundColor: tokens.color.paper },
   ribbon: { backgroundColor: tokens.color.paper },
-  pageTitle: {
-    fontFamily: tokens.font.display,
-    fontSize: 34,
-    fontWeight: '700',
-    color: tokens.color.ink,
-    paddingTop: tokens.space[4],
-    paddingBottom: tokens.space[4],
-  },
-  reading: { gap: tokens.space[2], marginTop: tokens.space[6] },
-  label: {
-    fontFamily: tokens.font.mono,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: tokens.color.ink40,
-  },
-  empty: {
-    fontFamily: tokens.font.display,
-    fontSize: 14,
-    color: tokens.color.ink60,
-    marginTop: tokens.space[6],
-  },
 });

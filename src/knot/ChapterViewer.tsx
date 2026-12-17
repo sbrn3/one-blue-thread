@@ -1,44 +1,67 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Sheet } from '../ui/Sheet';
 import { AccessibilityInfo, ActivityIndicator, findNodeHandle, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ScriptureZone } from '../flow/ScriptureZone';
+import { ScriptureZone, type ChapterTermCue } from '../flow/ScriptureZone';
 import { getHeadnote, headnoteRange, removeHeadnote, saveHeadnote, sealById, type Headnote, type SealRef } from '../headnote';
+import { nextChapter, referenceLabel, type Place } from '../library/search';
 import type { SqlDb } from '../log/db';
-import { useHeadnoteEpoch } from '../state/headnoteEpoch';
+import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
+import type { StudyProvider } from '../study';
 import type { HistoryEntry } from './history';
-import type { TextProvider, Verse } from '../text/provider';
+import { resolveChapter, type ChapterResult, type TextProvider } from '../text/provider';
 import { bookName } from '../text/canon';
 import { ActionButton } from '../ui/controls';
 import { HeadnoteEditor } from '../ui/HeadnoteEditor';
 import { PassagePicker } from './PassagePicker';
 import { tokens } from '../ui/tokens';
 
-interface ChapterViewerProps {
-  /** Null closes the viewer. Reading history's own state (search/pagination) lives in HistoryModal and is untouched by this opening or closing. */
-  entry: HistoryEntry | null;
+/**
+ * What a chapter page shows (interface-audit S13). A history page is a sealed
+ * day: its matching headnote, and only that one, may be edited there. A
+ * browse page is any chapter opened from the Library: it edits nothing, and
+ * it never loads the reading session or seals. Changing the reading from here
+ * stays hidden until that command exists.
+ */
+export type ChapterReference =
+  | { mode: 'history'; entry: HistoryEntry }
+  | { mode: 'browse'; book: string; chapter: number; verse: number | null };
+
+interface ChapterPageProps {
+  reference: ChapterReference;
   text: TextProvider;
-  /** For the day's headnote, shown above the chapter (docs/plans/bibleproject-book-videos). */
   db: SqlDb;
-  onClose: () => void;
+  /** With onOpenArticle, links the chapter's dictionary terms. */
+  study?: StudyProvider;
+  onOpenArticle?: (articleId: string) => void;
+  /** Offers the next chapter, running on into the next book. */
+  onNext?: (place: Place) => void;
+  /** Set to a step out of the editor or picker; it returns false when there is nothing inside to leave. */
+  backRef?: MutableRefObject<(() => boolean) | null>;
 }
 
-type LoadState = { status: 'loading' } | { status: 'ready'; verses: Verse[] } | { status: 'error'; message: string };
+type LoadState = { status: 'loading' } | { status: 'ready'; result: ChapterResult } | { status: 'error'; message: string };
+
+function placeOf(r: ChapterReference): Place {
+  return r.mode === 'history' ? { book: r.entry.book, chapter: r.entry.chapter } : { book: r.book, chapter: r.chapter };
+}
 
 /**
- * A recorded portion's viewer — loading/error/Retry around the async
- * chapter fetch, same reduced-motion/safe-area/modal-isolation/focus
- * pattern as the knot itself.
+ * One chapter, as a page: loading, error and Retry around the chapter, the
+ * notice that came with exactly these verses, linked dictionary terms and the
+ * next chapter. A host owns its frame: the Library's page stack, reading
+ * history's own stack, or the sheet below.
  */
-export function ChapterViewer({ entry, text, db, onClose }: ChapterViewerProps) {
-  const insets = useSafeAreaInsets();
+export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext, backRef }: ChapterPageProps) {
+  const { book, chapter } = placeOf(reference);
+  const day = reference.mode === 'history' ? reference.entry.local_date : null;
+  const refKey = `${day ?? 'browse'}:${book}:${chapter}`;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
-  const closeRef = useRef<View>(null);
   // The headnote kept on this entry's day, if it is about this chapter — set
   // above the text the way a printed Bible sets a chapter's headnote. Editing
-  // is a screen inside this viewer, never a second Modal.
+  // is a screen inside this page, never a second Modal. Browse pages have none.
+  const headnoteEpoch = useHeadnoteEpoch((st) => st.epoch);
   const [headnote, setHeadnote] = useState<Headnote | null>(null);
-  const bumpHeadnotes = useHeadnoteEpoch((st) => st.bump);
   const [editing, setEditing] = useState(false);
   // Choosing verses swaps the editor for the picker (its lists can't nest in a
   // ScrollView); the words typed so far are kept here across the swap.
@@ -51,9 +74,28 @@ export function ChapterViewer({ entry, text, db, onClose }: ChapterViewerProps) 
     setEditing(false);
     setPicking(false);
     setNarrowed(undefined);
-    const h = entry ? getHeadnote(db, entry.local_date) : null;
-    setHeadnote(h && entry && h.book === entry.book && h.chapter === entry.chapter ? h : null);
-  }, [db, entry]);
+  }, [refKey]);
+  useEffect(() => {
+    const h = day ? getHeadnote(db, day) : null;
+    setHeadnote(h && h.book === book && h.chapter === chapter ? h : null);
+  }, [db, day, book, chapter, headnoteEpoch]);
+
+  // Hardware back steps out one level: picker → editor → the host's own Back.
+  const stepOut = useRef<() => boolean>(() => false);
+  stepOut.current = () => {
+    if (picking) setPicking(false);
+    else if (editing) setEditing(false);
+    else return false;
+    return true;
+  };
+  useEffect(() => {
+    if (!backRef) return;
+    backRef.current = () => stepOut.current();
+    return () => {
+      backRef.current = null;
+    };
+  }, [backRef]);
+
   // The seal the headnote followed carries the whole sealed passage; fall back
   // to the headnote's own passage if that event is somehow missing.
   const sealOf = (h: Headnote): SealRef =>
@@ -67,8 +109,9 @@ export function ChapterViewer({ entry, text, db, onClose }: ChapterViewerProps) 
   const saveEdit = (words: string) => {
     if (!headnote) return;
     const range = narrowed === undefined ? undefined : narrowed === null ? null : { chapter: headnote.chapter, ...narrowed };
-    setHeadnote(saveHeadnote(db, { seal: sealOf(headnote), text: words, narrowed: range }));
-    bumpHeadnotes();
+    const saved = saveHeadnote(db, { seal: sealOf(headnote), text: words, narrowed: range });
+    afterCommit({ ok: saved !== null });
+    if (saved) setHeadnote(saved);
     setEditing(false);
   };
   const isNarrowed = (h: Headnote) => {
@@ -81,34 +124,151 @@ export function ChapterViewer({ entry, text, db, onClose }: ChapterViewerProps) 
       : narrowed
         ? `About: ${headnoteRange({ chapter: h.chapter, chapterEnd: null, verseStart: narrowed.start, verseEnd: narrowed.end })}`
         : `About: ${headnoteRange(h)}`;
-  // Hardware back steps out one level: picker → editor → chapter → close.
-  const back = () => {
-    if (picking) setPicking(false);
-    else if (editing) setEditing(false);
-    else onClose();
-  };
   const deleteHeadnote = () => {
     if (!headnote) return;
     removeHeadnote(db, headnote.localDate);
-    bumpHeadnotes();
+    afterCommit({ ok: true });
     setHeadnote(null);
     setEditing(false);
   };
 
+  // Each request keeps its own verses and notice; a late answer for an
+  // earlier chapter is dropped.
+  const request = useRef(0);
   const load = useCallback(() => {
-    if (!entry) return;
+    const mine = ++request.current;
     setState({ status: 'loading' });
-    text
-      .getChapter(entry.book, entry.chapter)
-      .then((verses) => setState({ status: 'ready', verses }))
-      .catch((e: unknown) => setState({ status: 'error', message: e instanceof Error ? e.message : String(e) }));
-  }, [entry, text]);
+    resolveChapter(text, book, chapter)
+      .then((result) => {
+        if (mine === request.current) setState({ status: 'ready', result });
+      })
+      .catch((e: unknown) => {
+        if (mine === request.current) setState({ status: 'error', message: e instanceof Error ? e.message : String(e) });
+      });
+  }, [text, book, chapter]);
+  useEffect(load, [load]);
 
-  useEffect(() => {
-    if (entry) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entry?.book, entry?.chapter]);
+  const terms = useMemo<ChapterTermCue[] | undefined>(() => {
+    if (!study || !onOpenArticle || state.status !== 'ready') return undefined;
+    return study.termsForVerses(state.result.verses, 4).map((cue) => ({ ...cue, chapter }));
+  }, [study, onOpenArticle, state, chapter]);
 
+  const highlight =
+    reference.mode === 'history'
+      ? headnote && headnote.verseStart != null && headnote.verseEnd != null
+        ? { start: headnote.verseStart, end: headnote.verseEnd }
+        : reference.entry.highlight
+      : reference.verse != null
+        ? { start: reference.verse, end: reference.verse }
+        : undefined;
+  const next = onNext ? nextChapter(book, chapter) : null;
+
+  if (editing && headnote && picking) {
+    return (
+      <View style={styles.picker}>
+        <PassagePicker
+          mode="headnote"
+          text={text}
+          initial={{
+            book: headnote.book,
+            chapter: headnote.chapter,
+            start: narrowed?.start ?? headnote.verseStart ?? 1,
+            end: narrowed?.end ?? headnote.verseEnd ?? headnote.verseStart ?? 1,
+          }}
+          onConfirm={(ref) => {
+            setNarrowed({ start: ref.verseStart, end: ref.verseEnd });
+            setPicking(false);
+          }}
+          onCancel={() => setPicking(false)}
+        />
+      </View>
+    );
+  }
+  if (editing && headnote) {
+    return (
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={styles.editor} keyboardShouldPersistTaps="handled">
+          <HeadnoteEditor
+            heading={`${bookName(book)} ${chapter}`}
+            passageLabel={editLabel(headnote)}
+            initialText={draft ?? headnote.text}
+            onTextChange={setDraft}
+            onSave={saveEdit}
+            onDelete={deleteHeadnote}
+            onChooseVerses={() => setPicking(true)}
+            onWholePassage={(narrowed === undefined ? isNarrowed(headnote) : narrowed !== null) ? () => setNarrowed(null) : undefined}
+          />
+          <ActionButton label="Cancel" variant="link" onPress={() => setEditing(false)} />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
+  return (
+    <ScrollView style={styles.fill} contentContainerStyle={styles.page}>
+      {headnote && (
+        <View style={styles.headnote}>
+          <Text style={styles.headnoteText}>{headnote.text}</Text>
+          <ActionButton label="Edit headnote" variant="link" onPress={startEditing} style={styles.editLink} />
+        </View>
+      )}
+      <Text style={styles.title} accessibilityRole="header">
+        {referenceLabel({ book, chapter })}
+      </Text>
+      {state.status === 'loading' && (
+        <View style={styles.center}>
+          <ActivityIndicator color={tokens.color.thread} accessibilityLabel="Loading the chapter" />
+        </View>
+      )}
+      {state.status === 'error' && (
+        <View style={styles.center}>
+          <Text style={styles.errorText} accessibilityLiveRegion="polite">
+            Couldn&apos;t load this chapter.
+          </Text>
+          <ActionButton label="Retry" onPress={load} />
+        </View>
+      )}
+      {state.status === 'ready' && (
+        <ScriptureZone
+          verses={state.result.verses}
+          attribution={state.result.attribution}
+          highlight={highlight}
+          terms={terms}
+          onOpenTerm={onOpenArticle ? (articleId) => onOpenArticle(articleId) : undefined}
+        />
+      )}
+      {state.status === 'ready' && next && onNext ? (
+        <ActionButton
+          label={`Next: ${referenceLabel(next)}`}
+          variant="secondary"
+          onPress={() => onNext(next)}
+          style={styles.next}
+        />
+      ) : null}
+    </ScrollView>
+  );
+}
+
+interface ChapterViewerProps {
+  /** Null closes the viewer. Reading history's own state (search/pagination) lives in HistoryModal and is untouched by this opening or closing. */
+  entry: HistoryEntry | null;
+  text: TextProvider;
+  /** For the day's headnote, shown above the chapter (docs/plans/bibleproject-book-videos). */
+  db: SqlDb;
+  onClose: () => void;
+}
+
+/**
+ * A recorded portion as a sheet, for a host with no page stack of its own
+ * (the settings sheet, until S15 retires its history entry). Same
+ * reduced-motion/safe-area/modal-isolation/focus pattern as the knot itself.
+ */
+export function ChapterViewer({ entry, text, db, onClose }: ChapterViewerProps) {
+  const insets = useSafeAreaInsets();
+  const closeRef = useRef<View>(null);
+  const inner = useRef<(() => boolean) | null>(null);
+  const back = () => {
+    if (!inner.current?.()) onClose();
+  };
   const focusClose = useCallback(() => {
     const handle = findNodeHandle(closeRef.current);
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
@@ -120,73 +280,7 @@ export function ChapterViewer({ entry, text, db, onClose }: ChapterViewerProps) 
         <Pressable ref={closeRef} style={styles.closeRow} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
           <Text style={styles.close}>Close</Text>
         </Pressable>
-        {entry && editing && headnote && picking ? (
-          <View style={styles.picker}>
-            <PassagePicker
-              mode="headnote"
-              text={text}
-              initial={{
-                book: headnote.book,
-                chapter: headnote.chapter,
-                start: narrowed?.start ?? headnote.verseStart ?? 1,
-                end: narrowed?.end ?? headnote.verseEnd ?? headnote.verseStart ?? 1,
-              }}
-              onConfirm={(ref) => {
-                setNarrowed({ start: ref.verseStart, end: ref.verseEnd });
-                setPicking(false);
-              }}
-              onCancel={() => setPicking(false)}
-            />
-          </View>
-        ) : entry && editing && headnote ? (
-          <KeyboardAvoidingView style={styles.editorWrap} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-            <ScrollView contentContainerStyle={styles.editor} keyboardShouldPersistTaps="handled">
-              <HeadnoteEditor
-                heading={`${bookName(entry.book)} ${entry.chapter}`}
-                passageLabel={editLabel(headnote)}
-                initialText={draft ?? headnote.text}
-                onTextChange={setDraft}
-                onSave={saveEdit}
-                onDelete={deleteHeadnote}
-                onChooseVerses={() => setPicking(true)}
-                onWholePassage={(narrowed === undefined ? isNarrowed(headnote) : narrowed !== null) ? () => setNarrowed(null) : undefined}
-              />
-              <ActionButton label="Cancel" variant="link" onPress={() => setEditing(false)} />
-            </ScrollView>
-          </KeyboardAvoidingView>
-        ) : entry && (
-          <>
-            {headnote && (
-              <View style={styles.headnote}>
-                <Text style={styles.headnoteText}>{headnote.text}</Text>
-                <ActionButton label="Edit headnote" variant="link" onPress={startEditing} style={styles.editLink} />
-              </View>
-            )}
-            <Text style={styles.title}>
-              {bookName(entry.book)} {entry.chapter}
-            </Text>
-            {state.status === 'loading' && (
-              <View style={styles.center}>
-                <ActivityIndicator color={tokens.color.thread} />
-              </View>
-            )}
-            {state.status === 'error' && (
-              <View style={styles.center}>
-                <Text style={styles.errorText}>Couldn&apos;t load this chapter.</Text>
-                <ActionButton label="Retry" onPress={load} />
-              </View>
-            )}
-            {state.status === 'ready' && (
-              <ScrollView>
-                <ScriptureZone
-                  verses={state.verses}
-                  attribution={text.attribution()}
-                  highlight={headnote && headnote.verseStart != null && headnote.verseEnd != null ? { start: headnote.verseStart, end: headnote.verseEnd } : entry.highlight}
-                />
-              </ScrollView>
-            )}
-          </>
-        )}
+        {entry && <ChapterPage reference={{ mode: 'history', entry }} text={text} db={db} backRef={inner} />}
       </View>
     </Sheet>
   );
@@ -197,6 +291,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: tokens.color.paper,
   },
+  fill: { flex: 1 },
+  page: { paddingBottom: tokens.space[12] },
   closeRow: {
     alignSelf: 'flex-end',
     minHeight: 44,
@@ -222,7 +318,6 @@ const styles = StyleSheet.create({
     color: tokens.color.ink60,
   },
   editLink: { alignSelf: 'flex-start', paddingHorizontal: 0 },
-  editorWrap: { flex: 1 },
   editor: { padding: 24, gap: 8 },
   picker: { flex: 1, padding: 24 },
   title: {
@@ -242,4 +337,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: tokens.color.ink60,
   },
+  next: { alignSelf: 'center', marginTop: tokens.space[6] },
 });

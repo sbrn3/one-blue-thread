@@ -1,0 +1,684 @@
+import { type MutableRefObject, type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { BookReadings } from '../knot/BookContents';
+import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
+import { ReadingHistory } from '../knot/HistoryModal';
+import type { SqlDb } from '../log/db';
+import { meta } from '../log/log';
+import type { Frame } from '../state/navigation';
+import type { StudyProvider } from '../study';
+import { BookIntroductions, DictionaryArticle, DictionarySearch, StudySources } from '../study/DictionaryLibrary';
+import { bundledChapterCount, bundledPassage } from '../text';
+import { bookName } from '../text/canon';
+import type { TextProvider } from '../text/provider';
+import { BookCover } from '../ui/art/Binding';
+import { ActionButton, IconButton, LabelledField, RuledRow } from '../ui/controls';
+import { FeedbackState } from '../ui/FeedbackState';
+import { Page, PageHeader } from '../ui/Page';
+import { tokens } from '../ui/tokens';
+import { BookShelf, type ShelfBook } from './BookShelf';
+import { listEntries, type EntryCursor, type EntryKind, type LibraryEntry } from './entries';
+import {
+  chapterFrameId,
+  chapterIntent,
+  entryLabel,
+  findEntries,
+  findReferences,
+  finishedBooks,
+  historyEntry,
+  orderBooks,
+  parseChapterFrame,
+  recentBooks,
+  referenceLabel,
+  type Place,
+} from './search';
+
+// interface-audit S13 — the Library (mockup `library`, `book`, `searchPage`,
+// `findResults`). Books, Headnotes and Saved under a blue underline, with
+// search and the layout as icon actions. Every Library page is a frame in the
+// Library's one stack (src/state/navigation.ts): a book, search, reading
+// history, a chapter, the dictionary and its articles, a book's introductions
+// and the study sources. Frames below the top stay mounted under it, so a
+// return finds each one as it was left: its scroll, its search and its
+// loaded pages. The Library stands on the fixed paper ground, never the
+// reading light, and opening the saved anchor always goes to Read: a chapter
+// opened here only browses.
+
+const LAYOUT_KEY = 'library_layout';
+const TABS = ['Books', 'Headnotes', 'Saved'] as const;
+type TabIndex = 0 | 1 | 2;
+
+export interface LibraryProps {
+  db: SqlDb;
+  text: TextProvider;
+  study: StudyProvider;
+  /** The Library's stack, root first. */
+  stack: readonly Frame[];
+  /** The Library is the tab on screen: the shelf re-reads its order. */
+  active: boolean;
+  /** The reader's saved anchor on Read, or null before a reading exists. */
+  place: Place | null;
+  /** Moves after every committed headnote, note or bookmark (useHeadnoteEpoch). */
+  refreshKey: number;
+  onPush: (frame: Frame) => void;
+  onReplace: (frame: Frame) => void;
+  onBack: () => void;
+  /** Opens the saved anchor on Read. */
+  onResume: () => void;
+  /** Records the row the top page was left at, restored on return. */
+  onAnchor: (anchor: string) => void;
+  /** The top page's title, for focus after a route change. */
+  titleRef: RefObject<Text | null>;
+  /** Set by the top page to step out of its own inner screen (a chapter's editor); false when there is none. */
+  backRef: MutableRefObject<(() => boolean) | null>;
+}
+
+export function Library(props: LibraryProps) {
+  const { db, stack } = props;
+  // In-session state the pages keep across visits: the tab, the search
+  // queries and the shelf layout (persisted, covers by default).
+  const [tab, setTab] = useState<TabIndex>(0);
+  const [query, setQuery] = useState('');
+  const [dictQuery, setDictQuery] = useState('');
+  const [layout, setLayoutState] = useState<'covers' | 'list'>(() => (meta.get(db, LAYOUT_KEY) === 'list' ? 'list' : 'covers'));
+  const toggleLayout = useCallback(() => {
+    setLayoutState((l) => {
+      const next = l === 'covers' ? 'list' : 'covers';
+      meta.set(db, LAYOUT_KEY, next);
+      return next;
+    });
+  }, [db]);
+
+  return (
+    <View style={styles.fill}>
+      {stack.map((frame, i) => {
+        const top = i === stack.length - 1;
+        return (
+          <View
+            key={`${i}:${frame.key}:${frame.id ?? ''}`}
+            style={styles.layer}
+            pointerEvents={top ? 'auto' : 'none'}
+            accessibilityElementsHidden={!top}
+            importantForAccessibility={top ? 'auto' : 'no-hide-descendants'}
+          >
+            <LibraryPage
+              {...props}
+              frame={frame}
+              top={top}
+              tab={tab}
+              setTab={setTab}
+              query={query}
+              setQuery={setQuery}
+              dictQuery={dictQuery}
+              setDictQuery={setDictQuery}
+              layout={layout}
+              toggleLayout={toggleLayout}
+            />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+interface PageProps extends LibraryProps {
+  frame: Frame;
+  top: boolean;
+  tab: TabIndex;
+  setTab: (tab: TabIndex) => void;
+  query: string;
+  setQuery: (q: string) => void;
+  dictQuery: string;
+  setDictQuery: (q: string) => void;
+  layout: 'covers' | 'list';
+  toggleLayout: () => void;
+}
+
+function LibraryPage(p: PageProps) {
+  const { frame, top, titleRef } = p;
+  const titled = top ? titleRef : undefined;
+  const header = (title: string) => <PageHeader title={title} onBack={p.onBack} titleRef={titled} />;
+  const openChapter = (target: Place & { verse?: number | null }, replace = false) => {
+    const intent = chapterIntent(target, p.place);
+    if (intent.kind === 'resume') return p.onResume();
+    const f: Frame = { key: 'chapter', id: chapterFrameId({ mode: 'browse', book: intent.book, chapter: intent.chapter, verse: intent.verse }) };
+    if (replace) p.onReplace(f);
+    else p.onPush(f);
+  };
+  const openArticle = (id: string) => p.onPush({ key: 'article', id });
+
+  switch (frame.key) {
+    case 'book':
+      return frame.id ? (
+        <Page header={header(bookName(frame.id))}>
+          <BookPage {...p} book={frame.id} openChapter={openChapter} />
+        </Page>
+      ) : null;
+    case 'chapter':
+      return (
+        <Page header={header(chapterTitle(frame.id ?? ''))} scroll={false} contentStyle={styles.flush}>
+          <ChapterFramePage {...p} id={frame.id ?? ''} openChapter={openChapter} openArticle={openArticle} />
+        </Page>
+      );
+    case 'search':
+      return (
+        <Page header={header('Search library')}>
+          <SearchPage {...p} openChapter={openChapter} />
+        </Page>
+      );
+    case 'history':
+      return (
+        <Page header={header('Reading history')} scroll={false}>
+          <ReadingHistory
+            db={p.db}
+            active
+            onOpenEntry={(e) => p.onPush({ key: 'chapter', id: chapterFrameId({ mode: 'history', localDate: e.local_date }) })}
+            onOpenBook={(book) => p.onPush({ key: 'book', id: book })}
+          />
+        </Page>
+      );
+    case 'dictionary':
+      return (
+        <Page header={header('Bible dictionary')} scroll={false}>
+          <DictionarySearch
+            study={p.study}
+            query={p.dictQuery}
+            onQueryChange={p.setDictQuery}
+            onOpenArticle={openArticle}
+            onSources={() => p.onPush({ key: 'sources' })}
+          />
+        </Page>
+      );
+    case 'article':
+      return (
+        <Page header={header(p.study.article(frame.id ?? '')?.title ?? 'Bible dictionary')} scroll={false}>
+          <DictionaryArticle study={p.study} id={frame.id ?? ''} onOpenArticle={openArticle} />
+        </Page>
+      );
+    case 'intro':
+      return (
+        <Page header={header(`About ${bookName(frame.id ?? '')}`)} scroll={false}>
+          <BookIntroductions study={p.study} book={frame.id ?? ''} />
+        </Page>
+      );
+    case 'sources':
+      return (
+        <Page header={header('Sources and licence')} scroll={false}>
+          <StudySources />
+        </Page>
+      );
+    default:
+      return <LibraryHome {...p} />;
+  }
+}
+
+/** A chapter page's bar: the book browsed, or the reading it came from. */
+function chapterTitle(id: string): string {
+  const f = parseChapterFrame(id);
+  return !f ? 'Library' : f.mode === 'history' ? 'Your reading' : bookName(f.book);
+}
+
+// ── The Library's home: Books, Headnotes and Saved ───────────────────────
+
+const ICON = {
+  search: 'm20 20-4.5-4.5',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+};
+
+function Glyph({ d, circle = false }: { d: string; circle?: boolean }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      {circle ? <Circle cx={10.5} cy={10.5} r={6.5} stroke={tokens.color.ink} strokeWidth={2} /> : null}
+      <Path d={d} stroke={tokens.color.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function LibraryHome(p: PageProps) {
+  const { db, tab, setTab, top, titleRef } = p;
+  // Lists mount on their first visit and then stay, each keeping its own offset.
+  const [seen, setSeen] = useState<Record<TabIndex, boolean>>({ 0: true, 1: false, 2: false });
+  const select = (t: TabIndex) => {
+    setSeen((s) => (s[t] ? s : { ...s, [t]: true }));
+    setTab(t);
+  };
+  useEffect(() => {
+    if (!seen[tab]) setSeen((s) => ({ ...s, [tab]: true }));
+  }, [tab, seen]);
+
+  return (
+    <Page scroll={false} contentStyle={styles.flush}>
+      <View style={styles.homeHead}>
+        <Text ref={top ? titleRef : undefined} style={styles.pageTitle} accessibilityRole="header">
+          Library
+        </Text>
+        <View style={styles.icons}>
+          <IconButton accessibilityLabel="Search library" onPress={() => p.onPush({ key: 'search' })}>
+            <Glyph d={ICON.search} circle />
+          </IconButton>
+          {tab === 0 ? (
+            <IconButton accessibilityLabel={p.layout === 'covers' ? 'Show list' : 'Show covers'} onPress={p.toggleLayout}>
+              <Glyph d={p.layout === 'covers' ? ICON.list : ICON.grid} />
+            </IconButton>
+          ) : null}
+        </View>
+      </View>
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {TABS.map((label, i) => {
+          const selected = tab === i;
+          return (
+            <Pressable
+              key={label}
+              onPress={() => select(i as TabIndex)}
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected }}
+              style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+            >
+              <Text style={[styles.tabLabel, selected && styles.tabSelected]}>{label}</Text>
+              <View style={[styles.underline, selected && styles.underlineSelected]} />
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.fill}>
+        <View style={[styles.fill, tab !== 0 && styles.gone]}>
+          <Shelf {...p} />
+        </View>
+        {seen[1] ? (
+          <View style={[styles.fill, tab !== 1 && styles.gone]}>
+            <EntryList
+              db={db}
+              kinds={['headnote', 'note']}
+              refreshKey={p.refreshKey}
+              empty="Write a headnote from a verse or a sealed reading."
+              onOpen={(e) => openEntry(p, e)}
+            />
+          </View>
+        ) : null}
+        {seen[2] ? (
+          <View style={[styles.fill, tab !== 2 && styles.gone]}>
+            <EntryList
+              db={db}
+              kinds={['bookmark']}
+              refreshKey={p.refreshKey}
+              empty="Select a verse in Read and tap Save bookmark."
+              onOpen={(e) => openEntry(p, e)}
+            />
+          </View>
+        ) : null}
+      </View>
+    </Page>
+  );
+}
+
+/** A headnote opens the sealed day it came from; a note or bookmark browses its passage. */
+function openEntry(p: PageProps, e: LibraryEntry) {
+  if (e.kind === 'headnote') {
+    p.onPush({ key: 'chapter', id: chapterFrameId({ mode: 'history', localDate: e.id }) });
+    return;
+  }
+  p.onPush({ key: 'chapter', id: chapterFrameId({ mode: 'browse', book: e.book, chapter: e.chapter, verse: e.verseStart }) });
+}
+
+function Shelf(p: PageProps) {
+  const { db, place, refreshKey, active } = p;
+  const books = useMemo<ShelfBook[]>(() => {
+    const finished = finishedBooks(db);
+    return orderBooks(place?.book ?? null, recentBooks(db)).map((id) => {
+      const n = bundledChapterCount(id);
+      return {
+        id,
+        name: bookName(id),
+        detail: `${n} ${n === 1 ? 'chapter' : 'chapters'}`,
+        finished: finished.has(id),
+        resume: place && id === place.book ? referenceLabel(place) : undefined,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, place?.book, place?.chapter, refreshKey, active]);
+  return (
+    <View style={[styles.fill, styles.gutter]}>
+      <BookShelf
+        books={books}
+        layout={p.layout}
+        onOpenBook={(id) => {
+          p.onAnchor(`book:${id}`);
+          p.onPush({ key: 'book', id });
+        }}
+        onResume={p.onResume}
+        footer={
+          <View style={styles.footer}>
+            <RuledRow title="Find a book or passage" detail="By name or a reference like Mark 4:39" onPress={() => p.onPush({ key: 'search' })} />
+            <RuledRow title="Reading history" detail="Every sealed reading" onPress={() => p.onPush({ key: 'history' })} />
+            <RuledRow title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
+          </View>
+        }
+      />
+    </View>
+  );
+}
+
+const PAGE = 30;
+
+/** The reader's entries of some kinds, newest first, paged through listEntries and re-read on every commit. */
+function EntryList({
+  db,
+  kinds,
+  refreshKey,
+  empty,
+  onOpen,
+}: {
+  db: SqlDb;
+  kinds: EntryKind[];
+  refreshKey: number;
+  empty: string;
+  onOpen: (e: LibraryEntry) => void;
+}) {
+  const [entries, setEntries] = useState<LibraryEntry[]>([]);
+  const [next, setNext] = useState<EntryCursor | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // Keyed by the kinds' names: a fresh array from the parent never re-reads.
+  const kindKey = kinds.join(',');
+  const wanted = useMemo(() => new Set(kindKey.split(',')), [kindKey]);
+
+  /** At least `want` more of the wanted kinds after `after`, or to the end. */
+  const read = useCallback(
+    (after: EntryCursor | undefined, want: number) => {
+      const found: LibraryEntry[] = [];
+      let cursor = after;
+      for (;;) {
+        const page = listEntries(db, { limit: 100, after: cursor });
+        found.push(...page.entries.filter((e) => wanted.has(e.kind)));
+        if (!page.next || found.length >= want) return { found, next: page.next };
+        cursor = page.next;
+      }
+    },
+    [db, wanted],
+  );
+
+  // A commit anywhere re-reads as far as was already shown, so the offset holds.
+  const shown = entries.length;
+  useEffect(() => {
+    try {
+      const r = read(undefined, Math.max(PAGE, shown));
+      setEntries(r.found);
+      setNext(r.next);
+      setError(false);
+    } catch {
+      setError(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [read, refreshKey, attempt]);
+
+  const more = () => {
+    if (!next) return;
+    try {
+      const r = read(next, PAGE);
+      setEntries((prev) => [...prev, ...r.found]);
+      setNext(r.next);
+    } catch {
+      setError(true);
+    }
+  };
+
+  if (error) {
+    return (
+      <FeedbackState
+        kind="error"
+        title="Couldn’t load your entries"
+        message="Nothing was changed."
+        action={{ label: 'Retry', onPress: () => setAttempt((n) => n + 1) }}
+        style={styles.gutter}
+      />
+    );
+  }
+  if (entries.length === 0) {
+    return <FeedbackState kind="empty" title="Nothing here yet" message={empty} style={styles.gutter} />;
+  }
+  return (
+    <FlatList
+      data={entries}
+      keyExtractor={(e) => `${e.kind}:${e.id}`}
+      renderItem={({ item }) => <EntryRow entry={item} onOpen={onOpen} />}
+      onEndReached={more}
+      onEndReachedThreshold={0.5}
+      initialNumToRender={12}
+      contentContainerStyle={[styles.gutter, styles.listEnd]}
+      style={styles.fill}
+    />
+  );
+}
+
+function snippet(e: LibraryEntry): string {
+  try {
+    const words = bundledPassage(e.book, e.chapter, e.verseStart ?? 1, e.verseEnd ?? e.verseStart ?? 1)
+      .map((v) => v.text)
+      .join(' ');
+    return words.length > 85 ? `${words.slice(0, 85).trimEnd()}… (WEB)` : `${words} (WEB)`;
+  } catch {
+    return 'Bookmark';
+  }
+}
+
+function EntryRow({ entry, onOpen }: { entry: LibraryEntry; onOpen: (e: LibraryEntry) => void }) {
+  const label = entryLabel(entry);
+  if (entry.kind === 'bookmark') return <RuledRow title={label} detail={snippet(entry)} onPress={() => onOpen(entry)} />;
+  const words = entry.text ?? '';
+  const title = words.length > 89 ? `${words.slice(0, 89).trimEnd()}…` : words;
+  return <RuledRow title={title} detail={entry.kind === 'note' ? `${label} · note` : label} onPress={() => onOpen(entry)} />;
+}
+
+// ── A book ───────────────────────────────────────────────────────────────
+
+function BookPage(p: PageProps & { book: string; openChapter: (target: Place) => void }) {
+  const { book, place, db, refreshKey } = p;
+  const n = bundledChapterCount(book);
+  const here = place?.book === book ? place : null;
+  return (
+    <View style={styles.bookPage}>
+      <View style={styles.viewTop}>
+        <BookCover book={book} width={96} />
+        <View style={styles.viewTitle}>
+          <Text style={styles.bookName}>{bookName(book)}</Text>
+          <Text style={styles.muted}>
+            {n} {n === 1 ? 'chapter' : 'chapters'}
+          </Text>
+        </View>
+      </View>
+      {here ? <ActionButton label={`Continue ${referenceLabel(here)}`} onPress={p.onResume} /> : null}
+      <Text style={styles.section}>Chapters</Text>
+      <View style={styles.grid}>
+        {Array.from({ length: n }, (_, i) => i + 1).map((c) => {
+          const current = here?.chapter === c;
+          return (
+            <Pressable
+              key={c}
+              onPress={() => p.openChapter({ book, chapter: c })}
+              accessibilityRole="button"
+              accessibilityLabel={current ? `${referenceLabel({ book, chapter: c })}, where you are reading` : referenceLabel({ book, chapter: c })}
+              accessibilityState={{ selected: current }}
+              style={({ pressed }) => [styles.cell, current && styles.cellCurrent, pressed && styles.pressed]}
+            >
+              <Text style={[styles.cellText, current && styles.cellTextCurrent]}>{c}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <RuledRow title={`About ${bookName(book)}`} detail="Introductions from the Tyndale study notes" onPress={() => p.onPush({ key: 'intro', id: book })} />
+      <BookReadings
+        db={db}
+        book={book}
+        refreshKey={refreshKey}
+        onOpen={(h) => p.onPush({ key: 'chapter', id: chapterFrameId({ mode: 'history', localDate: h.localDate }) })}
+      />
+    </View>
+  );
+}
+
+// ── A chapter ────────────────────────────────────────────────────────────
+
+function ChapterFramePage(
+  p: PageProps & { id: string; openChapter: (target: Place, replace?: boolean) => void; openArticle: (id: string) => void },
+) {
+  const { id, db, refreshKey } = p;
+  const frame = parseChapterFrame(id);
+  const reference = useMemo<ChapterReference | null>(() => {
+    if (!frame) return null;
+    if (frame.mode === 'browse') return frame;
+    const entry = historyEntry(db, frame.localDate);
+    return entry ? { mode: 'history', entry } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, id, refreshKey]);
+  if (!reference) {
+    return (
+      <FeedbackState
+        kind="empty"
+        title="This reading is no longer here"
+        message="It may have been removed or restored from a backup."
+        action={{ label: 'Back', onPress: p.onBack }}
+        style={styles.gutter}
+      />
+    );
+  }
+  return (
+    <ChapterPage
+      reference={reference}
+      text={p.text}
+      db={db}
+      study={p.study}
+      onOpenArticle={p.openArticle}
+      onNext={(next) => p.openChapter(next, true)}
+      backRef={p.top ? p.backRef : undefined}
+    />
+  );
+}
+
+// ── Search ───────────────────────────────────────────────────────────────
+
+function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: number | null }) => void }) {
+  const { query, db, refreshKey } = p;
+  const refs = useMemo(() => findReferences(query).slice(0, 40), [query]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const mine = useMemo(() => findEntries(db, query, 25), [db, query, refreshKey]);
+  const blank = query.trim().length === 0;
+  return (
+    <View style={styles.search}>
+      <LabelledField
+        label="Book, phrase or reference"
+        value={query}
+        onChangeText={p.setQuery}
+        placeholder="Try Mark 4:39"
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+      />
+      <RuledRow title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
+      {refs.map((r) =>
+        r.kind === 'book' ? (
+          <RuledRow
+            key={`book:${r.book}`}
+            title={bookName(r.book)}
+            detail={`${bundledChapterCount(r.book)} ${bundledChapterCount(r.book) === 1 ? 'chapter' : 'chapters'}`}
+            onPress={() => p.onPush({ key: 'book', id: r.book })}
+          />
+        ) : (
+          <RuledRow
+            key={`ref:${r.book}:${r.chapter}:${r.verse ?? ''}`}
+            title={referenceLabel(r)}
+            detail={p.place && chapterIntent(r, p.place).kind === 'resume' ? 'Where you are reading' : 'Open the chapter'}
+            onPress={() => p.openChapter(r)}
+          />
+        ),
+      )}
+      {mine.length > 0 ? <Text style={styles.section}>Your headnotes, notes and bookmarks</Text> : null}
+      {mine.map((e) => (
+        <EntryRow key={`${e.kind}:${e.id}`} entry={e} onOpen={(x) => openEntry(p, x)} />
+      ))}
+      {!blank && refs.length === 0 && mine.length === 0 ? (
+        <FeedbackState kind="empty" title="No matches" message="Try a book name or a reference like Mark 4:39." />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: tokens.color.paper },
+  gone: { display: 'none' },
+  flush: { paddingHorizontal: 0 },
+  gutter: { paddingHorizontal: tokens.reading.gutter },
+  pressed: { opacity: 0.8 },
+  homeHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: tokens.reading.gutter,
+    paddingRight: tokens.space[3],
+    paddingTop: tokens.space[3],
+  },
+  pageTitle: {
+    flexShrink: 1,
+    fontFamily: tokens.font.display,
+    fontSize: 30,
+    fontWeight: '700',
+    color: tokens.color.ink,
+  },
+  icons: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
+  tabs: {
+    flexDirection: 'row',
+    gap: tokens.space[6],
+    paddingHorizontal: tokens.reading.gutter,
+    marginBottom: tokens.space[3],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.color.ink15,
+  },
+  tab: { minHeight: tokens.control.minTarget, justifyContent: 'flex-end' },
+  tabLabel: {
+    fontFamily: tokens.font.display,
+    fontSize: 15,
+    color: tokens.color.ink60,
+    paddingBottom: tokens.space[2],
+  },
+  tabSelected: { color: tokens.color.thread, fontWeight: '700' },
+  underline: { height: 2, backgroundColor: 'transparent' },
+  underlineSelected: { backgroundColor: tokens.color.thread },
+  footer: { marginTop: tokens.space[2] },
+  listEnd: { paddingBottom: tokens.space[6] },
+  bookPage: { gap: tokens.space[4], paddingBottom: tokens.space[8] },
+  viewTop: { flexDirection: 'row', gap: tokens.space[4], alignItems: 'center', paddingTop: tokens.space[2] },
+  viewTitle: { flex: 1, gap: tokens.space[1] },
+  bookName: {
+    fontFamily: tokens.font.scripture,
+    fontWeight: '500',
+    fontSize: 30,
+    lineHeight: 34,
+    color: tokens.color.ink,
+  },
+  muted: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.ink60 },
+  section: {
+    fontFamily: tokens.font.mono,
+    fontSize: 11,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: tokens.color.ink40,
+    marginTop: tokens.space[2],
+  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2] },
+  cell: {
+    minWidth: tokens.control.minTarget,
+    minHeight: tokens.control.minTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: tokens.radius.input,
+    borderWidth: 1,
+    borderColor: tokens.color.ink15,
+  },
+  cellCurrent: { borderColor: tokens.color.thread, backgroundColor: tokens.color.thread },
+  cellText: { fontFamily: tokens.font.display, fontSize: 15, color: tokens.color.ink },
+  cellTextCurrent: { color: tokens.color.paper, fontWeight: '700' },
+  search: { gap: tokens.space[2], paddingBottom: tokens.space[8] },
+});

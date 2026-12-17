@@ -9,7 +9,12 @@ import { logicalToday } from '../log/time';
 // and get hardware Back before this reducer does.
 
 export type Tab = 'read' | 'memory' | 'library';
-export type RouteKey = Tab | 'book';
+/**
+ * The Library's pages (S13): a book, search, reading history, a chapter (a
+ * sealed day or one browsed), the dictionary, an article, a book's
+ * introductions and the study sources. They share the Library's one stack.
+ */
+export type RouteKey = Tab | 'book' | 'search' | 'history' | 'chapter' | 'dictionary' | 'article' | 'intro' | 'sources';
 
 export interface Frame {
   key: RouteKey;
@@ -60,6 +65,8 @@ export interface NavState {
 export type NavAction =
   | { type: 'tab'; tab: Tab }
   | { type: 'push'; frame: Frame; generation: number }
+  /** Swaps the top page, such as a chapter for the next one, so Back skips it. */
+  | { type: 'replace'; frame: Frame; generation: number }
   | { type: 'sheet'; sheet: Omit<ContextSheet, 'caller'>; caller: string; generation: number }
   | { type: 'dismiss' }
   | { type: 'review'; open: boolean }
@@ -147,6 +154,11 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
     case 'push':
       if (a.generation !== s.generation || s.dirty) return s;
       return { ...withStack(s, [...s.stacks[s.tab], a.frame]), sheet: null, focus: 'heading' };
+    case 'replace': {
+      const stack = s.stacks[s.tab];
+      if (a.generation !== s.generation || s.dirty || stack.length < 2) return s;
+      return { ...withStack(s, [...stack.slice(0, -1), a.frame]), sheet: null, focus: 'heading' };
+    }
     case 'sheet':
       if (a.generation !== s.generation || s.dirty) return s;
       return { ...s, sheet: { ...a.sheet, caller: a.caller }, focus: 'heading' };

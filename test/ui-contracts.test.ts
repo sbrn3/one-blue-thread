@@ -64,6 +64,8 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/TranslationSection.tsx',
   // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
   'src/library/BookShelf.tsx',
+  // interface-audit S13: each tab and chapter cell sits at tokens.control.minTarget.
+  'src/library/Library.tsx',
   'src/onboarding/screens/AnchorScreen.tsx',
   'src/onboarding/screens/PlaceScreen.tsx',
   'src/onboarding/screens/SafekeepingScreen.tsx',
@@ -148,13 +150,25 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
   const OPENS_A_MODAL = /<(Modal|Sheet)[\s>]/;
   const lastModalClose = (code: string) => Math.max(code.lastIndexOf('</Modal>'), code.lastIndexOf('</Sheet>'));
 
+  /** Each exported function's own source, up to the next top-level declaration. */
+  function exportedFunctions(code: string): { name: string; body: string }[] {
+    const out: { name: string; body: string }[] = [];
+    const starts = [...code.matchAll(/^export function (\w+)/gm)];
+    for (const m of starts) {
+      const rest = code.slice((m.index ?? 0) + 1);
+      const end = rest.search(/\n(?:export |function |const |interface |type )/);
+      out.push({ name: m[1], body: end === -1 ? rest : rest.slice(0, end) });
+    }
+    return out;
+  }
+
+  // interface-audit S13: a file can export a page and the sheet that hosts
+  // it (ChapterPage and ChapterViewer), so a component counts only when its
+  // own body opens the modal.
   function componentsThatRenderAModal(): Set<string> {
     const names = new Set<string>();
     for (const f of walk(SRC)) {
-      const code = codeOf(f);
-      if (!OPENS_A_MODAL.test(code)) continue;
-      const match = code.match(/export function (\w+)/);
-      if (match) names.add(match[1]);
+      for (const { name, body } of exportedFunctions(codeOf(f))) if (OPENS_A_MODAL.test(body)) names.add(name);
     }
     return names;
   }
@@ -166,6 +180,32 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
     const names = componentsThatRenderAModal();
     expect(names.has('HistoryModal')).toBe(true);
     expect(names.has('ChapterViewer')).toBe(true);
+    expect(names.has('DictionaryLibrary')).toBe(true);
+    // The pages they host are not modals, so a page stack can hold them.
+    for (const page of ['ChapterPage', 'ReadingHistory', 'BookReadings', 'BookContents', 'DictionarySearch', 'DictionaryArticle', 'Library']) {
+      expect(names.has(page), page).toBe(false);
+    }
+  });
+
+  it('pages sit inside their host: reading history and the study library each keep one stack in one Modal', () => {
+    const inside = (code: string, open: string, close: string, child: string) => {
+      const a = code.indexOf(open);
+      const b = code.lastIndexOf(close);
+      const c = code.indexOf(child, a);
+      return a > -1 && c > a && c < b;
+    };
+    const history = codeOf(join(SRC, 'knot', 'HistoryModal.tsx'));
+    expect(history.match(/<Sheet[\s>]/g)).toHaveLength(1);
+    for (const child of ['<ReadingHistory', '<BookContents', '<ChapterPage']) expect(inside(history, '<Sheet', '</Sheet>', child), child).toBe(true);
+    const dictionary = codeOf(join(SRC, 'study', 'DictionaryLibrary.tsx'));
+    expect(dictionary.match(/<Sheet[\s>]/g)).toHaveLength(1);
+    for (const child of ['<DictionarySearch', '<DictionaryArticle', '<BookIntroductions', '<StudySources']) {
+      expect(inside(dictionary, '<Sheet', '</Sheet>', child), child).toBe(true);
+    }
+    const viewer = codeOf(join(SRC, 'knot', 'ChapterViewer.tsx'));
+    expect(inside(viewer, '<Sheet', '</Sheet>', '<ChapterPage')).toBe(true);
+    // The Library opens no modal at all: every page is a frame in its stack.
+    expect(codeOf(join(SRC, 'library', 'Library.tsx'))).not.toMatch(OPENS_A_MODAL);
   });
 
   // docs/plans/knot-opener-icon — source-walking guards (no component renderer).
@@ -334,10 +374,13 @@ describe('recall cloze ladder contracts', () => {
     expect(flow('../knot/MemoryModal.tsx')).not.toMatch(/<(Modal|Sheet)[\s>]/);
     const root = codeOf(join(SRC, 'ui', 'EditionRoot.tsx'));
     expect(root).not.toMatch(/<(Modal|Sheet)[\s>]/);
-    expect(root.match(/<ChapterViewer[\s>]/g)).toHaveLength(1);
+    // S13: a recorded chapter is a Library page now, never a sheet over the routes.
+    expect(root).not.toMatch(/<ChapterViewer[\s>]/);
     const lastPane = root.lastIndexOf('{...pane(');
     expect(lastPane).toBeGreaterThan(-1);
-    expect(root.indexOf('<ChapterViewer')).toBeGreaterThan(lastPane);
+    expect(root.indexOf("{...pane('library')}")).toBe(lastPane);
+    expect(root.indexOf('<Library')).toBeGreaterThan(lastPane);
+    expect(root.indexOf('<Library')).toBeLessThan(root.indexOf('<ThreadTabs'));
     expect(() => statSync(join(SRC, 'knot', 'MemoryStrip.tsx'))).toThrow();
     for (const f of INTERACTIVE_CALLER_ALLOWLIST) expect(() => statSync(join(ROOT, f)), `${f} is gone`).not.toThrow();
     const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
@@ -486,7 +529,7 @@ describe('edition checkpoint (interface-audit S04)', () => {
     expect(shelf).toMatch(/<RuledRow/);
     expect(shelf).toMatch(/onResume/);
     expect(shelf).toMatch(/accessibilityLabel=\{`Resume \$\{/);
-    expect(shelf).toMatch(/accessibilityLabel=\{`Open \$\{/);
+    expect(shelf).toMatch(/`Open \$\{book\.name\}/);
     expect(shelf).not.toMatch(/numberOfLines/);
   });
 
@@ -642,7 +685,11 @@ describe('stable homes (interface-audit S10)', () => {
     // S11b: light icons for the review, and for the reader under Night (test/appearancePalette.test.ts).
     expect(root).toMatch(/<ReaderStatusBar review=\{nav\.review !== null\}/);
     expect(root).toMatch(/<StatusBar style=\{review \|\| \(reading && resolved === 'night'\) \? 'light' : 'dark'\} \/>/);
-    expect(root).toMatch(/<BookShelf[\s\S]*CANON|CANON[\s\S]*<BookShelf/);
+    // S13: the Library owns the shelf, ordered over the whole canon.
+    expect(root).toMatch(/<Library\b/);
+    const library = read('src/library/Library.tsx');
+    expect(library).toMatch(/<BookShelf[\s\S]*orderBooks\(|orderBooks\([\s\S]*<BookShelf/);
+    expect(read('src/library/search.ts')).toMatch(/CANON\.map\(\(b\) => b\.id\)/);
   });
 
   it('a Memory error leaves reading usable: the Memory pane has its own boundary', () => {
@@ -720,7 +767,7 @@ describe('the reader (interface-audit S11)', () => {
     expect(open).toBeGreaterThan(-1);
     expect(open).toBeLessThan(root.indexOf("{...pane('read')}"));
     expect(root.lastIndexOf('</Appearance>')).toBeGreaterThan(root.indexOf('<ThreadTabs'));
-    expect(root.lastIndexOf('</Appearance>')).toBeGreaterThan(root.indexOf('<ChapterViewer'));
+    expect(root.lastIndexOf('</Appearance>')).toBeGreaterThan(root.indexOf('<Library'));
   });
 
   it('the date, the sky, the type size and the artwork each have a labelled control from the shared set', () => {
@@ -868,5 +915,66 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     const root = read('src/ui/EditionRoot.tsx');
     expect(root).toMatch(/draftGuard=\{draftGuard\}/);
     expect(root).toMatch(/dispatch\(\{ type: 'dirty', dirty, overlay: true \}\)/);
+  });
+});
+
+// interface-audit S13 — the illustrated Library: one stack of pages, the
+// saved anchor on Read, and chapters browsed apart from the reading.
+describe('the Library (interface-audit S13)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('the shelf is two illustrated columns by default, kept in meta, with the list as the alternative', () => {
+    const library = read('src/library/Library.tsx');
+    expect(library).toMatch(/meta\.get\(db, LAYOUT_KEY\) === 'list' \? 'list' : 'covers'/);
+    expect(library).toMatch(/meta\.set\(db, LAYOUT_KEY, next\)/);
+    expect(library).toMatch(/accessibilityLabel=\{p\.layout === 'covers' \? 'Show list' : 'Show covers'\}/);
+    for (const tab of ['Books', 'Headnotes', 'Saved']) expect(library).toContain(`'${tab}'`);
+    expect(library).toMatch(/accessibilityRole="tab"/);
+    expect(library).toMatch(/underlineSelected: \{ backgroundColor: tokens\.color\.thread \}/);
+    expect(library).not.toMatch(/ReaderTone|useReaderPalette/);
+  });
+
+  it('a cover opens on a tap or a sideways pull, and a vertical move is left to the shelf', () => {
+    const shelf = read('src/library/BookShelf.tsx');
+    expect(shelf).toMatch(/\.activeOffsetX\(\[-16, 16\]\)/);
+    expect(shelf).toMatch(/\.failOffsetY\(\[-10, 10\]\)/);
+    expect(shelf).toMatch(/PULL_SHARE\) runOnJS\(fire\)\(\)/);
+    expect(shelf).toMatch(/useMotion\(\)/);
+    expect(shelf).toMatch(/numColumns=\{layout === 'list' \? 1 : 2\}/);
+    // The saved anchor is its own blue target in both layouts.
+    expect(shelf).toMatch(/accessibilityLabel=\{`Resume \$\{book\.resume\}`\}/);
+    expect(shelf).toMatch(/label=\{`Resume \$\{book\.resume\}`\}/);
+  });
+
+  it('a finished book needs a book_finish, and search never scans or fetches Bible text', () => {
+    const search = read('src/library/search.ts');
+    expect(search).toMatch(/type = 'book_finish'/);
+    expect(search).not.toMatch(/getChapter|resolveChapter|TextProvider/);
+    expect(read('src/library/Library.tsx')).toMatch(/finished: finished\.has\(id\)/);
+  });
+
+  it('the saved anchor goes to Read; a browsed chapter never loads the session or seals', () => {
+    const library = read('src/library/Library.tsx');
+    expect(library).toMatch(/if \(intent\.kind === 'resume'\) return p\.onResume\(\)/);
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    for (const src of [library, viewer]) {
+      expect(src).not.toMatch(/useSession|\.load\(|log\.append|logSeal|\bseal\(/);
+    }
+    // Only a history page reads the day's headnote, and only one about this chapter.
+    expect(viewer).toMatch(/const day = reference\.mode === 'history' \? reference\.entry\.local_date : null/);
+    expect(viewer).toMatch(/h && h\.book === book && h\.chapter === chapter \? h : null/);
+    expect(viewer).toMatch(/attribution=\{state\.result\.attribution\}/);
+    expect(viewer).not.toMatch(/text\.attribution\(\)/);
+  });
+
+  it('Back unwinds the top Library page first, and every page below it stays mounted', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    const handler = root.slice(root.indexOf("'hardwareBackPress'"));
+    expect(handler.indexOf('libraryBack.current')).toBeGreaterThan(-1);
+    expect(handler.indexOf('libraryBack.current')).toBeLessThan(handler.indexOf('onBack('));
+    const library = read('src/library/Library.tsx');
+    expect(library).toMatch(/stack\.map\(\(frame, i\) =>/);
+    expect(library).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
+    expect(library).toMatch(/backRef=\{p\.top \? p\.backRef : undefined\}/);
   });
 });

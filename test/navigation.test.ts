@@ -110,6 +110,32 @@ describe('navigation — each practice keeps its own stack', () => {
     expect(onBack(r.state).handled).toBe(false);
   });
 
+  // interface-audit S13: the Library's pages share one stack, unwound innermost first.
+  it('the Library stack unwinds innermost first, and a next chapter replaces its page', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    const g = s.generation;
+    s = run(
+      s,
+      { type: 'push', frame: { key: 'history' }, generation: g },
+      { type: 'push', frame: { key: 'chapter', id: 'history:2026-07-01' }, generation: g },
+      { type: 'replace', frame: { key: 'chapter', id: 'browse:john:4' }, generation: g },
+    );
+    expect(s.stacks.library.map((f) => f.key)).toEqual(['library', 'history', 'chapter']);
+    expect(s.stacks.library[2].id).toBe('browse:john:4');
+    expect(s.focus).toBe('heading');
+    // A stale response never replaces, and a dirty draft holds the page.
+    expect(run(s, { type: 'replace', frame: { key: 'chapter', id: 'browse:john:5' }, generation: g - 1 })).toBe(s);
+    expect(run(s, { type: 'dirty', dirty: true }, { type: 'replace', frame: { key: 'book', id: 'john' }, generation: g }).stacks.library[2].id).toBe('browse:john:4');
+
+    s = run(s, { type: 'push', frame: { key: 'article', id: 'shepherd' }, generation: g });
+    for (const top of ['chapter', 'history', 'library']) {
+      s = onBack(s).state;
+      expect(s.stacks.library[s.stacks.library.length - 1].key).toBe(top);
+      expect(s.tab).toBe('library');
+    }
+    expect(onBack(s).state.tab).toBe('read');
+  });
+
   it('the focused review sits over Memory with no tab switch, and Back leaves it for Memory', () => {
     let s = run(initialNav(DAY), { type: 'tab', tab: 'memory' }, { type: 'review', open: true });
     expect(s.review).toEqual({ caller: 'memory' });
