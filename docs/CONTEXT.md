@@ -184,3 +184,23 @@ default 2; stored as the recall cap). Due reviews are never capped by it.
 **The probe span** — the few verses the next-day probe asks about: a short run
 chosen by the trial seed, always inside the verses you actually read. It never
 looks at your marks; memory work and the probe run separately.
+
+## Prayer
+
+**Prayer point** — one line, in the reader's own words, naming who or what to
+pray for (for example "a friend's exam"), with a timing that says which
+mornings it is due. Not a contact or a person record. The app never writes or
+suggests one. When its time is up it leaves the daily list and is kept under
+Past.
+
+**Timing** — when a prayer point is due. One of four: every morning, until
+stopped; for a length from today (a week, two weeks, a month); leading up to a
+date (a chosen run-up through the day itself); or monthly, on one chosen day of
+each month, until stopped.
+
+**Pray** — the tab for prayer, after Read and Memory, before Library. It
+shows today's prayer points as a list to read, with All and Past one step away.
+Nothing is ticked or counted, and it carries no badge.
+
+**Past** — prayer points whose time is up or that the reader stopped. Kept to
+look back on or to pray for again.
