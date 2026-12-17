@@ -147,10 +147,12 @@ export class Backup {
    * for local diagnostics (§19) while nothing sharing-bound ever sees it.
    */
   async retrySnapshot(now: () => number = Date.now): Promise<void> {
-    meta.set(this.db, META_SNAPSHOT_LAST_ATTEMPT, String(now()));
+    // One instant per snapshot: the dump's exportedAt and the sidecar's agree.
+    const exportedAt = now();
+    meta.set(this.db, META_SNAPSHOT_LAST_ATTEMPT, String(exportedAt));
     try {
-      const { json, encrypted } = await this.buildStoredFile(now);
-      await this.io.writeRecoverySnapshot(json, { exportedAt: now(), encrypted });
+      const { json, encrypted } = await this.buildStoredFile(() => exportedAt);
+      await this.io.writeRecoverySnapshot(json, { exportedAt, encrypted });
       meta.set(this.db, META_SNAPSHOT_LAST_OK, String(now()));
       meta.set(this.db, META_SNAPSHOT_LAST_ERROR, ''); // cleared — see status()
     } catch (e) {
@@ -172,8 +174,9 @@ export class Backup {
     if (reviewsInitialised(this.db)) {
       throw new Error('The edition is already active; the pre-edition snapshot is kept as it was');
     }
-    const { json, encrypted } = await this.buildStoredFile(now, 1);
-    await this.io.writePreEditionSnapshot(json, { exportedAt: now(), encrypted });
+    const exportedAt = now(); // one instant: the dump's exportedAt and the sidecar's agree
+    const { json, encrypted } = await this.buildStoredFile(() => exportedAt, 1);
+    await this.io.writePreEditionSnapshot(json, { exportedAt, encrypted });
   }
 
   /**

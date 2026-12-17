@@ -1,7 +1,7 @@
 import type { SqlDb, SqlParam } from '../log/db';
 import { schemaVersion } from '../log/schema';
 import { logicalDate } from '../log/time';
-import { CARD_ID_HIGH_KEY, importLegacy, reviewsInitialised } from '../memory/importLegacy';
+import { CARD_ID_HIGH_KEY, IMPORT_MARKER_KEY, importLegacy, reviewsInitialised } from '../memory/importLegacy';
 import { SCHEDULER_CONFIG_VERSION } from '../memory/scheduler';
 
 // §16.9 — the log is the irreplaceable asset; a cache isn't.
@@ -32,6 +32,9 @@ export const LEGACY_BACKUP_TABLES = [
 export const REVIEW_BACKUP_TABLES = ['review_cards', 'review_history', 'review_session', 'bookmarks', 'passage_notes'] as const;
 
 export const BACKUP_TABLES = [...LEGACY_BACKUP_TABLES, ...REVIEW_BACKUP_TABLES] as const;
+
+/** Written by the reader, never derived: only a file that carries them may replace them. */
+const READER_OWNED_TABLES: ReadonlySet<string> = new Set(['bookmarks', 'passage_notes']);
 
 // Tables every format-1 file has carried since the first backup. probes (v6),
 // profile (v7) and headnotes (v14) joined later, so an older file may lack them.
@@ -175,11 +178,15 @@ function checkReviewStore(tables: Record<string, Row[]>): void {
     if (c.model_version !== null && c.model_version !== undefined && c.model_version !== SCHEDULER_CONFIG_VERSION) {
       fail(`card ${id} was scheduled under another configuration`);
     }
-    if (c.mode === 'fsrs') {
+    // A New card (admitted or reset, never rated since) has no model yet: its
+    // model starts at its first rating. Past New, the payload is required.
+    const unratedNew =
+      c.mode === 'fsrs' && c.state === 0 && (c.model_version ?? null) === null && (c.card_json ?? null) === null;
+    if (c.mode === 'fsrs' && !unratedNew) {
       if (c.model_version !== SCHEDULER_CONFIG_VERSION) fail(`card ${id} has no scheduler version`);
       const body = parseJson(c.card_json, `card ${id}`);
       if (!isObject(body) || body.configVersion !== SCHEDULER_CONFIG_VERSION) fail(`card ${id} was scheduled under another configuration`);
-    } else if (c.card_json !== null && c.card_json !== undefined) {
+    } else if (c.mode === 'legacy' && c.card_json !== null && c.card_json !== undefined) {
       fail(`legacy card ${id} carries a scheduler card`);
     }
     if (c.legacy_json !== null && c.legacy_json !== undefined) parseJson(c.legacy_json, `card ${id} legacy fields`);
@@ -237,9 +244,11 @@ function checkReviewStore(tables: Record<string, Row[]>): void {
  * Column-intersection per row for the legacy tables: a dump from an older
  * schema (fewer columns) inserts cleanly (extra columns default to NULL); a
  * column the current schema doesn't have is dropped rather than failing the
- * restore. A format-1 restore also clears the edition's tables and, only on a
- * device already activated before the restore, then imports in
- * the same transaction the learned passages (importLegacy).
+ * restore. A format-1 restore also clears the review store (never the
+ * reader's bookmarks and notes, which such a file cannot hold) and, only on a
+ * device already activated before the restore, then imports in the same
+ * transaction the learned passages (importLegacy). A format-2 dump made
+ * before activation (no import marker, no cards) is imported the same way.
  * `migrate()` must already have run on this db; restoring never migrates.
  */
 export function restoreDump(
@@ -275,12 +284,18 @@ export function restoreDump(
   // After activation an old file is imported in the same transaction. Before
   // it, the edition's tables stay empty and the marker unset, so activation
   // (S09) can still write its pre-edition snapshot and import then.
-  const importAfter = format === 1 && reviewsInitialised(db);
+  const uninitialisedDump =
+    format === 1 ||
+    ((tables.review_cards as Row[]).length === 0 &&
+      !(tables.meta as Row[]).some((m) => m.key === IMPORT_MARKER_KEY));
+  const importAfter = uninitialisedDump && reviewsInitialised(db);
+  // A format-1 file never held bookmarks or notes: restoring one keeps the reader's own.
+  const cleared = format === 1 ? BACKUP_TABLES.filter((t) => !READER_OWNED_TABLES.has(t)) : BACKUP_TABLES;
   const now = (opts.now ?? Date.now)();
   const today = logicalDate(now, opts.timeZone);
 
   db.tx(() => {
-    for (const table of BACKUP_TABLES) db.run(`DELETE FROM ${table}`);
+    for (const table of cleared) db.run(`DELETE FROM ${table}`);
     for (const { table, columns, values } of plan) {
       for (let i = 0; i < columns.length; i++) {
         const cols = columns[i];

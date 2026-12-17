@@ -24,10 +24,11 @@ export function YearReviewZone({ report, onDismiss }: YearReviewZoneProps) {
         <Text style={styles.statLine}>
           Sealed {report.daysSealed} of {report.totalDays} days ({Math.round((report.daysSealed / Math.max(1, report.totalDays)) * 100)}%)
         </Text>
-        <Text style={styles.statLine}>
-          {report.hollowness.promoted} passage{report.hollowness.promoted === 1 ? '' : 's'} promoted ·{' '}
-          {report.hollowness.held60} held 60+ days
-        </Text>
+        {memoryLines(report).map((line) => (
+          <Text key={line} style={styles.statLine}>
+            {line}
+          </Text>
+        ))}
         <Text style={styles.statLine}>
           Cue strength: {report.cueStrengthEarly !== null ? `${Math.round(report.cueStrengthEarly * 100)}%` : '—'} early
           {' → '}
@@ -52,6 +53,34 @@ export function YearReviewZone({ report, onDismiss }: YearReviewZoneProps) {
       <ActionButton label="Got it" onPress={onDismiss} style={styles.dismissBtn} />
     </View>
   );
+}
+
+/**
+ * The memory lines, honest about which scheduler produced them (interface-audit
+ * S08). The held-60 count is a Leitner measure: it is labelled as such, read up
+ * to the change of scheduler, and never shown for a year the new schedule ran,
+ * where an empty count would look like failed recall.
+ */
+export function memoryLines(report: YearReviewReport): string[] {
+  const { promoted, held60 } = report.hollowness;
+  const passages = `${promoted} passage${promoted === 1 ? '' : 's'}`;
+  const since = report.memory.transitionDay;
+  switch (report.memory.evidence) {
+    case 'none':
+      return ['No passages learned this year'];
+    case 'legacy':
+      return [`${passages} promoted · ${held60} held 60+ days (Leitner boxes)`];
+    case 'mixed':
+      return [
+        `${passages} promoted · ${held60} held 60+ days under the Leitner boxes, up to ${since ?? 'the change'}`,
+        'Reviews then moved to the new schedule. The two periods measure recall differently, so they are not compared.',
+      ];
+    case 'fsrs':
+      return [
+        `${passages} learned · reviewed on the new schedule all year`,
+        'The Leitner 60-day count does not apply to this schedule, so it is not shown.',
+      ];
+  }
 }
 
 const styles = StyleSheet.create({

@@ -2,9 +2,21 @@ import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
 import type { Log } from '../log/log';
 import { logicalDate } from '../log/time';
-import type { Grade, Passage } from '../log/types';
+import type { Grade, Passage, ReviewCardRow } from '../log/types';
+import { allocateReviewCardId, reviewsInitialised } from './importLegacy';
 import { DAILY_RECALL_CAP, MAX_RECALL_CAP, reschedule } from './leitner';
 import { effectiveRung, nextRung } from './ladder';
+import { clockDay, recallBatchSize, type ReviewClock } from './queue';
+import { admitCard } from './reviewPolicy';
+import {
+  appendHistory,
+  cardForPassage,
+  deleteCard,
+  insertCard,
+  syncReviewSession,
+  updateCard,
+  writeEvent,
+} from './reviewStore';
 
 /** The outcome of anything that makes or changes a learned passage; refusals are shown, never thrown. */
 export type PassageResult =
@@ -112,17 +124,11 @@ export class Memory {
    * A mark becomes a memory passage — from the library's "Learn this" or the
    * book end. Any number per book (docs/plans/recall-settings drops §21's
    * one-per-book rule); refused only if the row is gone or that exact range
-   * is already being learned.
+   * is already being learned. Once reviews are activated, its review card is
+   * created in the same transaction.
    */
   promote(id: number, today: string, now: () => number = Date.now): PassageResult {
-    const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
-    if (!row) return { ok: false, reason: 'missing' };
-    if (row.promoted_at !== null) return { ok: true, id };
-    if (this.isLearned(row, id)) return { ok: false, reason: 'duplicate' };
-
-    this.db.run('UPDATE passages SET promoted_at = ?, due_date = ? WHERE id = ?', [now(), today, id]);
-    this.log.write({ type: 'passage_promoted', book: row.book, chapter: row.chapter });
-    return { ok: true, id };
+    return this.inTx(() => this.promoteIn(id, { now: now(), day: today }));
   }
 
   /** Every learned passage, soonest due first. */
@@ -139,43 +145,47 @@ export class Memory {
     );
   }
 
-  /** The memory library's picker: learn any passage, read today or not. Not an E4 mark. */
+  /**
+   * The memory library's picker: learn any passage, read today or not. Not an
+   * E4 mark. An exact range already waiting in Later is learned in place, so
+   * no second row appears and that mark keeps its source and its E4 count.
+   */
   add(r: PassageRef, today: string, now: () => number = Date.now): PassageResult {
     if (!validRange(r.verseStart, r.verseEnd)) return { ok: false, reason: 'invalid' };
-    if (this.isLearned({ book: r.book, chapter: r.chapter, verse_start: r.verseStart, verse_end: r.verseEnd }, null)) {
-      return { ok: false, reason: 'duplicate' };
-    }
-    const t = now();
-    this.db.run(
-      `INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, promoted_at, box, due_date, source)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'added')`,
-      [r.book, r.chapter, r.verseStart, r.verseEnd, t, t, today],
-    );
-    const id = this.db.get<{ id: number }>('SELECT last_insert_rowid() AS id')?.id ?? 0;
-    this.log.write({ type: 'passage_added', book: r.book, chapter: r.chapter });
-    return { ok: true, id };
+    return this.inTx((): PassageResult => {
+      const range = { book: r.book, chapter: r.chapter, verse_start: r.verseStart, verse_end: r.verseEnd };
+      if (this.isLearned(range, null)) return { ok: false, reason: 'duplicate' };
+      const clock: ReviewClock = { now: now(), day: today };
+      const later = this.db.get<{ id: number }>(
+        `SELECT id FROM passages
+          WHERE promoted_at IS NULL AND book = ? AND chapter = ? AND verse_start = ? AND verse_end = ?
+          ORDER BY id LIMIT 1`,
+        [r.book, r.chapter, r.verseStart, r.verseEnd],
+      );
+      if (later) return this.promoteIn(later.id, clock);
+      this.db.run(
+        `INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, promoted_at, box, due_date, source)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'added')`,
+        [r.book, r.chapter, r.verseStart, r.verseEnd, clock.now, clock.now, today],
+      );
+      const id = this.db.get<{ id: number }>('SELECT last_insert_rowid() AS id')?.id ?? 0;
+      this.log.write({ type: 'passage_added', book: r.book, chapter: r.chapter });
+      if (this.activated()) {
+        this.ensureCardIn(id, clock, true);
+        syncReviewSession(this.db, clock);
+      }
+      return { ok: true, id };
+    });
   }
 
   /**
    * Fix a range picked too short or too long. A learned passage keeps its
    * schedule; its cloze ladder steps back one so the new words get stubs.
+   * Its review card keeps its schedule too: the hint level steps back, a
+   * shown answer turns face down and an undo for that card is dropped.
    */
-  editRange(id: number, verseStart: number, verseEnd: number): PassageResult {
-    const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
-    if (!row) return { ok: false, reason: 'missing' };
-    if (!validRange(verseStart, verseEnd)) return { ok: false, reason: 'invalid' };
-    if (verseStart === row.verse_start && verseEnd === row.verse_end) return { ok: true, id };
-    const next = { book: row.book, chapter: row.chapter, verse_start: verseStart, verse_end: verseEnd };
-    if (row.promoted_at !== null && this.isLearned(next, id)) return { ok: false, reason: 'duplicate' };
-
-    if (row.promoted_at !== null) {
-      const rung = Math.max(1, effectiveRung(row.rung, row.box) - 1);
-      this.db.run('UPDATE passages SET verse_start = ?, verse_end = ?, rung = ? WHERE id = ?', [verseStart, verseEnd, rung, id]);
-    } else {
-      this.db.run('UPDATE passages SET verse_start = ?, verse_end = ? WHERE id = ?', [verseStart, verseEnd, id]);
-    }
-    this.log.write({ type: 'passage_edited', book: row.book, chapter: row.chapter });
-    return { ok: true, id };
+  editRange(id: number, verseStart: number, verseEnd: number, now: () => number = Date.now): PassageResult {
+    return this.inTx(() => this.editIn(id, verseStart, verseEnd, { now: now() }));
   }
 
   /**
@@ -184,43 +194,101 @@ export class Memory {
    * leaves a half-edited mark or a stray passage_edited event.
    */
   learnRange(id: number, verseStart: number, verseEnd: number, today: string, now: () => number = Date.now): PassageResult {
-    const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
-    if (!row) return { ok: false, reason: 'missing' };
-    if (!validRange(verseStart, verseEnd)) return { ok: false, reason: 'invalid' };
-    if (row.promoted_at !== null) return this.editRange(id, verseStart, verseEnd);
-    const next = { book: row.book, chapter: row.chapter, verse_start: verseStart, verse_end: verseEnd };
-    if (this.isLearned(next, id)) return { ok: false, reason: 'duplicate' };
-    let result: PassageResult = { ok: false, reason: 'missing' };
-    this.db.tx(() => {
-      const edited = this.editRange(id, verseStart, verseEnd);
-      result = edited.ok ? this.promote(id, today, now) : edited;
+    return this.inTx((): PassageResult => {
+      const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
+      if (!row) return { ok: false, reason: 'missing' };
+      if (!validRange(verseStart, verseEnd)) return { ok: false, reason: 'invalid' };
+      const clock: ReviewClock = { now: now(), day: today };
+      if (row.promoted_at !== null) return this.editIn(id, verseStart, verseEnd, clock);
+      const next = { book: row.book, chapter: row.chapter, verse_start: verseStart, verse_end: verseEnd };
+      if (this.isLearned(next, id)) return { ok: false, reason: 'duplicate' };
+      const edited = this.editIn(id, verseStart, verseEnd, clock);
+      return edited.ok ? this.promoteIn(id, clock) : edited;
     });
-    return result;
   }
 
-  /** Start over: box 1, rung 1, due today. */
-  reset(id: number, today: string): void {
-    const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
-    if (!row) return;
-    this.db.run(
-      'UPDATE passages SET box = 1, rung = 1, due_date = ?, last_grade = NULL, held_since = NULL WHERE id = ?',
-      [today, id],
-    );
-    this.log.write({ type: 'passage_reset', book: row.book, chapter: row.chapter });
+  /** Start over: box 1, rung 1, due today. Its review card restarts as a new card. */
+  reset(id: number, today: string, now: () => number = Date.now): void {
+    this.inTx(() => {
+      const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
+      if (!row) return;
+      this.db.run(
+        'UPDATE passages SET box = 1, rung = 1, due_date = ?, last_grade = NULL, held_since = NULL WHERE id = ?',
+        [today, id],
+      );
+      const card = row.promoted_at !== null && this.activated() ? cardForPassage(this.db, id) : undefined;
+      if (!card) {
+        this.log.write({ type: 'passage_reset', book: row.book, chapter: row.chapter });
+        return;
+      }
+      const clock: ReviewClock = { now: now(), day: today };
+      const restarted: ReviewCardRow = {
+        ...card,
+        revision: card.revision + 1,
+        mode: 'fsrs',
+        state: 0,
+        model_version: null,
+        card_json: null,
+        due_ms: null,
+        due_day: today,
+        paused: 0,
+        buried_until: null,
+        rung: 1,
+        updated_at: clock.now,
+      };
+      updateCard(this.db, restarted);
+      const eventId = writeEvent(this.db, this.log, 'passage_reset', row);
+      appendHistory(this.db, {
+        eventId,
+        cardId: card.card_id,
+        action: 'reset',
+        clockMs: clock.now,
+        day: today,
+        before: card,
+        after: restarted,
+      });
+      syncReviewSession(this.db, clock, { dropUndoFor: card.card_id });
+    });
   }
 
-  /** Delete a passage (learned or marked). The event keeps the record. */
-  remove(id: number): void {
-    const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
-    if (!row) return;
-    this.db.run('DELETE FROM passages WHERE id = ?', [id]);
-    this.log.write({ type: 'passage_deleted', book: row.book, chapter: row.chapter });
+  /**
+   * Delete a passage (learned or marked). The event keeps the record. Its
+   * review card, and only that card, goes too; a tombstone keeps its id.
+   */
+  remove(id: number, now: () => number = Date.now): void {
+    this.inTx(() => {
+      const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
+      if (!row) return;
+      this.db.run('DELETE FROM passages WHERE id = ?', [id]);
+      const card = this.activated() ? cardForPassage(this.db, id) : undefined;
+      if (!card) {
+        this.log.write({ type: 'passage_deleted', book: row.book, chapter: row.chapter });
+        return;
+      }
+      const clock: ReviewClock = { now: now() };
+      const eventId = writeEvent(this.db, this.log, 'passage_deleted', row);
+      appendHistory(this.db, {
+        eventId,
+        cardId: card.card_id,
+        action: 'deleted',
+        clockMs: clock.now,
+        day: clockDay(clock),
+        before: card,
+      });
+      deleteCard(this.db, card.card_id);
+      syncReviewSession(this.db, clock, { dropUndoFor: card.card_id });
+    });
   }
 
-  /** How many due passages the reading screen shows each day. */
+  /** The stored batch size (1–10, default 2). A suggestion for starting new cards; due reviews are never capped. */
   recallCap(): number {
     const raw = Number(meta.get(this.db, 'recall_cap'));
     return Number.isFinite(raw) && raw > 0 ? clampCap(raw) : DAILY_RECALL_CAP;
+  }
+
+  /** recallCap() read as the suggested batch size for new cards (planAdmission). */
+  suggestedBatchSize(): number {
+    return recallBatchSize(meta.get(this.db, 'recall_cap'));
   }
 
   setRecallCap(n: number): number {
@@ -242,15 +310,122 @@ export class Memory {
     );
   }
 
-  /** The reading screen shows up to recallCap(); the zone does not render when nothing is due. */
+  /** True once the review store owns scheduling: the import marker is set, or any card exists. */
+  private activated(): boolean {
+    return reviewsInitialised(this.db);
+  }
+
+  /** The one transaction a public mutation opens. The *In helpers never open another. */
+  private inTx<T>(fn: () => T): T {
+    let out: { value: T } | undefined;
+    this.db.tx(() => {
+      out = { value: fn() };
+    });
+    if (!out) throw new Error('memory: the transaction returned nothing');
+    return out.value;
+  }
+
+  private promoteIn(id: number, clock: ReviewClock): PassageResult {
+    const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
+    if (!row) return { ok: false, reason: 'missing' };
+    if (row.promoted_at !== null) {
+      // Already learned: heal a missing card, never add a second one.
+      if (this.activated() && this.ensureCardIn(id, clock, false)) syncReviewSession(this.db, clock);
+      return { ok: true, id };
+    }
+    if (this.isLearned(row, id)) return { ok: false, reason: 'duplicate' };
+
+    this.db.run('UPDATE passages SET promoted_at = ?, due_date = ? WHERE id = ?', [clock.now, clockDay(clock), id]);
+    this.log.write({ type: 'passage_promoted', book: row.book, chapter: row.chapter });
+    if (this.activated()) {
+      this.ensureCardIn(id, clock, false);
+      syncReviewSession(this.db, clock);
+    }
+    return { ok: true, id };
+  }
+
+  private editIn(id: number, verseStart: number, verseEnd: number, clock: ReviewClock): PassageResult {
+    const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
+    if (!row) return { ok: false, reason: 'missing' };
+    if (!validRange(verseStart, verseEnd)) return { ok: false, reason: 'invalid' };
+    if (verseStart === row.verse_start && verseEnd === row.verse_end) return { ok: true, id };
+    const next = { book: row.book, chapter: row.chapter, verse_start: verseStart, verse_end: verseEnd };
+    if (row.promoted_at !== null && this.isLearned(next, id)) return { ok: false, reason: 'duplicate' };
+
+    if (row.promoted_at !== null) {
+      const rung = Math.max(1, effectiveRung(row.rung, row.box) - 1);
+      this.db.run('UPDATE passages SET verse_start = ?, verse_end = ?, rung = ? WHERE id = ?', [verseStart, verseEnd, rung, id]);
+    } else {
+      this.db.run('UPDATE passages SET verse_start = ?, verse_end = ? WHERE id = ?', [verseStart, verseEnd, id]);
+    }
+    const card = row.promoted_at !== null && this.activated() ? cardForPassage(this.db, id) : undefined;
+    if (!card) {
+      this.log.write({ type: 'passage_edited', book: row.book, chapter: row.chapter });
+      return { ok: true, id };
+    }
+    // The schedule stays; the hint level steps back so the new words get stubs.
+    const edited: ReviewCardRow = {
+      ...card,
+      revision: card.revision + 1,
+      rung: Math.max(1, (card.rung ?? 1) - 1),
+      updated_at: clock.now,
+    };
+    updateCard(this.db, edited);
+    const eventId = writeEvent(this.db, this.log, 'passage_edited', row);
+    appendHistory(this.db, {
+      eventId,
+      cardId: card.card_id,
+      action: 'edited',
+      clockMs: clock.now,
+      day: clockDay(clock),
+      before: card,
+      after: edited,
+    });
+    syncReviewSession(this.db, clock, { dropUndoFor: card.card_id });
+    return { ok: true, id };
+  }
+
+  /**
+   * Gives a learned passage its one card. A card already on this passage id
+   * that predates it (`fresh`, or created before the passage was marked) is
+   * left over from a reused id: it is tombstoned, never inherited. True when
+   * a card was created.
+   */
+  private ensureCardIn(passageId: number, clock: ReviewClock, fresh: boolean): boolean {
+    const passage = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [passageId]);
+    if (!passage) return false;
+    const existing = cardForPassage(this.db, passageId);
+    if (existing && !fresh && existing.created_at >= passage.marked_at) return false;
+    if (existing) {
+      appendHistory(this.db, {
+        eventId: null,
+        cardId: existing.card_id,
+        action: 'deleted',
+        clockMs: clock.now,
+        day: clockDay(clock),
+        before: existing,
+      });
+      deleteCard(this.db, existing.card_id);
+    }
+    insertCard(this.db, admitCard({ cardId: allocateReviewCardId(this.db), passageId, clock, rung: 1 }));
+    return true;
+  }
+
+  /**
+   * The old Leitner due list. Once reviews are activated it is empty, so a
+   * second grader can never show a card; the review store's queue owns it.
+   */
   due(date: string): Passage[] {
+    if (this.activated()) return [];
     return this.db.all<Passage>(
       'SELECT * FROM passages WHERE promoted_at IS NOT NULL AND due_date <= ? ORDER BY due_date',
       [date],
     );
   }
 
+  /** The old Leitner grade. Refused once reviews are activated: only the review store advances a card then. */
   grade(id: number, g: Grade, today: string): void {
+    if (this.activated()) throw new Error('memory: the Leitner grader is retired once reviews are activated');
     const row = this.db.get<Passage>('SELECT * FROM passages WHERE id = ?', [id]);
     if (!row) throw new Error(`No such passage: ${id}`);
     const next = reschedule(row, g, today);

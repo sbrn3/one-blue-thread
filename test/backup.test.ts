@@ -17,6 +17,8 @@ import { migrate, schemaVersion } from '../src/log/schema';
 import { logicalDate } from '../src/log/time';
 import { CARD_ID_HIGH_KEY, IMPORT_MARKER_KEY, importLegacy, nextReviewCardId, reviewsInitialised } from '../src/memory/importLegacy';
 import { SCHEDULER_CONFIG_VERSION } from '../src/memory/scheduler';
+import { Log } from '../src/log/log';
+import { Memory } from '../src/memory/memory';
 import { MIGRATIONS } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
 
@@ -862,7 +864,8 @@ describe('format 1 dumps (old files, pre-ladder files and the pre-edition snapsh
     const file = v14FormatOne();
     restoreDump(db, clone(file), { now: at });
     expect(db.all("SELECT * FROM passages ORDER BY id")).toEqual(file.tables.passages);
-    for (const t of REVIEW_BACKUP_TABLES) expect(db.all(`SELECT * FROM ${t}`), t).toEqual([]);
+    for (const t of ['review_cards', 'review_history', 'review_session', 'passage_notes']) expect(db.all(`SELECT * FROM ${t}`), t).toEqual([]);
+    expect(db.all('SELECT book FROM bookmarks')).toEqual([{ book: 'JHN' }]); // a format-1 file never held bookmarks: kept
     expect(meta.get(db, IMPORT_MARKER_KEY)).toBeNull();
     expect(meta.get(db, CARD_ID_HIGH_KEY)).toBeNull();
     expect(reviewsInitialised(db)).toBe(false);
@@ -881,13 +884,15 @@ describe('format 1 dumps (old files, pre-ladder files and the pre-edition snapsh
 
   it('restores a v14 file, importing each learned passage once as a legacy-due card', () => {
     const db = fresh();
-    seedEdition(db); // everything here is replaced by the deliberate restore
+    seedEdition(db); // the review store is replaced by the deliberate restore; bookmarks and notes are kept
+    const readerOwned = JSON.stringify([db.all('SELECT * FROM bookmarks'), db.all('SELECT * FROM passage_notes')]);
     const file = v14FormatOne();
     restoreDump(db, clone(file), { now: at });
 
     expect(db.all('SELECT * FROM passages ORDER BY id')).toEqual(file.tables.passages); // preserved verbatim
     expect(db.all('SELECT * FROM events')).toEqual(file.tables.events); // no event added or changed
-    for (const t of ['review_history', 'review_session', 'bookmarks', 'passage_notes']) expect(db.all(`SELECT * FROM ${t}`), t).toEqual([]);
+    for (const t of ['review_history', 'review_session']) expect(db.all(`SELECT * FROM ${t}`), t).toEqual([]);
+    expect(JSON.stringify([db.all('SELECT * FROM bookmarks'), db.all('SELECT * FROM passage_notes')])).toBe(readerOwned);
 
     const cards = db.all<Row>('SELECT * FROM review_cards ORDER BY passage_id');
     expect(cards.map((c) => c.passage_id)).toEqual([4, 9]); // the candidate stays unscheduled
@@ -1111,7 +1116,8 @@ describe('the pre-edition snapshot (release safety)', () => {
     expect(target.all('SELECT passage_id, due_day, rung, cohort FROM review_cards')).toEqual([
       { passage_id: 1, due_day: '2026-12-19', rung: 4, cohort: 'imported' },
     ]);
-    expect(target.all('SELECT * FROM bookmarks')).toEqual([]);
+    expect(target.all('SELECT id FROM bookmarks ORDER BY id')).toEqual([{ id: 1 }, { id: 2 }]); // the reader's own: kept
+    expect(target.all('SELECT id FROM passage_notes')).toEqual([{ id: 1 }]);
 
     const stored = JSON.parse(io.preEdition!.content);
     const plain = JSON.parse(await decryptPayload(fakeCrypto(), 'pass', stored.payload));
@@ -1151,5 +1157,99 @@ describe('the pre-edition snapshot (release safety)', () => {
     await expect(backup.writePreEditionSnapshot(at)).rejects.toThrow('disk full');
     expect(backup.snapshotLastOkAt()).toBeNull();
     expect(io.preEdition).toBeNull();
+  });
+});
+
+// Review follow-up to S08: unrated cards, reader-owned tables and old snapshots.
+describe('backups of an activated device (S08 follow-up)', () => {
+  /** An activated device: one imported card reset to New, one card admitted and never rated, a bookmark and a note. */
+  function activatedWithUnrated(): SqlDb {
+    const db = fresh();
+    const log = new Log({ db, buildSha: 'test-sha', now: at });
+    const memory = new Memory(db, log);
+    const first = memory.add({ book: 'JHN', chapter: 3, verseStart: 16, verseEnd: 16 }, TODAY, at);
+    if (!first.ok) throw new Error('add');
+    db.tx(() => void importLegacy(db, { now: NOW, today: TODAY }));
+    const second = memory.add({ book: 'PSA', chapter: 23, verseStart: 1, verseEnd: 1 }, TODAY, at);
+    if (!second.ok) throw new Error('add');
+    memory.reset(first.id, TODAY, at);
+    db.run(`INSERT INTO bookmarks (book, chapter, verse_start, verse_end, created_at, updated_at) VALUES ('JHN', 1, 1, 1, 1, 1)`);
+    db.run(`INSERT INTO passage_notes (book, chapter, verse_start, verse_end, text, created_at, updated_at) VALUES ('JHN', 1, 1, 1, 'mine', 1, 1)`);
+    return db;
+  }
+
+  it('accepts New cards with no scheduler payload, and round-trips them', async () => {
+    const source = activatedWithUnrated();
+    expect(source.all("SELECT state, model_version, card_json FROM review_cards WHERE mode = 'fsrs'")).toEqual([
+      { state: 0, model_version: null, card_json: null },
+      { state: 0, model_version: null, card_json: null },
+    ]);
+    const target = fresh();
+    restoreDump(target, clone(buildDump(source, at)), { now: at });
+    expect(contents(target)).toEqual(contents(source));
+
+    const io = fakeIo();
+    await new Backup(source, fakeCrypto(), io).exportNow(at);
+    const uri = 'file:///picked/unrated.json';
+    io.files.set(uri, io.writtenShareFiles.get(io.shared[0])!);
+    const again = fresh();
+    await new Backup(again, fakeCrypto(), io).restoreFrom(uri, undefined, at);
+    expect(contents(again)).toEqual(contents(source));
+  });
+
+  it('still rejects a card past New that has no valid scheduler payload', () => {
+    const source = activatedWithUnrated();
+    const dump = clone(buildDump(source, at));
+    (dump.tables.review_cards[0] as Row).state = 2;
+    const target = fresh();
+    const before = contents(target);
+    expect(() => restoreDump(target, dump, { now: at })).toThrow(/scheduler version/);
+    expect(contents(target)).toBe(before);
+  });
+
+  it('a format-1 restore leaves bookmarks and notes alone, and imports only on an activated device', () => {
+    for (const activate of [false, true]) {
+      const db = fresh();
+      db.run(`INSERT INTO bookmarks (book, chapter, verse_start, verse_end, created_at, updated_at) VALUES ('JHN', 1, 1, 1, 1, 1)`);
+      db.run(`INSERT INTO passage_notes (book, chapter, verse_start, verse_end, text, created_at, updated_at) VALUES ('JHN', 1, 1, 1, 'mine', 1, 1)`);
+      if (activate) meta.set(db, IMPORT_MARKER_KEY, JSON.stringify({ at: 1, day: '2026-12-01' }));
+      const readerOwned = JSON.stringify([db.all('SELECT * FROM bookmarks'), db.all('SELECT * FROM passage_notes')]);
+      restoreDump(db, clone(v14FormatOne()), { now: at });
+      expect(JSON.stringify([db.all('SELECT * FROM bookmarks'), db.all('SELECT * FROM passage_notes')])).toBe(readerOwned);
+      expect(db.all('SELECT passage_id FROM review_cards ORDER BY passage_id')).toEqual(activate ? [{ passage_id: 4 }, { passage_id: 9 }] : []);
+      expect(reviewsInitialised(db)).toBe(activate);
+    }
+  });
+
+  it('an uninitialised format-2 dump is imported on an activated device, and left uninitialised elsewhere', () => {
+    const source = fresh();
+    source.run(
+      `INSERT INTO passages (id, book, chapter, verse_start, verse_end, marked_at, promoted_at, box, due_date)
+       VALUES (1, 'JHN', 3, 16, 17, 1, 2, 2, '2026-12-02'), (2, 'JHN', 3, 1, 3, 1, NULL, 1, NULL)`,
+    );
+    const dump = buildDump(source, at);
+
+    const plain = fresh();
+    restoreDump(plain, clone(dump), { now: at });
+    expect(reviewsInitialised(plain)).toBe(false);
+    expect(plain.all('SELECT * FROM review_cards')).toEqual([]);
+
+    const active = activatedWithUnrated();
+    restoreDump(active, clone(dump), { now: at });
+    expect(reviewsInitialised(active)).toBe(true);
+    expect(active.all("SELECT passage_id, mode, due_day FROM review_cards")).toEqual([{ passage_id: 1, mode: 'legacy', due_day: '2026-12-02' }]);
+    expect(JSON.parse(meta.get(active, IMPORT_MARKER_KEY)!)).toEqual({ at: NOW, day: TODAY });
+  });
+
+  it('a snapshot and its sidecar carry the same export time', async () => {
+    const db = fresh();
+    let t = NOW;
+    const ticking = () => (t += 1000);
+    const io = fakeIo();
+    const backup = new Backup(db, fakeCrypto(), io);
+    await backup.retrySnapshot(ticking);
+    expect(JSON.parse(io.current!.content).payload.exportedAt).toBe(io.current!.exportedAt);
+    await backup.writePreEditionSnapshot(ticking);
+    expect(JSON.parse(io.preEdition!.content).payload.exportedAt).toBe(io.preEdition!.exportedAt);
   });
 });

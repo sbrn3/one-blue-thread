@@ -19,6 +19,7 @@ S05 done | files 6 | focused 67 pass | suite 804 pass | types pass | gap empty l
 S06 done | files 11 + headnote.test format-1 fix (orchestrator) | focused 143 pass | suite 866 pass | types pass | review: v1 restore imported before activation, pre-edition write not atomic, both fixed | gap nativeIo pre-edition slot not device-tested; full reset also clears pre-edition slot
 S05b fix | files 4 + 30 s timeouts on 3 heavy tests (orchestrator) | suite 869 pass x3 | types pass | range ends skipped mid-chapter (Mt 17:21) now resolve in licensed text; FeedbackState announces errors once | gap a translation omitting a chapter's last verse still gets the WEB offer
 S07 done | files 5 | focused 71 pass | suite 910 pass | types pass | gap DST fall-back day turns at 03:00 per existing logicalDate; full recall keeps hint level (interpretation); nextRungForRating tested in reviewPolicy.test
+S08 done | files 8 + dump.ts/backup index fixes | focused 273 pass | suite 962 pass | types pass | checkpoint: android export ok (21 MB hbc) | review fixed: unrated card broke backup restore, format-1 restore erased notes/bookmarks, pre-activation v2 restore deactivated reviews, reset used a new-card slot | gap MemoryModal still grades via Leitner after activation (S09 replaces); undo one level deep
 
 `SNN status | files N | focused result | suite result | types result | gap …`
 

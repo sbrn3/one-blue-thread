@@ -41,7 +41,7 @@ Nothing in between, unless a halt needs a product or data decision that only the
 2. When the worker reports back, it checks the diff against the session's Files list (`git diff --stat`, then `git status --short`). Any path outside the list goes back to the worker or gets reverted.
 3. Runs the gates itself and does not trust the worker's claim: the focused suites, `npm.cmd test -- --reporter=dot` and `npm.cmd run typecheck`.
 4. Reviews: a `/code-review medium` pass for high-effort sessions (S01, S06, S08, S09, S14, S16) and a read of the diff for the others. Real findings go back to the same worker through SendMessage, at most twice.
-5. Commits (`feat(edition): SNN <title>` plus the attribution line), appends one PROGRESS.md line and pushes the branch.
+5. Commits (`feat(edition): SNN <title>`), appends one PROGRESS.md line and pushes the branch. The footer follows AGENTS.md: `Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>`. The first nine branch commits (1fa38f4..b8f2f9a) used a different footer. Before the PR, the orchestrator rewords only those footers, then pushes the branch with `--force-with-lease`.
 
 **Worker (one per session, fresh context).** Implements exactly one exec.md section, test first. It doesn't commit, push or touch files outside its list, and it returns a handoff of 150 tokens or less.
 

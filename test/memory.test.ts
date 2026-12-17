@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { SqlDb } from '../src/log/db';
 import { Log } from '../src/log/log';
 import { migrate } from '../src/log/schema';
+import type { ReviewCardRow, ReviewHistoryRow } from '../src/log/types';
+import { importLegacy, nextReviewCardId } from '../src/memory/importLegacy';
 import { Memory } from '../src/memory/memory';
 import { openTestDb } from './util/testDb';
 
@@ -260,8 +263,8 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       insertMark(db, 'john', 3, 16, 16, 3);
       insertMark(db, 'john', 3, 16, 17, 4); // overlapping, not identical — kept
       insertMark(db, 'psalms', 23, 1, 1, 5);
-      memory.add({ book: 'psalms', chapter: 23, verseStart: 1, verseEnd: 1 }, '2026-07-14'); // now learned
-      expect(memory.tidyMarks()).toBe(3);
+      memory.add({ book: 'psalms', chapter: 23, verseStart: 1, verseEnd: 1 }, '2026-07-14'); // learned in place (S08)
+      expect(memory.tidyMarks()).toBe(2);
       expect(memory.marked().map((p) => `${p.book} ${p.chapter}:${p.verse_start}-${p.verse_end}@${p.marked_at}`).sort()).toEqual([
         'john 3:16-16@1',
         'john 3:16-17@4',
@@ -411,6 +414,199 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       memory.setRecallCap(5);
       memory.remove(r.id);
       expect(JSON.stringify([db.all('SELECT * FROM days'), db.all('SELECT * FROM probes')])).toBe(before);
+    });
+  });
+
+  // docs/plans/interface-audit S08: once reviews are activated, each library
+  // change moves passage, card, queue and history in one transaction.
+  describe('review cards (interface-audit S08)', () => {
+    const TODAY = '2026-07-14';
+    const NOW = Date.parse('2026-07-14T13:00:00Z');
+    const ref = (verseStart: number, verseEnd: number) => ({ book: 'psalms', chapter: 23, verseStart, verseEnd });
+
+    /** expo-sqlite cannot nest transactions: this driver throws if anything tries. Writes can be made to fail. */
+    function strictSetup(activate = true) {
+      const raw = openTestDb();
+      migrate(raw);
+      const fault = { match: null as RegExp | null };
+      let depth = 0;
+      const db: SqlDb = {
+        run(sql, params) {
+          if (fault.match?.test(sql)) throw new Error('injected fault');
+          raw.run(sql, params);
+        },
+        all: (sql, params) => raw.all(sql, params),
+        get: (sql, params) => raw.get(sql, params),
+        tx(fn) {
+          if (depth > 0) throw new Error('nested SqlDb.tx');
+          depth++;
+          try {
+            raw.tx(fn);
+          } finally {
+            depth--;
+          }
+        },
+      };
+      const log = new Log({ db, buildSha: 'test-sha', now: () => NOW });
+      const memory = new Memory(db, log);
+      if (activate) db.tx(() => void importLegacy(db, { now: NOW - 1000, today: TODAY }));
+      const dump = () =>
+        JSON.stringify(['passages', 'review_cards', 'review_history', 'events', 'meta'].map((t) => raw.all(`SELECT * FROM ${t} ORDER BY rowid`)));
+      return { raw, db, log, memory, fault, dump };
+    }
+    const cardOf = (db: SqlDb, passageId: number) =>
+      db.get<ReviewCardRow>('SELECT * FROM review_cards WHERE passage_id = ?', [passageId]);
+    const historyOf = (db: SqlDb) => db.all<ReviewHistoryRow>('SELECT * FROM review_history ORDER BY id');
+
+    it('no library method nests a transaction, before or after activation', () => {
+      for (const activate of [false, true]) {
+        const { memory } = strictSetup(activate);
+        const a = memory.add(ref(1, 1), TODAY, () => NOW);
+        if (!a.ok) throw new Error('add');
+        memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => NOW);
+        const [mark] = memory.marked();
+        expect(memory.learnRange(mark.id, 16, 17, TODAY, () => NOW).ok).toBe(true);
+        expect(memory.editRange(a.id, 1, 2, () => NOW).ok).toBe(true);
+        expect(memory.promote(a.id, TODAY, () => NOW).ok).toBe(true);
+        memory.reset(a.id, TODAY, () => NOW);
+        memory.remove(a.id, () => NOW);
+        memory.tidyMarks();
+      }
+    });
+
+    it('add and promote create exactly one new card, due today, in the same transaction', () => {
+      const { db, memory } = strictSetup();
+      const a = memory.add(ref(1, 3), TODAY, () => NOW);
+      if (!a.ok) throw new Error('add');
+      expect(cardOf(db, a.id)).toMatchObject({ mode: 'fsrs', state: 0, card_json: null, due_day: TODAY, cohort: 'new', revision: 0, rung: 1 });
+      memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => NOW);
+      const [mark] = memory.marked();
+      expect(memory.promote(mark.id, TODAY, () => NOW).ok).toBe(true);
+      expect(memory.promote(mark.id, TODAY, () => NOW).ok).toBe(true); // again: no second card
+      expect(db.all('SELECT * FROM review_cards')).toHaveLength(2);
+      expect(historyOf(db)).toEqual([]); // creation is not a review action
+    });
+
+    it('a failed card write leaves no passage, no event and no card', () => {
+      const { memory, fault, dump } = strictSetup();
+      const before = dump();
+      fault.match = /INSERT INTO review_cards/;
+      expect(() => memory.add(ref(1, 1), TODAY, () => NOW)).toThrow(/injected/);
+      expect(dump()).toBe(before);
+      fault.match = null;
+      expect(memory.add(ref(1, 1), TODAY, () => NOW).ok).toBe(true);
+    });
+
+    it('add learns an exact Later mark in place: no second row, its source and E4 count kept', () => {
+      const { db, memory } = strictSetup();
+      memory.markCandidate(ref(4, 6), () => NOW);
+      const [mark] = memory.marked();
+      db.run("INSERT INTO days (local_date, sealed, dose, book, chapter) VALUES (?, 1, 'full_chapter', 'psalms', 23)", [TODAY]);
+      const marksBefore = memory.marksPerChapter(TODAY, TODAY);
+      const r = memory.add(ref(4, 6), TODAY, () => NOW);
+      expect(r).toEqual({ ok: true, id: mark.id });
+      expect(db.all('SELECT * FROM passages')).toHaveLength(1);
+      expect(db.get<{ source: string | null }>('SELECT source FROM passages WHERE id = ?', [mark.id])?.source).toBeNull();
+      expect(memory.marksPerChapter(TODAY, TODAY)).toBe(marksBefore);
+      expect(db.all("SELECT * FROM events WHERE type = 'passage_added'")).toHaveLength(0);
+      expect(db.all("SELECT * FROM events WHERE type = 'passage_promoted'")).toHaveLength(1);
+      expect(db.all('SELECT * FROM review_cards')).toHaveLength(1);
+    });
+
+    it('a duplicate is refused everywhere and writes nothing', () => {
+      const { memory, dump } = strictSetup();
+      memory.add(ref(1, 2), TODAY, () => NOW);
+      memory.markCandidate({ book: 'psalms', chapter: 23, verseStart: 1, verseEnd: 1 }, () => NOW);
+      const [mark] = memory.marked();
+      const before = dump();
+      expect(memory.add(ref(1, 2), TODAY, () => NOW)).toEqual({ ok: false, reason: 'duplicate' });
+      expect(memory.learnRange(mark.id, 1, 2, TODAY, () => NOW)).toEqual({ ok: false, reason: 'duplicate' });
+      expect(dump()).toBe(before);
+    });
+
+    it('edit keeps the schedule, steps the hint back, and links its history to the event', () => {
+      const { db, memory } = strictSetup();
+      const a = memory.add(ref(1, 1), TODAY, () => NOW);
+      if (!a.ok) throw new Error('add');
+      db.run("UPDATE review_cards SET mode = 'fsrs', state = 2, card_json = '{}', due_day = '2026-08-01', due_ms = 5, rung = 4 WHERE passage_id = ?", [a.id]);
+      const before = cardOf(db, a.id)!;
+      expect(memory.editRange(a.id, 1, 3, () => NOW + 1)).toEqual({ ok: true, id: a.id });
+      const after = cardOf(db, a.id)!;
+      expect(after).toMatchObject({ due_day: '2026-08-01', due_ms: 5, card_json: '{}', state: 2, rung: 3, revision: before.revision + 1 });
+      const [h] = historyOf(db);
+      const [e] = db.all<{ id: number }>("SELECT id FROM events WHERE type = 'passage_edited'");
+      expect(h).toMatchObject({ action: 'edited', card_id: before.card_id, event_id: e.id });
+    });
+
+    it('reset restarts the card as new; the passage keeps the old reset semantics', () => {
+      const { db, memory } = strictSetup();
+      const a = memory.add(ref(1, 1), TODAY, () => NOW);
+      if (!a.ok) throw new Error('add');
+      db.run("UPDATE review_cards SET state = 2, card_json = '{}', due_day = '2026-09-01', due_ms = 9, rung = 6, paused = 1 WHERE passage_id = ?", [a.id]);
+      memory.reset(a.id, '2026-08-01', () => NOW);
+      expect(cardOf(db, a.id)).toMatchObject({ mode: 'fsrs', state: 0, card_json: null, due_ms: null, due_day: '2026-08-01', rung: 1, paused: 0 });
+      expect(db.get('SELECT box, rung, due_date FROM passages WHERE id = ?', [a.id])).toEqual({ box: 1, rung: 1, due_date: '2026-08-01' });
+      expect(historyOf(db).map((h) => h.action)).toEqual(['reset']);
+    });
+
+    it('delete removes only that card, keeps a tombstone, and never frees its id', () => {
+      const { db, memory } = strictSetup();
+      const a = memory.add(ref(1, 1), TODAY, () => NOW);
+      const b = memory.add(ref(2, 2), TODAY, () => NOW);
+      if (!a.ok || !b.ok) throw new Error('add');
+      const gone = cardOf(db, b.id)!;
+      const kept = cardOf(db, a.id)!;
+      memory.remove(b.id, () => NOW);
+      expect(cardOf(db, b.id)).toBeUndefined();
+      expect(cardOf(db, a.id)).toEqual(kept);
+      const [h] = historyOf(db);
+      expect(h).toMatchObject({ action: 'deleted', card_id: gone.card_id });
+      expect(JSON.parse(h.before_json!).card_id).toBe(gone.card_id);
+      expect(nextReviewCardId(db)).toBeGreaterThan(gone.card_id);
+    });
+
+    it('a stale orphan card on a reused passage id is tombstoned, never inherited; a missing card is healed', () => {
+      const { db, raw, memory } = strictSetup();
+      raw.run(
+        `INSERT INTO review_cards (card_id, passage_id, revision, mode, state, due_day, paused, introduced_day, cohort, rung, created_at, updated_at)
+         VALUES (40, 1, 3, 'fsrs', 2, '2026-01-01', 0, '2026-01-01', 'new', 5, 1, 1)`,
+      );
+      const a = memory.add(ref(1, 1), TODAY, () => NOW);
+      if (!a.ok) throw new Error('add');
+      expect(a.id).toBe(1);
+      const card = cardOf(db, 1)!;
+      expect(card.card_id).toBeGreaterThan(40);
+      expect(card).toMatchObject({ revision: 0, rung: 1, cohort: 'new' });
+      expect(historyOf(db)).toMatchObject([{ action: 'deleted', card_id: 40 }]);
+
+      raw.run('DELETE FROM review_cards WHERE passage_id = 1'); // a learned passage that lost its card
+      expect(memory.promote(1, TODAY, () => NOW).ok).toBe(true);
+      expect(cardOf(db, 1)).toBeDefined();
+    });
+
+    it('the Leitner grader and due list are retired once reviews are activated', () => {
+      const legacy = strictSetup(false);
+      const l = legacy.memory.add(ref(1, 1), TODAY, () => NOW);
+      if (!l.ok) throw new Error('add');
+      expect(legacy.memory.due(TODAY)).toHaveLength(1);
+      legacy.memory.grade(l.id, 'held', TODAY);
+      expect(legacy.db.all('SELECT * FROM review_cards')).toHaveLength(0); // no card before activation
+
+      const { db, memory, dump } = strictSetup();
+      const a = memory.add(ref(1, 1), TODAY, () => NOW);
+      if (!a.ok) throw new Error('add');
+      expect(memory.due(TODAY)).toEqual([]);
+      const before = dump();
+      expect(() => memory.grade(a.id, 'held', TODAY)).toThrow(/retired/);
+      expect(dump()).toBe(before);
+      void db;
+    });
+
+    it('the stored cap reads as a suggested batch size', () => {
+      const { memory } = strictSetup();
+      expect(memory.suggestedBatchSize()).toBe(2);
+      memory.setRecallCap(7);
+      expect(memory.suggestedBatchSize()).toBe(7);
     });
   });
 });
