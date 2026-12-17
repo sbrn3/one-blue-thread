@@ -1,0 +1,49 @@
+# One Blue Thread · Illustrated edition
+
+[Review the plan](plan.html) · [Execution guide](exec.md) · [Interactive reference](edition/mockup.html)
+
+17 December 2026. Draft C4 plan awaiting owner review. The chosen visual reference is the Letterpress reader and reviewer with the original two-column cloth covers. The owner selected FSRS with migration and requested that the planner conduct this review personally. No agent was used. The Android app is unchanged.
+
+## Implementation
+
+S00 planning | files 3 | focused documentation checks passed | suite not run | types not run | gap owner approval, native build, dependency and migration proof
+
+Approved by the owner 2026-12-17 for orchestrated execution (see orchestration.md). Append one line per completed or blocked session using the format below.
+
+S00 done | files orchestration.md, edition/index.cjs, edition/index/ | scheduler on Hermes 1.0.0 identical to Node | suite 662 pass | types pass | gap no device or visual checks (owner decision), Metro exports map unproven until S04
+
+`SNN status | files N | focused result | suite result | types result | gap …`
+
+### Planning checks
+
+- Local Chromium opened the plan offline at 320, 390, 768 and 1240 px. All six tabs, local links, embedded reference screens, section navigation and saved checkmarks passed. No horizontal overflow or script errors. Desktop and mobile layouts were visually inspected.
+- The recipe covers all 22 stories across 17 sessions. Verified 123 distinct planned paths including 24 test files, each existing or explicitly introduced before use. All focused test filenames resolve, and each session is below the execution guide’s size limit.
+- Compared the repository’s Android Node 22 jobs with the proposed scheduler package’s Node 24 requirement. Runtime and CI compatibility must be proven during the first checkpoint. No dependencies installed, product tests run, migrations applied, phone accessed or source files changed for this planning pass.
+
+## Historical study evidence
+
+The previous study entries below describe the earlier navigation prototypes. The later illustrated edition and the implementation plan supersede their open questions about direction and scheduler. See [the design notes](level-up.md) for the illustrated mockup verification. None of those checks establish native behaviour.
+
+Owner request: 2026-12-17. Audit every interface and interaction; compare simpler and more ambitious structures before implementation. Reading and memorisation are equally central. Memory should reflect how Anki users review.
+
+Baseline: local `main` at `5a9b199`. Clean before this study. Historical STATUS distinguishes v0.12.0 from unreleased reading/motion changes; the currently installed release is not verified.
+
+Provisional implementation grade: C4, because a whole-app redesign and an Anki-style scheduler affect many screens, persisted scheduling, restore compatibility, and potentially protected mechanisms. This is a design study, not approval to implement.
+
+- Study 0 source audit | files: App.tsx + all src TSX inventoried | source evidence in audit.md and source-inventory.json | product suite not run: no product changes | device evidence pending
+- Study 1 interaction directions | three structural alternatives in mockup.html | common reading/memory/library/settings paths | direction not approved
+- Study 2 memory contract | Anki-oriented front/reveal/grade/queue/undo demonstrated with synthetic state | interval examples illustrative | scheduler choice and migration unapproved
+
+Current deliverables: audit.md, mockup.html, source-inventory.json, reproducible inventory.cjs.
+
+## Verification completed
+
+- `node docs/plans/interface-audit/inventory.cjs`: 67 TSX files, 318 labelled/interface JSX elements, 60 StyleSheets. The JSX count includes containers and wrappers, not only distinct actions.
+- `node --check docs/plans/interface-audit/prototype.js`: passed.
+- `node docs/plans/interface-audit/verify.cjs`: passed on installed headless Chromium, final run 2026-12-17. All 57 named views rendered at normal and enlarged text without app horizontal overflow or browser script errors. Local resources/fonts loaded.
+- Interaction checks passed: no rating before reveal; Again returns via a learning wait; undo restores previous answer and queue; exit/resume and reload retain progress; unavailable answer has retry and no rating; headnote range changes preserve draft; unsaved Back protects it; passage edit/delete updates browse; invalid translation key and restore passphrase leave preferences/data unchanged; confirmation flows; no-result search; three structures at a narrow browser viewport; reduced-motion media.
+- Browser screenshots visually inspected: desktop comparison, focused reviewer and narrow reading. Output is `.device/interface-study-*.png`, synthetic and gitignored. A follow-up corrected heading type and placed feedback above content so it cannot cover controls; final browser checks passed after these corrections.
+- Only `docs/plans/interface-audit/` has been added. Product code, dependencies, data, plan ledgers and release state are unchanged. Product suite/typecheck were not run because this study changes no product code; the browser checks validate the prototype only.
+
+
+Not yet verified: Android hardware back, screen-reader behavior, native gestures/haptics, font scaling on a device, current launch blank-screen report, performance, API-key/network transitions, OS share/file dialogs, notification delivery, real restore/reset. Prototype checks cannot certify these.
