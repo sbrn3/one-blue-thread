@@ -13,10 +13,23 @@ import { gradeProbe, resolveTodaysProbe, type DailyProbe, type ProbeGrade } from
 import { getProfile } from '../lab/profile';
 import { eyeballDates, isSrbaiDue, saveSrbai, type SrbaiAnswers } from '../lab/srbai';
 import { buildYearReview, isYearReviewDue, type YearReviewReport } from '../lab/analysis/yearReview';
-import { contentsFor, getHeadnote, headnoteRange, latestSeal, removeHeadnote, saveHeadnote, type Headnote } from '../headnote';
+import { contentsFor, getHeadnote, headnoteRange, latestSeal, removeHeadnote, type Headnote } from '../headnote';
+import {
+  bookmarkFor,
+  getPassageNote,
+  notesForChapter,
+  removeBookmark,
+  removePassageNote,
+  restoreBookmark,
+  saveBookmark,
+  draftKey,
+  saveDraft,
+  type DraftTarget,
+  type EntryRef,
+} from '../library/entries';
 import { computeStreak, meta } from '../log/log';
 import type { Services } from '../services';
-import { useHeadnoteEpoch } from '../state/headnoteEpoch';
+import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { summarisePromotions } from '../memory/memory';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
@@ -37,7 +50,7 @@ import { SrbaiZone } from './SrbaiZone';
 import { WeaveZone } from './WeaveZone';
 import { YearReviewZone } from './YearReviewZone';
 import { DismissalZone } from './DismissalZone';
-import { HeadnoteSheet, type NarrowedRange } from './HeadnoteSheet';
+import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { ThreadRail } from './ThreadRail';
 import { deriveBolt, type Bolt } from './bolt';
 import { isDismissalReady } from './dismissalReadiness';
@@ -66,7 +79,7 @@ import { Page, PageHeader } from '../ui/Page';
 import { RAIL_WIDTH } from '../ui/rail';
 import { Sheet } from '../ui/Sheet';
 import { tokens } from '../ui/tokens';
-import { VerseContextSheet } from '../study/VerseContextSheet';
+import { VerseContextSheet, type VerseNote } from '../study/VerseContextSheet';
 import { visibleTermCues } from '../study/selection';
 
 interface FlowProps {
@@ -85,13 +98,15 @@ interface FlowProps {
   onChapters?: (book: string) => void;
   /** A translation switch succeeded: the host rebuilds services so it takes effect. */
   onTranslationChanged?: () => void;
+  /** The route reducer's hold on an unsaved headnote or note draft (interface-audit S12). */
+  draftGuard?: DraftGuard;
 }
 
 // §04 — one flow, no navigation: Arrival → Recall (if due) →
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, draftGuard }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier, partner } = services;
   const session = useSession();
@@ -613,7 +628,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     [session.sealedToday, rehearsing, db],
   );
   const [headnote, setHeadnote] = useState<Headnote | null>(null);
-  const [headnoteOpen, setHeadnoteOpen] = useState(false);
+  // interface-audit S12: the one writing sheet holds either the day's headnote
+  // or a note on verses, each by its own record.
+  const [writing, setWriting] = useState<DraftTarget | null>(null);
+  const headnoteOpen = writing !== null;
   // Follow the host's day, but never under an open headnote draft: re-keying
   // would drop it. The reload waits until the sheet closes.
   useEffect(() => {
@@ -631,13 +649,22 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     headnoteSeal && session.book === headnoteSeal.book && session.chapter === headnoteSeal.chapter
       ? session.portionChapters[session.portionChapters.length - 1] ?? null
       : null;
-  const handleSaveHeadnote = useCallback(
-    (words: string, narrowed?: NarrowedRange | null) => {
-      if (!headnoteSeal) return;
-      setHeadnote(saveHeadnote(db, { seal: headnoteSeal, text: words, chapterEnd: headnoteChapterEnd, narrowed }));
-      setHeadnoteOpen(false);
+  const handleWriteHeadnote = useCallback(() => {
+    if (headnoteSeal) setWriting({ kind: 'headnote', seal: headnoteSeal, chapterEnd: headnoteChapterEnd });
+  }, [headnoteSeal, headnoteChapterEnd]);
+  // Daily words go through saveHeadnote, a verse note through passage_notes
+  // (saveDraft routes them). The sheet closes only after a committed write;
+  // a failure keeps it open with the words.
+  const handleSaveDraft = useCallback(
+    (words: string, narrowed?: NarrowedRange | null): boolean => {
+      if (!writing) return false;
+      const result = afterCommit(saveDraft(db, writing, words, narrowed));
+      if (!result.ok) return false;
+      if (writing.kind === 'headnote') setHeadnote(getHeadnote(db, writing.seal.localDate));
+      setWriting(null);
+      return true;
     },
-    [db, headnoteSeal, headnoteChapterEnd],
+    [db, writing],
   );
   // The finished reading's contents at "You finished" — recomputed when today's
   // headnote changes, so a line kept on the finishing day appears straight
@@ -648,12 +675,17 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     const reading = contentsFor(db, session.justFinishedBook)[0];
     return reading?.hasHeadnotes ? reading.rows : null;
   }, [db, session.justFinishedBook, headnote]);
-  const handleDeleteHeadnote = useCallback(() => {
-    if (!headnoteSeal) return;
-    removeHeadnote(db, headnoteSeal.localDate);
-    setHeadnote(null);
-    setHeadnoteOpen(false);
-  }, [db, headnoteSeal]);
+  const handleDeleteDraftRecord = useCallback(() => {
+    if (!writing) return;
+    if (writing.kind === 'headnote') {
+      removeHeadnote(db, writing.seal.localDate);
+      setHeadnote(null);
+      afterCommit({ ok: true });
+    } else if (writing.id !== null) {
+      afterCommit({ ok: removePassageNote(db, writing.id) !== null });
+    }
+    setWriting(null);
+  }, [db, writing]);
 
   // Every chapter in today's portion, not just the first.
   const portionChapterKey = session.portionChapters.join(',');
@@ -666,11 +698,16 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
 
   useEffect(() => {
     refreshChapterCandidates();
+  }, [refreshChapterCandidates]);
+  // A new chapter or portion closes the study sheet. A Memory change does not:
+  // the sheet's own actions bump the epoch and stay on the same verse.
+  useEffect(() => {
     setContextVerse(null);
     setActiveArticleId(null);
     setRangeAnchor(null);
     setRangePreview(null);
-  }, [refreshChapterCandidates]);
+    setVerseStatus(null);
+  }, [session.book, portionChapterKey]);
 
   const handleOpenVerse = useCallback((id: VerseId) => {
     setActiveArticleId(null);
@@ -680,19 +717,109 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     setActiveArticleId(articleId);
     setContextVerse(id);
   }, []);
+  // Closing returns focus to the verse that opened the sheet. The reading
+  // anchor is never moved: the page stays where the reader left it.
   const dismissContext = useCallback((returnVerse: VerseId | null, preserveRange = false) => {
     setContextVerse(null);
     setActiveArticleId(null);
     setRangePreview(null);
+    setVerseStatus(null);
     if(!preserveRange)setRangeAnchor(null);
     if(returnVerse!==null)setTimeout(()=>scriptureRef.current?.focusVerse(returnVerse),100);
   },[]);
-  const handleRememberVerse = useCallback(() => {
-    if (contextVerse === null) return;
-    memory.markCandidate({ book: contextVerse.book, chapter: contextVerse.chapter, verseStart: contextVerse.verse, verseEnd: contextVerse.verse });
+  // interface-audit S12: every action takes the verse, or the selected range,
+  // in its own chapter. A range never spans two chapters of a merged portion.
+  const [verseStatus, setVerseStatus] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [entriesEpoch, setEntriesEpoch] = useState(0);
+  const contextRef = useMemo<EntryRef | null>(() => {
+    if (contextVerse === null) return null;
+    if (rangePreview && rangePreview.chapter === contextVerse.chapter) {
+      return { book: contextVerse.book, chapter: rangePreview.chapter, verseStart: rangePreview.start, verseEnd: rangePreview.end };
+    }
+    return { book: contextVerse.book, chapter: contextVerse.chapter, verseStart: contextVerse.verse, verseEnd: contextVerse.verse };
+  }, [contextVerse, rangePreview]);
+  const contextBookmarked = useMemo(
+    () => (contextRef ? bookmarkFor(db, contextRef) !== null : false),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [db, contextRef, entriesEpoch, headnoteEpoch],
+  );
+  const contextNotes = useMemo<VerseNote[]>(() => {
+    if (!contextRef) return [];
+    return notesForChapter(db, contextRef.book, contextRef.chapter)
+      .filter((n) => n.verseStart <= contextRef.verseEnd && n.verseEnd >= contextRef.verseStart)
+      .map((n) => ({
+        id: n.id,
+        range: `${n.chapter}:${n.verseStart === n.verseEnd ? n.verseStart : `${n.verseStart}–${n.verseEnd}`}`,
+        text: n.text,
+      }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, contextRef, entriesEpoch, headnoteEpoch]);
+  const contextInMemory = useMemo(
+    () =>
+      contextRef !== null &&
+      memory.learned().some(
+        (p) => p.book === contextRef.book && p.chapter === contextRef.chapter && p.verse_start === contextRef.verseStart && p.verse_end === contextRef.verseEnd,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [memory, contextRef, memoryEpoch],
+  );
+  // Later: a genuine reading mark, made by a tap while reading (E4). Its
+  // Remove row in the sheet is the undo.
+  const handleLater = useCallback(() => {
+    if (!contextRef) return;
+    memory.markCandidate(contextRef);
     refreshChapterCandidates();
-    dismissContext(contextVerse);
-  }, [contextVerse, dismissContext, memory, refreshChapterCandidates]);
+    bumpMemory();
+    setVerseStatus({ text: 'Saved for later.' });
+  }, [contextRef, memory, refreshChapterCandidates, bumpMemory]);
+  // Add to Memory, after the sheet's own preview. A range already marked is
+  // learned in place, so its E4 mark is never repeated.
+  const handleAddToMemory = useCallback(() => {
+    if (!contextRef) return;
+    const result = memory.add(contextRef, today);
+    if (result.ok) {
+      refreshChapterCandidates();
+      bumpMemory();
+    }
+    setVerseStatus({
+      text: result.ok ? 'Added to Memory.' : result.reason === 'duplicate' ? 'Already in Memory.' : 'Not added. Try again.',
+    });
+  }, [contextRef, memory, today, refreshChapterCandidates, bumpMemory]);
+  const handleToggleBookmark = useCallback(() => {
+    if (!contextRef) return;
+    const existing = bookmarkFor(db, contextRef);
+    if (existing) {
+      const removed = removeBookmark(db, existing.id);
+      afterCommit({ ok: removed !== null });
+      setEntriesEpoch((n) => n + 1);
+      setVerseStatus({
+        text: 'Bookmark removed.',
+        undo: removed
+          ? () => {
+              restoreBookmark(db, removed);
+              afterCommit({ ok: true });
+              setEntriesEpoch((n) => n + 1);
+              setVerseStatus({ text: 'Bookmark restored.' });
+            }
+          : undefined,
+      });
+      return;
+    }
+    const saved = afterCommit(saveBookmark(db, contextRef));
+    setEntriesEpoch((n) => n + 1);
+    setVerseStatus({ text: saved.ok ? 'Bookmarked.' : 'Not bookmarked. Try again.' });
+  }, [db, contextRef]);
+  const handleWriteNote = useCallback(
+    (id: number | null) => {
+      if (id !== null) {
+        const note = getPassageNote(db, id);
+        if (note) setWriting({ kind: 'note', id, ref: note });
+        return;
+      }
+      if (contextRef) setWriting({ kind: 'note', id: null, ref: contextRef });
+    },
+    [db, contextRef],
+  );
   const handleSelectPassage = useCallback(() => {
     if (contextVerse !== null) setRangeAnchor(contextVerse);
     dismissContext(contextVerse,true);
@@ -703,16 +830,12 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     setRangePreview({ chapter: id.chapter, start: Math.min(rangeAnchor.verse, id.verse), end: Math.max(rangeAnchor.verse, id.verse) });
     setContextVerse(id);
   }, [rangeAnchor]);
-  const handleConfirmRange = useCallback(() => {
-    if (!rangePreview) return;
-    memory.markCandidate({ book: session.book, chapter: rangePreview.chapter, verseStart: rangePreview.start, verseEnd: rangePreview.end });
-    refreshChapterCandidates();
-    dismissContext(contextVerse);
-  }, [contextVerse, dismissContext, memory, rangePreview, refreshChapterCandidates, session.book]);
   const handleRemoveCandidate = useCallback((passage: Passage) => {
     memory.unmarkCandidateById(passage.id);
     refreshChapterCandidates();
-  }, [memory, refreshChapterCandidates]);
+    bumpMemory();
+    setVerseStatus(null);
+  }, [memory, refreshChapterCandidates, bumpMemory]);
 
   // interface-audit S09: several picks start together, with one combined outcome.
   const handlePromote = useCallback(
@@ -1052,7 +1175,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               })}
               canWriteHeadnote={headnoteSeal !== null}
               headnote={headnote}
-              onWriteHeadnote={() => setHeadnoteOpen(true)}
+              onWriteHeadnote={handleWriteHeadnote}
               finishedContents={finishedContents}
             />
           </>
@@ -1069,56 +1192,49 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         }
         palette={palette}
       />
-      {headnoteSeal && (
-        <HeadnoteSheet
-          visible={headnoteOpen}
-          heading={`${bookName(headnoteSeal.book)} ${headnoteSeal.chapter}`}
-          passageLabel={`About: ${headnoteRange(
-            headnote ?? {
-              chapter: headnoteSeal.chapter,
-              chapterEnd: headnoteChapterEnd,
-              verseStart: headnoteSeal.verseFirst,
-              verseEnd: headnoteSeal.verseLast,
-            },
-          )}`}
-          initialText={headnote?.text ?? ''}
-          text={text}
-          narrowable={(() => {
-            const start = headnote?.verseStart ?? headnoteSeal.verseFirst ?? 1;
-            return { book: headnoteSeal.book, chapter: headnoteSeal.chapter, start, end: headnote?.verseEnd ?? headnoteSeal.verseLast ?? start };
-          })()}
-          narrowedAtOpen={
-            !!headnote &&
-            (headnote.chapter !== headnoteSeal.chapter || headnote.verseStart !== headnoteSeal.verseFirst || headnote.verseEnd !== headnoteSeal.verseLast)
-          }
-          onSave={handleSaveHeadnote}
-          onDelete={headnote ? handleDeleteHeadnote : undefined}
-          onClose={() => setHeadnoteOpen(false)}
-        />
-      )}
+      <HeadnoteSheet
+        visible={writing !== null}
+        recordKey={writing ? draftKey(writing) : ''}
+        noun={writing?.kind === 'note' ? 'note' : 'headnote'}
+        text={text}
+        guard={draftGuard}
+        onSave={handleSaveDraft}
+        onClose={() => setWriting(null)}
+        {...writingProps(writing, headnote, db)}
+        onDelete={
+          writing?.kind === 'headnote' ? (headnote ? handleDeleteDraftRecord : undefined) : writing?.id != null ? handleDeleteDraftRecord : undefined
+        }
+      />
       <VerseContextSheet
         verse={contextTarget}
         resources={contextResources}
         bookResources={contextBookResources}
         related={relatedArticles}
-        activeArticle={activeArticleId ? study.article(activeArticleId) : null}
+        initialArticleId={activeArticleId}
+        articleFor={(id) => study.article(id)}
         remembered={
-          contextVerse === null
+          contextRef === null
             ? []
             : chapterCandidates.filter(
                 (passage) =>
-                  passage.chapter === contextVerse.chapter &&
-                  contextVerse.verse >= passage.verse_start &&
-                  contextVerse.verse <= passage.verse_end,
+                  passage.book === contextRef.book &&
+                  passage.chapter === contextRef.chapter &&
+                  contextRef.verseStart <= passage.verse_end &&
+                  contextRef.verseEnd >= passage.verse_start,
               )
         }
         preview={rangePreview ? { start: rangePreview.start, end: rangePreview.end } : null}
+        bookmarked={contextBookmarked}
+        inMemory={contextInMemory}
+        notes={contextNotes}
+        status={verseStatus}
         onClose={() => dismissContext(contextVerse)}
-        onRememberVerse={handleRememberVerse}
+        onLater={handleLater}
         onSelectPassage={handleSelectPassage}
-        onConfirmRange={handleConfirmRange}
+        onAddToMemory={handleAddToMemory}
+        onToggleBookmark={handleToggleBookmark}
+        onWriteNote={handleWriteNote}
         onRemove={handleRemoveCandidate}
-        onOpenArticle={setActiveArticleId}
       />
       {/* Last: nothing that opens a modal may follow a sheet (ui-contracts). */}
       <Sheet visible={translationOpen} onRequestClose={closeTranslation}>
@@ -1147,3 +1263,37 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { flex: 1, paddingLeft: RAIL_WIDTH },
 });
+
+/**
+ * The writing sheet's words and passage for its record (interface-audit S12):
+ * the day's headnote about its sealed passage, or a note about its verses.
+ */
+function writingProps(writing: DraftTarget | null, headnote: Headnote | null, db: Services['db']) {
+  if (!writing) {
+    return { heading: '', passageLabel: '', initialText: '', narrowable: null, narrowedAtOpen: false };
+  }
+  if (writing.kind === 'note') {
+    const { ref } = writing;
+    const saved = writing.id !== null ? getPassageNote(db, writing.id) : null;
+    const range = ref.verseStart === ref.verseEnd ? `${ref.verseStart}` : `${ref.verseStart}–${ref.verseEnd}`;
+    return {
+      heading: `${bookName(ref.book)} ${ref.chapter}:${range}`,
+      passageLabel: `About: ${ref.chapter}:${range}`,
+      initialText: saved?.text ?? '',
+      narrowable: { book: ref.book, chapter: ref.chapter, start: ref.verseStart, end: ref.verseEnd },
+      narrowedAtOpen: false,
+    };
+  }
+  const seal = writing.seal;
+  const start = headnote?.verseStart ?? seal.verseFirst ?? 1;
+  return {
+    heading: `${bookName(seal.book)} ${seal.chapter}`,
+    passageLabel: `About: ${headnoteRange(
+      headnote ?? { chapter: seal.chapter, chapterEnd: writing.chapterEnd ?? null, verseStart: seal.verseFirst, verseEnd: seal.verseLast },
+    )}`,
+    initialText: headnote?.text ?? '',
+    narrowable: { book: seal.book, chapter: seal.chapter, start, end: headnote?.verseEnd ?? seal.verseLast ?? start },
+    narrowedAtOpen:
+      !!headnote && (headnote.chapter !== seal.chapter || headnote.verseStart !== seal.verseFirst || headnote.verseEnd !== seal.verseLast),
+  };
+}

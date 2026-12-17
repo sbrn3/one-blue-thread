@@ -44,7 +44,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/errors/ErrorBoundary.tsx',
   'src/flow/BeforeYouRead.tsx', // each row is 48pt tall (minHeight 48), hitSlop 8
   'src/flow/DismissalZone.tsx',
-  'src/flow/HeadnoteSheet.tsx', // Close sits at tokens.control.minTarget
+  'src/flow/HeadnoteSheet.tsx', // Close and Discard at tokens.control.minTarget; the backdrop tap fills the scrim (S12)
   'src/flow/ScriptureZone.tsx',
   'src/flow/SealZone.tsx',
   'src/flow/SrbaiZone.tsx',
@@ -74,7 +74,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   // interface-audit S04: the four grade buttons are two-line and sit at tokens.control.minTarget or more.
   'src/review/ReviewCard.tsx',
   'src/study/DictionaryLibrary.tsx',
-  'src/study/VerseContextSheet.tsx',
+  'src/study/VerseContextSheet.tsx', // S12: actions and rows 48pt tall; Back, Close, Undo and Remove at tokens.control.minTarget
   'src/ui/BookPicker.tsx',
   'src/ui/Contents.tsx', // each row is 48pt tall (minHeight 48)
   'src/ui/HeadnoteEditor.tsx', // links and Delete at tokens.control.minTarget; the field is multi-line
@@ -812,5 +812,61 @@ describe('the reader (interface-audit S11)', () => {
     expect(rail).toMatch(/useMotion\(\)/);
     expect(rail).not.toMatch(/reducedMotion: boolean/);
     expect(rail).toMatch(/railFell\(/);
+  });
+});
+
+// interface-audit S12 — every verse action is its own labelled, reversible
+// step, and an unsaved draft is never closed without asking.
+describe('verse actions and protected drafts (interface-audit S12)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('the study sheet offers Add to Memory, Later, Bookmark and Write as separate labelled actions', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    for (const label of [/accessibilityLabel=\{`Add \$\{what\} to Memory`\}/, /accessibilityLabel=\{`Save \$\{what\} for later`\}/, /`Bookmark \$\{what\}`/, /accessibilityLabel=\{`Write a note on \$\{what\}`\}/]) {
+      expect(sheet).toMatch(label);
+    }
+    // Add to Memory previews before it saves; a removed bookmark offers Undo.
+    expect(sheet).toMatch(/push\(\{ kind: 'memory' \}\)/);
+    expect(sheet).toMatch(/accessibilityLabel="Undo"/);
+  });
+
+  it('the study sheet drills down in one local stack, and Back pops it before closing', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).toMatch(/useState<StudyPage\[\]>/);
+    expect(sheet).toMatch(/const back = \(\) => \(stack\.length > 1 \? pop\(\) : props\.onClose\(\)\)/);
+    expect(sheet).toMatch(/onRequestClose=\{back\}/);
+    expect(sheet).toMatch(/useMotion\(\)/);
+    expect(sheet).not.toMatch(/useReducedMotion/);
+  });
+
+  it('the writing sheet asks before Close, the backdrop or Android Back loses a draft', () => {
+    const sheet = read('src/flow/HeadnoteSheet.tsx');
+    expect(sheet).toMatch(/if \(!dirty\) return onClose\(\);/);
+    expect(sheet).toMatch(/style=\{styles\.scrimTap\} onPress=\{leave\}/);
+    expect(sheet).toMatch(/accessibilityLabel="Close" style=\{styles\.control\} onPress=\{leave\}/);
+    expect(sheet).toMatch(/onRequestClose=\{picking \? \(\) => setPicking\(false\) : confirming \? keepEditing : leave\}/);
+    expect(sheet).toMatch(/label="Keep editing"/);
+    expect(sheet).toMatch(/useMotion\(\)/);
+    expect(sheet).not.toMatch(/useReducedMotion/);
+  });
+
+  it('the editor keeps its limit, never saves blank words and says when a save failed', () => {
+    const editor = read('src/ui/HeadnoteEditor.tsx');
+    expect(editor).toMatch(/maxLength=\{MAX_HEADNOTE\}/);
+    expect(editor).toMatch(/disabled=\{blank\}/);
+    expect(editor).toMatch(/if \(blank\) return;/);
+    expect(editor).toMatch(/Not saved\. Your words are still here/);
+    expect(editor).toMatch(/This can&apos;t be undone\./);
+  });
+
+  it('Read writes drafts through saveDraft, closes only after a commit, and hands its hold to the routes', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/\bsaveHeadnote\(/);
+    expect(flow).toMatch(/afterCommit\(saveDraft\(db, writing, words, narrowed\)\)/);
+    expect(flow).toMatch(/if \(!result\.ok\) return false;/);
+    expect(flow).toMatch(/guard=\{draftGuard\}/);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/draftGuard=\{draftGuard\}/);
+    expect(root).toMatch(/dispatch\(\{ type: 'dirty', dirty, overlay: true \}\)/);
   });
 });

@@ -4,6 +4,7 @@ import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions, typ
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../errors/ErrorBoundary';
 import { Flow } from '../flow/Flow';
+import type { DraftGuard } from '../flow/HeadnoteSheet';
 import { contentsFor, getHeadnote, type Headnote } from '../headnote';
 import { Knot } from '../knot';
 import { ChapterViewer } from '../knot/ChapterViewer';
@@ -12,6 +13,7 @@ import { MemoryTab } from '../knot/MemoryModal';
 import { BookShelf, type ShelfBook } from '../library/BookShelf';
 import type { SqlDb } from '../log/db';
 import type { ReviewsGate, Services } from '../services';
+import { useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { dueBadge, initialNav, onBack, reduceRoute, type Tab } from '../state/navigation';
 import { useSession } from '../state/session';
@@ -120,6 +122,23 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     dispatch({ type: 'push', frame: { key: 'book', id: book }, generation: navRef.current.generation });
   }, []);
   const onFocusedChange = useCallback((focused: boolean) => dispatch({ type: 'review', open: focused }), []);
+  // S12: an unsaved headnote or note draft over Read holds Back, a tab switch
+  // and its own dismissal until the reader chooses Keep editing or Discard.
+  const setDraftDirty = useCallback((dirty: boolean) => dispatch({ type: 'dirty', dirty, overlay: true }), []);
+  const draftGuard = useMemo<DraftGuard>(
+    () => ({
+      confirming: nav.confirm === 'discard',
+      setDirty: setDraftDirty,
+      // Marked dirty first, so the ask can never fall through to popping a route.
+      ask: () => {
+        setDraftDirty(true);
+        dispatch({ type: 'back' });
+      },
+      stay: () => dispatch({ type: 'stay' }),
+      discard: () => dispatch({ type: 'discard' }),
+    }),
+    [nav.confirm, setDraftDirty],
+  );
 
   // Hardware Back. Open sheets and the settings sheet are their own windows
   // and take it first; this sees only what is left.
@@ -147,6 +166,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
 
   // The contextual sheet holds a headnote's day; the chapter is re-read from it.
   const [contentsEpoch, setContentsEpoch] = useState(0);
+  // A headnote or note committed on Read refreshes the Library too (S12).
+  const headnoteEpoch = useHeadnoteEpoch((s) => s.epoch);
   const viewing = useMemo<HistoryEntry | null>(() => {
     if (!nav.sheet) return null;
     const h = getHeadnote(db, nav.sheet.id);
@@ -185,6 +206,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
                   topSignal={readTop}
                   onChapters={openBook}
                   onTranslationChanged={onTranslationChanged}
+                  draftGuard={draftGuard}
                 />
               </ReaderTone>
             </SafeAreaInsetsContext.Provider>
@@ -219,7 +241,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
                   <LibraryBook
                     db={db}
                     book={libraryTop.id}
-                    refreshKey={contentsEpoch}
+                    refreshKey={contentsEpoch + headnoteEpoch}
                     titleRef={bookTitle}
                     onBack={back}
                     onOpen={(h) =>

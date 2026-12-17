@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MAX_HEADNOTE } from '../headnote';
 import { ActionButton } from './controls';
 import { tokens } from './tokens';
@@ -10,9 +10,15 @@ interface HeadnoteEditorProps {
   /** What the headnote is about, e.g. "About: all of 4:1–23". */
   passageLabel: string;
   initialText: string;
-  onSave: (text: string) => void;
+  /**
+   * Writes the words. Returns false when the write failed: the words stay in
+   * the field and the editor says so. Anything else is success.
+   */
+  onSave: (text: string) => boolean | void;
   /** Shown only when a saved headnote exists. Confirmed before it runs. */
   onDelete?: () => void;
+  /** What the words are (interface-audit S12): the day's headnote, or a note on verses. */
+  noun?: 'headnote' | 'note';
   /** Opens the verse picker (docs/plans exec S05); omitted hides the link. */
   onChooseVerses?: () => void;
   /** Back to the whole sealed passage; shown only while the headnote is narrowed. */
@@ -28,15 +34,23 @@ interface HeadnoteEditorProps {
  * its chapter — the app's voice, a madder rule for a mark you made — never in
  * the Scripture face.
  */
-export function HeadnoteEditor({ heading, passageLabel, initialText, onSave, onDelete, onChooseVerses, onWholePassage, onTextChange }: HeadnoteEditorProps) {
+export function HeadnoteEditor({ heading, passageLabel, initialText, onSave, onDelete, onChooseVerses, onWholePassage, onTextChange, noun = 'headnote' }: HeadnoteEditorProps) {
   const [text, setText] = useState(initialText);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Blank words never save, so they never delete a kept line: removal is Delete, confirmed.
   const blank = text.trim().length === 0;
+  const save = () => {
+    if (blank) return;
+    const ok = onSave(text) !== false;
+    setFailed(!ok);
+    AccessibilityInfo.announceForAccessibility(ok ? 'Saved' : 'Not saved. Your words are still here.');
+  };
 
   return (
     <View style={styles.wrap}>
       <Text style={styles.label} nativeID="headnoteLabel">
-        As it will sit above the chapter
+        {noun === 'note' ? 'Your note on these verses' : 'As it will sit above the chapter'}
       </Text>
       {/* The madder rule is its own bar: Android paints a single-side border
           colour onto every side when the side widths differ. */}
@@ -46,6 +60,7 @@ export function HeadnoteEditor({ heading, passageLabel, initialText, onSave, onD
           value={text}
           onChangeText={(t) => {
             setText(t);
+            setFailed(false);
             onTextChange?.(t);
           }}
           maxLength={MAX_HEADNOTE}
@@ -53,7 +68,7 @@ export function HeadnoteEditor({ heading, passageLabel, initialText, onSave, onD
           autoFocus={initialText.length === 0}
           placeholder="One line, in your own words"
           placeholderTextColor={tokens.color.ink40}
-          accessibilityLabel={`Headnote for ${heading}`}
+          accessibilityLabel={`${noun === 'note' ? 'Note' : 'Headnote'} for ${heading}`}
           accessibilityLabelledBy="headnoteLabel"
           style={styles.field}
         />
@@ -74,16 +89,22 @@ export function HeadnoteEditor({ heading, passageLabel, initialText, onSave, onD
           </Pressable>
         )}
       </View>
-      <ActionButton label="Keep it" onPress={() => onSave(text)} disabled={blank} />
+      {failed && (
+        <Text style={styles.confirmText} accessibilityLiveRegion="polite">
+          Not saved. Your words are still here; try again.
+        </Text>
+      )}
+      {blank && onDelete && <Text style={styles.about}>To remove it, use Delete.</Text>}
+      <ActionButton label="Keep it" onPress={save} disabled={blank} />
       {onDelete && !confirmDelete && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Delete this headnote" onPress={() => setConfirmDelete(true)} style={styles.danger}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Delete this ${noun}`} onPress={() => setConfirmDelete(true)} style={styles.danger}>
           <Text style={styles.dangerText}>Delete</Text>
         </Pressable>
       )}
       {onDelete && confirmDelete && (
         <View style={styles.confirm} accessibilityLiveRegion="polite">
-          <Text style={styles.confirmText}>Delete this headnote? This can&apos;t be undone.</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Delete the headnote" onPress={onDelete} style={styles.danger}>
+          <Text style={styles.confirmText}>Delete this {noun}? This can&apos;t be undone.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Delete the ${noun}`} onPress={onDelete} style={styles.danger}>
             <Text style={styles.dangerText}>Delete</Text>
           </Pressable>
           <ActionButton label="Cancel" variant="link" onPress={() => setConfirmDelete(false)} />

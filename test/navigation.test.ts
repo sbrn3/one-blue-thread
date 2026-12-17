@@ -168,6 +168,40 @@ describe('navigation — protected drafts', () => {
     expect(gone.stacks.library).toEqual([{ key: 'library' }]);
   });
 
+  // S12: the headnote and note sheet rises over Read. Its owner closes it, so
+  // discarding its draft closes only the sheet: no route under it moves.
+  it('discarding a draft in a sheet over Read closes only that sheet', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'tab', tab: 'read' });
+    s = run(s, { type: 'dirty', dirty: true, overlay: true }, { type: 'back' });
+    expect(s.confirm).toBe('discard');
+    const gone = run(s, { type: 'discard' });
+    expect(gone.tab).toBe('read'); // Read's caller (Library) is not popped to
+    expect(gone.callers.read).toBe('library');
+    expect(gone.dirty).toBe(false);
+    expect(gone.overlay).toBe(false);
+  });
+
+  it('a tab switch held by a draft goes ahead on Discard, and Keep editing stays put', () => {
+    let s = run(initialNav(DAY), { type: 'dirty', dirty: true, overlay: true }, { type: 'tab', tab: 'memory' });
+    expect(s.tab).toBe('read');
+    expect(s.confirm).toBe('discard');
+    const kept = run(s, { type: 'stay' });
+    expect(kept.tab).toBe('read');
+    expect(kept.dirty).toBe(true);
+    expect(kept.held).toBeNull();
+    const gone = run(s, { type: 'discard' });
+    expect(gone.tab).toBe('memory');
+    expect(gone.dirty).toBe(false);
+  });
+
+  it('a draft saved or emptied releases the hold without a prompt', () => {
+    let s = run(initialNav(DAY), { type: 'dirty', dirty: true, overlay: true }, { type: 'back' });
+    s = run(s, { type: 'dirty', dirty: false });
+    expect(s.confirm).toBeNull();
+    expect(s.overlay).toBe(false);
+    expect(onBack(s).handled).toBe(false);
+  });
+
   it('a day change never drops a dirty draft or its sheet', () => {
     let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
     s = run(s, { type: 'sheet', sheet: { key: 'chapter', id: '2026-07-03' }, caller: 'x', generation: s.generation }, { type: 'dirty', dirty: true });

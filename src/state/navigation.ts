@@ -40,6 +40,13 @@ export interface NavState {
   /** A dirty exit was asked for and is waiting on the reader. */
   confirm: 'discard' | null;
   /**
+   * S12: the draft sits in a sheet its owner closes (the note sheet over
+   * Read), so Discard closes only that sheet and pops no route.
+   */
+  overlay: boolean;
+  /** The tab a dirty draft held back: Discard goes there. */
+  held: Tab | null;
+  /**
    * Where screen-reader focus goes after this transition: 'heading' for a new
    * page, 'pane:<tab>' for a tab, or the focus key of the control to return to.
    */
@@ -57,7 +64,7 @@ export type NavAction =
   | { type: 'dismiss' }
   | { type: 'review'; open: boolean }
   | { type: 'anchor'; anchor: string }
-  | { type: 'dirty'; dirty: boolean }
+  | { type: 'dirty'; dirty: boolean; overlay?: boolean }
   | { type: 'discard' }
   | { type: 'stay' }
   | { type: 'day'; day: string }
@@ -74,6 +81,8 @@ export function initialNav(day: string): NavState {
     review: null,
     dirty: false,
     confirm: null,
+    overlay: false,
+    held: null,
     focus: null,
     day,
     generation: 0,
@@ -91,7 +100,7 @@ function withStack(s: NavState, stack: Frame[]): NavState {
  * the system takes it.
  */
 export function onBack(s: NavState): { state: NavState; handled: boolean } {
-  if (s.dirty) return { state: { ...s, confirm: 'discard' }, handled: true };
+  if (s.dirty) return { state: { ...s, confirm: 'discard', held: null }, handled: true };
   return pop(s);
 }
 
@@ -123,10 +132,10 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       if (s.review) return s; // the focused review has no ribbon
       if (a.tab === s.tab) {
         // The selected tab again: back to its root (mockup `home`).
-        if (s.dirty) return { ...s, confirm: 'discard' };
+        if (s.dirty) return { ...s, confirm: 'discard', held: a.tab };
         return { ...withStack(s, root(a.tab)), sheet: null, focus: `pane:${a.tab}` };
       }
-      if (s.dirty) return { ...s, confirm: 'discard' };
+      if (s.dirty) return { ...s, confirm: 'discard', held: a.tab };
       return {
         ...s,
         tab: a.tab,
@@ -153,12 +162,20 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       if (top.anchor === a.anchor) return s;
       return withStack(s, [...stack.slice(0, -1), { ...top, anchor: a.anchor }]);
     }
-    case 'dirty':
-      return s.dirty === a.dirty ? s : { ...s, dirty: a.dirty, confirm: a.dirty ? s.confirm : null };
-    case 'discard':
-      return pop({ ...s, dirty: false, confirm: null }).state;
+    case 'dirty': {
+      const overlay = a.dirty && a.overlay === true;
+      if (s.dirty === a.dirty && s.overlay === overlay) return s;
+      return a.dirty
+        ? { ...s, dirty: true, overlay }
+        : { ...s, dirty: false, overlay: false, confirm: null, held: null };
+    }
+    case 'discard': {
+      const clean: NavState = { ...s, dirty: false, confirm: null, overlay: false, held: null };
+      if (s.held) return reduceRoute(clean, { type: 'tab', tab: s.held });
+      return s.overlay ? clean : pop(clean).state;
+    }
     case 'stay':
-      return s.confirm === null ? s : { ...s, confirm: null };
+      return s.confirm === null ? s : { ...s, confirm: null, held: null };
     case 'day':
       // Reported by the foreground and the 4 AM timer alike: the second is a no-op.
       if (a.day === s.day) return s;
