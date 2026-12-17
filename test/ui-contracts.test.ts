@@ -63,6 +63,8 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/PartnerSection.tsx',
   'src/knot/PassagePicker.tsx',
   'src/knot/TranslationSection.tsx',
+  // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
+  'src/library/BookShelf.tsx',
   'src/onboarding/screens/AnchorScreen.tsx',
   'src/onboarding/screens/PlaceScreen.tsx',
   'src/onboarding/screens/SafekeepingScreen.tsx',
@@ -70,6 +72,8 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   // knot-translation-switch plan) — but its existing Pressables/TextInputs
   // are still in scope for target-size auditing, per the plan's own carve-out.
   'src/onboarding/screens/TranslationScreen.tsx',
+  // interface-audit S04: the four grade buttons are two-line and sit at tokens.control.minTarget or more.
+  'src/review/ReviewCard.tsx',
   'src/study/DictionaryLibrary.tsx',
   'src/study/VerseContextSheet.tsx',
   'src/ui/BookPicker.tsx',
@@ -78,6 +82,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/ui/KeyGuide.tsx', // the signup link sits at tokens.control.minTarget
   'src/ui/LaunchWeave.tsx',
   'src/ui/OverviewLink.tsx', // each part link sits at tokens.control.minTarget
+  'src/ui/ThreadTabs.tsx', // interface-audit S04: each tab is taller than tokens.control.minTarget
   'src/ui/controls.tsx',
 ]);
 
@@ -341,5 +346,120 @@ describe('recall cloze ladder contracts', () => {
     for (const f of walk(join(SRC, 'memory'))) {
       expect(codeOf(f), toRepoPath(f)).not.toContain('Math.random');
     }
+  });
+});
+
+// docs/plans/interface-audit S04 — the three real screens, tried together in
+// a synthetic dev harness. Source-walking approximations (no renderer,
+// AGENTS.md); the device comparison is recorded as a gap instead.
+describe('edition checkpoint (interface-audit S04)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+  /** The source of one top-level function, up to the next top-level declaration. */
+  const fnBody = (code: string, name: string) => {
+    const start = code.indexOf(`function ${name}(`);
+    expect(start, `function ${name} not found`).toBeGreaterThan(-1);
+    const rest = code.slice(start + 1);
+    const end = rest.search(/\n(?:export |function |const |interface |type )/);
+    return end === -1 ? rest : rest.slice(0, end);
+  };
+
+  it('ThreadTabs labels Read, Memory and Library as tabs with a passed handler and an accurate or absent badge', () => {
+    const tabs = read('src/ui/ThreadTabs.tsx');
+    expect(tabs).toMatch(/export function ThreadTabs\b/);
+    for (const label of ["'Read'", "'Memory'", "'Library'"]) expect(tabs).toContain(label);
+    expect(tabs).toMatch(/accessibilityRole="tablist"/);
+    expect(tabs).toMatch(/accessibilityRole="tab"/);
+    expect(tabs).toMatch(/accessibilityState=\{\{ selected/);
+    expect(tabs).toMatch(/onSelect\(/);
+    // The badge is drawn only for a real count, and the label says it in words.
+    expect(tabs).toMatch(/dueCount > 0/);
+    expect(tabs).toMatch(/cards? due/);
+    expect(tabs).toMatch(/minHeight: tokens\.control\.minTarget/);
+    expect(tabs).not.toMatch(/numberOfLines/);
+  });
+
+  it('ChapterOpening takes all behaviour as props, never clips a long name and keeps its art optional', () => {
+    const opening = read('src/flow/ChapterOpening.tsx');
+    expect(opening).toMatch(/export function ChapterOpening\b/);
+    for (const prop of ['onLight', 'onTranslation', 'onChapters', 'onTextSize', 'onSettings']) expect(opening).toContain(prop);
+    expect(opening).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
+    expect(opening).toMatch(/reference \? <Engraving/);
+    expect(opening).toMatch(/accessibilityRole="header"/);
+    // Its actions reuse the shared controls; no raw recogniser of its own.
+    expect(opening).not.toMatch(RAW_INTERACTIVE);
+  });
+
+  it('ReviewCard: the front cannot carry the answer, not even in accessibility text', () => {
+    const card = read('src/review/ReviewCard.tsx');
+    // A blank holds no text at all, so no caller can put the answer in it.
+    expect(card).toMatch(/\| \{ readonly blank: true \}/);
+    expect(card).toMatch(/side: 'front'; prompt: readonly PromptPart\[\]/);
+    const front = fnBody(card, 'FrontText');
+    expect(front).not.toMatch(/answer|waits|back/i);
+    expect(front).toMatch(/accessibilityLabel=\{promptLabel\(/);
+    expect(fnBody(card, 'promptLabel')).toMatch(/'blank'/);
+  });
+
+  it('ReviewCard: reveal and grading are distinct press identities that fire on release only', () => {
+    const card = read('src/review/ReviewCard.tsx');
+    expect(card).toMatch(/key="reveal"/);
+    expect(card).toMatch(/key=\{`grade-\$\{rating\}`\}/);
+    // Nothing acts on touch-down or a hold, so the press that reveals cannot also grade.
+    expect(card).not.toMatch(/onPressIn|onPressOut|onLongPress/);
+    expect(card).toMatch(/variant="reversed"/);
+    expect(card).toMatch(/<RecallMark/);
+    // Ratings reflow to two rows at large text.
+    expect(card).toMatch(/fontScale/);
+    expect(card).not.toMatch(/ThreadTabs/);
+    // Pending and error are controlled: grading is disabled while pending and an error is written out.
+    expect(card).toMatch(/disabled=\{pending\}/);
+    expect(card).toMatch(/accessibilityRole="alert"/);
+  });
+
+  it('BookShelf is a windowed two-column shelf with a list alternative and a separate resume target', () => {
+    const shelf = read('src/library/BookShelf.tsx');
+    expect(shelf).toMatch(/export function BookShelf\b/);
+    expect(shelf).toMatch(/<FlatList/);
+    expect(shelf).toMatch(/numColumns=\{layout === 'list' \? 1 : 2\}/);
+    expect(shelf).toMatch(/initialNumToRender/);
+    expect(shelf).toMatch(/<BookCover/);
+    expect(shelf).toMatch(/<RuledRow/);
+    expect(shelf).toMatch(/onResume/);
+    expect(shelf).toMatch(/accessibilityLabel=\{`Resume \$\{/);
+    expect(shelf).toMatch(/accessibilityLabel=\{`Open \$\{/);
+    expect(shelf).not.toMatch(/numberOfLines/);
+  });
+
+  it('EditionProof is synthetic: bundled text, an in-memory scheduler, explicit times and no database', () => {
+    const proof = read('src/dev/EditionProof.tsx');
+    expect(proof).toMatch(/export function EditionProof\b/);
+    expect(proof).not.toMatch(/from ['"][./]*(?:services|log\/log|log\/db|log\/expoDb)['"]|expo-sqlite|openDb/);
+    expect(proof).toMatch(/bundledPassage\('psalms', 23, 1, 6\)/);
+    expect(proof).toMatch(/bundledPassage\('psalms', 119, 105, 105\)/);
+    expect(proof).toMatch(/getScheduler\(\)/);
+    expect(proof).not.toMatch(/Date\.now\(|new Date\(|Math\.random/);
+    // The screenshot's shelf order for this fixture.
+    expect(proof).toMatch(/\['psalms', 'mark', 'ruth', 'philippians'\]/);
+    // Focused recall has no tab bar.
+    expect(fnBody(proof, 'ReviewScreen')).not.toMatch(/ThreadTabs/);
+  });
+
+  it('the proof uses the production recognisers: no raw touchables or gestures of its own', () => {
+    const proof = read('src/dev/EditionProof.tsx');
+    expect(proof).not.toMatch(RAW_INTERACTIVE);
+    expect(proof).not.toMatch(/Gesture\.|GestureDetector|PanResponder|onStartShouldSetResponder|TouchableOpacity/);
+  });
+
+  it('App selects the proof only under __DEV__ and an explicit flag, and keeps every root', () => {
+    const app = read('App.tsx');
+    expect(app).toMatch(/const EDITION_PROOF = __DEV__ && process\.env\.EXPO_PUBLIC_EDITION_PROOF === '1';/);
+    // Loaded lazily inside the flagged branch, so release builds drop it.
+    expect(app).not.toMatch(/^import .*EditionProof/m);
+    expect(app).toMatch(/require\('\.\/src\/dev\/EditionProof'\)/);
+    expect(app).toMatch(/\{EDITION_PROOF \? <EditionProofRoot \/> : <AppRuntime \/>\}/);
+    expect(app).toMatch(/useFonts\(/);
+    expect(app).toMatch(/<GestureHandlerRootView/);
+    expect(app).toMatch(/<SafeAreaProvider/);
+    expect(app).toMatch(/<ErrorBoundary>/);
   });
 });

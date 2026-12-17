@@ -14,6 +14,7 @@ S00 done | files orchestration.md, edition/index.cjs, edition/index/ | scheduler
 S01 done | files 7 | scheduler+boundaries+leitner 21/21 | suite 672 pass | types pass | gap srs-kit is BSD-3-Clause (recorded); Hermes via Metro unproven until S04
 S02 done | files 8 + brand-voice inventory line (orchestrator) | focused 125 pass | suite 765 pass | types pass | gap added edge token (mockup border <3:1 at dawn/dusk); focus, TalkBack, 200% text not device-checked
 S03 done | files 5 | focused 64 pass | suite 780 pass | types pass | gap lace, frontispiece, ornament not ported (S11/S16 to port if used); OpeningMark shuttle static; relief scene ~200 KB path data, 193 paths (bound 400), perf unmeasured
+S04 done | files 8 | focused 72 pass | suite 788 pass | types pass | checkpoint: android export ok (20 MB hbc, harness folded out of release); Metro resolves ts-fsrs+srs-kit and repo hermesc compiles adapter bundle | gap Hermes runtime run of Metro bundle pending permission; Library tabs/search, night review ground not built
 
 `SNN status | files N | focused result | suite result | types result | gap …`
 

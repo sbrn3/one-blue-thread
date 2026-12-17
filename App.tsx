@@ -22,6 +22,12 @@ import { tokens } from './src/ui/tokens';
 installGlobalErrorHandler();
 mark('modulesLoaded');
 
+// docs/plans/interface-audit S04: a synthetic harness for the edition's
+// screens, in place of the app, for development only. Off unless Metro starts
+// with EXPO_PUBLIC_EDITION_PROOF=1; release builds fold this to false and never
+// evaluate the harness module. Removed in S17.
+const EDITION_PROOF = __DEV__ && process.env.EXPO_PUBLIC_EDITION_PROOF === '1';
+
 export default function App() {
   // Bundled, so this resolves in milliseconds — but it is deliberately NOT a
   // render gate. Blocking the tree on an async load is how the launch screen
@@ -42,12 +48,19 @@ export default function App() {
             throwing synchronously during AppRuntime's own render, not just
             failures deeper in the tree (docs/plans/app-quality-foundations). */}
         <ErrorBoundary>
-          <AppRuntime />
+          {EDITION_PROOF ? <EditionProofRoot /> : <AppRuntime />}
         </ErrorBoundary>
       </SafeAreaProvider>
       <StatusBar style="dark" />
     </GestureHandlerRootView>
   );
+}
+
+/** Required only inside the flagged branch, so the harness is never loaded otherwise. */
+function EditionProofRoot() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { EditionProof } = require('./src/dev/EditionProof') as typeof import('./src/dev/EditionProof');
+  return <EditionProof />;
 }
 
 function AppRuntime() {
