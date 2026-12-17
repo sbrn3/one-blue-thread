@@ -21,7 +21,12 @@ Nothing in between, unless a halt needs a product or data decision that only the
 **Confirmed by the owner 2026-12-17:** bring `docs/prayer-list-grill` up to date. It is one docs-only commit, e75cf3c, cut from 5a9b199, which the "Prayer tracking feature design" session asked for on the owner's behalf.
 1. Rebase it onto the new main. Conflicts in JOURNAL.md and docs/CONTEXT.md are additive, so keep both sides, newest first by date.
 2. Push with `--force-with-lease`. Open no PR and make no other changes.
-3. Tell the owner it's ready for /plan.
+3. **Confirmed by the owner 2026-12-18:** don't stop at "ready for /plan". Go straight on to the plan:
+   - Create a sibling worktree, `thread-prayer-plan`, on `docs/prayer-list-grill`.
+   - One fresh worker runs `.agents/skills/plan/SKILL.md` for slug `prayer-list`. Its inputs are `docs/plans/prayer-list/grill-summary.md` (confirmed decisions, so don't re-ask them), the JOURNAL decision entry and the CONTEXT "Prayer" terms. It plans against the merged main code, not the edition plan docs.
+   - Phase 4: Pray reuses the edition direction, so there's no new direction round. Escalate only a genuine open product choice.
+   - Commit and push only `docs/plans/prayer-list/` to that branch. No PR, no product code.
+   - Stop at the plan skill's Phase 9 and tell the owner the plan is ready for review. Approval and implementation stay with the owner.
 
 ## Release safety (replaces the owner's merge approval)
 
