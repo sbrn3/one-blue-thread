@@ -79,7 +79,6 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/ui/Contents.tsx', // each row is 48pt tall (minHeight 48)
   'src/ui/HeadnoteEditor.tsx', // links and Delete at tokens.control.minTarget; the field is multi-line
   'src/ui/KeyGuide.tsx', // the signup link sits at tokens.control.minTarget
-  'src/ui/LaunchWeave.tsx',
   'src/ui/OverviewLink.tsx', // each part link sits at tokens.control.minTarget
   'src/ui/ThreadTabs.tsx', // interface-audit S04: each tab is taller than tokens.control.minTarget
   'src/ui/controls.tsx',
@@ -687,5 +686,129 @@ describe('stable homes (interface-audit S10)', () => {
     expect(app).toMatch(/state === 'active'\) dayWatch\.check\(\)/);
     expect(app).toMatch(/<EditionRoot/);
     expect(app).not.toMatch(/<Flow|<Knot/);
+  });
+});
+
+// interface-audit S11 — the reader restores the line it left, in the reader's
+// own light and size. Source-walking approximations (no renderer, AGENTS.md);
+// test/readingPlace.test.ts covers the place itself.
+describe('the reader (interface-audit S11)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('Appearance keeps the reader preferences in meta, reads the clock once per opening and supplies the local reduction', () => {
+    const app = read('src/ui/Appearance.tsx');
+    expect(app).toMatch(/export function Appearance\b/);
+    expect(app).toMatch(/export function useAppearance\b/);
+    expect(app).toMatch(/<MotionPreference\.Provider value=\{/);
+    for (const key of ['appearance_text_scale', 'appearance_artwork', 'appearance_reduce_motion', 'appearance_light']) {
+      expect(app).toContain(`'${key}'`);
+    }
+    // The local hour, once per opening: never the logical day, never per render.
+    expect(app.match(/new Date\(\)\.getHours\(\)/g)).toHaveLength(1);
+    expect(app).toMatch(/lightFor\(/);
+    expect(app).not.toMatch(/logicalToday|Math\.random/);
+    // Review gets a neutral dark variant, not the reader's paper.
+    expect(app).toMatch(/reviewGround/);
+    expect(app).not.toMatch(RAW_INTERACTIVE);
+  });
+
+  it('EditionRoot gives every tab and overlay the appearance and the reduction', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    const open = root.indexOf('<Appearance');
+    expect(open).toBeGreaterThan(-1);
+    expect(open).toBeLessThan(root.indexOf("{...pane('read')}"));
+    expect(root.lastIndexOf('</Appearance>')).toBeGreaterThan(root.indexOf('<ThreadTabs'));
+    expect(root.lastIndexOf('</Appearance>')).toBeGreaterThan(root.indexOf('<ChapterViewer'));
+  });
+
+  it('the date, the sky, the type size and the artwork each have a labelled control from the shared set', () => {
+    const arrival = read('src/flow/ArrivalZone.tsx');
+    const app = read('src/ui/Appearance.tsx');
+    expect(arrival).toMatch(/<ChapterOpening/);
+    expect(arrival).toMatch(/onLight=\{/);
+    expect(arrival).toMatch(/onTextSize=\{/);
+    // The sky opens the picker, and a horizontal drag previews: release commits, vertical cancels.
+    expect(arrival).toMatch(/accessibilityLabel="Change reading light"/);
+    expect(arrival).toMatch(/failOffsetY\(/);
+    expect(arrival).toMatch(/\.onEnd\(/);
+    expect(arrival).toMatch(/\.onFinalize\(/);
+    expect(arrival).not.toMatch(RAW_INTERACTIVE);
+    // The pickers: five lights, the four sizes, artwork and motion, each a chip with its state.
+    expect(app).toMatch(/LIGHT_NAMES\.map/);
+    expect(app).toMatch(/tokens\.reading\.scale\.map/);
+    expect(app).toMatch(/label="Show artwork"/);
+    expect(app).toMatch(/label="Reduce motion"/);
+    expect(app).toMatch(/<ChoiceChip/);
+  });
+
+  it('Flow restores the place without logging progress, and keeps it only at rest', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/restoreAnchor\(/);
+    expect(flow).toMatch(/restoreOffset\(/);
+    expect(flow).toMatch(/canPersistPlace\(/);
+    // A programmatic restore never counts as reading.
+    const handler = flow.slice(flow.indexOf('useAnimatedScrollHandler('));
+    const restoring = handler.indexOf('if (restoring.value');
+    expect(restoring).toBeGreaterThan(-1);
+    expect(restoring).toBeLessThan(handler.indexOf('runOnJS(logReadingStart)'));
+    // Written on scroll end, tab exit and background, never from onScroll itself.
+    expect(handler).toMatch(/onMomentumEnd/);
+    expect(handler).toMatch(/onEndDrag/);
+    const onScroll = handler.slice(handler.indexOf('onScroll:'), handler.indexOf('onEndDrag'));
+    expect(onScroll).not.toMatch(/savePlace/);
+    expect(flow).toMatch(/AppState\.addEventListener\('change'/);
+    expect(flow).toMatch(/if \(!active\) savePlace/);
+    // The local reduction, the measured tab viewport and one inset.
+    expect(flow).toMatch(/useMotion\(\)/);
+    expect(flow).not.toMatch(/useReducedMotion/);
+    expect(flow).not.toMatch(/SCROLL_PAD_LEFT/);
+  });
+
+  it('Scripture is keyed, focused, marked and selected by chapter-qualified ids', () => {
+    const scripture = read('src/flow/ScriptureZone.tsx');
+    expect(scripture).toMatch(/key=\{verseKey\(/);
+    expect(scripture).not.toMatch(/key=\{verse\.verse\}/);
+    expect(scripture).toMatch(/new Map<string, View>\(\)/);
+    expect(scripture).toMatch(/onOpenVerse\?: \(id: VerseId\) => void/);
+    expect(scripture).toMatch(/onSelectEndpoint\?: \(id: VerseId\) => void/);
+    expect(scripture).toMatch(/selectionAnchor\?: VerseId \| null/);
+    expect(scripture).toMatch(/onVerseLayout\?: \(box: VerseBox\) => void/);
+    // Terms match by chapter as well as verse; the initial is the safe split and the words stay whole.
+    expect(scripture).toMatch(/term\.chapter === verse\.chapter && term\.verse === verse\.verse/);
+    expect(scripture).toMatch(/openingInitial\(/);
+    expect(scripture).toMatch(/accessibilityLabel=\{`Verse \$\{verse\.verse\}, \$\{verse\.text\}`\}/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/useState<VerseId \| null>/);
+    expect(flow.indexOf('termsByChapter')).toBeGreaterThan(-1);
+    expect(flow.indexOf('termsByChapter')).toBeLessThan(flow.indexOf('visibleTermCues('));
+  });
+
+  it('Before you read carries only the lapse and the probe, and Read no longer shows updates', () => {
+    const before = read('src/flow/BeforeYouRead.tsx');
+    expect(before).not.toMatch(/\bmemory:|whatsNew:/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/<WhatsNewCard|case 'memory'|case 'whatsNew'/);
+    expect(flow).toMatch(/<LapseZone/);
+    expect(flow).toMatch(/<ProbeZone/);
+    // Updates stay reachable in Settings.
+    expect(read('src/knot/MoreSection.tsx')).toMatch(/<WhatsNewHistory/);
+  });
+
+  it('LaunchWeave releases at once, and keeps the splash release, the watchdog and the static fallback', () => {
+    const launch = read('src/ui/LaunchWeave.tsx');
+    expect(launch).not.toMatch(/setTimeout\(onDismissed/);
+    expect(launch).toMatch(/if \(done\) onDismissed\(\)/);
+    expect(launch).toMatch(/releaseSplash\(\)/);
+    expect(launch).toMatch(/STALL_MS/);
+    expect(launch).toMatch(/<OpeningMark/);
+    expect(launch).toMatch(/useMotion\(\)/);
+    expect(launch).not.toMatch(RAW_INTERACTIVE);
+  });
+
+  it('the rail follows the local reduction and reserves no gutter of its own', () => {
+    const rail = read('src/flow/ThreadRail.tsx');
+    expect(rail).toMatch(/useMotion\(\)/);
+    expect(rail).not.toMatch(/reducedMotion: boolean/);
+    expect(rail).toMatch(/railFell\(/);
   });
 });

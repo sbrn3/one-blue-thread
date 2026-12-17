@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { isLoaded as fontLoaded } from 'expo-font';
+import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, {
-  useAnimatedRef,
-  runOnJS,
-  useAnimatedScrollHandler,
-  useReducedMotion,
-  useSharedValue,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedRef, runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import type { Cue } from '../cue';
 import { useCue } from '../cue/useCue';
 import { dayCountVisible, sittingCountVisible } from '../lab/arrivalVisibility';
@@ -29,14 +24,14 @@ import { useSession } from '../state/session';
 import type { Passage } from '../log/types';
 import { bundledChapterCount } from '../text';
 import { bookName } from '../text/canon';
-import { RELEASES, WHATS_NEW_SEEN_KEY, latestReleaseId, unseenReleases } from '../whatsNew';
-import { ArrivalZone } from './ArrivalZone';
+import type { Verse } from '../text/provider';
+import { TranslationSection, translationName } from '../knot/TranslationSection';
+import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
 import { LapseZone } from './LapseZone';
 import { BeforeYouRead } from './BeforeYouRead';
 import { ProbeZone } from './ProbeZone';
-import { ScriptureZone, type ScriptureZoneHandle } from './ScriptureZone';
+import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './ScriptureZone';
 import { StudyHint } from './StudyHint';
-import { WhatsNewCard } from './WhatsNewCard';
 import { SealZone } from './SealZone';
 import { SrbaiZone } from './SrbaiZone';
 import { WeaveZone } from './WeaveZone';
@@ -47,10 +42,30 @@ import { ThreadRail } from './ThreadRail';
 import { deriveBolt, type Bolt } from './bolt';
 import { isDismissalReady } from './dismissalReadiness';
 import { scriptureFitsOnScreen } from './readingProgress';
+import {
+  PLACE_KEY,
+  anchorAt,
+  canPersistPlace,
+  parsePlace,
+  placeFor,
+  restoreAnchor,
+  restoreOffset,
+  sameVerse,
+  serializePlace,
+  verseKey,
+  type VerseBox,
+  type VerseId,
+} from './readingPlace';
 import { releaseSplash } from '../startup/splash';
 import { mark, summary } from '../startup/timing';
 import { ErrorState } from '../ui/FeedbackState';
 import { LaunchWeave } from '../ui/LaunchWeave';
+import { useAppearance } from '../ui/Appearance';
+import { useMotion } from '../ui/motion';
+import { Page, PageHeader } from '../ui/Page';
+import { RAIL_WIDTH } from '../ui/rail';
+import { Sheet } from '../ui/Sheet';
+import { tokens } from '../ui/tokens';
 import { VerseContextSheet } from '../study/VerseContextSheet';
 import { visibleTermCues } from '../study/selection';
 
@@ -64,17 +79,26 @@ interface FlowProps {
   active: boolean;
   /** The logical day (4 AM boundary), from the host: it moves on at a live day change. */
   day: string;
+  /** Bumped when the selected Read tab is pressed again: back to the top. */
+  topSignal?: number;
+  /** The chapter title: choose a chapter (the book's page in the Library). */
+  onChapters?: (book: string) => void;
+  /** A translation switch succeeded: the host rebuilds services so it takes effect. */
+  onTranslationChanged?: () => void;
 }
 
 // §04 — one flow, no navigation: Arrival → Recall (if due) →
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier, partner } = services;
   const session = useSession();
-  const reducedMotion = useReducedMotion();
+  // The OS setting and the reader's own choice, together (interface-audit S11).
+  const { reduced: reducedMotion } = useMotion();
+  const appearance = useAppearance();
+  const { palette } = appearance;
   const insets = useSafeAreaInsets();
   const [railHeight, setRailHeight] = useState(0);
 
@@ -84,9 +108,12 @@ export function Flow({ services, active, day }: FlowProps) {
   const scriptureTop = useSharedValue(0);
   const scriptureBottom = useSharedValue(0);
   const sealLineY = useSharedValue(-1);
+  const headingBottom = useSharedValue(0);
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const readingStartFired = useSharedValue(false);
   const scrollEndFired = useSharedValue(false);
+  // True while a restore moves the page: that scroll is the app's, never reading.
+  const restoring = useSharedValue(false);
   // Read's visibility, for the JS thread (activeRef) and the scroll worklet (onScreen).
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -96,6 +123,9 @@ export function Flow({ services, active, day }: FlowProps) {
   }, [active, onScreen]);
 
   const [bolt, setBolt] = useState<Bolt>({ book: '', sealed: [] });
+  // Plain mirrors of the measured heights (see checkFitsOnScreen below).
+  const viewportHeightRef = useRef(0);
+  const scriptureBottomRef = useRef(0);
 
   // The day this screen shows. It follows the host's logical day, except that
   // an open headnote draft holds the old day until it closes (see below).
@@ -272,23 +302,139 @@ export function Flow({ services, active, day }: FlowProps) {
     [log, session.book, session.chapter, session.sittingIndex],
   );
 
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scrollY.value = event.contentOffset.y;
-    if (!onScreen.value) return;
-
-    const viewportMid = event.contentOffset.y + layoutHeight.value / 2;
-    if (!readingStartFired.value && viewportMid > scriptureTop.value) {
-      readingStartFired.value = true;
-      runOnJS(logReadingStart)();
+  // interface-audit S11 — the line the reader left (src/flow/readingPlace.ts).
+  // Each verse reports its box; once the whole sitting is measured and its
+  // font is in, the stored place is restored once per sitting, without
+  // counting as reading. The place is written on scroll end, tab exit and
+  // background, and only after that restore has run.
+  const sittingVerses = useMemo(
+    () => session.sittings[session.sittingIndex] ?? [],
+    [session.sittings, session.sittingIndex],
+  );
+  const verseBoxes = useRef(new Map<string, VerseBox>());
+  const scriptureTopRef = useRef(-1);
+  const placeKey = `${today}|${session.book}|${session.chapter}|${session.sittingIndex}|${sittingVerses.length}`;
+  const restoredFor = useRef<string | null>(null);
+  const lastSavedPlace = useRef<string | null>(null);
+  /** The sitting's boxes in scroll-content coordinates, or null until every one is measured. */
+  const contentBoxes = useCallback((): VerseBox[] | null => {
+    if (scriptureTopRef.current < 0 || sittingVerses.length === 0) return null;
+    const boxes: VerseBox[] = [];
+    for (const v of sittingVerses) {
+      const box = verseBoxes.current.get(verseKey(v));
+      if (!box) return null;
+      boxes.push({ ...box, y: box.y + scriptureTopRef.current });
     }
-
-    const reachedBottom =
-      scriptureBottom.value > 0 && event.contentOffset.y + layoutHeight.value >= scriptureBottom.value;
-    if (!scrollEndFired.value && reachedBottom) {
-      scrollEndFired.value = true;
-      const scrollable = Math.max(1, contentHeight.value - layoutHeight.value);
-      runOnJS(logScrollEnd)(Math.min(1, event.contentOffset.y / scrollable));
+    return boxes;
+  }, [sittingVerses]);
+  const savePlace = useCallback(
+    (y?: number) => {
+      if (!canPersistPlace({ ready: session.status === 'ready', restored: restoredFor.current === placeKey })) return;
+      if (__DEV__ && useSealRehearsal.getState().phase !== 'off') return;
+      const boxes = contentBoxes();
+      if (!boxes) return;
+      const anchor = anchorAt(boxes, y ?? scrollY.value);
+      const raw = anchor
+        ? serializePlace(placeFor(anchor, { sittingIndex: session.sittingIndex }, session.sealedToday ? today : null))
+        : '';
+      if (raw === lastSavedPlace.current) return;
+      lastSavedPlace.current = raw;
+      meta.set(db, PLACE_KEY, raw);
+    },
+    [session.status, session.sittingIndex, session.sealedToday, placeKey, contentBoxes, scrollY, today, db],
+  );
+  const restoreTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The font is bundled and normally in before the text lays out; if not,
+  // wait for it a few times (its reflow re-measures), then restore anyway.
+  const fontWaits = useRef(0);
+  const tryRestore = useCallback(() => {
+    if (session.status !== 'ready' || restoredFor.current === placeKey) return;
+    if (viewportHeightRef.current <= 0) return;
+    const boxes = contentBoxes();
+    if (!boxes) return;
+    if (!fontLoaded(tokens.font.scripture) && fontWaits.current < 8) {
+      fontWaits.current += 1;
+      if (restoreTimer.current) clearTimeout(restoreTimer.current);
+      restoreTimer.current = setTimeout(() => tryRestoreRef.current(), 250);
+      return;
     }
+    restoredFor.current = placeKey;
+    lastSavedPlace.current = meta.get(db, PLACE_KEY);
+    const anchor = restoreAnchor(
+      parsePlace(lastSavedPlace.current),
+      { book: session.book, sittingIndex: session.sittingIndex, verses: sittingVerses },
+      today,
+    );
+    const y = anchor ? restoreOffset(anchor, boxes, viewportHeightRef.current) : null;
+    if (y === null) return;
+    restoring.value = true;
+    scrollRef.current?.scrollTo({ y, animated: false });
+    if (restoreTimer.current) clearTimeout(restoreTimer.current);
+    restoreTimer.current = setTimeout(() => {
+      restoring.value = false;
+    }, 500);
+  }, [session.status, session.book, session.sittingIndex, placeKey, contentBoxes, sittingVerses, today, db, restoring, scrollRef]);
+  const tryRestoreRef = useRef(tryRestore);
+  tryRestoreRef.current = tryRestore;
+  useEffect(() => () => {
+    if (restoreTimer.current) clearTimeout(restoreTimer.current);
+  }, []);
+  // Batched to one attempt a frame, however many verses report at once.
+  const restoreFrame = useRef<number | null>(null);
+  const scheduleRestore = useCallback(() => {
+    if (restoredFor.current === placeKey || restoreFrame.current !== null) return;
+    restoreFrame.current = requestAnimationFrame(() => {
+      restoreFrame.current = null;
+      tryRestore();
+    });
+  }, [placeKey, tryRestore]);
+  useEffect(() => scheduleRestore(), [scheduleRestore]);
+
+  // Tab exit and background keep the place too.
+  const savePlaceRef = useRef(savePlace);
+  savePlaceRef.current = savePlace;
+  useEffect(() => {
+    if (!active) savePlace();
+    // Only the change of tab: savePlace itself changes with every reading.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background' || state === 'inactive') savePlaceRef.current();
+    });
+    return () => sub.remove();
+  }, []);
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+      if (!onScreen.value) return;
+      if (restoring.value) return;
+
+      const viewportMid = event.contentOffset.y + layoutHeight.value / 2;
+      if (!readingStartFired.value && viewportMid > scriptureTop.value) {
+        readingStartFired.value = true;
+        runOnJS(logReadingStart)();
+      }
+
+      const reachedBottom =
+        scriptureBottom.value > 0 && event.contentOffset.y + layoutHeight.value >= scriptureBottom.value;
+      if (!scrollEndFired.value && reachedBottom) {
+        scrollEndFired.value = true;
+        const scrollable = Math.max(1, contentHeight.value - layoutHeight.value);
+        runOnJS(logScrollEnd)(Math.min(1, event.contentOffset.y / scrollable));
+      }
+    },
+    onBeginDrag: () => {
+      restoring.value = false; // the reader's own hand from here on
+    },
+    // The place is kept at rest only: never per frame.
+    onEndDrag: (event) => {
+      runOnJS(savePlace)(event.contentOffset.y);
+    },
+    onMomentumEnd: (event) => {
+      runOnJS(savePlace)(event.contentOffset.y);
+    },
   });
 
   // A sitting short enough to fit on screen never scrolls, so the scroll
@@ -296,8 +442,6 @@ export function Flow({ services, active, day }: FlowProps) {
   // stay locked. Judge it from layout instead (src/flow/readingProgress.ts).
   // Plain mirrors of the two heights: a shared value read on the JS thread
   // right after a JS-thread write can still return its previous value.
-  const viewportHeightRef = useRef(0);
-  const scriptureBottomRef = useRef(0);
   const checkFitsOnScreen = useCallback(() => {
     if (!activeRef.current) return;
     if (session.sealedToday || (session.sittings[session.sittingIndex]?.length ?? 0) === 0) return;
@@ -372,15 +516,11 @@ export function Flow({ services, active, day }: FlowProps) {
 
   const [candidates, setCandidates] = useState<Passage[]>([]);
   const [chapterCandidates, setChapterCandidates] = useState<Passage[]>([]);
-  const [contextVerse, setContextVerse] = useState<number | null>(null);
+  // Chapter-qualified throughout: a merged portion repeats verse numbers.
+  const [contextVerse, setContextVerse] = useState<VerseId | null>(null);
   const [activeArticleId, setActiveArticleId] = useState<string | null>(null);
-  const [rangeAnchor, setRangeAnchor] = useState<number | null>(null);
-  const [rangePreview, setRangePreview] = useState<{ start:number; end:number } | null>(null);
-  const sittingVerses = useMemo(
-    () => session.sittings[session.sittingIndex] ?? [],
-    [session.sittings, session.sittingIndex],
-  );
-
+  const [rangeAnchor, setRangeAnchor] = useState<VerseId | null>(null);
+  const [rangePreview, setRangePreview] = useState<{ chapter: number; start: number; end: number } | null>(null);
   // §04 — one-time study-tap hint. ChapterViewer (the knot's recorded-portion
   // viewer) is a separate component entirely, so this never shows there.
   const [studyHintSeen, setStudyHintSeen] = useState(() => meta.get(db, 'study_hint_seen') === '1');
@@ -389,18 +529,21 @@ export function Flow({ services, active, day }: FlowProps) {
     setStudyHintSeen(true);
   }, [db]);
 
-  // What's new after an update — the study hint's sibling, shown in its place
-  // (never both at once) until dismissed. Onboarding marks new readers as seen.
-  const [whatsNew, setWhatsNew] = useState(() => unseenReleases(RELEASES, meta.get(db, WHATS_NEW_SEEN_KEY)));
-  const handleDismissWhatsNew = useCallback(() => {
-    const latest = latestReleaseId(RELEASES);
-    if (latest !== null) meta.set(db, WHATS_NEW_SEEN_KEY, latest);
-    setWhatsNew([]);
-  }, [db]);
-  const termCues = useMemo(() => study.termsForVerses(sittingVerses, 4), [sittingVerses, study]);
-  const contextTarget = contextVerse === null
-    ? null
-    : { book: session.book, chapter: session.chapter, verse: contextVerse };
+  // interface-audit S11: what's new left Read for Settings (More · What's new).
+  // Cues are found per chapter, so each carries its chapter and a merged
+  // portion's repeated verse numbers never collide. Once per sitting, never on scroll.
+  const termsByChapter = useMemo(() => {
+    const groups = new Map<number, Verse[]>();
+    for (const v of sittingVerses) {
+      const list = groups.get(v.chapter);
+      if (list) list.push(v);
+      else groups.set(v.chapter, [v]);
+    }
+    return [...groups].flatMap(([chapter, vs]) =>
+      study.termsForVerses(vs, 4).map((cue): ChapterTermCue => ({ ...cue, chapter })),
+    );
+  }, [sittingVerses, study]);
+  const contextTarget = contextVerse;
   const contextResources = useMemo(
     () => {
       if (!contextTarget) return [];
@@ -418,7 +561,7 @@ export function Flow({ services, active, day }: FlowProps) {
   const relatedArticles = useMemo(() => {
     if (contextVerse === null) return [];
     return study
-      .termsForVerses(sittingVerses.filter((verse) => verse.verse === contextVerse), 4)
+      .termsForVerses(sittingVerses.filter((verse) => sameVerse(verse, contextVerse)), 4)
       .map((cue) => study.article(cue.articleId))
       .filter((article): article is NonNullable<typeof article> => article !== null);
   }, [contextVerse, sittingVerses, study]);
@@ -512,11 +655,14 @@ export function Flow({ services, active, day }: FlowProps) {
     setHeadnoteOpen(false);
   }, [db, headnoteSeal]);
 
+  // Every chapter in today's portion, not just the first.
+  const portionChapterKey = session.portionChapters.join(',');
   const refreshChapterCandidates = useCallback(() => {
-    setChapterCandidates(memory.candidatesForChapter(session.book, session.chapter));
+    const chapters = session.portionChapters.length > 0 ? session.portionChapters : [session.chapter];
+    setChapterCandidates(chapters.flatMap((ch) => memory.candidatesForChapter(session.book, ch)));
     // memoryEpoch: a mark learned or deleted in the library refreshes the highlights.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [memory, session.book, session.chapter, memoryEpoch]);
+  }, [memory, session.book, session.chapter, portionChapterKey, memoryEpoch]);
 
   useEffect(() => {
     refreshChapterCandidates();
@@ -526,15 +672,15 @@ export function Flow({ services, active, day }: FlowProps) {
     setRangePreview(null);
   }, [refreshChapterCandidates]);
 
-  const handleOpenVerse = useCallback((verse: number) => {
+  const handleOpenVerse = useCallback((id: VerseId) => {
     setActiveArticleId(null);
-    setContextVerse(verse);
+    setContextVerse(id);
   }, []);
-  const handleOpenTerm = useCallback((articleId: string, verse: number) => {
+  const handleOpenTerm = useCallback((articleId: string, id: VerseId) => {
     setActiveArticleId(articleId);
-    setContextVerse(verse);
+    setContextVerse(id);
   }, []);
-  const dismissContext = useCallback((returnVerse:number|null, preserveRange=false) => {
+  const dismissContext = useCallback((returnVerse: VerseId | null, preserveRange = false) => {
     setContextVerse(null);
     setActiveArticleId(null);
     setRangePreview(null);
@@ -543,25 +689,26 @@ export function Flow({ services, active, day }: FlowProps) {
   },[]);
   const handleRememberVerse = useCallback(() => {
     if (contextVerse === null) return;
-    memory.markCandidate({ book:session.book, chapter:session.chapter, verseStart:contextVerse, verseEnd:contextVerse });
+    memory.markCandidate({ book: contextVerse.book, chapter: contextVerse.chapter, verseStart: contextVerse.verse, verseEnd: contextVerse.verse });
     refreshChapterCandidates();
     dismissContext(contextVerse);
-  }, [contextVerse, dismissContext, memory, refreshChapterCandidates, session.book, session.chapter]);
+  }, [contextVerse, dismissContext, memory, refreshChapterCandidates]);
   const handleSelectPassage = useCallback(() => {
     if (contextVerse !== null) setRangeAnchor(contextVerse);
     dismissContext(contextVerse,true);
   }, [contextVerse,dismissContext]);
-  const handleSelectEndpoint = useCallback((verse: number) => {
-    if (rangeAnchor === null) return;
-    setRangePreview({ start:Math.min(rangeAnchor, verse), end:Math.max(rangeAnchor, verse) });
-    setContextVerse(verse);
+  const handleSelectEndpoint = useCallback((id: VerseId) => {
+    // A passage is one chapter: only the anchor's chapter can end it.
+    if (rangeAnchor === null || id.book !== rangeAnchor.book || id.chapter !== rangeAnchor.chapter) return;
+    setRangePreview({ chapter: id.chapter, start: Math.min(rangeAnchor.verse, id.verse), end: Math.max(rangeAnchor.verse, id.verse) });
+    setContextVerse(id);
   }, [rangeAnchor]);
   const handleConfirmRange = useCallback(() => {
     if (!rangePreview) return;
-    memory.markCandidate({ book:session.book, chapter:session.chapter, verseStart:rangePreview.start, verseEnd:rangePreview.end });
+    memory.markCandidate({ book: session.book, chapter: rangePreview.chapter, verseStart: rangePreview.start, verseEnd: rangePreview.end });
     refreshChapterCandidates();
     dismissContext(contextVerse);
-  }, [contextVerse, dismissContext, memory, rangePreview, refreshChapterCandidates, session.book, session.chapter]);
+  }, [contextVerse, dismissContext, memory, rangePreview, refreshChapterCandidates, session.book]);
   const handleRemoveCandidate = useCallback((passage: Passage) => {
     memory.unmarkCandidateById(passage.id);
     refreshChapterCandidates();
@@ -584,11 +731,8 @@ export function Flow({ services, active, day }: FlowProps) {
     [session, db],
   );
 
-  // interface-audit S09: review moved to the review store and its focused
-  // reviewer (Memory). The reading screen no longer grades, caps or keeps a
-  // shown-today list; its memory row stays empty until S11 gives Read its own
-  // entry to review. ProbeZone below is a separate practice and is unchanged.
-  const noDueCards = useMemo(() => [] as Passage[], []);
+  // interface-audit S09/S11: review lives in Memory. Read neither grades nor
+  // lists due passages; ProbeZone below is a separate practice and is unchanged.
 
   // §10/E9 — the next-day recall probe. Decided (and persisted) once
   // per day; resolveTodaysProbe() is itself idempotent, so re-running
@@ -664,6 +808,21 @@ export function Flow({ services, active, day }: FlowProps) {
     if (session.status === 'error') releaseSplash(); // the error screen replaces the weave
   }, [session.status]);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // The book the launch shows its bookmark for: the stored cursor, known before the text loads.
+  const [launchBook] = useState(() => meta.get(db, 'current_book'));
+
+  // The selected Read tab pressed again: back to the opening.
+  const lastTop = useRef(topSignal);
+  useEffect(() => {
+    if (lastTop.current === topSignal) return;
+    lastTop.current = topSignal;
+    scrollRef.current?.scrollTo({ y: 0, animated: !reducedMotion });
+  }, [topSignal, reducedMotion, scrollRef]);
+
+  // The translation selector under the title: the same switch as Settings.
+  const [translationOpen, setTranslationOpen] = useState(false);
+  const closeTranslation = useCallback(() => setTranslationOpen(false), []);
+  const provider = services.translation.current();
 
   if (session.status === 'error') {
     return (
@@ -682,6 +841,7 @@ export function Flow({ services, active, day }: FlowProps) {
         done={session.status === 'ready'}
         onDismissed={dismissLaunch}
         onRetry={handleRetryLoad}
+        book={launchBook}
       />
     );
   }
@@ -703,7 +863,7 @@ export function Flow({ services, active, day }: FlowProps) {
     <View
       style={[
         styles.container,
-        { paddingTop: insets.top, paddingBottom: insets.bottom, paddingRight: insets.right },
+        { backgroundColor: palette.paper, paddingTop: insets.top, paddingBottom: insets.bottom, paddingRight: insets.right },
       ]}
       onLayout={(e) => {
         layoutHeight.value = e.nativeEvent.layout.height;
@@ -720,7 +880,6 @@ export function Flow({ services, active, day }: FlowProps) {
         sealLineY={sealLineY}
         viewportTop={insets.top}
         sealed={sealShown}
-        reducedMotion={reducedMotion}
       />
       <Animated.ScrollView
         ref={scrollRef}
@@ -735,25 +894,27 @@ export function Flow({ services, active, day }: FlowProps) {
           cue={cueState}
           book={session.book}
           chapter={session.chapter}
+          verses={sittingVerses}
           sittingIndex={session.sittingIndex}
           sittingsTotal={session.sittings.length}
           daysInBook={session.daysInBook}
           showDayCount={showDayCount}
           showSittingCount={showSittingCount}
-          verseStart={sittingVerses[0]?.verse ?? null}
-          verseEnd={sittingVerses[sittingVerses.length - 1]?.verse ?? null}
+          translation={provider ? provider.toUpperCase() : 'WEB'}
+          translationName={translationName(provider)}
+          onChapters={() => onChapters?.(session.book)}
+          onSettings={() => appearance.openPicker('type', { book: session.book, chapter: session.chapter })}
+          onTranslation={() => setTranslationOpen(true)}
+          onHeadingLayout={(bottom) => {
+            headingBottom.value = bottom;
+          }}
         />
-        {/* S06, Direction A: the lapse, yesterday's probe, memory and what's new
-            fold into one list. Each zone's logging, grading, skip and dismiss
-            are unchanged; probe_fired is still logged at load (above). */}
+        {/* S06, Direction A, narrowed in interface-audit S11: the lapse and
+            yesterday's probe fold into one list. Each zone's logging, grading,
+            skip and dismiss are unchanged; probe_fired is still logged at load (above). */}
         <BeforeYouRead
           key={today}
-          input={{
-            lapse: lapseKind,
-            probe,
-            due: noDueCards,
-            whatsNewLines: sittingVerses.length > 0 ? whatsNew.reduce((n, r) => n + r.lines.length, 0) : 0,
-          }}
+          input={{ lapse: lapseKind, probe }}
           renderBody={(kind, finish) => {
             switch (kind) {
               case 'lapse':
@@ -790,24 +951,11 @@ export function Flow({ services, active, day }: FlowProps) {
                     }}
                   />
                 ) : null;
-              case 'memory':
-                return null;
-              case 'whatsNew':
-                return (
-                  <WhatsNewCard
-                    embedded
-                    releases={whatsNew}
-                    onDismiss={() => {
-                      finish();
-                      handleDismissWhatsNew();
-                    }}
-                  />
-                );
             }
           }}
         />
-        {/* About tapping verses, so it sits right above them. What's new wins. */}
-        {sittingVerses.length > 0 && whatsNew.length === 0 && !studyHintSeen && (
+        {/* About tapping verses, so it sits right above them. */}
+        {sittingVerses.length > 0 && !studyHintSeen && (
           <StudyHint onDismiss={handleDismissStudyHint} />
         )}
         <ScriptureZone
@@ -818,7 +966,13 @@ export function Flow({ services, active, day }: FlowProps) {
             scriptureTop.value = y;
             scriptureBottom.value = y + height;
             scriptureBottomRef.current = y + height;
+            scriptureTopRef.current = y;
             checkFitsOnScreen();
+            scheduleRestore();
+          }}
+          onVerseLayout={(box) => {
+            verseBoxes.current.set(verseKey(box), box);
+            scheduleRestore();
           }}
           onOpenVerse={handleOpenVerse}
           onOpenTerm={handleOpenTerm}
@@ -826,7 +980,12 @@ export function Flow({ services, active, day }: FlowProps) {
           onCancelSelection={() => setRangeAnchor(null)}
           selectionAnchor={rangeAnchor}
           remembered={chapterCandidates}
-          terms={visibleTermCues(termCues, rangeAnchor)}
+          // Grouped by chapter above; visibleTermCues only hides them all while selecting.
+          terms={visibleTermCues(termsByChapter, rangeAnchor?.verse ?? null) as ChapterTermCue[]}
+          opening
+          textScale={appearance.textScale}
+          palette={palette}
+          insetLeft={0}
         />
         <SealZone
           sealed={sealShown}
@@ -849,7 +1008,7 @@ export function Flow({ services, active, day }: FlowProps) {
             book={bolt.book}
             chapterCount={bundledChapterCount(bolt.book)}
             sealed={bolt.sealed.map((s, i) => s || i === bolt.sealed.length - 1)}
-            insetX={SCROLL_PAD_LEFT}
+            insetX={RAIL_WIDTH}
             animateTodayRow
           />
         )}
@@ -860,7 +1019,7 @@ export function Flow({ services, active, day }: FlowProps) {
               chapterCount={bundledChapterCount(bolt.book)}
               sealed={bolt.sealed}
               streak={streak}
-              insetX={SCROLL_PAD_LEFT}
+              insetX={RAIL_WIDTH}
               animateTodayRow={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
             />
             {srbaiDue && <SrbaiZone eyeballDates={eyeballDates(db, today)} onSave={handleSaveSrbai} />}
@@ -899,6 +1058,17 @@ export function Flow({ services, active, day }: FlowProps) {
           </>
         )}
       </Animated.ScrollView>
+      <RunningTitle
+        scrollY={scrollY}
+        headingBottom={headingBottom}
+        top={insets.top}
+        label={
+          session.portionChapters.length > 1
+            ? `${runningTitle(session.book)} ${session.portionChapters[0]}–${session.portionChapters[session.portionChapters.length - 1]}`
+            : `${runningTitle(session.book)} ${session.chapter}`
+        }
+        palette={palette}
+      />
       {headnoteSeal && (
         <HeadnoteSheet
           visible={headnoteOpen}
@@ -932,8 +1102,17 @@ export function Flow({ services, active, day }: FlowProps) {
         bookResources={contextBookResources}
         related={relatedArticles}
         activeArticle={activeArticleId ? study.article(activeArticleId) : null}
-        remembered={contextVerse === null ? [] : chapterCandidates.filter((passage) => contextVerse >= passage.verse_start && contextVerse <= passage.verse_end)}
-        preview={rangePreview}
+        remembered={
+          contextVerse === null
+            ? []
+            : chapterCandidates.filter(
+                (passage) =>
+                  passage.chapter === contextVerse.chapter &&
+                  contextVerse.verse >= passage.verse_start &&
+                  contextVerse.verse <= passage.verse_end,
+              )
+        }
+        preview={rangePreview ? { start: rangePreview.start, end: rangePreview.end } : null}
         onClose={() => dismissContext(contextVerse)}
         onRememberVerse={handleRememberVerse}
         onSelectPassage={handleSelectPassage}
@@ -941,6 +1120,18 @@ export function Flow({ services, active, day }: FlowProps) {
         onRemove={handleRemoveCandidate}
         onOpenArticle={setActiveArticleId}
       />
+      {/* Last: nothing that opens a modal may follow a sheet (ui-contracts). */}
+      <Sheet visible={translationOpen} onRequestClose={closeTranslation}>
+        <Page header={<PageHeader title="Translation" onBack={closeTranslation} backLabel="Close" />}>
+          <TranslationSection
+            translation={services.translation}
+            onChanged={() => {
+              closeTranslation();
+              onTranslationChanged?.();
+            }}
+          />
+        </Page>
+      </Sheet>
     </View>
   );
 }
@@ -949,10 +1140,10 @@ export function Flow({ services, active, day }: FlowProps) {
 // with EXPO_PUBLIC_DEBUG_STARTUP=1 (docs/plans/reading-screen-and-motion).
 const DEBUG_TIMING = __DEV__ || process.env.EXPO_PUBLIC_DEBUG_STARTUP === '1';
 
-// The gutter the thread rail sits in.
-const SCROLL_PAD_LEFT = 30;
-
+// interface-audit S11: one left inset, the rail's own lane. The zones carry
+// only the reading gutter on the right; Scripture's numerals hang in front of
+// its text, so there is no second gutter beside the rail.
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { flex: 1, paddingLeft: SCROLL_PAD_LEFT },
+  scroll: { flex: 1, paddingLeft: RAIL_WIDTH },
 });

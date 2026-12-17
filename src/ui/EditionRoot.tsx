@@ -17,6 +17,7 @@ import { dueBadge, initialNav, onBack, reduceRoute, type Tab } from '../state/na
 import { useSession } from '../state/session';
 import { bundledChapterCount } from '../text';
 import { bookName, CANON } from '../text/canon';
+import { Appearance } from './Appearance';
 import { Contents } from './Contents';
 import { OverviewLink } from './OverviewLink';
 import { Page, PageHeader, focusOn } from './Page';
@@ -41,7 +42,9 @@ interface EditionRootProps {
  * takes no touch and is hidden from screen readers. Over the panes sit the
  * focused review (no ribbon) and one contextual sheet, a recorded chapter.
  * Hardware Back goes to Memory's own pages first, then to the route reducer
- * (src/state/navigation.ts), then to the system.
+ * (src/state/navigation.ts), then to the system. The reader's appearance
+ * (light, size, artwork and the local reduce-motion choice) wraps every tab
+ * and overlay (S11).
  */
 export function EditionRoot({ services, reviews, day, onTranslationChanged }: EditionRootProps) {
   const { db, text } = services;
@@ -100,13 +103,22 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [services.reviews, reviews.status.kind, epoch, clock, nav.tab]);
 
-  // The selected Memory tab pressed again returns Memory to its overview.
+  // The selected Memory tab pressed again returns Memory to its overview, and
+  // the selected Read tab returns the reading to its top.
   const [memoryHome, setMemoryHome] = useState(0);
+  const [readTop, setReadTop] = useState(0);
   const select = useCallback((tab: Tab) => {
     if (tab === navRef.current.tab && tab === 'memory') setMemoryHome((n) => n + 1);
+    if (tab === navRef.current.tab && tab === 'read') setReadTop((n) => n + 1);
     dispatch({ type: 'tab', tab });
   }, []);
   const back = useCallback(() => dispatch({ type: 'back' }), []);
+  // The chapter title on Read: the book's page in the Library, where its chapters live.
+  const openBook = useCallback((book: string) => {
+    dispatch({ type: 'tab', tab: 'library' });
+    dispatch({ type: 'anchor', anchor: `book:${book}` });
+    dispatch({ type: 'push', frame: { key: 'book', id: book }, generation: navRef.current.generation });
+  }, []);
   const onFocusedChange = useCallback((focused: boolean) => dispatch({ type: 'review', open: focused }), []);
 
   // Hardware Back. Open sheets and the settings sheet are their own windows
@@ -161,96 +173,102 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   );
 
   return (
-    <View style={styles.root}>
-      <StatusBar style={nav.review ? 'light' : 'dark'} />
-      <View style={styles.panes}>
-        <View {...pane('read')}>
-          <SafeAreaInsetsContext.Provider value={paneInsets}>
-            <Flow services={services} active={nav.tab === 'read'} day={day} />
-          </SafeAreaInsetsContext.Provider>
-          <Knot services={services} day={day} onTranslationChanged={onTranslationChanged} />
-        </View>
-
-        {visited.memory && (
-          <View {...pane('memory')}>
-            <SafeAreaInsetsContext.Provider value={ribbon ? paneInsets : insets}>
-              {/* A Memory fault stays in Memory: reading keeps working. */}
-              <ErrorBoundary>
-                <MemoryTab
-                  active={nav.tab === 'memory'}
-                  memory={services.memory}
-                  store={services.reviews}
-                  reviews={reviews}
-                  text={text}
-                  onClose={back}
-                  backRef={memoryBack}
-                  onFocusedChange={onFocusedChange}
-                  homeSignal={memoryHome}
-                />
-              </ErrorBoundary>
-            </SafeAreaInsetsContext.Provider>
-          </View>
-        )}
-
-        {visited.library && (
-          <View {...pane('library')}>
+    <Appearance db={db}>
+      <View style={styles.root}>
+        <StatusBar style={nav.review ? 'light' : 'dark'} />
+        <View style={styles.panes}>
+          <View {...pane('read')}>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
-              {libraryTop.key === 'book' && libraryTop.id ? (
-                <LibraryBook
-                  db={db}
-                  book={libraryTop.id}
-                  refreshKey={contentsEpoch}
-                  titleRef={bookTitle}
-                  onBack={back}
-                  onOpen={(h) =>
-                    dispatch({
-                      type: 'sheet',
-                      sheet: { key: 'chapter', id: h.localDate },
-                      caller: `headnote:${h.localDate}`,
-                      generation: nav.generation,
-                    })
-                  }
-                />
-              ) : (
-                <Page scroll={false}>
-                  <BookShelf
-                    books={books}
-                    layout="covers"
-                    onOpenBook={(id) => {
-                      dispatch({ type: 'anchor', anchor: `book:${id}` });
-                      dispatch({ type: 'push', frame: { key: 'book', id }, generation: nav.generation });
-                    }}
-                    onResume={() => select('read')}
-                    header={
-                      <Text ref={libraryTitle} style={styles.pageTitle} accessibilityRole="header">
-                        Library
-                      </Text>
+              <Flow services={services} active={nav.tab === 'read'} day={day}
+                topSignal={readTop}
+                onChapters={openBook}
+                onTranslationChanged={onTranslationChanged}
+              />
+            </SafeAreaInsetsContext.Provider>
+            <Knot services={services} day={day} onTranslationChanged={onTranslationChanged} />
+          </View>
+
+          {visited.memory && (
+            <View {...pane('memory')}>
+              <SafeAreaInsetsContext.Provider value={ribbon ? paneInsets : insets}>
+                {/* A Memory fault stays in Memory: reading keeps working. */}
+                <ErrorBoundary>
+                  <MemoryTab
+                    active={nav.tab === 'memory'}
+                    memory={services.memory}
+                    store={services.reviews}
+                    reviews={reviews}
+                    text={text}
+                    onClose={back}
+                    backRef={memoryBack}
+                    onFocusedChange={onFocusedChange}
+                    homeSignal={memoryHome}
+                  />
+                </ErrorBoundary>
+              </SafeAreaInsetsContext.Provider>
+            </View>
+          )}
+
+          {visited.library && (
+            <View {...pane('library')}>
+              <SafeAreaInsetsContext.Provider value={paneInsets}>
+                {libraryTop.key === 'book' && libraryTop.id ? (
+                  <LibraryBook
+                    db={db}
+                    book={libraryTop.id}
+                    refreshKey={contentsEpoch}
+                    titleRef={bookTitle}
+                    onBack={back}
+                    onOpen={(h) =>
+                      dispatch({
+                        type: 'sheet',
+                        sheet: { key: 'chapter', id: h.localDate },
+                        caller: `headnote:${h.localDate}`,
+                        generation: nav.generation,
+                      })
                     }
                   />
-                </Page>
-              )}
-            </SafeAreaInsetsContext.Provider>
-          </View>
-        )}
-      </View>
-
-      {/* The one contextual sheet, above every route. */}
-      <ChapterViewer
-        entry={viewing}
-        text={text}
-        db={db}
-        onClose={() => {
-          dispatch({ type: 'dismiss' });
-          setContentsEpoch((n) => n + 1); // a headnote may have been edited there
-        }}
-      />
-
-      {ribbon ? (
-        <View style={[styles.ribbon, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
-          <ThreadTabs selected={nav.tab} onSelect={select} dueCount={badge} />
+                ) : (
+                  <Page scroll={false}>
+                    <BookShelf
+                      books={books}
+                      layout="covers"
+                      onOpenBook={(id) => {
+                        dispatch({ type: 'anchor', anchor: `book:${id}` });
+                        dispatch({ type: 'push', frame: { key: 'book', id }, generation: nav.generation });
+                      }}
+                      onResume={() => select('read')}
+                      header={
+                        <Text ref={libraryTitle} style={styles.pageTitle} accessibilityRole="header">
+                          Library
+                        </Text>
+                      }
+                    />
+                  </Page>
+                )}
+              </SafeAreaInsetsContext.Provider>
+            </View>
+          )}
         </View>
-      ) : null}
-    </View>
+
+        {/* The one contextual sheet, above every route. */}
+        <ChapterViewer
+          entry={viewing}
+          text={text}
+          db={db}
+          onClose={() => {
+            dispatch({ type: 'dismiss' });
+            setContentsEpoch((n) => n + 1); // a headnote may have been edited there
+          }}
+        />
+
+        {ribbon ? (
+          <View style={[styles.ribbon, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+            <ThreadTabs selected={nav.tab} onSelect={select} dueCount={badge} />
+          </View>
+        ) : null}
+      </View>
+    </Appearance>
   );
 }
 

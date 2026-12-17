@@ -3,45 +3,93 @@ import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View, t
 import type { Passage } from '../log/types';
 import type { TermCue } from '../study';
 import type { Verse } from '../text/provider';
-import { tokens } from '../ui/tokens';
+import { tokens, type LightPalette } from '../ui/tokens';
+import { openingInitial, sameVerse, verseKey, type VerseBox, type VerseId } from './readingPlace';
+
+/** A dictionary cue named by its chapter too: a merged portion repeats verse numbers. */
+export type ChapterTermCue = TermCue & { chapter: number };
 
 interface ScriptureZoneProps {
   verses: Verse[];
   attribution: string | null;
   onLayout?: (y: number, height: number) => void;
-  onOpenVerse?: (verse: number) => void;
-  onOpenTerm?: (articleId: string, verse: number) => void;
-  onSelectEndpoint?: (verse: number) => void;
+  /** Each verse's box, relative to the zone, once laid out (Flow keeps the reading place from these). */
+  onVerseLayout?: (box: VerseBox) => void;
+  onOpenVerse?: (id: VerseId) => void;
+  onOpenTerm?: (articleId: string, id: VerseId) => void;
+  onSelectEndpoint?: (id: VerseId) => void;
   onCancelSelection?: () => void;
-  selectionAnchor?: number | null;
-  terms?: TermCue[];
+  selectionAnchor?: VerseId | null;
+  terms?: ChapterTermCue[];
   remembered?: Passage[];
-  /** Verses to highlight like a remembered passage — a headnote's range in the chapter viewer. */
+  /** Verses to highlight like a remembered passage — a headnote's range in the chapter viewer (one chapter). */
   highlight?: { start: number; end: number };
+  /** Set a drop initial on each chapter's first verse (the reading's opening). */
+  opening?: boolean;
+  /** The reader's text-size step (tokens.reading.scale). */
+  textScale?: number;
+  /** The reading light's colours; omitted, the day palette. */
+  palette?: LightPalette;
+  /** Left padding before the numerals. Flow passes 0: its rail is the one left inset. */
+  insetLeft?: number;
 }
 
-export interface ScriptureZoneHandle { focusVerse:(verse:number)=>void }
+export interface ScriptureZoneHandle {
+  focusVerse: (id: VerseId) => void;
+}
 
-export const ScriptureZone = forwardRef<ScriptureZoneHandle,ScriptureZoneProps>(function ScriptureZone({
-  verses,
-  attribution,
-  onLayout,
-  onOpenVerse,
-  onOpenTerm,
-  onSelectEndpoint,
-  onCancelSelection,
-  selectionAnchor = null,
-  terms = [],
-  remembered = [],
-  highlight,
-}, ref) {
-  const verseRefs=useRef(new Map<number,View>());
-  useImperativeHandle(ref,()=>({focusVerse:(verse)=>{const handle=findNodeHandle(verseRefs.current.get(verse)??null);if(handle)AccessibilityInfo.setAccessibilityFocus(handle);}}),[]);
-  const renderVerseText = (verse: Verse): ReactNode[] => {
-    const matches = terms.filter((term) => term.verse === verse.verse).sort((a, b) => a.start - b.start);
+const DAY = tokens.light.palette.day;
+const NUM = tokens.reading.hangingNumber;
+
+// interface-audit S11 (mockup verses): hanging verse numbers in the gutter,
+// Newsreader at the reader's size, and a drop initial on a chapter's first
+// verse. The initial is the safe first grapheme only (readingPlace
+// openingInitial): the words, the term offsets and the accessible text stay
+// exactly the verse. Every id is chapter-qualified, so the second chapter of
+// a merged portion never answers for the first.
+export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>(function ScriptureZone(
+  {
+    verses,
+    attribution,
+    onLayout,
+    onVerseLayout,
+    onOpenVerse,
+    onOpenTerm,
+    onSelectEndpoint,
+    onCancelSelection,
+    selectionAnchor = null,
+    terms = [],
+    remembered = [],
+    highlight,
+    opening = false,
+    textScale = tokens.reading.defaultScale,
+    palette = DAY,
+    insetLeft = tokens.reading.gutter,
+  },
+  ref,
+) {
+  const verseRefs = useRef(new Map<string, View>());
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusVerse: (id) => {
+        const handle = findNodeHandle(verseRefs.current.get(verseKey(id)) ?? null);
+        if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
+      },
+    }),
+    [],
+  );
+
+  const size = {
+    fontSize: tokens.reading.scripture.fontSize * textScale,
+    lineHeight: tokens.reading.scripture.lineHeight * textScale,
+  };
+  // The numeral sits on the first line's centre.
+  const numberTop = Math.max(0, (size.lineHeight - NUM.lineHeight) / 2);
+
+  const renderWords = (verse: Verse, offset: number, matches: ChapterTermCue[]): ReactNode[] => {
     const nodes: ReactNode[] = [];
-    let cursor = 0;
-
+    let cursor = offset;
     matches.forEach((term, index) => {
       if (term.start > cursor) nodes.push(verse.text.slice(cursor, term.start));
       nodes.push(
@@ -54,10 +102,10 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle,ScriptureZoneProps>(
           key={`${term.articleId}-${index}`}
           accessibilityRole="link"
           accessibilityHint="Opens a Tyndale Bible Dictionary article"
-          style={styles.term}
+          style={[styles.term, { textDecorationColor: palette.accent }]}
           onPress={(event: GestureResponderEvent) => {
             event.stopPropagation();
-            onOpenTerm?.(term.articleId, verse.verse);
+            onOpenTerm?.(term.articleId, verse);
           }}
         >
           {verse.text.slice(term.start, term.end)}
@@ -65,86 +113,130 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle,ScriptureZoneProps>(
       );
       cursor = term.end;
     });
-
     if (cursor < verse.text.length) nodes.push(verse.text.slice(cursor));
     return nodes;
   };
 
+  const anchorChapter = selectionAnchor?.chapter ?? null;
+
   return (
-    <View
-      style={styles.zone}
-      onLayout={(event) => onLayout?.(event.nativeEvent.layout.y, event.nativeEvent.layout.height)}
-    >
+    <View style={[styles.zone, { paddingLeft: insetLeft }]} onLayout={(event) => onLayout?.(event.nativeEvent.layout.y, event.nativeEvent.layout.height)}>
       {selectionAnchor !== null ? (
-        <View accessibilityLiveRegion="polite" style={styles.selectionBanner}>
-          <Text style={styles.selectionText}>Verse {selectionAnchor} selected · tap the last verse</Text>
+        <View accessibilityLiveRegion="polite" style={[styles.selectionBanner, { borderColor: palette.accent }]}>
+          <Text style={[styles.selectionText, { color: palette.accent }]}>
+            Verse {selectionAnchor.chapter}:{selectionAnchor.verse} selected · tap the last verse
+          </Text>
           <Pressable accessibilityRole="button" style={styles.cancel} onPress={onCancelSelection}>
-            <Text style={styles.cancelText}>Cancel</Text>
+            <Text style={[styles.cancelText, { color: palette.accent }]}>Cancel</Text>
           </Pressable>
         </View>
       ) : null}
 
       {verses.map((verse) => {
+        const id: VerseId = { book: verse.book, chapter: verse.chapter, verse: verse.verse };
+        const refKey = verseKey(id);
         const marked =
-          remembered.some((passage) => verse.verse >= passage.verse_start && verse.verse <= passage.verse_end) ||
+          remembered.some(
+            (passage) =>
+              passage.book === verse.book &&
+              passage.chapter === verse.chapter &&
+              verse.verse >= passage.verse_start &&
+              verse.verse <= passage.verse_end,
+          ) ||
           (highlight !== undefined && verse.verse >= highlight.start && verse.verse <= highlight.end);
-        const selecting = selectionAnchor !== null && onSelectEndpoint;
+        // A passage is one chapter, so only the anchor's chapter can end it.
+        const selecting = selectionAnchor !== null && !!onSelectEndpoint && verse.chapter === anchorChapter;
+        const matches = terms
+          .filter((term) => term.chapter === verse.chapter && term.verse === verse.verse)
+          .sort((a, b) => a.start - b.start);
+        const initial = opening && verse.verse === 1 && selectionAnchor === null ? openingInitial(verse.text, matches) : null;
         return (
           <Pressable
-            key={verse.verse}
-            ref={(node)=>{if(node)verseRefs.current.set(verse.verse,node);else verseRefs.current.delete(verse.verse);}}
+            key={verseKey(id)}
+            ref={(node) => {
+              if (node) verseRefs.current.set(refKey, node);
+              else verseRefs.current.delete(refKey);
+            }}
+            onLayout={(e) => onVerseLayout?.({ ...id, y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height })}
             accessibilityRole="button"
             accessibilityLabel={`Verse ${verse.verse}, ${verse.text}`}
             accessibilityHint={selecting ? 'Select as the end of the passage' : 'Open study context'}
-            onPress={selecting ? () => onSelectEndpoint(verse.verse) : onOpenVerse ? () => onOpenVerse(verse.verse) : undefined}
-            disabled={!selecting && !onOpenVerse}
-            style={styles.verse}
+            onPress={selecting ? () => onSelectEndpoint(id) : onOpenVerse && selectionAnchor === null ? () => onOpenVerse(id) : undefined}
+            disabled={!selecting && (!onOpenVerse || selectionAnchor !== null)}
+            style={[
+              styles.verse,
+              marked && { backgroundColor: palette.soft },
+              sameVerse(selectionAnchor, id) && [styles.anchor, { borderBottomColor: palette.accent }],
+            ]}
           >
-            <Text style={[styles.paragraph, marked && styles.marked, selectionAnchor === verse.verse && styles.anchor]}>
-              <Text style={styles.verseNum}>{verse.verse} </Text>
-              {renderVerseText(verse)}
+            <Text
+              style={[styles.number, { color: palette.initial, marginTop: numberTop }]}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            >
+              {verse.verse}
+            </Text>
+            {initial ? (
+              <Text
+                style={[styles.initial, { color: palette.initial, fontSize: size.lineHeight * 2, lineHeight: size.lineHeight * 2 }]}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              >
+                {initial.initial}
+              </Text>
+            ) : null}
+            <Text style={[styles.words, size, { color: palette.ink }]}>
+              {renderWords(verse, initial ? initial.initial.length : 0, matches)}
             </Text>
           </Pressable>
         );
       })}
 
-      {attribution ? <Text style={styles.attribution}>{attribution}</Text> : null}
+      {attribution ? <Text style={[styles.attribution, { color: palette.muted }]}>{attribution}</Text> : null}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  zone: { paddingHorizontal: 32, paddingVertical: 24, gap: 18 },
+  // The rail is the reader's one left inset (Flow); the numerals hang in front
+  // of the text column, and the gutter closes the right.
+  zone: { paddingRight: tokens.reading.gutter, paddingVertical: tokens.space[6], gap: 14 },
   // Whole-verse tap target: a 44pt floor so short verses (e.g. "Jesus
   // wept.") still meet the minimum, without affecting the wrapped prose.
-  verse: { minHeight: 44, justifyContent: 'center' },
-  paragraph: { fontFamily: tokens.font.scripture, fontSize: 19, lineHeight: 30, color: tokens.color.ink },
-  marked: { backgroundColor: tokens.color.markSoft },
-  anchor: { borderBottomWidth: 1, borderBottomColor: tokens.color.thread },
-  verseNum: { fontFamily: tokens.font.mono, fontSize: 12, color: tokens.color.ink40 },
+  verse: { minHeight: 44, flexDirection: 'row', alignItems: 'flex-start' },
+  number: {
+    width: NUM.width,
+    marginRight: NUM.gap,
+    fontFamily: tokens.font.mono,
+    fontSize: NUM.fontSize,
+    lineHeight: NUM.lineHeight,
+    textAlign: 'right',
+  },
+  initial: { fontFamily: tokens.font.scripture, marginRight: tokens.space[1] },
+  words: { flex: 1, fontFamily: tokens.font.scripture },
+  anchor: { borderBottomWidth: 1 },
   term: {
     textDecorationLine: 'underline',
     textDecorationStyle: 'dotted',
-    textDecorationColor: tokens.color.thread,
   },
   selectionBanner: {
     borderWidth: 1,
-    borderColor: tokens.color.thread,
     borderRadius: 12,
     paddingLeft: 12,
+    marginLeft: NUM.width + NUM.gap,
     minHeight: 48,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  selectionText: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '700' },
+  selectionText: { fontFamily: tokens.font.display, fontWeight: '700', flexShrink: 1 },
   cancel: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
-  cancelText: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '800' },
+  cancelText: { fontFamily: tokens.font.display, fontWeight: '800' },
   attribution: {
     marginTop: 24,
+    marginLeft: NUM.width + NUM.gap,
     fontFamily: tokens.font.mono,
     fontSize: 11,
     lineHeight: 16,
-    color: tokens.color.ink40,
   },
 });

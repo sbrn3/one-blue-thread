@@ -16,18 +16,16 @@ interface BeforeYouReadProps {
   renderBody: (kind: BeforeKind, finish: () => void) => ReactNode;
 }
 
+// interface-audit S11: the memory and update rows are retired (review lives in
+// Memory, updates in Settings), so only the lapse and the E9 probe have a colour.
 const DOT: Record<BeforeKind, object> = {
   lapse: { backgroundColor: tokens.color.madder },
   probe: { backgroundColor: tokens.color.madder },
-  memory: { backgroundColor: tokens.color.thread },
-  whatsNew: { backgroundColor: tokens.color.ink15, borderWidth: 1, borderColor: tokens.color.ink40 },
 };
 
 const SEAM: Record<BeforeKind, string> = {
   lapse: tokens.color.madder,
   probe: tokens.color.madder,
-  memory: tokens.color.thread,
-  whatsNew: tokens.color.ink15,
 };
 
 /**
@@ -87,8 +85,8 @@ function StitchedBody({
 /**
  * §04, Direction A (docs/plans/reading-screen-and-motion, S06): everything due
  * before the reading, in one list between the arrival header and Scripture.
- * The rows replace the separate lapse, recall, probe and what's-new blocks
- * that used to stack above the text. Nothing due renders nothing.
+ * The rows replace the separate lapse and probe blocks that used to stack
+ * above the text. Nothing due renders nothing: no empty wrapper.
  *
  * Remount it each day (Flow keys it by date) so finished rows don't carry over.
  */
@@ -163,8 +161,10 @@ export function BeforeYouRead({ input, renderBody }: BeforeYouReadProps) {
 }
 
 const styles = StyleSheet.create({
+  // Aligned with the Scripture column: past the hanging numbers, to the gutter.
   list: {
-    marginHorizontal: 32,
+    marginLeft: tokens.reading.hangingNumber.width + tokens.reading.hangingNumber.gap,
+    marginRight: tokens.reading.gutter,
     marginBottom: 22,
     borderTopWidth: 1,
     borderBottomWidth: 1,

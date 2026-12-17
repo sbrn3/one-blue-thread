@@ -1,16 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
+import { useAppearance } from '../ui/Appearance';
 import { warpPath, weftPath } from '../ui/loom';
+import { useMotion } from '../ui/motion';
 import { RAIL_WIDTH, railFell, railGeometry } from '../ui/rail';
-import { tokens } from '../ui/tokens';
 
 // §04 — the rail on the left edge tracks scroll position; reading progress IS
 // the scroll. It must run on the UI thread via a worklet or it stutters during
@@ -24,6 +19,11 @@ import { tokens } from '../ui/tokens';
 // view, so nothing on the UI thread has to touch SVG props. The bare warp is
 // windowed to the region below the fell, so slack thread never paints under the
 // cloth.
+//
+// interface-audit S11: the rail is the reader's one left inset. Flow reserves
+// RAIL_WIDTH for it and nothing else, so there is no second gutter beside it.
+// Its threads take the reading light's palette, and its sweep follows the
+// local reduce-motion choice as well as the OS setting (useMotion).
 
 interface ThreadRailProps {
   scrollY: SharedValue<number>;
@@ -37,10 +37,7 @@ interface ThreadRailProps {
   viewportTop: number;
   /** Once sealed, the fell sweeps on to the bottom of the rail. */
   sealed: boolean;
-  reducedMotion: boolean;
 }
-
-const SWEEP_MS = tokens.motion.railSweepMs;
 
 export function ThreadRail({
   scrollY,
@@ -50,18 +47,19 @@ export function ThreadRail({
   sealLineY,
   viewportTop,
   sealed,
-  reducedMotion,
 }: ThreadRailProps) {
   const windowHeight = railHeight;
+  const { reduced, to } = useMotion();
+  const { palette } = useAppearance();
 
   // 0 until the day is sealed, then the fell runs on down to the bottom. Already
   // sealed on mount (or reduced motion) it simply is there.
   const sealedSweep = useSharedValue(sealed ? 1 : 0);
   useEffect(() => {
-    if (!sealed) sealedSweep.value = 0;
-    else if (reducedMotion) sealedSweep.value = 1;
-    else sealedSweep.value = withTiming(1, { duration: SWEEP_MS, easing: Easing.inOut(Easing.cubic) });
-  }, [sealed, reducedMotion, sealedSweep]);
+    sealedSweep.value = sealed ? to(1, 'railSweepMs') : 0;
+    // to() is rebuilt each render; the sweep depends only on these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sealed, reduced, sealedSweep]);
 
   const fellPx = () => {
     'worklet';
@@ -102,7 +100,7 @@ export function ThreadRail({
               <Path
                 key={`b${i}`}
                 d={warpPath(bare.g, i, 0, bare.rows - 1)}
-                stroke={tokens.color.warp}
+                stroke={palette.edge}
                 strokeWidth={1.8}
                 strokeOpacity={0.3}
                 strokeLinecap="round"
@@ -122,7 +120,7 @@ export function ThreadRail({
               <Path
                 key={`w${i}`}
                 d={warpPath(woven.g, i, 0, woven.rows - 1)}
-                stroke={tokens.color.warp}
+                stroke={palette.edge}
                 strokeWidth={2}
                 strokeOpacity={0.55}
                 strokeLinecap="round"
@@ -135,7 +133,7 @@ export function ThreadRail({
               <Path
                 key={`f${j}`}
                 d={weftPath(woven.g, j)}
-                stroke={tokens.color.thread}
+                stroke={palette.accent}
                 strokeWidth={2.6}
                 strokeOpacity={0.85}
                 strokeLinecap="round"
@@ -148,7 +146,7 @@ export function ThreadRail({
 
       {/* the fell line itself, sitting on the boundary */}
       <Animated.View style={[styles.fell, fillStyle]} pointerEvents="none">
-        <View style={styles.fellMark} />
+        <View style={[styles.fellMark, { backgroundColor: palette.accent }]} />
       </Animated.View>
     </View>
   );
@@ -191,7 +189,6 @@ const styles = StyleSheet.create({
     height: 2,
     marginHorizontal: 3,
     borderRadius: 1,
-    backgroundColor: tokens.color.thread,
     opacity: 0.55,
   },
 });
