@@ -2,10 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { Backup } from '../src/backup';
 import type { CryptoLike } from '../src/backup/crypto';
 import { decryptPayload, deriveKey, encryptPayload } from '../src/backup/crypto';
-import { BACKUP_TABLES, buildDump, restoreDump } from '../src/backup/dump';
+import {
+  BACKUP_TABLES,
+  LEGACY_BACKUP_TABLES,
+  REVIEW_BACKUP_TABLES,
+  buildDump,
+  restoreDump,
+  type BackupDump,
+} from '../src/backup/dump';
 import type { BackupIO, RecoverySnapshotHandle, RecoverySnapshotInfo } from '../src/backup/io';
+import type { SqlDb } from '../src/log/db';
 import { meta } from '../src/log/log';
-import { migrate } from '../src/log/schema';
+import { migrate, schemaVersion } from '../src/log/schema';
+import { logicalDate } from '../src/log/time';
+import { CARD_ID_HIGH_KEY, IMPORT_MARKER_KEY, importLegacy, nextReviewCardId, reviewsInitialised } from '../src/memory/importLegacy';
+import { SCHEDULER_CONFIG_VERSION } from '../src/memory/scheduler';
+import { MIGRATIONS } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
 
 // A deterministic stand-in for expo-crypto's AES-GCM: "encrypts" by
@@ -54,6 +66,7 @@ function fakeIo(): BackupIO & {
   shared: string[];
   current: Snapshot | null;
   previous: Snapshot | null;
+  preEdition: Snapshot | null;
 } {
   const files = new Map<string, string>();
   const writtenShareFiles = new Map<string, string>();
@@ -71,6 +84,7 @@ function fakeIo(): BackupIO & {
     nextPick: null,
     current: null,
     previous: null,
+    preEdition: null,
 
     async writeShareFile(name, content) {
       const uri = `file:///cache/${seq++}-${name}`;
@@ -98,20 +112,26 @@ function fakeIo(): BackupIO & {
       this.previous = this.current;
       this.current = { content, exportedAt: info.exportedAt, encrypted: info.encrypted };
     },
+    async writePreEditionSnapshot(content, info) {
+      if (this.preEdition) throw new Error("A pre-edition snapshot already exists");
+      this.preEdition = { content, exportedAt: info.exportedAt, encrypted: info.encrypted };
+    },
     async listRecoverySnapshots(): Promise<RecoverySnapshotInfo[]> {
       const out: RecoverySnapshotInfo[] = [];
       if (this.current) out.push({ handle: { slot: 'current' }, exportedAt: this.current.exportedAt, encrypted: this.current.encrypted });
       if (this.previous) out.push({ handle: { slot: 'previous' }, exportedAt: this.previous.exportedAt, encrypted: this.previous.encrypted });
+      if (this.preEdition) out.push({ handle: { slot: 'pre-edition' }, exportedAt: this.preEdition.exportedAt, encrypted: this.preEdition.encrypted });
       return out;
     },
     async readRecoverySnapshot(handle: RecoverySnapshotHandle) {
-      const snap = handle.slot === 'current' ? this.current : this.previous;
+      const snap = handle.slot === 'current' ? this.current : handle.slot === 'previous' ? this.previous : this.preEdition;
       if (!snap) throw new Error(`no such recovery snapshot: ${handle.slot}`);
       return snap.content;
     },
     async deleteRecoverySnapshots() {
       this.current = null;
       this.previous = null;
+      this.preEdition = null;
     },
 
     async getSecret(key) {
@@ -510,5 +530,626 @@ describe('Backup (§16.9 export/restore orchestration)', () => {
       expect(backup.status(() => 10_000 + 90 * DAY - 1).externalAttentionNeeded).toBe(false);
       expect(backup.status(() => 10_000 + 90 * DAY + 1).externalAttentionNeeded).toBe(true);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// S06 — the edition's data: format 2 dumps, format 1 compatibility, the
+// in-restore legacy import and the pre-edition recovery slot.
+// ---------------------------------------------------------------------------
+
+const NOW = 1_800_000_000_000;
+const TODAY = logicalDate(NOW);
+const at = () => NOW;
+
+function fresh(): SqlDb {
+  const db = openTestDb();
+  migrate(db);
+  return db;
+}
+
+/** Every row of every backed-up table, for "nothing changed" checks. */
+function contents(db: SqlDb): string {
+  return JSON.stringify(BACKUP_TABLES.map((t) => [t, db.all(`SELECT * FROM ${t} ORDER BY rowid`)]));
+}
+
+type Row = Record<string, unknown>;
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/** A file written by the v14 release (format 1): ladder and source columns, no edition tables. */
+function v14FormatOne(): BackupDump {
+  return {
+    formatVersion: 1,
+    exportedAt: 1_700_000_000_000,
+    tables: {
+      events: [
+        {
+          id: 1, ts: 1_700_000_000_000, tz_offset: 0, local_date: '2026-10-07', type: 'seal', book: 'JHN', chapter: 3,
+          sitting: null, duration_ms: null, scroll_pct: null, before_nudge: null, exp_id: null, exp_arm: null,
+          build_sha: 'old', verses_count: 36, target_verses: null, verse_first: 1, verse_last: 36,
+        },
+      ],
+      days: [],
+      exp_phases: [],
+      decisions: [],
+      bandit: [],
+      cue: [],
+      passages: [
+        { id: 4, book: 'JHN', chapter: 3, verse_start: 16, verse_end: 17, marked_at: 10, promoted_at: 20, box: 3, due_date: '2026-10-09', last_grade: 'held', held_since: null, rung: null, source: null },
+        { id: 7, book: 'JHN', chapter: 3, verse_start: 1, verse_end: 3, marked_at: 11, promoted_at: null, box: 1, due_date: null, last_grade: null, held_since: null, rung: null, source: null },
+        { id: 9, book: 'PSA', chapter: 23, verse_start: 1, verse_end: 6, marked_at: 12, promoted_at: 22, box: 5, due_date: null, last_grade: 'held', held_since: '2026-09-01', rung: 6, source: 'added' },
+      ],
+      partner: [],
+      srbai: [],
+      reports: [],
+      state: [],
+      probes: [],
+      profile: [],
+      meta: [{ key: 'trial_seed', value: '42' }],
+      headnotes: [],
+    },
+  };
+}
+
+/** A file written before the cloze ladder (pre-v12): no rung/source, no probes/profile/headnotes tables. */
+function preV12FormatOne(): BackupDump {
+  return {
+    formatVersion: 1,
+    exportedAt: 1_600_000_000_000,
+    tables: {
+      events: [{ id: 1, ts: 1_600_000_000_000, tz_offset: 0, local_date: '2026-03-01', type: 'seal', book: 'ROM', chapter: 8, sitting: null, duration_ms: null, scroll_pct: null, before_nudge: null, exp_id: null, exp_arm: null, build_sha: 'older' }],
+      days: [],
+      exp_phases: [],
+      decisions: [],
+      bandit: [],
+      cue: [],
+      passages: [
+        { id: 2, book: 'ROM', chapter: 8, verse_start: 28, verse_end: 28, marked_at: 5, promoted_at: 6, box: 4, due_date: '2026-03-05', last_grade: 'held', held_since: null },
+        { id: 3, book: 'ROM', chapter: 8, verse_start: 38, verse_end: 39, marked_at: 7, promoted_at: null, box: 1, due_date: null, last_grade: null, held_since: null },
+      ],
+      partner: [],
+      srbai: [],
+      reports: [],
+      state: [],
+      meta: [{ key: 'trial_seed', value: '7' }],
+    },
+  };
+}
+
+/** A db the edition has been using: graded and undone cards, a tombstone, a resumed answer, bookmarks and a note. */
+function seedEdition(db: SqlDb) {
+  db.run(
+    `INSERT INTO events (id, ts, tz_offset, local_date, type, build_sha)
+     VALUES (1, 1, 0, '2026-12-01', 'seal', 's'), (2, 2, 0, '2026-12-01', 'recall_graded', 's'), (3, 3, 0, '2026-12-01', 'recall_undone', 's')`,
+  );
+  db.run(
+    `INSERT INTO passages (id, book, chapter, verse_start, verse_end, marked_at, promoted_at, box, due_date)
+     VALUES (1, 'JHN', 3, 16, 17, 1, 2, 2, '2026-12-02'), (2, 'JHN', 3, 1, 3, 1, 2, 1, '2026-12-01'), (3, 'ROM', 8, 28, 28, 1, NULL, 1, NULL)`,
+  );
+  const card = JSON.stringify({ configVersion: SCHEDULER_CONFIG_VERSION, cardId: '1', dueAt: NOW, lastReviewAt: null, state: 1 });
+  db.run(
+    `INSERT INTO review_cards (card_id, passage_id, revision, mode, state, model_version, card_json, due_ms, due_day, paused,
+       buried_until, introduced_day, cohort, rung, legacy_json, created_at, updated_at)
+     VALUES (1, 1, 3, 'fsrs', 1, ?, ?, ?, '2026-12-02', 0, NULL, '2026-12-01', 'new', 2, NULL, 1, 2),
+            (2, 2, 0, 'legacy', NULL, NULL, NULL, NULL, '2026-12-01', 1, '2026-12-03', '2026-12-01', 'imported', 1, '{"box":1}', 1, 1)`,
+    [SCHEDULER_CONFIG_VERSION, card, NOW],
+  );
+  db.run(
+    `INSERT INTO review_history (id, event_id, card_id, action, linked_event_id, rating, clock_ms, day, revlog_json, before_json, after_json, config_version)
+     VALUES (1, 2, 1, 'rated', NULL, 'hard', 2, '2026-12-01', '{"rating":"hard"}', '{"revision":1}', '{"revision":2}', ?),
+            (2, 3, 1, 'undone', 2, NULL, 3, '2026-12-01', NULL, '{"revision":2}', '{"revision":3}', ?),
+            (3, NULL, 5, 'deleted', NULL, NULL, 4, '2026-12-01', NULL, NULL, NULL, NULL)`,
+    [SCHEDULER_CONFIG_VERSION, SCHEDULER_CONFIG_VERSION],
+  );
+  db.run(
+    `INSERT INTO review_session (id, version, day, ordered_ids, current_id, current_revision, side, source, undo_json, admissions_json, updated_at)
+     VALUES (1, 4, '2026-12-01', '[2,1]', 2, 0, 'answer', 'due', '{"cardId":1,"revision":3}', '{"new":1}', 5)`,
+  );
+  db.run(
+    `INSERT INTO bookmarks (id, book, chapter, verse_start, verse_end, created_at, updated_at)
+     VALUES (1, 'JHN', 3, 16, 17, 6, 6), (2, 'JHN', 3, 1, 3, 7, 7)`,
+  );
+  db.run(
+    `INSERT INTO passage_notes (id, book, chapter, verse_start, verse_end, text, created_at, updated_at)
+     VALUES (1, 'JHN', 3, 16, 16, 'For God so loved', 8, 9)`,
+  );
+  meta.set(db, IMPORT_MARKER_KEY, '{"at":1,"day":"2026-12-01"}');
+  meta.set(db, CARD_ID_HIGH_KEY, '5');
+}
+
+/** The v14 release's restoreDump, in behaviour: what an installed old build would do with a file. */
+function releaseRestore(db: SqlDb, dump: { formatVersion: number; tables: Record<string, Row[]> }) {
+  if (dump.formatVersion !== 1) throw new Error(`Unsupported backup format version: ${dump.formatVersion}`);
+  db.tx(() => {
+    for (const table of LEGACY_BACKUP_TABLES) {
+      const rows = dump.tables[table] ?? [];
+      db.run(`DELETE FROM ${table}`);
+      const live = new Set(db.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name));
+      for (const row of rows) {
+        const cols = Object.keys(row).filter((c) => live.has(c));
+        if (cols.length === 0) continue;
+        db.run(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, cols.map((c) => row[c] as never));
+      }
+    }
+  });
+}
+
+function v14Db(): SqlDb {
+  const db = openTestDb();
+  for (const stmt of MIGRATIONS.slice(0, 14).flat()) db.run(stmt);
+  db.run('PRAGMA user_version = 14');
+  return db;
+}
+
+describe('format 2 dumps (the edition)', () => {
+  it('emits format 2 with every table and the versions it was written under', () => {
+    const db = fresh();
+    seedEdition(db);
+    const dump = buildDump(db, at);
+    expect(dump.formatVersion).toBe(2);
+    expect(dump.exportedAt).toBe(NOW);
+    if (dump.formatVersion !== 2) throw new Error('unreachable');
+    expect(dump.schemaVersion).toBe(schemaVersion(db));
+    expect(dump.schedulerConfigVersion).toBe(SCHEDULER_CONFIG_VERSION);
+    expect([...BACKUP_TABLES]).toEqual([...LEGACY_BACKUP_TABLES, ...REVIEW_BACKUP_TABLES]);
+    expect(Object.keys(dump.tables)).toEqual([...BACKUP_TABLES]);
+    expect(dump.tables.review_history).toHaveLength(3);
+  });
+
+  it('never carries cached chapter bodies', () => {
+    const db = fresh();
+    seedEdition(db);
+    db.run(`INSERT INTO chapter_cache (translation, book, chapter, verses_json, fetched_at) VALUES ('niv', 'JHN', 3, '["CACHED-BODY"]', 1)`);
+    const json = JSON.stringify(buildDump(db, at));
+    expect(json).not.toContain('CACHED-BODY');
+    expect(json).not.toContain('verses_json');
+  });
+
+  it('round-trips a plain export, resuming the revealed answer, undo and queue', async () => {
+    const source = fresh();
+    seedEdition(source);
+    const io = fakeIo();
+    await new Backup(source, fakeCrypto(), io).exportNow(at);
+    const uri = 'file:///picked/edition.json';
+    io.files.set(uri, io.writtenShareFiles.get(io.shared[0])!);
+
+    const target = fresh();
+    await new Backup(target, fakeCrypto(), io).restoreFrom(uri, undefined, at);
+    expect(contents(target)).toEqual(contents(source));
+    expect(target.get('SELECT side, current_id, undo_json, ordered_ids FROM review_session')).toEqual({
+      side: 'answer',
+      current_id: 2,
+      undo_json: '{"cardId":1,"revision":3}',
+      ordered_ids: '[2,1]',
+    });
+    expect(target.get('SELECT rating FROM review_history WHERE id = 1')).toEqual({ rating: 'hard' });
+    expect(nextReviewCardId(target)).toBe(6); // above the deleted card 5
+  });
+
+  it('round-trips an encrypted recovery snapshot', async () => {
+    const source = fresh();
+    seedEdition(source);
+    const io = fakeIo();
+    const backup = new Backup(source, fakeCrypto(), io);
+    await backup.enableEncryption('pass');
+    await backup.retrySnapshot(at);
+    expect(JSON.parse(io.current!.content).encrypted).toBe(true);
+
+    const target = fresh();
+    const restoreTo = new Backup(target, fakeCrypto(), io);
+    await expect(restoreTo.restoreRecoverySnapshot({ slot: 'current' }, undefined, at)).rejects.toThrow(/passphrase/);
+    await restoreTo.restoreRecoverySnapshot({ slot: 'current' }, 'pass', at);
+    // retrySnapshot records its own success after the dump was taken; that bookkeeping is not in the file.
+    source.run("DELETE FROM meta WHERE key IN ('recovery_snapshot_last_ok', 'recovery_snapshot_last_error')");
+    expect(contents(target)).toEqual(contents(source));
+  });
+
+  it('keeps card ids above a deleted highest card after restore', () => {
+    const source = fresh();
+    source.run(
+      `INSERT INTO passages (id, book, chapter, verse_start, verse_end, marked_at, promoted_at, box)
+       VALUES (1, 'JHN', 1, 1, 1, 1, 2, 1), (2, 'JHN', 1, 2, 2, 1, 2, 1), (3, 'JHN', 1, 3, 3, 1, 2, 1)`,
+    );
+    source.tx(() => void importLegacy(source, { now: NOW, today: TODAY }));
+    expect(source.all('SELECT card_id FROM review_cards ORDER BY card_id')).toEqual([{ card_id: 1 }, { card_id: 2 }, { card_id: 3 }]);
+    // Card 3 and its passage go, with no history row left behind at all.
+    source.run('DELETE FROM review_cards WHERE card_id = 3');
+    source.run('DELETE FROM passages WHERE id = 3');
+
+    const target = fresh();
+    restoreDump(target, buildDump(source, at), { now: at });
+    expect(nextReviewCardId(target)).toBe(4);
+  });
+
+  it('validates row keys against live columns: an unknown key in a legacy table is dropped, never spliced into SQL', () => {
+    const db = fresh();
+    seedEdition(db);
+    const dump = buildDump(db, at);
+    dump.tables.meta.push({ key: 'x', value: '1', "value) VALUES ('y', 'z'); DROP TABLE events; --": 'evil' });
+    const target = fresh();
+    restoreDump(target, dump, { now: at });
+    expect(meta.get(target, 'x')).toBe('1');
+    expect(target.all('SELECT id FROM events')).toHaveLength(3);
+  });
+
+  type Tables = Record<string, Row[]>;
+  type Mutation = [string, (d: { tables: Tables } & Record<string, unknown>) => void];
+  const card = (d: { tables: Tables }, i = 0) => d.tables.review_cards[i];
+  const mutations: Mutation[] = [
+    ['a dropped edition table', (d) => void delete d.tables.review_session],
+    ['a dropped legacy table', (d) => void delete d.tables.headnotes],
+    ['a table that is not a list', (d) => void ((d.tables as Record<string, unknown>).bookmarks = 'x')],
+    ['a row that is not an object', (d) => void (d.tables.bookmarks as unknown[]).push(7)],
+    ['a nested value', (d) => void (card(d).card_json = { configVersion: SCHEDULER_CONFIG_VERSION })],
+    ['a missing required column', (d) => void delete card(d).due_day],
+    ['an unknown column in an edition table', (d) => void (card(d).evil = 1)],
+    ['duplicate card ids', (d) => void d.tables.review_cards.push({ ...card(d), passage_id: 3 })],
+    ['two cards for one passage', (d) => void d.tables.review_cards.push({ ...card(d), card_id: 4 })],
+    ['an orphaned live card', (d) => void (card(d, 1).passage_id = 99)],
+    ['a live card reusing a deleted card id', (d) => void d.tables.review_cards.push({ ...card(d), card_id: 5, passage_id: 3 })],
+    ['a card id above the recorded high-water mark', (d) => void (d.tables.meta.find((r) => r.key === CARD_ID_HIGH_KEY)!.value = '1')],
+    ['a session pointing at a missing card', (d) => void (d.tables.review_session[0].ordered_ids = '[2,1,8]')],
+    ['a session whose current card is missing', (d) => void (d.tables.review_session[0].current_id = 8)],
+    ['a corrupt session queue', (d) => void (d.tables.review_session[0].ordered_ids = '[2,')],
+    ['a corrupt undo snapshot', (d) => void (d.tables.review_session[0].undo_json = '{nope')],
+    ['two session rows', (d) => void d.tables.review_session.push({ ...d.tables.review_session[0], id: 2 })],
+    ['history pointing at a missing event', (d) => void (d.tables.review_history[0].event_id = 99)],
+    ['history linking a missing event', (d) => void (d.tables.review_history[1].linked_event_id = 99)],
+    ['history sharing one event', (d) => void (d.tables.review_history[1].event_id = 2)],
+    ['an incompatible card model version', (d) => void (card(d).model_version = 'fsrs-6/old')],
+    ['a card body from another scheduler config', (d) => void (card(d).card_json = JSON.stringify({ configVersion: 'fsrs-6/old' }))],
+    ['a corrupt card body', (d) => void (card(d).card_json = '{nope')],
+    ['an incompatible scheduler config', (d) => void (d.schedulerConfigVersion = 'fsrs-6/old')],
+    ['a newer schema (unsafe downgrade)', (d) => void (d.schemaVersion = 99)],
+    ['an unknown format', (d) => void (d.formatVersion = 3)],
+  ];
+
+  it.each(mutations)('rejects %s before replacing anything', (_name, mutate) => {
+    const source = fresh();
+    seedEdition(source);
+    const dump = clone(buildDump(source, at)) as unknown as { tables: Tables } & Record<string, unknown>;
+    mutate(dump);
+
+    const target = fresh();
+    seedEdition(target);
+    target.run(`INSERT INTO passage_notes (book, chapter, verse_start, verse_end, text, created_at, updated_at) VALUES ('PSA', 1, 1, 1, 'Mine', 1, 1)`);
+    const before = contents(target);
+    expect(() => restoreDump(target, dump as unknown as BackupDump, { now: at })).toThrow();
+    expect(contents(target)).toEqual(before);
+  });
+
+  it('rejects corrupt JSON in a stored file, leaving the db alone', async () => {
+    const target = fresh();
+    seedEdition(target);
+    const before = contents(target);
+    const io = fakeIo();
+    io.files.set('file:///bad.json', '{"formatVersion":1,"encrypted":false,"payload":{"formatVersion":2,');
+    await expect(new Backup(target, fakeCrypto(), io).restoreFrom('file:///bad.json', undefined, at)).rejects.toThrow();
+    expect(contents(target)).toEqual(before);
+  });
+
+  it('rolls the whole restore back when a write fails part-way', () => {
+    const source = fresh();
+    seedEdition(source);
+    const dump = buildDump(source, at);
+    const target = fresh();
+    target.run(`INSERT INTO meta (key, value) VALUES ('mine', '1')`);
+    const before = contents(target);
+    const failing: SqlDb = {
+      ...target,
+      run(sql, params) {
+        if (/INSERT INTO passage_notes/.test(sql)) throw new Error('injected write failure');
+        target.run(sql, params);
+      },
+    };
+    expect(() => restoreDump(failing, dump, { now: at })).toThrow('injected write failure');
+    expect(contents(target)).toEqual(before);
+  });
+});
+
+describe('format 1 dumps (old files, pre-ladder files and the pre-edition snapshot)', () => {
+  /** A device that already runs the edition: only there does an old file get imported. */
+  function activated(): SqlDb {
+    const db = fresh();
+    meta.set(db, IMPORT_MARKER_KEY, JSON.stringify({ at: 1, day: "2026-12-01" }));
+    return db;
+  }
+
+  it("before activation, restores an old file without importing, so activation can still snapshot and import later", async () => {
+    const db = fresh();
+    db.run(`INSERT INTO bookmarks (book, chapter, verse_start, verse_end, created_at, updated_at) VALUES ('JHN', 1, 1, 1, 1, 1)`);
+    expect(reviewsInitialised(db)).toBe(false);
+    const file = v14FormatOne();
+    restoreDump(db, clone(file), { now: at });
+    expect(db.all("SELECT * FROM passages ORDER BY id")).toEqual(file.tables.passages);
+    for (const t of REVIEW_BACKUP_TABLES) expect(db.all(`SELECT * FROM ${t}`), t).toEqual([]);
+    expect(meta.get(db, IMPORT_MARKER_KEY)).toBeNull();
+    expect(meta.get(db, CARD_ID_HIGH_KEY)).toBeNull();
+    expect(reviewsInitialised(db)).toBe(false);
+
+    const io = fakeIo();
+    await new Backup(db, fakeCrypto(), io).writePreEditionSnapshot(at);
+    expect(JSON.parse(io.preEdition!.content).payload.tables.passages).toEqual(file.tables.passages);
+  });
+
+  it("after activation, an old file is imported in the same restore", () => {
+    const db = activated();
+    restoreDump(db, clone(v14FormatOne()), { now: at });
+    expect(db.all("SELECT passage_id FROM review_cards ORDER BY passage_id")).toEqual([{ passage_id: 4 }, { passage_id: 9 }]);
+    expect(JSON.parse(meta.get(db, IMPORT_MARKER_KEY)!)).toEqual({ at: NOW, day: TODAY });
+  });
+
+  it('restores a v14 file, importing each learned passage once as a legacy-due card', () => {
+    const db = fresh();
+    seedEdition(db); // everything here is replaced by the deliberate restore
+    const file = v14FormatOne();
+    restoreDump(db, clone(file), { now: at });
+
+    expect(db.all('SELECT * FROM passages ORDER BY id')).toEqual(file.tables.passages); // preserved verbatim
+    expect(db.all('SELECT * FROM events')).toEqual(file.tables.events); // no event added or changed
+    for (const t of ['review_history', 'review_session', 'bookmarks', 'passage_notes']) expect(db.all(`SELECT * FROM ${t}`), t).toEqual([]);
+
+    const cards = db.all<Row>('SELECT * FROM review_cards ORDER BY passage_id');
+    expect(cards.map((c) => c.passage_id)).toEqual([4, 9]); // the candidate stays unscheduled
+    expect(cards[0]).toMatchObject({
+      card_id: 1, revision: 0, mode: 'legacy', state: null, model_version: null, card_json: null, due_ms: null,
+      due_day: '2026-10-09', paused: 0, buried_until: null, cohort: 'imported', rung: 5, introduced_day: TODAY, // box 3 → rung 5
+      created_at: NOW, updated_at: NOW,
+    });
+    expect(cards[1]).toMatchObject({ card_id: 2, due_day: TODAY, rung: 6 }); // no due date → due today; stored rung wins
+    expect(JSON.parse(cards[1].legacy_json as string)).toEqual({
+      passage_id: 9, box: 5, due_date: null, rung: 6, effective_rung: 6, source: 'added', marked_at: 12,
+      promoted_at: 22, held_since: '2026-09-01', last_grade: 'held',
+    });
+    expect(reviewsInitialised(db)).toBe(true);
+    expect(nextReviewCardId(db)).toBe(3);
+  });
+
+  it('restores a pre-ladder file whose rung follows the effective rung of its box', () => {
+    const db = activated();
+    restoreDump(db, clone(preV12FormatOne()), { now: at });
+    expect(db.all('SELECT * FROM probes')).toEqual([]);
+    expect(db.get('SELECT rung, source FROM passages WHERE id = 2')).toEqual({ rung: null, source: null });
+    expect(db.all('SELECT passage_id, due_day, rung FROM review_cards')).toEqual([{ passage_id: 2, due_day: '2026-03-05', rung: 7 }]); // box 4 → rung 7
+  });
+
+  it('restoring the same old file twice gives the same cards', () => {
+    const db = activated();
+    restoreDump(db, clone(v14FormatOne()), { now: at });
+    const first = contents(db);
+    restoreDump(db, clone(v14FormatOne()), { now: at });
+    expect(contents(db)).toEqual(first);
+  });
+
+  it.each(['events', 'passages', 'meta', 'state'])('rejects an old file missing %s, which it always had', (table) => {
+    const db = fresh();
+    seedEdition(db);
+    const before = contents(db);
+    const file = clone(v14FormatOne());
+    delete file.tables[table];
+    expect(() => restoreDump(db, file, { now: at })).toThrow();
+    expect(contents(db)).toEqual(before);
+  });
+
+  it('emits the legacy shape on request, readable by the v14 release and by this one', () => {
+    const db = fresh();
+    db.run(
+      `INSERT INTO passages (id, book, chapter, verse_start, verse_end, marked_at, promoted_at, box, due_date, rung, source)
+       VALUES (1, 'JHN', 3, 16, 17, 1, 2, 4, '2026-12-20', 5, NULL)`,
+    );
+    meta.set(db, 'trial_seed', '42');
+    const dump = buildDump(db, at, { format: 1 });
+    expect(Object.keys(dump)).toEqual(['formatVersion', 'exportedAt', 'tables']);
+    expect(dump.formatVersion).toBe(1);
+    expect(Object.keys(dump.tables)).toEqual([...LEGACY_BACKUP_TABLES]);
+
+    const release = v14Db();
+    releaseRestore(release, clone(dump));
+    expect(release.all('SELECT * FROM passages')).toEqual(db.all('SELECT * FROM passages'));
+
+    const edition = activated();
+    restoreDump(edition, clone(dump), { now: at });
+    expect(edition.all('SELECT passage_id, due_day, rung FROM review_cards')).toEqual([{ passage_id: 1, due_day: '2026-12-20', rung: 5 }]);
+  });
+});
+
+describe('importLegacy (the caller owns the transaction)', () => {
+  function promoted(db: SqlDb) {
+    db.run(
+      `INSERT INTO passages (id, book, chapter, verse_start, verse_end, marked_at, promoted_at, box, due_date)
+       VALUES (1, 'JHN', 3, 16, 17, 1, 2, 2, '2026-12-02'), (2, 'JHN', 3, 1, 3, 1, NULL, 1, NULL), (8, 'ROM', 8, 1, 1, 1, 2, 1, NULL)`,
+    );
+  }
+
+  it('is idempotent, keeps candidates unscheduled and writes its marker once', () => {
+    const db = fresh();
+    promoted(db);
+    let first: ReturnType<typeof importLegacy> | undefined;
+    db.tx(() => void (first = importLegacy(db, { now: NOW, today: TODAY })));
+    expect(first).toEqual({ imported: [{ cardId: 1, passageId: 1 }, { cardId: 2, passageId: 8 }], existing: 0 });
+    const marker = meta.get(db, IMPORT_MARKER_KEY);
+    expect(JSON.parse(marker!)).toEqual({ at: NOW, day: TODAY });
+
+    let second: ReturnType<typeof importLegacy> | undefined;
+    db.tx(() => void (second = importLegacy(db, { now: NOW + 1, today: '2099-01-01' })));
+    expect(second).toEqual({ imported: [], existing: 2 });
+    expect(meta.get(db, IMPORT_MARKER_KEY)).toBe(marker);
+    expect(db.all('SELECT passage_id FROM review_cards ORDER BY card_id')).toEqual([{ passage_id: 1 }, { passage_id: 8 }]);
+  });
+
+  it('infers no ratings, adds no repetitions and never touches events or passages', () => {
+    const db = fresh();
+    promoted(db);
+    db.run(`INSERT INTO events (ts, tz_offset, local_date, type, build_sha) VALUES (1, 0, '2026-12-01', 'recall_graded', 's')`);
+    const passages = JSON.stringify(db.all('SELECT * FROM passages'));
+    const events = JSON.stringify(db.all('SELECT * FROM events'));
+    db.tx(() => void importLegacy(db, { now: NOW, today: TODAY }));
+    expect(db.all('SELECT * FROM review_history')).toEqual([]);
+    expect(JSON.stringify(db.all('SELECT * FROM passages'))).toBe(passages);
+    expect(JSON.stringify(db.all('SELECT * FROM events'))).toBe(events);
+  });
+
+  it('allocates above tombstones and skips passages that already have a card', () => {
+    const db = fresh();
+    promoted(db);
+    db.run(`INSERT INTO review_history (card_id, action, clock_ms, day) VALUES (40, 'deleted', 1, '2026-12-01')`);
+    db.run(
+      `INSERT INTO review_cards (card_id, passage_id, mode, due_day, introduced_day, cohort, created_at, updated_at)
+       VALUES (12, 1, 'fsrs', '2026-12-05', '2026-12-01', 'new', 1, 1)`,
+    );
+    db.tx(() => void importLegacy(db, { now: NOW, today: TODAY }));
+    expect(db.all('SELECT card_id, passage_id, cohort FROM review_cards ORDER BY card_id')).toEqual([
+      { card_id: 12, passage_id: 1, cohort: 'new' },
+      { card_id: 41, passage_id: 8, cohort: 'imported' },
+    ]);
+    expect(meta.get(db, CARD_ID_HIGH_KEY)).toBe('41');
+  });
+
+  it('rejects an invalid clock rather than guessing a day', () => {
+    const db = fresh();
+    expect(() => importLegacy(db, { now: Number.NaN, today: TODAY })).toThrow();
+    expect(() => importLegacy(db, { now: NOW, today: '12/01/2026' })).toThrow();
+  });
+
+  it('treats a v2 snapshot made before activation as uninitialised', () => {
+    const source = fresh();
+    promoted(source);
+    const target = fresh();
+    restoreDump(target, buildDump(source, at), { now: at });
+    expect(target.all('SELECT * FROM review_cards')).toEqual([]);
+    expect(reviewsInitialised(target)).toBe(false);
+    target.tx(() => void importLegacy(target, { now: NOW, today: TODAY }));
+    expect(reviewsInitialised(target)).toBe(true);
+  });
+});
+
+describe('the pre-edition snapshot (release safety)', () => {
+  function legacyDb(): SqlDb {
+    const db = fresh();
+    db.run(
+      `INSERT INTO passages (id, book, chapter, verse_start, verse_end, marked_at, promoted_at, box, due_date, rung)
+       VALUES (1, 'JHN', 3, 16, 17, 1, 2, 3, '2026-12-19', 4), (2, 'JHN', 3, 1, 3, 1, NULL, 1, NULL, NULL)`,
+    );
+    db.run(`INSERT INTO events (ts, tz_offset, local_date, type, build_sha) VALUES (1, 0, '2026-12-01', 'seal', 's')`);
+    meta.set(db, 'trial_seed', '42');
+    return db;
+  }
+
+  it('writes a format-1 dump to its own slot and resolves only once the write completes', async () => {
+    const db = legacyDb();
+    const io = fakeIo();
+    let finish: () => void = () => {};
+    const written: string[] = [];
+    io.writePreEditionSnapshot = (content, info) =>
+      new Promise<void>((resolve) => {
+        finish = () => {
+          io.preEdition = { content, ...info };
+          written.push(content);
+          resolve();
+        };
+      });
+    let settled = false;
+    const pending = new Backup(db, fakeCrypto(), io).writePreEditionSnapshot(at).then(() => {
+      settled = true;
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(settled).toBe(false);
+    finish();
+    await pending;
+    expect(settled).toBe(true);
+
+    const stored = JSON.parse(written[0]);
+    expect(stored).toMatchObject({ formatVersion: 1, encrypted: false });
+    expect(stored.payload.formatVersion).toBe(1);
+    expect(Object.keys(stored.payload.tables)).toEqual([...LEGACY_BACKUP_TABLES]);
+    expect(io.preEdition!.exportedAt).toBe(NOW);
+    expect(io.current).toBeNull(); // the weekly slots are not involved
+  });
+
+  it('honours the encryption setting exactly as recovery snapshots do', async () => {
+    const db = legacyDb();
+    const io = fakeIo();
+    const backup = new Backup(db, fakeCrypto(), io);
+    await backup.enableEncryption('pass');
+    await backup.writePreEditionSnapshot(at);
+    expect(io.preEdition!.encrypted).toBe(true);
+    expect(JSON.parse(io.preEdition!.content).encrypted).toBe(true);
+
+    io.secrets.clear(); // encryption on, passphrase gone: refuse rather than write plain text
+    const before = io.preEdition;
+    await expect(backup.writePreEditionSnapshot(at)).rejects.toThrow(/passphrase/);
+    expect(io.preEdition).toBe(before);
+  });
+
+  it('is never touched by current→previous rotation', async () => {
+    const db = legacyDb();
+    const io = fakeIo();
+    const backup = new Backup(db, fakeCrypto(), io);
+    await backup.writePreEditionSnapshot(() => 1);
+    const original = io.preEdition;
+    for (const t of [2, 3, 4]) await backup.retrySnapshot(() => t);
+    expect(io.preEdition).toBe(original);
+    expect((await backup.listRecoverySnapshots()).map((s) => [s.handle.slot, s.exportedAt])).toEqual([
+      ['current', 4],
+      ['previous', 3],
+      ['pre-edition', 1],
+    ]);
+  });
+
+  it('round-trips through restore here and through the v14 release', async () => {
+    const source = legacyDb();
+    const io = fakeIo();
+    const backup = new Backup(source, fakeCrypto(), io);
+    await backup.enableEncryption('pass');
+    await backup.writePreEditionSnapshot(at);
+
+    const target = fresh();
+    seedEdition(target);
+    await new Backup(target, fakeCrypto(), io).restoreRecoverySnapshot({ slot: 'pre-edition' }, 'pass', at);
+    expect(target.all('SELECT * FROM passages')).toEqual(source.all('SELECT * FROM passages'));
+    expect(target.all('SELECT * FROM events')).toEqual(source.all('SELECT * FROM events'));
+    expect(target.all('SELECT passage_id, due_day, rung, cohort FROM review_cards')).toEqual([
+      { passage_id: 1, due_day: '2026-12-19', rung: 4, cohort: 'imported' },
+    ]);
+    expect(target.all('SELECT * FROM bookmarks')).toEqual([]);
+
+    const stored = JSON.parse(io.preEdition!.content);
+    const plain = JSON.parse(await decryptPayload(fakeCrypto(), 'pass', stored.payload));
+    const release = v14Db();
+    releaseRestore(release, plain);
+    expect(release.all('SELECT * FROM passages')).toEqual(source.all('SELECT * FROM passages'));
+  });
+
+  it('is write-once: a second write is refused and the first is kept', async () => {
+    const db = legacyDb();
+    const io = fakeIo();
+    const backup = new Backup(db, fakeCrypto(), io);
+    await backup.writePreEditionSnapshot(() => 1);
+    const original = io.preEdition;
+    await expect(backup.writePreEditionSnapshot(() => 2)).rejects.toThrow(/already exists/);
+    expect(io.preEdition).toBe(original);
+  });
+
+  it('refuses once the edition is active, keeping the original snapshot', async () => {
+    const db = legacyDb();
+    const io = fakeIo();
+    const backup = new Backup(db, fakeCrypto(), io);
+    await backup.writePreEditionSnapshot(() => 1);
+    const original = io.preEdition;
+    db.tx(() => void importLegacy(db, { now: NOW, today: TODAY }));
+    await expect(backup.writePreEditionSnapshot(at)).rejects.toThrow(/already active/);
+    expect(io.preEdition).toBe(original);
+  });
+
+  it('a failed write rejects and is not counted as a weekly snapshot', async () => {
+    const db = legacyDb();
+    const io = fakeIo();
+    io.writePreEditionSnapshot = async () => {
+      throw new Error('disk full');
+    };
+    const backup = new Backup(db, fakeCrypto(), io);
+    await expect(backup.writePreEditionSnapshot(at)).rejects.toThrow('disk full');
+    expect(backup.snapshotLastOkAt()).toBeNull();
+    expect(io.preEdition).toBeNull();
   });
 });

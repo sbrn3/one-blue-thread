@@ -26,6 +26,10 @@ export type EventType =
   | 'recall_shown'
   | 'recall_graded' // held | partial | lost. Consequence-free.
   | 'recall_skipped' // one tap. Never penalised, never blocks the seal.
+  | 'recall_undone' // the last answer taken back; review_history keeps a compensating row linked to it
+  | 'recall_paused' // a card held out of the queue until resumed
+  | 'recall_resumed' // a paused card back in the queue
+  | 'recall_buried' // a card set aside until the next logical day
   | 'probe_fired' // E9 — yesterday's chapter, randomized daily p=0.6
   | 'probe_graded' // held | partial | lost | skipped. Consequence-free, same as recall.
   | 'handoff_offered' // day 14 / dormancy. Offer shown.
@@ -110,4 +114,77 @@ export interface Passage {
   held_since: string | null; // first entry to box 5 → drives the 60d metric
   rung: number | null; // cloze ladder step 1–7; NULL = derive from box
   source: 'added' | null; // NULL = marked while reading; 'added' = the library's picker
+}
+
+// v15 — the edition's review store (src/log/schema.ts V15). Not events: these
+// rows are mutable state and their history, written by the memory module.
+
+/** 'legacy' keeps the Leitner appointment until the first real rating; 'fsrs' carries a scheduler card. */
+export type ReviewMode = 'legacy' | 'fsrs';
+/** 'imported' came from a learned passage at activation or a format-1 restore; 'new' was introduced since. */
+export type ReviewCohort = 'imported' | 'new';
+/** 'deleted' is the tombstone: it outlives the card and keeps its id from being reused. */
+export type ReviewAction = 'rated' | 'undone' | 'paused' | 'resumed' | 'buried' | 'edited' | 'reset' | 'deleted';
+
+export interface ReviewCardRow {
+  card_id: number;
+  passage_id: number;
+  revision: number;
+  mode: ReviewMode;
+  state: number | null; // FSRS state of card_json; NULL while legacy
+  model_version: string | null; // SCHEDULER_CONFIG_VERSION the card was built under
+  card_json: string | null; // a StoredCard
+  due_ms: number | null;
+  due_day: string; // logical date
+  paused: number;
+  buried_until: string | null; // logical date the card is eligible again
+  introduced_day: string;
+  cohort: ReviewCohort;
+  rung: number | null;
+  legacy_json: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ReviewHistoryRow {
+  id: number;
+  event_id: number | null;
+  card_id: number;
+  action: ReviewAction;
+  linked_event_id: number | null;
+  rating: 'again' | 'hard' | 'good' | 'easy' | null; // the exact rating given
+  clock_ms: number;
+  day: string;
+  revlog_json: string | null; // a StoredRevlog
+  before_json: string | null;
+  after_json: string | null;
+  config_version: string | null;
+}
+
+export interface ReviewSessionRow {
+  id: 1;
+  version: number;
+  day: string;
+  ordered_ids: string; // JSON number[] of card ids
+  current_id: number | null;
+  current_revision: number | null;
+  side: string | null;
+  source: string | null;
+  undo_json: string | null;
+  admissions_json: string | null;
+  updated_at: number;
+}
+
+export interface BookmarkRow {
+  id: number;
+  book: string;
+  chapter: number;
+  verse_start: number;
+  verse_end: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PassageNoteRow extends BookmarkRow {
+  text: string;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BACKUP_TABLES } from '../src/backup/dump';
 import { Log, meta } from '../src/log/log';
 import { migrate, schemaVersion } from '../src/log/schema';
+import { nextReviewCardId } from '../src/memory/importLegacy';
 import type { ResetEnv } from '../src/reset/perform';
 import { performReset } from '../src/reset/perform';
 import { RESET_TABLES, resetToFirstRun } from '../src/reset/index';
@@ -22,6 +23,22 @@ function seed(db: ReturnType<typeof openTestDb>) {
     `INSERT INTO chapter_cache (translation, book, chapter, verses_json, fetched_at) VALUES ('niv', 'JHN', 3, '[]', 1)`,
   );
   db.run(`INSERT INTO error_log (ts, message) VALUES (1, 'boom')`);
+}
+
+const REVIEW_TABLES = ['review_cards', 'review_history', 'review_session', 'bookmarks', 'passage_notes'] as const;
+
+function seedReview(db: ReturnType<typeof openTestDb>) {
+  db.run(`INSERT INTO passages (id, book, chapter, verse_start, verse_end, marked_at, promoted_at, box) VALUES (90, 'JHN', 1, 1, 5, 1, 2, 1)`);
+  db.run(
+    `INSERT INTO review_cards (card_id, passage_id, mode, due_day, introduced_day, cohort, created_at, updated_at)
+     VALUES (1, 90, 'legacy', '2026-01-01', '2026-01-01', 'imported', 1, 1)`,
+  );
+  db.run(`INSERT INTO review_history (card_id, action, rating, clock_ms, day) VALUES (1, 'rated', 'good', 2, '2026-01-01')`);
+  // Orphaned history: the card it belonged to was deleted long ago.
+  db.run(`INSERT INTO review_history (card_id, action, clock_ms, day) VALUES (44, 'deleted', 3, '2026-01-01')`);
+  db.run(`INSERT INTO review_session (id, version, day, ordered_ids, updated_at) VALUES (1, 1, '2026-01-01', '[1]', 4)`);
+  db.run(`INSERT INTO bookmarks (book, chapter, verse_start, verse_end, created_at, updated_at) VALUES ('JHN', 1, 1, 5, 5, 5)`);
+  db.run(`INSERT INTO passage_notes (book, chapter, verse_start, verse_end, text, created_at, updated_at) VALUES ('JHN', 1, 1, 1, 'Word', 6, 6)`);
 }
 
 describe('resetToFirstRun', () => {
@@ -57,6 +74,36 @@ describe('resetToFirstRun', () => {
     resetToFirstRun(db);
 
     expect(meta.get(db, 'onboarded')).toBeNull();
+  });
+
+  it('wipes every review and library table, orphaned history included, and a retry is harmless', () => {
+    const db = openTestDb();
+    migrate(db);
+    seed(db);
+    seedReview(db);
+    for (const t of REVIEW_TABLES) expect(db.all(`SELECT * FROM ${t}`).length, t).toBeGreaterThan(0);
+
+    resetToFirstRun(db);
+    for (const t of REVIEW_TABLES) expect(db.all(`SELECT * FROM ${t}`), `${t} should be empty`).toHaveLength(0);
+
+    // Retry: a second wipe of an already-clean db succeeds and keeps the schema.
+    const version = schemaVersion(db);
+    resetToFirstRun(db);
+    expect(schemaVersion(db)).toBe(version);
+    for (const t of REVIEW_TABLES) {
+      expect(RESET_TABLES).toContain(t);
+      expect(db.all(`PRAGMA table_info(${t})`).length, `${t} keeps its schema`).toBeGreaterThan(0);
+    }
+
+    // A whole reset is a fresh start: card ids begin again from 1.
+    expect(nextReviewCardId(db)).toBe(1);
+  });
+
+  it('before the wipe, card ids stay above orphaned history', () => {
+    const db = openTestDb();
+    migrate(db);
+    seedReview(db);
+    expect(nextReviewCardId(db)).toBe(45);
   });
 
   it('wipes at least everything a backup would carry, plus the caches a backup omits', () => {

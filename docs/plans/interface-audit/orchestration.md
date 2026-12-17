@@ -18,7 +18,11 @@ Nothing in between, unless a halt needs a product or data decision that only the
 
 ## Release safety (replaces the owner's merge approval)
 
-- **S06 adds a pre-migration snapshot.** Before V15 runs on an existing database, the app writes a recovery snapshot through the existing `src/backup` recovery slots, and refuses to migrate if that write fails. This is tested in `test/backup.test.ts`. A bad release is then recoverable from the phone itself.
+- **There is a pre-activation snapshot.** V15 is purely additive. The point of no return is S09's `activateReviews`, which runs before the first FSRS write. So that's where the safety net goes, not inside the synchronous `openDb()` migration.
+  - S06 adds a format-1 dump option, restorable by the current release as well, and a third recovery slot, `pre-edition`, that rotation never touches.
+  - S09 writes that snapshot immediately before activation, honouring the existing encryption setting, and doesn't activate if the write fails. Memory then shows its scoped retry, and Read keeps working.
+  - S15 lists the `pre-edition` slot in recovery.
+  - The snapshot is tested in `test/backup.test.ts` and `test/reviewStore.test.ts`. A bad release is then recoverable from the phone itself.
 - **No partial cutover reaches `main`.** The single PR merges only after S17's full gates and the final audit pass.
 - **Merge is blocked on red.** Any failing Android CI, the export smoke test or the Hermes smoke test blocks the merge. A blocked merge is reported to the owner rather than worked around.
 
