@@ -1,0 +1,214 @@
+import { logicalToday } from '../log/time';
+
+// interface-audit S10 — the edition's routes, as a pure reducer (mockup
+// `pane`/`push`/`home`/`back`/`sheet`/`changeTab`). Read, Memory and Library
+// each keep their own stack while another shows. Over them sit at most one
+// contextual sheet and the focused review. Frames hold ids and keys only,
+// never snapshots: each render re-reads its source. EditionRoot owns the
+// state; Memory's own pages (Browse, a card, the picker) stay inside Memory
+// and get hardware Back before this reducer does.
+
+export type Tab = 'read' | 'memory' | 'library';
+export type RouteKey = Tab | 'book';
+
+export interface Frame {
+  key: RouteKey;
+  /** What the page shows, by id (a book id). */
+  id?: string;
+  /** The scroll anchor key the page was left at, restored on return. */
+  anchor?: string;
+}
+
+/** The one contextual sheet: a recorded chapter, by its seal's local_date. */
+export interface ContextSheet {
+  key: 'chapter';
+  id: string;
+  /** Focus key of the control that opened it. */
+  caller: string;
+}
+
+export interface NavState {
+  tab: Tab;
+  stacks: Record<Tab, Frame[]>;
+  /** The tab each tab was entered from; Back at a root returns there. */
+  callers: Record<Tab, Tab | null>;
+  sheet: ContextSheet | null;
+  /** The focused review over Memory: no ribbon, nothing behind it reachable. */
+  review: { caller: Tab } | null;
+  /** A draft that a route change would lose. */
+  dirty: boolean;
+  /** A dirty exit was asked for and is waiting on the reader. */
+  confirm: 'discard' | null;
+  /**
+   * Where screen-reader focus goes after this transition: 'heading' for a new
+   * page, 'pane:<tab>' for a tab, or the focus key of the control to return to.
+   */
+  focus: string | null;
+  /** The logical day (4 AM boundary) the routes belong to. */
+  day: string;
+  /** Bumped by a day change: work started before it never routes. */
+  generation: number;
+}
+
+export type NavAction =
+  | { type: 'tab'; tab: Tab }
+  | { type: 'push'; frame: Frame; generation: number }
+  | { type: 'sheet'; sheet: Omit<ContextSheet, 'caller'>; caller: string; generation: number }
+  | { type: 'dismiss' }
+  | { type: 'review'; open: boolean }
+  | { type: 'anchor'; anchor: string }
+  | { type: 'dirty'; dirty: boolean }
+  | { type: 'discard' }
+  | { type: 'stay' }
+  | { type: 'day'; day: string }
+  | { type: 'back' };
+
+const root = (tab: Tab): Frame[] => [{ key: tab }];
+
+export function initialNav(day: string): NavState {
+  return {
+    tab: 'read',
+    stacks: { read: root('read'), memory: root('memory'), library: root('library') },
+    callers: { read: null, memory: null, library: null },
+    sheet: null,
+    review: null,
+    dirty: false,
+    confirm: null,
+    focus: null,
+    day,
+    generation: 0,
+  };
+}
+
+function withStack(s: NavState, stack: Frame[]): NavState {
+  return { ...s, stacks: { ...s.stacks, [s.tab]: stack } };
+}
+
+/**
+ * Hardware or on-screen Back. A dirty draft asks first. Then the review
+ * closes, then the contextual sheet, then the top page pops, then the tab
+ * returns to its caller. At Read's root with no caller it is not handled, and
+ * the system takes it.
+ */
+export function onBack(s: NavState): { state: NavState; handled: boolean } {
+  if (s.dirty) return { state: { ...s, confirm: 'discard' }, handled: true };
+  return pop(s);
+}
+
+function pop(s: NavState): { state: NavState; handled: boolean } {
+  if (s.review) return { state: { ...s, review: null, focus: `${s.review.caller}:review` }, handled: true };
+  if (s.sheet) return { state: { ...s, sheet: null, focus: s.sheet.caller }, handled: true };
+  const stack = s.stacks[s.tab];
+  if (stack.length > 1) {
+    const top = stack[stack.length - 1];
+    const below = stack[stack.length - 2];
+    return {
+      state: { ...withStack(s, stack.slice(0, -1)), focus: below.anchor ?? (top.id ? `${top.key}:${top.id}` : 'heading') },
+      handled: true,
+    };
+  }
+  const caller = s.callers[s.tab];
+  if (caller && caller !== s.tab) {
+    return {
+      state: { ...s, callers: { ...s.callers, [s.tab]: null }, tab: caller, focus: `pane:${caller}` },
+      handled: true,
+    };
+  }
+  return { state: s, handled: false };
+}
+
+export function reduceRoute(s: NavState, a: NavAction): NavState {
+  switch (a.type) {
+    case 'tab': {
+      if (s.review) return s; // the focused review has no ribbon
+      if (a.tab === s.tab) {
+        // The selected tab again: back to its root (mockup `home`).
+        if (s.dirty) return { ...s, confirm: 'discard' };
+        return { ...withStack(s, root(a.tab)), sheet: null, focus: `pane:${a.tab}` };
+      }
+      if (s.dirty) return { ...s, confirm: 'discard' };
+      return {
+        ...s,
+        tab: a.tab,
+        sheet: null,
+        callers: { ...s.callers, [a.tab]: s.tab },
+        focus: `pane:${a.tab}`,
+      };
+    }
+    case 'push':
+      if (a.generation !== s.generation || s.dirty) return s;
+      return { ...withStack(s, [...s.stacks[s.tab], a.frame]), sheet: null, focus: 'heading' };
+    case 'sheet':
+      if (a.generation !== s.generation || s.dirty) return s;
+      return { ...s, sheet: { ...a.sheet, caller: a.caller }, focus: 'heading' };
+    case 'dismiss':
+      if (!s.sheet || s.dirty) return s;
+      return { ...s, sheet: null, focus: s.sheet.caller };
+    case 'review':
+      if (a.open) return s.review ? s : { ...s, review: { caller: s.tab }, focus: 'heading' };
+      return s.review ? { ...s, review: null, focus: `${s.review.caller}:review` } : s;
+    case 'anchor': {
+      const stack = s.stacks[s.tab];
+      const top = stack[stack.length - 1];
+      if (top.anchor === a.anchor) return s;
+      return withStack(s, [...stack.slice(0, -1), { ...top, anchor: a.anchor }]);
+    }
+    case 'dirty':
+      return s.dirty === a.dirty ? s : { ...s, dirty: a.dirty, confirm: a.dirty ? s.confirm : null };
+    case 'discard':
+      return pop({ ...s, dirty: false, confirm: null }).state;
+    case 'stay':
+      return s.confirm === null ? s : { ...s, confirm: null };
+    case 'day':
+      // Reported by the foreground and the 4 AM timer alike: the second is a no-op.
+      if (a.day === s.day) return s;
+      // A new generation, so nothing started on the old day can route. Pages,
+      // the sheet and any dirty draft stay: they hold ids, not the day.
+      return { ...s, day: a.day, generation: s.generation + 1 };
+    case 'back':
+      return onBack(s).state;
+  }
+}
+
+/** Cards due now, exactly as Memory's overview counts them. */
+export function dueTotal(counts: { new: number; learning: number; review: number }): number {
+  return counts.new + counts.learning + counts.review;
+}
+
+/**
+ * The Memory tab's badge: the due count once reviews are ready, else nothing.
+ * Never a zero, and never a number Memory itself would not show.
+ */
+export function dueBadge(
+  status: 'pending' | 'ready' | 'failed',
+  counts: { new: number; learning: number; review: number },
+): number | undefined {
+  if (status !== 'ready') return undefined;
+  const n = dueTotal(counts);
+  return n > 0 ? n : undefined;
+}
+
+/**
+ * Notices the logical day changing (foreground, a live 4 AM transition) and
+ * runs `onChange` once per new day, however many callers check.
+ */
+export function createDayWatch(
+  initial: string,
+  onChange: (day: string, previous: string) => void,
+  today: () => string = logicalToday,
+) {
+  let current = initial;
+  return {
+    get day() {
+      return current;
+    },
+    check(): string | null {
+      const next = today();
+      if (next === current) return null;
+      const previous = current;
+      current = next;
+      onChange(next, previous);
+      return next;
+    },
+  };
+}

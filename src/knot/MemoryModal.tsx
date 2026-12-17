@@ -1,5 +1,4 @@
-import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Sheet } from '../ui/Sheet';
+import { type MutableRefObject, type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EarlyReview, RecallZone } from '../flow/RecallZone';
@@ -11,23 +10,31 @@ import { intervalLabel, presentation } from '../memory/reviewPolicy';
 import type { ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/reviewStore';
 import type { ReviewsGate, ReviewsStatus } from '../services';
 import { useMemoryEpoch } from '../state/memoryEpoch';
+import { dueTotal } from '../state/navigation';
 import { bookName } from '../text/canon';
 import type { TextProvider, Verse } from '../text/provider';
 import { ActionButton, ChoiceChip, RuledRow } from '../ui/controls';
+import { focusOn } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 import { PassagePicker, type PickerMode } from './PassagePicker';
 
-interface MemoryModalProps {
-  visible: boolean;
+interface MemoryTabProps {
+  /** The Memory tab is showing. It stays mounted while another tab shows, and keeps its place. */
+  active: boolean;
   memory: Memory;
   /** The one writer of review cards (interface-audit S09). */
   store: ReviewStore;
   /** Activation state and its retry: nothing here writes until it is ready. */
   reviews: ReviewsGate;
   text: TextProvider;
-  /** Kept for the host's signature; actions read the logical day when they happen. */
-  today?: string;
+  /** Back at the overview: return to the tab that opened Memory. */
   onClose: () => void;
+  /** Filled with this tab's Back: true when it stepped back a page, false at the overview. */
+  backRef: MutableRefObject<(() => boolean) | null>;
+  /** The focused review (or an early review) opened or closed: its host hides the ribbon. */
+  onFocusedChange: (focused: boolean) => void;
+  /** Bumped when the selected Memory tab is pressed again: return to the overview. */
+  homeSignal: number;
 }
 
 // Screens hold ids only, never passage snapshots: each render re-reads.
@@ -108,6 +115,8 @@ export interface MemoryHomeProps {
   onBuried?: () => void;
   now: number;
   headingRef?: Ref<Text>;
+  /** Review now, so leaving the reviewer returns focus to it. */
+  reviewRef?: Ref<View>;
 }
 
 /** Shown before any early review starts. */
@@ -118,8 +127,7 @@ export const EARLY_CONSEQUENCE =
  * The Memory overview (interface-audit S09; mockup `memory`): what is due,
  * by kind, with Review now, then Browse, Saved for later and Add. First use,
  * a learning break, caught up, all paused, getting ready and a failed setup
- * each say so in words. Hosted by MemoryModal under the knot until S10 gives
- * it a tab of its own.
+ * each say so in words. The root of the Memory tab (interface-audit S10).
  */
 export function MemoryHome({
   snapshot,
@@ -139,9 +147,10 @@ export function MemoryHome({
   onBuried,
   now,
   headingRef,
+  reviewRef,
 }: MemoryHomeProps) {
   const ready = status.kind === 'ready';
-  const due = snapshot.counts.new + snapshot.counts.learning + snapshot.counts.review;
+  const due = dueTotal(snapshot.counts);
   // Nothing is reviewed until setup finishes; say how much is waiting for it.
   const waiting =
     learningCount === 0
@@ -168,7 +177,7 @@ export function MemoryHome({
           but the passphrase isn&apos;t available on this device, so nothing has changed yet. Set or confirm your backup
           passphrase in Settings, under Safekeeping, then try again. Reading works as before. {waiting}
         </Text>
-        <ActionButton label="Close" variant="reversed" onPress={onClose} />
+        <ActionButton label="Back" variant="reversed" onPress={onClose} />
         <ActionButton label="Try again" variant="reversed" onPress={onRetry} />
       </>
     );
@@ -200,7 +209,7 @@ export function MemoryHome({
             <Text style={styles.countNumber}>{snapshot.counts.review}</Text> Review
           </Text>
         </View>
-        <ActionButton label={resume ? 'Resume review' : 'Review now'} variant="reversed" onPress={onReview} />
+        <ActionButton ref={reviewRef} label={resume ? 'Resume review' : 'Review now'} variant="reversed" onPress={onReview} />
       </>
     );
   } else if (snapshot.status === 'empty') {
@@ -245,8 +254,8 @@ export function MemoryHome({
         <Text ref={headingRef} style={styles.bigTitle} accessibilityRole="header">
           Memory
         </Text>
-        <Pressable style={styles.headerBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
-          <Text style={styles.headerBtnText}>Close</Text>
+        <Pressable style={styles.headerBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel="Back">
+          <Text style={styles.headerBtnText}>‹ Back</Text>
         </Pressable>
       </View>
 
@@ -296,11 +305,12 @@ export function MemoryHome({
 /**
  * The memory library (docs/plans/recall-settings, reworked in interface-audit
  * S09): the Memory overview, Browse, Saved for later, a page per passage, the
- * picker and the focused reviewer. One Sheet; every screen lives inside it
- * (test/ui-contracts.test.ts). Review goes only through the review store:
+ * picker and the focused reviewer. Since interface-audit S10 it is the Memory
+ * tab: a page, never a modal, and every screen lives inside it
+ * (test/ui-contracts.test.ts). EditionRoot hands it hardware Back first. Review goes only through the review store:
  * nothing here grades, and every library change is announced once.
  */
-export function MemoryModal({ visible, memory, store, reviews, text, onClose }: MemoryModalProps) {
+export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal }: MemoryTabProps) {
   const insets = useSafeAreaInsets();
   const epoch = useMemoryEpoch((s) => s.epoch);
   const bump = useMemoryEpoch((s) => s.bump);
@@ -314,12 +324,16 @@ export function MemoryModal({ visible, memory, store, reviews, text, onClose }: 
   const [pageText, setPageText] = useState<{ key: string; text: string | null; failed: boolean } | null>(null);
   const chapters = useRef(new Map<string, Verse[]>());
   const headingRef = useRef<Text>(null);
+  const reviewRef = useRef<View>(null);
+  // Leaving the reviewer puts focus back on Review now, not the heading.
+  const fromReview = useRef(false);
   const pickerBack = useRef<(() => void) | null>(null);
   const ready = reviews.status.kind === 'ready';
 
-  const snapshot = useMemo(() => store.peek(), [store, visible, tick, epoch, reviews.status, now]); // eslint-disable-line react-hooks/exhaustive-deps
-  const entries = useMemo(() => (visible ? memory.browse({ now }) : []), [visible, memory, tick, epoch, now]); // eslint-disable-line react-hooks/exhaustive-deps
-  const later = useMemo(() => (visible ? memory.later() : []), [visible, memory, tick, epoch]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Re-read on each return to the tab, after every commit and as time passes.
+  const snapshot = useMemo(() => store.peek(), [store, active, tick, epoch, reviews.status, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const entries = useMemo(() => memory.browse({ now }), [active, memory, tick, epoch, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const later = useMemo(() => memory.later(), [active, memory, tick, epoch]); // eslint-disable-line react-hooks/exhaustive-deps
   const batchSize = useMemo(() => memory.suggestedBatchSize(), [memory, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The learning step that returns soonest, for the waiting state's early offer.
@@ -346,24 +360,49 @@ export function MemoryModal({ visible, memory, store, reviews, text, onClose }: 
     setScreen(next);
   }, []);
 
-  // Each visit starts on the overview.
+  // Leaving the reviewer: the store keeps the card, side and queue (RecallZone
+  // calls exit), and focus returns to Review now.
+  const leaveReview = useCallback(() => {
+    fromReview.current = true;
+    go({ kind: 'home' });
+  }, [go]);
+
+  // The selected Memory tab pressed again returns to the overview, saving a review first.
+  const lastHome = useRef(homeSignal);
   useEffect(() => {
-    if (visible) go({ kind: 'home' });
-  }, [visible, go]);
+    if (lastHome.current === homeSignal) return;
+    lastHome.current = homeSignal;
+    if (screen.kind === 'review') store.exit();
+    go({ kind: 'home' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeSignal]);
+
+  // The host hides the ribbon over the focused reviewer.
+  const focused = screen.kind === 'review' || screen.kind === 'early';
+  useEffect(() => {
+    onFocusedChange(focused);
+  }, [focused, onFocusedChange]);
 
   // A learning break counts down; nothing here touches a card.
   useEffect(() => {
-    if (!visible || screen.kind === 'review') return;
+    if (!active || screen.kind === 'review') return;
     const t = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(t);
-  }, [visible, screen.kind]);
+  }, [active, screen.kind]);
 
-  // Move screen-reader focus to the new screen's heading.
+  // Move screen-reader focus to the new screen's heading, or back to Review now.
   useEffect(() => {
-    if (!visible) return;
+    if (!active) return;
+    if (fromReview.current && screen.kind === 'home') {
+      fromReview.current = false;
+      if (reviewRef.current) {
+        focusOn(reviewRef);
+        return;
+      }
+    }
     const handle = headingRef.current ? findNodeHandle(headingRef.current) : null;
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
-  }, [screen.kind, visible]);
+  }, [screen.kind, active]);
 
   // One fetch per chapter for the session; the lists never load text.
   const chapterText = useCallback(
@@ -402,18 +441,29 @@ export function MemoryModal({ visible, memory, store, reviews, text, onClose }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentKey, chapterText]);
 
-  const back = useCallback(() => {
+  // One step back inside Memory. False at the overview: the host returns to the caller.
+  const back = useCallback((): boolean => {
     if (screen.kind === 'home' && earlyFor !== null) setEarlyFor(null);
-    else if (screen.kind === 'home') onClose();
+    else if (screen.kind === 'home') return false;
     else if (screen.kind === 'picker' && pickerBack.current) pickerBack.current();
     else if (screen.kind === 'passage') go(screen.from === 'browse' ? { kind: 'browse', tab: 'all' } : { kind: 'later' });
     else if (screen.kind === 'preview') go({ kind: 'passage', id: screen.id, from: 'browse' });
     else if (screen.kind === 'early') go({ kind: 'home' });
     else if (screen.kind === 'review') {
       store.exit();
-      go({ kind: 'home' });
+      leaveReview();
     } else go({ kind: 'home' });
-  }, [screen, earlyFor, onClose, go, store]);
+    return true;
+  }, [screen, earlyFor, go, store, leaveReview]);
+  backRef.current = back;
+  // Gone (a fault caught by the host's boundary): Back and the ribbon return to the host.
+  useEffect(
+    () => () => {
+      backRef.current = null;
+      onFocusedChange(false);
+    },
+    [backRef, onFocusedChange],
+  );
 
   const pickerDone = (mode: PickerMode, id?: number) => {
     if (mode === 'edit' && id !== undefined) go({ kind: 'passage', id, from: 'browse' });
@@ -486,18 +536,18 @@ export function MemoryModal({ visible, memory, store, reviews, text, onClose }: 
   const words = current && pageText?.key === currentKey ? pageText.text : null;
 
   return (
-    <Sheet visible={visible} onRequestClose={back}>
+    <View style={styles.fill}>
       {screen.kind === 'review' || screen.kind === 'early' ? (
         // The reviewer is a full Page, the one safe-area owner, so it skips the library's padding.
         <View style={styles.full} accessibilityViewIsModal>
           {screen.kind === 'review' ? (
-            <RecallZone store={store} text={text} onExit={() => go({ kind: 'home' })} />
+            <RecallZone store={store} text={text} onExit={leaveReview} />
           ) : (
             <EarlyReview store={store} text={text} cardId={screen.cardId} onDone={() => go({ kind: 'home' })} />
           )}
         </View>
       ) : (
-      <View style={[styles.wrap, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]} accessibilityViewIsModal>
+      <View style={[styles.wrap, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
         {screen.kind === 'home' && earlyFor !== null && (
           <EarlyConfirm onStart={() => go({ kind: 'early', cardId: earlyFor })} onCancel={() => setEarlyFor(null)} />
         )}
@@ -523,6 +573,7 @@ export function MemoryModal({ visible, memory, store, reviews, text, onClose }: 
             onBuried={() => go({ kind: 'browse', tab: 'buried' })}
             now={now}
             headingRef={headingRef}
+            reviewRef={reviewRef}
           />
         )}
 
@@ -733,7 +784,7 @@ export function MemoryModal({ visible, memory, store, reviews, text, onClose }: 
         )}
       </View>
       )}
-    </Sheet>
+    </View>
   );
 }
 
@@ -806,6 +857,7 @@ function PreviewFace({
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   wrap: {
     flex: 1,
     backgroundColor: tokens.color.paper,

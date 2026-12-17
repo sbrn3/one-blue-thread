@@ -59,7 +59,6 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/HistoryModal.tsx',
   'src/knot/Knot.tsx',
   'src/knot/MemoryModal.tsx',
-  'src/knot/MemoryStrip.tsx',
   'src/knot/PartnerSection.tsx',
   'src/knot/PassagePicker.tsx',
   'src/knot/TranslationSection.tsx',
@@ -329,8 +328,21 @@ describe('recall cloze ladder contracts', () => {
     return end === -1 ? rest : rest.slice(0, end);
   };
 
-  it('the memory library is exactly one Modal; its screens never open another', () => {
-    expect(flow('../knot/MemoryModal.tsx').match(/<(Modal|Sheet)[\s>]/g)).toHaveLength(1);
+  // interface-audit S10: Memory is a tab, not a modal. MemoryHome and every
+  // screen inside it open no modal; the edition's one contextual host sits in
+  // EditionRoot, above the routes; and the retired entry leaves no allowlist trace.
+  it('no modal inside MemoryHome, one host above the routes, and no stale allowlist entries', () => {
+    expect(flow('../knot/MemoryModal.tsx')).not.toMatch(/<(Modal|Sheet)[\s>]/);
+    const root = codeOf(join(SRC, 'ui', 'EditionRoot.tsx'));
+    expect(root).not.toMatch(/<(Modal|Sheet)[\s>]/);
+    expect(root.match(/<ChapterViewer[\s>]/g)).toHaveLength(1);
+    const lastPane = root.lastIndexOf('{...pane(');
+    expect(lastPane).toBeGreaterThan(-1);
+    expect(root.indexOf('<ChapterViewer')).toBeGreaterThan(lastPane);
+    expect(() => statSync(join(SRC, 'knot', 'MemoryStrip.tsx'))).toThrow();
+    for (const f of INTERACTIVE_CALLER_ALLOWLIST) expect(() => statSync(join(ROOT, f)), `${f} is gone`).not.toThrow();
+    const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
+    expect(knot).not.toMatch(/MemoryModal|MemoryStrip|MemoryTab|memoryOpen/);
   });
 
   it('PassagePicker is a screen inside the memory library, never its own Modal', () => {
@@ -557,16 +569,20 @@ describe('review cutover (interface-audit S09)', () => {
     const modal = read('src/knot/MemoryModal.tsx');
     expect(modal).not.toMatch(/Go to Settings/);
     expect(modal).toMatch(/waiting\. Reviews resume once setup finishes\./);
-    const knot = read('src/knot/Knot.tsx');
-    expect(knot).toMatch(/'getting ready' : 'needs attention'/);
+    // S10: the getting-ready and needs-attention states live on the Memory tab itself.
+    expect(modal).toMatch(/Getting Memory ready/);
+    expect(modal).toMatch(/Memory isn&apos;t ready/);
     const app = read('App.tsx');
     expect(app).toMatch(/reviewsStatus\.kind !== 'failed'\) return;[\s\S]*AppState\.addEventListener/);
   });
 
-  it('the knot counts Memory from the review queue, never the old schedule', () => {
-    const knot = read('src/knot/Knot.tsx');
-    expect(knot).toMatch(/services\.reviews\.peek\(\)/);
-    expect(knot).not.toMatch(/due_date/);
+  it('the Memory badge counts from the review queue, never the old schedule, and agrees with Memory', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/services\.reviews\.peek\(\)/);
+    expect(root).toMatch(/dueBadge\(reviews\.status\.kind, /);
+    expect(root).not.toMatch(/due_date/);
+    // Memory's own hero counts through the same function.
+    expect(read('src/knot/MemoryModal.tsx')).toMatch(/const due = dueTotal\(snapshot\.counts\)/);
   });
 
   it('App activates reviews after tidyMarks, without waiting on it, and binds the store once', () => {
@@ -588,5 +604,88 @@ describe('review cutover (interface-audit S09)', () => {
     const dismissal = read('src/flow/DismissalZone.tsx');
     expect(dismissal).toMatch(/planAdmission\(/);
     expect(dismissal).toMatch(/keep \$\{plan\.remainder\.length\} in Later/);
+  });
+});
+
+// interface-audit S10 — each practice has a stable home. Source-walking
+// approximations (no renderer, AGENTS.md); test/navigation.test.ts covers the reducer.
+describe('stable homes (interface-audit S10)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('EditionRoot keeps every visited pane mounted, and a hidden one is offscreen, untouchable and silent', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/export function EditionRoot\b/);
+    expect(root).toMatch(/useReducer\(reduceRoute, /);
+    expect(root).toMatch(/importantForAccessibility: shown \? 'auto' : 'no-hide-descendants'/);
+    expect(root).toMatch(/accessibilityElementsHidden: !shown/);
+    expect(root).toMatch(/pointerEvents: shown \? 'auto' : 'none'/);
+    expect(root).toMatch(/translateX: shown \? 0 : width/);
+    // Read is always mounted; Memory and Library mount on first visit and then stay.
+    expect(root).toMatch(/<Flow services=\{services\} active=\{/);
+    expect(root).toMatch(/visited\.memory &&/);
+    expect(root).toMatch(/visited\.library &&/);
+  });
+
+  it('EditionRoot owns hardware Back: the Memory child first, then the reducer, then the system', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/BackHandler\.addEventListener\('hardwareBackPress'/);
+    const handler = root.slice(root.indexOf("'hardwareBackPress'"));
+    expect(handler.indexOf('memoryBack.current')).toBeGreaterThan(-1);
+    expect(handler.indexOf('memoryBack.current')).toBeLessThan(handler.indexOf('onBack('));
+  });
+
+  it('EditionRoot owns the ribbon, the bottom inset, the status bar and the review overlay', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/<ThreadTabs selected=\{nav\.tab\}/);
+    expect(root).toMatch(/\{ribbon \? \(/);
+    expect(root).toMatch(/const ribbon = nav\.review === null/);
+    expect(root).toMatch(/SafeAreaInsetsContext\.Provider/);
+    expect(root).toMatch(/<StatusBar style=\{nav\.review \? 'light' : 'dark'\}/);
+    expect(root).toMatch(/<BookShelf[\s\S]*CANON|CANON[\s\S]*<BookShelf/);
+  });
+
+  it('a Memory error leaves reading usable: the Memory pane has its own boundary', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    const boundary = root.indexOf('<ErrorBoundary>');
+    expect(boundary).toBeGreaterThan(-1);
+    expect(root.indexOf('<MemoryTab', boundary)).toBeGreaterThan(boundary);
+    expect(root.indexOf('<Flow')).toBeLessThan(boundary);
+    // A Memory tab caught by its boundary hands Back and the ribbon back to the host.
+    const memory = read('src/knot/MemoryModal.tsx');
+    expect(memory).toMatch(/backRef\.current = null;\s*onFocusedChange\(false\);/);
+    // The badge's own read is contained too.
+    expect(root).toMatch(/catch \{\s*return undefined;/);
+  });
+
+  it('Flow and Knot read the logical day from their host, never a mount-time copy', () => {
+    for (const f of ['src/flow/Flow.tsx', 'src/knot/Knot.tsx']) {
+      expect(read(f), f).not.toMatch(/useRef\(logicalToday\(\)\)/);
+      expect(read(f), f).toMatch(/\bday: string/);
+    }
+  });
+
+  it('an offscreen Read logs no reading, probe exposure, prewarm or seal', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/active: boolean/);
+    const guards = flow.match(/if \(!activeRef\.current\) return/g) ?? [];
+    expect(guards.length).toBeGreaterThanOrEqual(4);
+    expect(flow).toMatch(/if \(!onScreen\.value\) return;/); // the scroll worklet
+    expect(flow).toMatch(/probeLoggedFor\.current === today/);
+    // The notification window is planned once per day, not again on a translation reload.
+    expect(flow).toMatch(/syncedFor\.current === today/);
+    // A dirty headnote draft holds the day's reload until it closes.
+    expect(flow).toMatch(/if \(day !== today && !headnoteOpen\) setToday\(day\)/);
+  });
+
+  it('App runs the existing reconcile and reports once per changed day, and logs app_open only at boot', () => {
+    const app = read('App.tsx');
+    expect(app).toMatch(/createDayWatch\(/);
+    expect(app.match(/type: 'app_open'/g)).toHaveLength(1);
+    const watch = app.slice(app.indexOf('createDayWatch('));
+    expect(watch).toMatch(/reconcile\(\{ db, log: [\w.]+ \}, RECONCILE_STEPS, day\)/);
+    expect(watch).toMatch(/maybeGenerateReports\(db\)/);
+    expect(app).toMatch(/state === 'active'\) dayWatch\.check\(\)/);
+    expect(app).toMatch(/<EditionRoot/);
+    expect(app).not.toMatch(/<Flow|<Knot/);
   });
 });

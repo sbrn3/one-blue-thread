@@ -1,0 +1,252 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Log, meta } from '../src/log/log';
+import { logicalDate } from '../src/log/time';
+import { migrate } from '../src/log/schema';
+import {
+  createDayWatch,
+  dueBadge,
+  dueTotal,
+  initialNav,
+  onBack,
+  reduceRoute,
+  type NavAction,
+  type NavState,
+} from '../src/state/navigation';
+import { useSession } from '../src/state/session';
+import type { TextProvider, Verse } from '../src/text/provider';
+import { openTestDb } from './util/testDb';
+
+// interface-audit S10 — the edition's routes: Read, Memory and Library each
+// keep their own stack, with one contextual sheet and the focused review on
+// top. Pure reducer tests, after test/session.test.ts.
+
+const DAY = '2026-07-14';
+
+function run(state: NavState, ...actions: NavAction[]): NavState {
+  return actions.reduce(reduceRoute, state);
+}
+
+function fakeText(): TextProvider {
+  return {
+    async getChapter(book: string, ch: number): Promise<Verse[]> {
+      return [{ book, chapter: ch, verse: 1, text: `${book} ${ch}:1` }];
+    },
+    attribution: () => null,
+  };
+}
+
+function setup(now: () => number = () => Date.parse('2026-07-14T12:00:00Z')) {
+  const db = openTestDb();
+  migrate(db);
+  const log = new Log({ db, buildSha: 'test-sha', now });
+  return { db, log, text: fakeText() };
+}
+
+beforeEach(() => {
+  useSession.setState({
+    status: 'loading',
+    error: null,
+    book: 'genesis',
+    chapter: 1,
+    sittingIndex: 0,
+    sittings: [],
+    portionChapters: [],
+    sealedToday: false,
+    attribution: null,
+    daysInBook: 1,
+    justFinishedBook: null,
+    nextBookNeeded: false,
+  });
+});
+
+describe('navigation — each practice keeps its own stack', () => {
+  it('starts on Read at its root, with nothing open and nothing to return to', () => {
+    const s = initialNav(DAY);
+    expect(s.tab).toBe('read');
+    expect(s.stacks).toEqual({ read: [{ key: 'read' }], memory: [{ key: 'memory' }], library: [{ key: 'library' }] });
+    expect(s.sheet).toBeNull();
+    expect(s.review).toBeNull();
+    expect(s.dirty).toBe(false);
+    expect(onBack(s).handled).toBe(false); // the system takes Back at Read's root
+  });
+
+  it('Read → Memory → Read keeps both stacks and remembers who called', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: s.generation });
+    s = run(s, { type: 'tab', tab: 'memory' }, { type: 'tab', tab: 'library' });
+    expect(s.stacks.library.map((f) => f.key)).toEqual(['library', 'book']);
+    expect(s.callers.library).toBe('memory');
+    s = run(s, { type: 'tab', tab: 'read' });
+    expect(s.tab).toBe('read');
+    expect(s.stacks.read).toEqual([{ key: 'read' }]);
+  });
+
+  it('pressing the selected tab again returns it to its root', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'mark' }, generation: s.generation });
+    s = run(s, { type: 'tab', tab: 'library' });
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+    expect(s.focus).toBe('pane:library');
+  });
+
+  it('Back pops the child first, then closes the context, then returns to the caller', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'psalms' }, generation: s.generation });
+    s = run(s, { type: 'sheet', sheet: { key: 'chapter', id: '2026-07-01' }, caller: 'headnote:2026-07-01', generation: s.generation });
+
+    let r = onBack(s);
+    expect(r.handled).toBe(true);
+    expect(r.state.sheet).toBeNull();
+    expect(r.state.stacks.library).toHaveLength(2);
+
+    r = onBack(r.state);
+    expect(r.state.stacks.library).toEqual([{ key: 'library' }]);
+
+    r = onBack(r.state);
+    expect(r.handled).toBe(true);
+    expect(r.state.tab).toBe('read');
+    expect(r.state.callers.library).toBeNull();
+
+    expect(onBack(r.state).handled).toBe(false);
+  });
+
+  it('the focused review sits over Memory with no tab switch, and Back leaves it for Memory', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'memory' }, { type: 'review', open: true });
+    expect(s.review).toEqual({ caller: 'memory' });
+    expect(run(s, { type: 'tab', tab: 'read' }).tab).toBe('memory');
+    const r = onBack(s);
+    expect(r.state.review).toBeNull();
+    expect(r.state.tab).toBe('memory');
+    expect(r.state.focus).toBe('memory:review');
+  });
+});
+
+describe('navigation — focus target and restored source', () => {
+  it('a closed sheet returns focus to the control that opened it', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'sheet', sheet: { key: 'chapter', id: '2026-07-02' }, caller: 'headnote:2026-07-02', generation: s.generation });
+    expect(s.focus).toBe('heading');
+    expect(run(s, { type: 'dismiss' }).focus).toBe('headnote:2026-07-02');
+  });
+
+  it('popping a page restores its source: the anchor it was scrolled to and the row that opened the child', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'anchor', anchor: 'book:ruth' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: s.generation });
+    expect(s.focus).toBe('heading');
+    const r = onBack(s);
+    expect(r.state.stacks.library).toEqual([{ key: 'library', anchor: 'book:ruth' }]);
+    expect(r.state.focus).toBe('book:ruth');
+  });
+
+  it('returning to the caller restores the caller pane as the focus target', () => {
+    const s = run(initialNav(DAY), { type: 'tab', tab: 'memory' });
+    expect(s.focus).toBe('pane:memory');
+    expect(onBack(s).state.focus).toBe('pane:read');
+  });
+});
+
+describe('navigation — protected drafts', () => {
+  it('a dirty draft holds Back and tab switches until the reader chooses', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: s.generation }, { type: 'dirty', dirty: true });
+
+    const r = onBack(s);
+    expect(r.handled).toBe(true);
+    expect(r.state.confirm).toBe('discard');
+    expect(r.state.stacks.library).toHaveLength(2); // nothing popped
+
+    expect(run(s, { type: 'tab', tab: 'library' }).stacks.library).toHaveLength(2);
+    expect(run(s, { type: 'tab', tab: 'library' }).confirm).toBe('discard');
+
+    const kept = run(r.state, { type: 'stay' });
+    expect(kept.confirm).toBeNull();
+    expect(kept.dirty).toBe(true);
+
+    const gone = run(r.state, { type: 'discard' });
+    expect(gone.dirty).toBe(false);
+    expect(gone.confirm).toBeNull();
+    expect(gone.stacks.library).toEqual([{ key: 'library' }]);
+  });
+
+  it('a day change never drops a dirty draft or its sheet', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'sheet', sheet: { key: 'chapter', id: '2026-07-03' }, caller: 'x', generation: s.generation }, { type: 'dirty', dirty: true });
+    const next = run(s, { type: 'day', day: '2026-07-15' });
+    expect(next.sheet).toEqual(s.sheet);
+    expect(next.dirty).toBe(true);
+  });
+});
+
+describe('navigation — stale responses and the logical day', () => {
+  it('a response from an older generation never routes', () => {
+    const s = initialNav(DAY);
+    const stale = s.generation;
+    const moved = run(s, { type: 'day', day: '2026-07-15' });
+    expect(moved.generation).toBe(stale + 1);
+    expect(run(moved, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: stale })).toBe(moved);
+    expect(run(moved, { type: 'sheet', sheet: { key: 'chapter', id: 'x' }, caller: 'y', generation: stale })).toBe(moved);
+  });
+
+  it('the same day reported twice is one change (foreground and the 4 AM timer racing)', () => {
+    const s = run(initialNav(DAY), { type: 'day', day: '2026-07-15' });
+    expect(run(s, { type: 'day', day: '2026-07-15' })).toBe(s);
+  });
+
+  it('the day watch runs the day-change work once per changed logical day, at the 4 AM boundary', () => {
+    let now = Date.parse('2026-07-15T03:59:00Z');
+    const today = () => logicalDate(now, 'UTC');
+    const changes: string[] = [];
+    const watch = createDayWatch(today(), (day, previous) => changes.push(`${previous}→${day}`), today);
+    expect(watch.day).toBe('2026-07-14');
+
+    expect(watch.check()).toBeNull(); // 3:59 still counts for the 14th
+    now = Date.parse('2026-07-15T04:00:00Z');
+    expect(watch.check()).toBe('2026-07-15'); // the live transition
+    expect(watch.check()).toBeNull(); // the foreground arriving second
+    expect(changes).toEqual(['2026-07-14→2026-07-15']);
+    expect(watch.day).toBe('2026-07-15');
+  });
+
+  it('two overlapping session loads (foreground and timer) leave only the newest day', async () => {
+    const { db, log, text } = setup();
+    meta.set(db, 'current_book', 'ruth');
+    meta.set(db, 'current_chapter', '1');
+    meta.set(db, 'current_sitting', '0');
+    meta.set(db, 'book_started_local_date', DAY);
+    const first = useSession.getState().load(db, log, text, DAY);
+    const second = useSession.getState().load(db, log, text, '2026-07-15');
+    await Promise.all([first, second]);
+    expect(useSession.getState().status).toBe('ready');
+    expect(useSession.getState().book).toBe('ruth');
+    // Neither load writes a reading or an app open: only a real boot does.
+    expect(db.all("SELECT * FROM events WHERE type IN ('app_open', 'reading_start')")).toHaveLength(0);
+  });
+
+  it('a launch after a seal starts on Read with the day already sealed and no stale route', async () => {
+    const { db, log, text } = setup();
+    meta.set(db, 'current_book', 'ruth');
+    meta.set(db, 'current_chapter', '1');
+    meta.set(db, 'current_sitting', '0');
+    meta.set(db, 'book_started_local_date', DAY);
+    await useSession.getState().load(db, log, text, DAY);
+    await useSession.getState().seal(db, log, text, DAY);
+    await useSession.getState().load(db, log, text, DAY); // the next launch, same day
+    expect(useSession.getState().sealedToday).toBe(true);
+    const s = initialNav(DAY);
+    expect(s.tab).toBe('read');
+    expect(s.sheet).toBeNull();
+    expect(s.callers).toEqual({ read: null, memory: null, library: null });
+  });
+});
+
+describe('navigation — the Memory badge agrees with Memory', () => {
+  const counts = { new: 1, learning: 1, review: 1 };
+
+  it('counts what Memory counts as due, and only once reviews are ready', () => {
+    expect(dueTotal(counts)).toBe(3);
+    expect(dueBadge('ready', counts)).toBe(3);
+    expect(dueBadge('ready', { new: 0, learning: 0, review: 0 })).toBeUndefined(); // never a zero
+    expect(dueBadge('pending', counts)).toBeUndefined(); // getting ready: no count that disagrees
+    expect(dueBadge('failed', counts)).toBeUndefined();
+  });
+});

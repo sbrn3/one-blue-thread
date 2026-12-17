@@ -26,7 +26,6 @@ import { summarisePromotions } from '../memory/memory';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { useSession } from '../state/session';
-import { logicalToday } from '../log/time';
 import type { Passage } from '../log/types';
 import { bundledChapterCount } from '../text';
 import { bookName } from '../text/canon';
@@ -57,13 +56,21 @@ import { visibleTermCues } from '../study/selection';
 
 interface FlowProps {
   services: Services;
+  /**
+   * Read is the showing tab (interface-audit S10). Offscreen it stays mounted
+   * and keeps its place, but logs no reading, probe exposure or seal and
+   * prewarms nothing.
+   */
+  active: boolean;
+  /** The logical day (4 AM boundary), from the host: it moves on at a live day change. */
+  day: string;
 }
 
 // §04 — one flow, no navigation: Arrival → Recall (if due) →
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services }: FlowProps) {
+export function Flow({ services, active, day }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier, partner } = services;
   const session = useSession();
@@ -80,10 +87,19 @@ export function Flow({ services }: FlowProps) {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const readingStartFired = useSharedValue(false);
   const scrollEndFired = useSharedValue(false);
+  // Read's visibility, for the JS thread (activeRef) and the scroll worklet (onScreen).
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const onScreen = useSharedValue(active);
+  useEffect(() => {
+    onScreen.value = active;
+  }, [active, onScreen]);
 
   const [bolt, setBolt] = useState<Bolt>({ book: '', sealed: [] });
 
-  const today = useRef(logicalToday()).current;
+  // The day this screen shows. It follows the host's logical day, except that
+  // an open headnote draft holds the old day until it closes (see below).
+  const [today, setToday] = useState(day);
   const readingStartLogged = useRef(false);
   const scrollEndLogged = useRef(false);
 
@@ -209,8 +225,12 @@ export function Flow({ services }: FlowProps) {
     setPendingLapse(null);
   }, [db, today]);
 
+  // Once per logical day: a translation switch reloads the session but never
+  // re-plans notifications (interface-audit S10).
+  const syncedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (session.status !== 'ready') return;
+    if (session.status !== 'ready' || syncedFor.current === today) return;
+    syncedFor.current = today;
     // Known simplification: runs once per app open against whatever
     // cue is active then. Editing the cue mid-session (via the knot)
     // doesn't retroactively reschedule notifications already planned
@@ -228,6 +248,7 @@ export function Flow({ services }: FlowProps) {
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
 
   const logReadingStart = useCallback(() => {
+    if (!activeRef.current) return;
     if (readingStartLogged.current) return;
     readingStartLogged.current = true;
     setHasStartedReading(true);
@@ -236,6 +257,7 @@ export function Flow({ services }: FlowProps) {
 
   const logScrollEnd = useCallback(
     (scrollPct: number) => {
+      if (!activeRef.current) return;
       if (scrollEndLogged.current) return;
       scrollEndLogged.current = true;
       setHasReachedEnd(true);
@@ -252,6 +274,7 @@ export function Flow({ services }: FlowProps) {
 
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.value = event.contentOffset.y;
+    if (!onScreen.value) return;
 
     const viewportMid = event.contentOffset.y + layoutHeight.value / 2;
     if (!readingStartFired.value && viewportMid > scriptureTop.value) {
@@ -276,6 +299,7 @@ export function Flow({ services }: FlowProps) {
   const viewportHeightRef = useRef(0);
   const scriptureBottomRef = useRef(0);
   const checkFitsOnScreen = useCallback(() => {
+    if (!activeRef.current) return;
     if (session.sealedToday || (session.sittings[session.sittingIndex]?.length ?? 0) === 0) return;
     if (!scriptureFitsOnScreen(scriptureBottomRef.current, viewportHeightRef.current)) return;
     if (!readingStartFired.value) {
@@ -287,11 +311,29 @@ export function Flow({ services }: FlowProps) {
       logScrollEnd(1);
     }
   }, [session.sealedToday, session.sittings, session.sittingIndex, readingStartFired, scrollEndFired, logReadingStart, logScrollEnd]);
+  // Layout that happened offscreen is judged when Read shows again.
+  useEffect(() => {
+    if (active) checkFitsOnScreen();
+  }, [active, checkFitsOnScreen]);
+
+  // A new day re-arms the once-per-reading guards (the session reloads for it above).
+  const guardsDay = useRef(today);
+  useEffect(() => {
+    if (guardsDay.current === today) return;
+    guardsDay.current = today;
+    readingStartLogged.current = false;
+    scrollEndLogged.current = false;
+    readingStartFired.value = false;
+    scrollEndFired.value = false;
+    setHasStartedReading(false);
+    setHasReachedEnd(false);
+  }, [today, readingStartFired, scrollEndFired]);
 
   // S08: today's row weaves in only after a seal made just now, never for a
   // day that loaded already sealed. Keyed by date so midnight clears it.
   const [justSealedOn, setJustSealedOn] = useState<string | null>(null);
   const handleSeal = useCallback(() => {
+    if (!activeRef.current) return;
     setJustSealedOn(today);
     void session.seal(db, log, text, today).then(() => {
       // The session advances to a new sitting/chapter in place (no
@@ -429,6 +471,11 @@ export function Flow({ services }: FlowProps) {
   );
   const [headnote, setHeadnote] = useState<Headnote | null>(null);
   const [headnoteOpen, setHeadnoteOpen] = useState(false);
+  // Follow the host's day, but never under an open headnote draft: re-keying
+  // would drop it. The reload waits until the sheet closes.
+  useEffect(() => {
+    if (day !== today && !headnoteOpen) setToday(day);
+  }, [day, today, headnoteOpen]);
   // Bumped when the chapter viewer edits or deletes a headnote, so today's
   // never goes stale here.
   const headnoteEpoch = useHeadnoteEpoch((st) => st.epoch);
@@ -547,19 +594,25 @@ export function Flow({ services }: FlowProps) {
   // per day; resolveTodaysProbe() is itself idempotent, so re-running
   // this effect never re-rolls it.
   const [probe, setProbe] = useState<DailyProbe | null>(null);
-  const probeFiredLogged = useRef(false);
+  // The day `probe` was resolved for, so a new day never logs the old day's probe.
+  const [probeFor, setProbeFor] = useState<string | null>(null);
+  // The day probe_fired was last logged for: once per day, and only on screen.
+  const probeLoggedFor = useRef<string | null>(null);
 
   useEffect(() => {
     if (session.status !== 'ready') return;
     const trialSeed = meta.get(db, 'trial_seed') ?? 'thread-default-seed';
     const probeRate = Number(getProfile(db, 'probeRate') ?? '0.6'); // §14 E9, applied
-    const todaysProbe = resolveTodaysProbe(db, today, trialSeed, probeRate);
-    setProbe(todaysProbe);
-    if (todaysProbe && !probeFiredLogged.current) {
-      probeFiredLogged.current = true;
-      log.write({ type: 'probe_fired', book: todaysProbe.book, chapter: todaysProbe.chapter });
-    }
-  }, [session.status, db, today, log]);
+    setProbe(resolveTodaysProbe(db, today, trialSeed, probeRate));
+    setProbeFor(today);
+  }, [session.status, db, today]);
+
+  useEffect(() => {
+    if (!active || !probe || probeFor !== today || session.status !== 'ready') return;
+    if (probeLoggedFor.current === today) return;
+    probeLoggedFor.current = today;
+    log.write({ type: 'probe_fired', book: probe.book, chapter: probe.chapter });
+  }, [active, probe, probeFor, session.status, today, log]);
 
   const getProbeSpanText = useCallback(async () => {
     if (!probe) return '';
@@ -597,7 +650,7 @@ export function Flow({ services }: FlowProps) {
   // S04 (F6): decode today's book's study pack once the reading is on screen and
   // the JS thread is idle, so the first verse tap opens its sheet straight away.
   useEffect(() => {
-    if (showLaunch || session.status !== 'ready') return;
+    if (!active || showLaunch || session.status !== 'ready') return;
     const book = session.book;
     const id = requestIdleCallback(() => {
       const t0 = performance.now();
@@ -605,7 +658,7 @@ export function Flow({ services }: FlowProps) {
       if (DEBUG_TIMING) console.log('[study] prewarm', book, Math.round(performance.now() - t0), 'ms');
     });
     return () => cancelIdleCallback(id);
-  }, [showLaunch, session.status, session.book, study]);
+  }, [active, showLaunch, session.status, session.book, study]);
   useEffect(() => {
     if (session.status === 'ready') mark('sessionReady');
     if (session.status === 'error') releaseSplash(); // the error screen replaces the weave

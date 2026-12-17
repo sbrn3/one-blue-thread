@@ -6,17 +6,18 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { installGlobalErrorHandler, logError, registerErrorDb } from './src/errors';
 import { ErrorBoundary } from './src/errors/ErrorBoundary';
-import { Flow } from './src/flow/Flow';
-import { Knot } from './src/knot';
 import { maybeGenerateReports } from './src/lab/analysis/report';
 import { reconcile } from './src/lab/reconcile';
 import { RECONCILE_STEPS } from './src/lab/steps';
 import { BUILD_SHA } from './src/log/buildSha';
 import { meta } from './src/log/log';
+import { logicalToday } from './src/log/time';
 import { OnboardingFlow } from './src/onboarding';
 import { createServices, openDb, type ReviewsStatus } from './src/services';
 import { useMemoryEpoch } from './src/state/memoryEpoch';
+import { createDayWatch } from './src/state/navigation';
 import { mark } from './src/startup/timing';
+import { EditionRoot } from './src/ui/EditionRoot';
 import { tokens } from './src/ui/tokens';
 
 // Once, at module load — before any db exists, so it's armed for
@@ -45,6 +46,8 @@ export default function App() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: tokens.color.paper }}>
+      {/* First, so a screen's own status bar (EditionRoot's, over the review) wins. */}
+      <StatusBar style="dark" />
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         {/* Mounted outside AppRuntime so it also catches openDb()/createServices()
             throwing synchronously during AppRuntime's own render, not just
@@ -53,7 +56,6 @@ export default function App() {
           {EDITION_PROOF ? <EditionProofRoot /> : <AppRuntime />}
         </ErrorBoundary>
       </SafeAreaProvider>
-      <StatusBar style="dark" />
     </GestureHandlerRootView>
   );
 }
@@ -170,11 +172,38 @@ function AppRuntime() {
     });
   }, [onboarded, db, activateReviews]); // NOT `services` — see servicesRef above
 
+  // interface-audit S10 — the logical day the screens show. At foreground and
+  // at a live 4 AM transition, a changed day runs the existing reconcile and
+  // reports once (however many triggers race), then the screens reload for it.
+  // No app_open, backup or notification work here: those belong to a real boot
+  // (above) and to the session reload. A tab switch reaches none of this.
+  const [day, setDay] = useState(() => logicalToday());
+  useEffect(() => {
+    if (!onboarded) return;
+    const dayWatch = createDayWatch(logicalToday(), (day) => {
+      try {
+        reconcile({ db, log: servicesRef.current.log }, RECONCILE_STEPS, day);
+        maybeGenerateReports(db);
+      } catch (e) {
+        // Logged, never thrown from a timer: the new day's reading still loads.
+        logError(db, `day change work failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      useMemoryEpoch.getState().bump(); // Memory and its badge re-read the queue for the new day
+      setDay(day);
+    });
+    setDay(dayWatch.day);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') dayWatch.check();
+    });
+    const timer = setInterval(() => dayWatch.check(), 60_000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [onboarded, db]);
+
   return onboarded ? (
-    <>
-      <Flow services={services} />
-      <Knot services={services} reviews={reviewsGate} onTranslationChanged={handleTranslationChanged} />
-    </>
+    <EditionRoot services={services} reviews={reviewsGate} day={day} onTranslationChanged={handleTranslationChanged} />
   ) : (
     <OnboardingFlow services={services} onDone={() => setOnboarded(true)} />
   );

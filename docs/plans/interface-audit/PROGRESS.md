@@ -21,6 +21,7 @@ S05b fix | files 4 + 30 s timeouts on 3 heavy tests (orchestrator) | suite 869 p
 S07 done | files 5 | focused 71 pass | suite 910 pass | types pass | gap DST fall-back day turns at 03:00 per existing logicalDate; full recall keeps hint level (interpretation); nextRungForRating tested in reviewPolicy.test
 S08 done | files 8 + dump.ts/backup index fixes | focused 273 pass | suite 962 pass | types pass | checkpoint: android export ok (21 MB hbc) | review fixed: unrated card broke backup restore, format-1 restore erased notes/bookmarks, pre-activation v2 restore deactivated reviews, reset used a new-card slot | gap MemoryModal still grades via Leitner after activation (S09 replaces); undo one level deep
 S09 done | files 12 + reviewStore/reviewPolicy (extended) | focused 209 pass | suite 994 pass | types pass | android export ok | activation writes pre-edition snapshot first, never activates without it; early review + unbury added; review fixed 9 findings | decision: no Leitner fallback while activation pending/failed, Memory and knot show waiting counts and retry on foreground | gap unbury logged as recall_resumed (no event type); gestures not device-checked
+S10 done | files 9 | focused 186 pass | suite 1017 pass | types pass | checkpoint: android export ok | gap dirty-exit confirm UI not wired (S12 drafts), Read re-tap does not scroll to top, badge ticks every 15 s for time-based steps (commits refresh at once)
 
 `SNN status | files N | focused result | suite result | types result | gap …`
 

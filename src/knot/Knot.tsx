@@ -29,11 +29,9 @@ import { bundledChapterCount } from '../text';
 import { getSupportSummary, hasSupportAttention } from '../lab/diagnostics';
 import { getProfile } from '../lab/profile';
 import { computeStreak, meta } from '../log/log';
-import { logicalToday } from '../log/time';
-import type { ReviewsGate, Services } from '../services';
-import { useMemoryEpoch } from '../state/memoryEpoch';
+import type { Services } from '../services';
 import { useSealRehearsal } from '../state/sealRehearsal';
-import { ActionButton, RuledRow } from '../ui/controls';
+import { ActionButton } from '../ui/controls';
 import { fellLinePath, fellLinePoints } from '../ui/fellLine';
 import { easing, useMotion } from '../ui/motion';
 import { tokens } from '../ui/tokens';
@@ -44,14 +42,12 @@ import { DisclosureSection } from './DisclosureSection';
 import { type HistoryEntry } from './history';
 import { HistoryModal } from './HistoryModal';
 import { KnotIcon } from './KnotIcon';
-import { MemoryModal } from './MemoryModal';
-import { MemoryStrip } from './MemoryStrip';
 import { MoreSection, type MoreSectionKey } from './MoreSection';
 
 interface KnotProps {
   services: Services;
-  /** Where review activation stands, and its retry (interface-audit S09). */
-  reviews: ReviewsGate;
+  /** The logical day (4 AM boundary), from the host: it moves on at a live day change. */
+  day: string;
   /** The reader switched translation — App.tsx rebuilds services so it takes effect. */
   onTranslationChanged: () => void;
 }
@@ -61,23 +57,21 @@ type SectionKey = 'practice' | 'more';
 /**
  * §04 — the knot: the app's sole persistent control, present on every
  * screen. docs/plans/knot-opener-icon: a gear opener over an everyday tier
- * (the compact weave, Practice — open by default — the memory library
- * (docs/plans/recall-settings), and reading history) and
+ * (the compact weave, Practice — open by default — and reading history; the
+ * memory library moved to its own tab in interface-audit S10) and
  * one "More" disclosure holding the rare tier, grouped Preferences, Your
  * data, About. The sheet looks and orders itself the same every time:
  * nothing is promoted or auto-expanded; only Support carries a "Needs
  * attention" marker (and lights the gear's dot). Backup state never does.
  */
-export function Knot({ services, reviews, onTranslationChanged }: KnotProps) {
+export function Knot({ services, day: today, onTranslationChanged }: KnotProps) {
   const { db, log, text, cue } = services;
-  const today = useRef(logicalToday()).current;
   const reducedMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
 
   const [open, setOpen] = useState(false);
   const cueState = useCue(cue);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [memoryOpen, setMemoryOpen] = useState(false);
   const rehearsalPhase = useSealRehearsal((st) => st.phase);
   const [viewingEntry, setViewingEntry] = useState<HistoryEntry | null>(null);
   // Bumped when the chapter viewer closes, so a book's contents re-read a headnote edited there.
@@ -147,26 +141,6 @@ export function Knot({ services, reviews, onTranslationChanged }: KnotProps) {
     if (!open) return false;
     return db.all(`SELECT 1 FROM days WHERE sealed = 1 AND book IS NOT NULL LIMIT 1`).length > 0;
   }, [open, db]);
-
-  // The Memory row's counts, from the review queue (interface-audit S09) —
-  // re-read on open and after every commit (the epoch). Never the old
-  // scheduler: the due count is the cards ready now, as the reviewer sees them.
-  const memoryEpoch = useMemoryEpoch((st) => st.epoch);
-  const memoryCounts = useMemo(() => {
-    if (!open) return { due: 0, total: 0, learning: 0, later: 0 };
-    // Until activation is ready the queue is empty, so count the passages
-    // themselves rather than show zeros.
-    const learning = services.memory.learned().length;
-    const later = services.memory.later().length;
-    const { counts } = services.reviews.peek();
-    return { due: counts.new + counts.learning + counts.review, total: counts.total, learning, later };
-  }, [open, services.reviews, services.memory, memoryEpoch, reviews.status]);
-  const memoryNotReady =
-    reviews.status.kind === 'ready'
-      ? null
-      : `${memoryCounts.learning} ${memoryCounts.learning === 1 ? 'passage' : 'passages'} · ${memoryCounts.later} in Later · ${
-          reviews.status.kind === 'pending' ? 'getting ready' : 'needs attention'
-        }`;
 
   // Re-read on every open — a Support-worthy error may have happened since
   // the knot was last opened.
@@ -298,15 +272,8 @@ export function Knot({ services, reviews, onTranslationChanged }: KnotProps) {
               </DisclosureSection>
               <HeadingWeft index={0} />
 
-              {memoryNotReady ? (
-                <RuledRow title="Memory" detail={memoryNotReady} onPress={() => setMemoryOpen(true)} />
-              ) : (
-                <MemoryStrip due={memoryCounts.due} total={memoryCounts.total} onOpen={() => setMemoryOpen(true)} />
-              )}
-              <HeadingWeft index={1} />
-
               <ChapterStrip hasHistory={hasHistory} onOpen={() => setHistoryOpen(true)} />
-              <HeadingWeft index={2} />
+              <HeadingWeft index={1} />
 
               <DisclosureSection
                 summary="More"
@@ -327,7 +294,7 @@ export function Knot({ services, reviews, onTranslationChanged }: KnotProps) {
                   onScrollLock={(locked) => setScrollEnabled(!locked)}
                 />
               </DisclosureSection>
-              <HeadingWeft index={3} />
+              <HeadingWeft index={2} />
 
               {/* Dev builds only: re-watch the seal's hold, animation and art
                   without sealing anything (src/state/sealRehearsal.ts). */}
@@ -360,16 +327,6 @@ export function Knot({ services, reviews, onTranslationChanged }: KnotProps) {
               onClose={() => setHistoryOpen(false)}
               onSelectEntry={handleSelectHistoryEntry}
               refreshKey={historyEpoch}
-            />
-
-            <MemoryModal
-              visible={memoryOpen}
-              memory={services.memory}
-              store={services.reviews}
-              reviews={reviews}
-              text={text}
-              today={today}
-              onClose={() => setMemoryOpen(false)}
             />
 
             <ChapterViewer
