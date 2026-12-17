@@ -18,7 +18,7 @@ Nothing in between, unless a halt needs a product or data decision that only the
 
 ## After merge and tag
 
-**Pending the owner's confirmation:** bring `docs/prayer-list-grill` up to date. It is one docs-only commit, e75cf3c, cut from 5a9b199, which the "Prayer tracking feature design" session asked for on the owner's behalf.
+**Confirmed by the owner 2026-12-17:** bring `docs/prayer-list-grill` up to date. It is one docs-only commit, e75cf3c, cut from 5a9b199, which the "Prayer tracking feature design" session asked for on the owner's behalf.
 1. Rebase it onto the new main. Conflicts in JOURNAL.md and docs/CONTEXT.md are additive, so keep both sides, newest first by date.
 2. Push with `--force-with-lease`. Open no PR and make no other changes.
 3. Tell the owner it's ready for /plan.
