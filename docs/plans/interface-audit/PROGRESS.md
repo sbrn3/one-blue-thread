@@ -23,6 +23,7 @@ S08 done | files 8 + dump.ts/backup index fixes | focused 273 pass | suite 962 p
 S09 done | files 12 + reviewStore/reviewPolicy (extended) | focused 209 pass | suite 994 pass | types pass | android export ok | activation writes pre-edition snapshot first, never activates without it; early review + unbury added; review fixed 9 findings | decision: no Leitner fallback while activation pending/failed, Memory and knot show waiting counts and retry on foreground | gap unbury logged as recall_resumed (no event type); gestures not device-checked
 S10 done | files 9 | focused 186 pass | suite 1017 pass | types pass | checkpoint: android export ok | gap dirty-exit confirm UI not wired (S12 drafts), Read re-tap does not scroll to top, badge ticks every 15 s for time-based steps (commits refresh at once)
 S11 done | files 15 | focused 127 pass | suite 1047 pass | types pass | Read re-tap scrolls to top (S10 gap closed) | gap Night palette not applied to ChapterOpening, Seal, Weave, Dismissal, Lapse, Probe, StudyHint, VerseContextSheet, status bar, review (S11b) ; Knot gear overlaps opening Aa row (S15)
+S11b done | files 28 | focused 256 pass | suite 1135 pass | types pass | ReaderPalette context, reader-only; day look nearly unchanged (ink15 to rule, ink40/60 to muted) | gap HeadnoteSheet, ReportPrompt+PhaseChart, Translation sheet stay fixed light cards; Memory/review use reviewInk not reviewGround (readable); cloth dye and mark tints left as art
 
 `SNN status | files N | focused result | suite result | types result | gap …`
 
