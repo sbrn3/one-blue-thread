@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-11, after every session was wrapped up. Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
+_Last updated: 2026-12-18, when the illustrated edition merged. Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
 
 ## Where things stand
 
@@ -19,14 +19,26 @@ _Last updated: 2026-10-11, after every session was wrapped up. Run `node scripts
     - sealing weaves today's row;
     - the knot's selvedge.
   - **#77:** a backup fix. Every second recovery snapshot failed to rotate.
+  - **The illustrated edition (interface-audit S01–S17):**
+    - Read · Memory · Library tabs;
+    - FSRS reviews, with a "Before the illustrated edition" recovery copy;
+    - Night and the other lights;
+    - the illustrated Library;
+    - bookmarks and verse notes;
+    - a reliable seal;
+    - Settings pages;
+    - a three-step first run.
+
+    The evidence is in `docs/plans/interface-audit/OUTCOME.md`. Its What's new entry (`v0.13.0`) is already in `src/whatsNew/index.ts`.
 - **Saved, not approved:** the **experiments opt-in** plan (C4). It is on branch `docs/experiment-suite-review` (`b9e5866`), not on `main`.
-- **No sessions are running.** All app sessions were wrapped up on 2026-10-11. No PRs or issues are open.
+- **Parked:** the **Pray tab** grill, on `docs/prayer-list-grill`. After this merge it is rebased onto `main` and its plan is written; it then waits for the owner's review.
 
 ## Next actions
 
 In order. Each item says what blocks it and where the details live.
 
-- [ ] 1. **Find the blank white screen on `main` (it blocks any release from `main`).**
+- [ ] 1. **Find the blank white screen on `main` (it blocks any release from `main`, including the `v0.13.0` tag for the edition).**
+      - **Update, 2026-12-18:** the edition rewrote the launch path (S11) but was never checked on a device. A cold start of the `main` APK on the phone clears it, or reproduces it.
       - **What was seen:** the dev app on a dev bundle of `743eab4` (waves 3–4) showed a full white frame. uiautomator found no nodes. Yet JS logged `launchDismissed` at 3634 ms with no errors. Metro also logged `[study] prewarm` three times; it should run once.
       - **Comparison:** `v0.12.0`, served by the same Metro ten minutes earlier, rendered normally.
       - **Confidence:** this was seen once and never reproduced.
@@ -68,11 +80,9 @@ In order. Each item says what blocks it and where the details live.
       - Delete the stale `origin/feat/reading-motion` (95b2873) and the merged remote branches. This needs the owner's yes; it can't be undone.
       - Bring the `thread/` checkout up to `main`. It sits at `f05cd0d`; its one uncommitted journal entry is now on `main`.
 - [ ] 7. **Not yet planned.** These need a grill or plan first, and the owner picks the order. See `ROADMAP.md` → Under consideration.
-      - night mode;
-      - the shelf of finished books;
+      - night beyond the reader (the reader has it since the edition);
       - a sitting-length setting;
       - a memory-verse widget for spaced repetition on the home screen;
-      - grade buttons in Anki's order (worst first);
       - audio.
 - [ ] 8. **Longer-running items:**
       - a cultural review of the origin context line, by someone competent in Jewish biblical practice;

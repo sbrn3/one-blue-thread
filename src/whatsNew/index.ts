@@ -15,6 +15,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.13.0',
+    lines: [
+      'Three tabs: Read, Memory and Library. The reader reopens at the line you left.',
+      'Memory schedules reviews with FSRS: rate each one Again, Hard, Good or Easy.',
+      'Your earlier copy is kept under Settings › Safekeeping as "Before the illustrated edition".',
+    ],
+  },
+  {
     id: 'v0.12.0',
     lines: [
       "The app opens on linen, without the white screen, and today's reading is ready in about two seconds.",
