@@ -75,4 +75,4 @@ The owner dropped all device and visual checks for this work, so none of these w
   - S01 to S07 carry Claude Code's default footer;
   - later commits follow the AGENTS.md footer;
   - history was not rewritten.
-- The `v0.13.0` tag is held until launch is checked on the phone. Tagging is what publishes the APK.
+- **Tagged `v0.13.0` without a device check.** The owner chose this on 2026-12-18: they can't connect the phone and don't mind resetting the app's data. If launch is blank, the fix goes forward as a new version installed over it.
