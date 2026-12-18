@@ -37,8 +37,8 @@ _Last updated: 2026-12-18, when the illustrated edition merged. Run `node script
 
 In order. Each item says what blocks it and where the details live.
 
-- [ ] 1. **Find the blank white screen on `main` (it blocks any release from `main`, including the `v0.13.0` tag for the edition).**
-      - **Update, 2026-12-18:** the edition rewrote the launch path (S11) but was never checked on a device. A cold start of the `main` APK on the phone clears it, or reproduces it.
+- [ ] 1. **Find the blank white screen on `main` (it blocks any release from `main`, now checked through `v0.13.0` itself).**
+      - **Update, 2026-12-18:** the owner chose to tag `v0.13.0` without a device check; they can't connect the phone and are happy to reset the app. The edition rewrote the launch path (S11). If v0.13.0 opens blank, fix forward with a patch release.
       - **What was seen:** the dev app on a dev bundle of `743eab4` (waves 3–4) showed a full white frame. uiautomator found no nodes. Yet JS logged `launchDismissed` at 3634 ms with no errors. Metro also logged `[study] prewarm` three times; it should run once.
       - **Comparison:** `v0.12.0`, served by the same Metro ten minutes earlier, rendered normally.
       - **Confidence:** this was seen once and never reproduced.

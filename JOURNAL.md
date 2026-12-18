@@ -30,7 +30,7 @@ The owner approved running `docs/plans/interface-audit/exec.md` as an orchestrat
   - the FSRS adapter matched Node on Hermes;
   - a final audit found no HIGH or MEDIUM findings.
 - **Next:**
-  - The `v0.13.0` tag waits on a launch check on the phone, because the blank-screen report on `743eab4` was never cleared.
+  - `v0.13.0` was tagged without a device check, by the owner's choice; the blank-screen report on `743eab4` was never cleared on a device.
   - After the merge, `docs/prayer-list-grill` is rebased and the Pray tab plan is written (owner-approved 2026-12-17/18).
 
 ## 2026-10-11 — every session wrapped up; one plan for what's next
