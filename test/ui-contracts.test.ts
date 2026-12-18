@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { SETTINGS_PAGES } from '../src/state/navigation';
 
 // docs/plans/app-quality-foundations, Slice 7 — the cross-cutting
 // accessibility/visual invariant gate. Same walk-the-source pattern as
@@ -54,7 +55,6 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/BookContents.tsx', // Back sits at tokens.control.minTarget
   'src/knot/ChapterStrip.tsx',
   'src/knot/ChapterViewer.tsx',
-  'src/knot/CueEditor.tsx',
   'src/knot/DisclosureSection.tsx',
   'src/knot/HistoryModal.tsx',
   'src/knot/Knot.tsx',
@@ -1079,5 +1079,168 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(exit).toMatch(/makeReading\(/);
     expect(exit).not.toMatch(/meta\.set\(db, 'current_book'/);
     expect(flow).toMatch(/exitNotice/);
+  });
+});
+
+// interface-audit S15 — Settings is a short grouped index opening one page at a
+// time, with Back, inside the gear's one modal. Source-walking approximations
+// (no renderer, AGENTS.md); test/navigation.test.ts covers the transitions.
+describe('Settings and private actions (interface-audit S15)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+  const knot = () => read('src/knot/Knot.tsx');
+  const more = () => read('src/knot/MoreSection.tsx');
+
+  it('every destination is a row on the index and a page with Back; no nested disclosures remain', () => {
+    const k = knot();
+    const m = more();
+    expect(k).toMatch(/useReducer\(reduceSettings, closedSettings\)/);
+    expect(k).toMatch(/<PageHeader[\s\S]*onBack=\{back\}/);
+    for (const page of SETTINGS_PAGES) {
+      expect(m, `${page} has no index row`).toContain(`page="${page}"`);
+      expect(m, `${page} has no page`).toContain(`case '${page}':`);
+    }
+    expect(k).not.toMatch(/DisclosureSection/);
+    expect(m).not.toMatch(/DisclosureSection/);
+    // The modal's hardware Back is the settings Back: a page first, then the index.
+    expect(k).toMatch(/onRequestClose=\{back\}/);
+  });
+
+  it('history, memory and study live in their own destinations: no second modal in Settings', () => {
+    const k = knot();
+    const m = more();
+    for (const gone of ['HistoryModal', 'ChapterViewer', 'ChapterStrip', 'DictionaryLibrary', 'MemoryModal']) {
+      expect(k, gone).not.toContain(gone);
+      expect(m, gone).not.toContain(gone);
+    }
+    expect(k.match(/<Modal\s/g)).toHaveLength(1);
+    expect(m).not.toMatch(/<(Modal|Sheet)[\s>]/);
+  });
+
+  it('the gear keeps Support-only attention, paused/resume, dev rehearsal, the motion choice and one knot_open per visit', () => {
+    const k = knot();
+    expect(k).toMatch(/hasSupportAttention\(db\)/);
+    expect(k).toMatch(/const handleResume = /);
+    expect(k).toMatch(/useSealRehearsal\.getState\(\)\.start\(\)/);
+    expect(k).toMatch(/useMotion\(\)/);
+    expect(k).not.toMatch(/useReducedMotion/);
+    expect(k.match(/type: 'knot_open'/g)).toHaveLength(1);
+    expect(k).toMatch(/if \(!settingsRef\.current\.open\) log\.write\(\{ type: 'knot_open' \}\)/);
+    // Support is the only row that carries attention.
+    expect(more().match(/attention=/g)).toHaveLength(1);
+  });
+
+  it('appearance hands off to the reader sheets after the gear closes, and Settings keeps fixed tokens', () => {
+    const k = knot();
+    expect(k).toMatch(/openPicker\('type'\)/);
+    expect(k).toMatch(/openPicker\('light'\)/);
+    for (const src of [k, more()]) expect(src).not.toMatch(/ReaderTone|useReaderPalette|ReaderPalette\.Provider/);
+  });
+
+  it('a dirty page asks Keep editing or Discard inside the same modal', () => {
+    const k = knot();
+    expect(k).toMatch(/settings\.confirm/);
+    expect(k).toContain('Keep editing');
+    expect(k).toContain('Discard');
+    expect(more()).toMatch(/onDirty/);
+  });
+
+  it("the Knot's cloth is the finished book's on a finishing day, and the gear clears the chapter opening's row", () => {
+    const k = knot();
+    expect(k).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? undefined\)/);
+    const button = k.slice(k.indexOf('  button: {'), k.indexOf('  buttonBadge: {'));
+    expect(button).toMatch(/bottom:/);
+    expect(button).not.toMatch(/top:/);
+  });
+
+  it('a restore locks every route behind a clean reload; cancel, a bad file or a wrong passphrase leave live state', () => {
+    const backup = read('src/knot/BackupSection.tsx');
+    expect(backup).not.toMatch(/Close and reopen/);
+    expect(backup.match(/onRestored\(\)/g)?.length).toBeGreaterThanOrEqual(2);
+    // The pre-edition slot is named and warned about; it restores through the same confirmation and passphrase path.
+    expect(backup).toContain('Before the illustrated edition');
+    expect(backup).toMatch(/returns to how things were before the illustrated edition/);
+    expect(backup).toMatch(/snap\.handle\.slot === 'pre-edition'/);
+    expect(backup).toMatch(/Keep the passphrase field for a retry|setSnapshotPassphrase\(''\)/);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/dispatch\(\{ type: 'restored' \}\)/);
+    expect(root).toMatch(/if \(nav\.locked\)/);
+    expect(root).toMatch(/reloadApp\(\)/);
+    // The lock unmounts every pane: nothing on the old data can write.
+    const lock = root.slice(root.indexOf('if (nav.locked)'), root.indexOf('return (', root.indexOf('if (nav.locked)') + 20));
+    expect(lock).not.toMatch(/<Flow|<Knot|<MemoryTab|<Library/);
+  });
+
+  it('the Memory passphrase guidance opens Safekeeping and never offers an unencrypted copy', () => {
+    const memory = read('src/knot/MemoryModal.tsx');
+    expect(memory).toMatch(/label="Open Safekeeping"/);
+    expect(memory).not.toMatch(/unencrypted|without encryption/i);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/onOpenSafekeeping=\{openSafekeeping\}/);
+    expect(root).toMatch(/page: 'backup'/);
+    expect(knot()).toMatch(/request\?\.n/);
+  });
+
+  it('the routine form starts empty, validates both fields and saves only on an explicit first save', () => {
+    const cue = read('src/knot/CueEditor.tsx');
+    expect(cue).not.toMatch(/my morning coffee|the armchair by the window/);
+    expect(cue).toMatch(/placeholder=/);
+    expect(cue).toMatch(/firstSet: true/);
+    expect(cue).toMatch(/<AnchorValidation/);
+    // The reminder is off until chosen, and permission is asked only after that choice.
+    expect(cue).toMatch(/nudgeHour: null/);
+    expect(cue).toMatch(/onReminderOn\?\.\(\)/);
+    expect(cue).not.toMatch(/requestPermissionsAsync|\.permission\(\)/);
+    // One subscription, in the parent (useCue); the editor keeps none of its own.
+    expect(cue).not.toMatch(/subscribe\(/);
+  });
+
+  it('translation verifies before committing, drops a stale verification, and never echoes the key', () => {
+    const t = read('src/knot/TranslationSection.tsx');
+    expect(t).toMatch(/await translation\.validate\(picked, key\)[\s\S]*if \(attempt\.current !== mine\) return;[\s\S]*translation\.set\(picked, key, validated\)/);
+    expect(t).toMatch(/const cancel = \(\) => \{[\s\S]*setApiKey\(''\)/);
+    expect(t).toMatch(/<KeyGuide/);
+    expect(t).toMatch(/Use the WEB/);
+  });
+
+  it('partner shows a local preview, saves or cancels, and hands off to the OS only on a tap', () => {
+    const p = read('src/knot/PartnerSection.tsx');
+    expect(p).toMatch(/partner\.openConversation\(\)/);
+    expect(p).toMatch(/onPress=\{\(\) => void partner\.openConversation\(\)\}/);
+    expect(p).toMatch(/label="Cancel"/);
+    expect(p).not.toMatch(/log\.|logEvent|delivered|sent\b/);
+  });
+
+  it('unread releases are presented in Settings and acknowledged only by the reader', () => {
+    const w = read('src/knot/WhatsNewHistory.tsx');
+    expect(w).toMatch(/unseenReleases\(/);
+    expect(w).toMatch(/onAcknowledge/);
+    const m = more();
+    expect(m.match(/meta\.set\(db, WHATS_NEW_SEEN_KEY/g)).toHaveLength(1);
+  });
+
+  it('reset is its own page: visible hold progress, release cancels, the wipe distinction and rehearsal kept', () => {
+    const r = read('src/knot/ResetSection.tsx');
+    expect(r).toMatch(/useMotion\(\)/);
+    expect(r).not.toMatch(/useReducedMotion/);
+    expect(r).toMatch(/Released early\. Nothing was erased\./);
+    expect(r).toMatch(/if \(wiped\) setStranded\(true\)/);
+    expect(r).toMatch(/rehearsal/);
+  });
+
+  it('the support payload carries no key, partner name or note', async () => {
+    const { openTestDb } = await import('./util/testDb');
+    const { migrate } = await import('../src/log/schema');
+    const { meta } = await import('../src/log/log');
+    const { formatDiagnosticsForSharing, getSupportSummary } = await import('../src/lab/diagnostics');
+    const db = openTestDb();
+    migrate(db);
+    meta.set(db, 'text_provider', 'esv');
+    meta.set(db, 'text_provider_key_esv', 'SENTINEL-KEY-0099');
+    db.run(`INSERT INTO partner (id, name, contact_ref, convo_anchor, convo_day) VALUES (1, 'Sentinel Partner', '+15550100', 'after sentinel coffee', 0)`);
+    db.run(`INSERT INTO passage_notes (book, chapter, verse_start, verse_end, text, created_at, updated_at) VALUES ('ruth', 1, 1, 2, 'Sentinel note text', 1, 1)`);
+    const payload = formatDiagnosticsForSharing(getSupportSummary(db));
+    for (const secret of ['SENTINEL-KEY-0099', 'Sentinel Partner', '+15550100', 'sentinel coffee', 'Sentinel note text']) {
+      expect(payload).not.toContain(secret);
+    }
   });
 });

@@ -698,6 +698,21 @@ describe('format 2 dumps (the edition)', () => {
     expect(dump.tables.review_history).toHaveLength(3);
   });
 
+  // interface-audit S15: S14's staged reading and resolved book-end offer travel with the dump.
+  it('carries the staged reading and the resolved book-end offer, restored as they were', () => {
+    const source = fresh();
+    seedEdition(source);
+    meta.set(source, 'pending_reading', '{"book":"ruth","chapter":1,"stagedOn":"2026-12-01"}');
+    meta.set(source, 'book_end_offer_done', 'ruth:2026-12-01');
+    const dump = buildDump(source, at);
+    const keys = (dump.tables.meta as { key: string }[]).map((r) => r.key);
+    expect(keys).toEqual(expect.arrayContaining(['pending_reading', 'book_end_offer_done']));
+    const target = fresh();
+    restoreDump(target, dump, { now: at });
+    expect(meta.get(target, 'pending_reading')).toBe('{"book":"ruth","chapter":1,"stagedOn":"2026-12-01"}');
+    expect(meta.get(target, 'book_end_offer_done')).toBe('ruth:2026-12-01');
+  });
+
   it('never carries cached chapter bodies', () => {
     const db = fresh();
     seedEdition(db);

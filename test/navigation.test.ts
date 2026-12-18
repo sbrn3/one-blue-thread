@@ -3,14 +3,19 @@ import { Log, meta } from '../src/log/log';
 import { logicalDate } from '../src/log/time';
 import { migrate } from '../src/log/schema';
 import {
+  closedSettings,
   createDayWatch,
   dueBadge,
   dueTotal,
   initialNav,
   onBack,
   reduceRoute,
+  reduceSettings,
+  SETTINGS_PAGES,
   type NavAction,
   type NavState,
+  type SettingsAction,
+  type SettingsNav,
 } from '../src/state/navigation';
 import { useSession } from '../src/state/session';
 import type { TextProvider, Verse } from '../src/text/provider';
@@ -308,5 +313,92 @@ describe('navigation — the Memory badge agrees with Memory', () => {
     expect(dueBadge('ready', { new: 0, learning: 0, review: 0 })).toBeUndefined(); // never a zero
     expect(dueBadge('pending', counts)).toBeUndefined(); // getting ready: no count that disagrees
     expect(dueBadge('failed', counts)).toBeUndefined();
+  });
+});
+
+// interface-audit S15 — Settings is one index and one page at a time, inside
+// the gear's one modal. Pure reducer tests; test/ui-contracts.test.ts checks
+// that every page is rendered.
+function settings(state: SettingsNav, ...actions: SettingsAction[]): SettingsNav {
+  return actions.reduce(reduceSettings, state);
+}
+
+describe('navigation — Settings (interface-audit S15)', () => {
+  it('opens on the index; a row opens its page; Back returns focus to that row, then closes', () => {
+    const index = settings(closedSettings, { type: 'show' });
+    expect(index).toMatchObject({ open: true, page: null, dirty: false, confirm: null });
+    const page = settings(index, { type: 'open', page: 'partner' });
+    expect(page.page).toBe('partner');
+    expect(page.focus).toBe('heading');
+    const back = settings(page, { type: 'back' });
+    expect(back).toMatchObject({ open: true, page: null, focus: 'settings:partner' });
+    expect(settings(back, { type: 'back' })).toEqual(closedSettings);
+    // Close from a page closes the whole sheet, and the next open starts on the index.
+    expect(settings(page, { type: 'close' })).toEqual(closedSettings);
+    expect(settings(page, { type: 'close' }, { type: 'show' }).page).toBeNull();
+  });
+
+  it('a dirty page holds Back and Close until the reader chooses', () => {
+    const dirty = settings(closedSettings, { type: 'show' }, { type: 'open', page: 'routine' }, { type: 'dirty', dirty: true });
+    const asking = settings(dirty, { type: 'back' });
+    expect(asking).toMatchObject({ page: 'routine', dirty: true, confirm: 'back' });
+    // No other page opens over the draft.
+    expect(settings(asking, { type: 'open', page: 'backup' }).page).toBe('routine');
+    // Keep editing stays put with the draft.
+    expect(settings(asking, { type: 'stay' })).toMatchObject({ page: 'routine', dirty: true, confirm: null });
+    // Discard on Back returns to the row; Discard on Close closes.
+    expect(settings(asking, { type: 'discard' })).toMatchObject({ page: null, dirty: false, confirm: null, focus: 'settings:routine' });
+    const closing = settings(dirty, { type: 'close' });
+    expect(closing.confirm).toBe('close');
+    expect(settings(closing, { type: 'discard' })).toEqual(closedSettings);
+    // A draft saved or emptied releases the hold without a prompt.
+    expect(settings(dirty, { type: 'dirty', dirty: false }, { type: 'back' }).page).toBeNull();
+  });
+
+  it('after a provider change, Settings returns to the Translation row with no draft held', () => {
+    const editing = settings(closedSettings, { type: 'show' }, { type: 'open', page: 'translation' }, { type: 'dirty', dirty: true });
+    expect(settings(editing, { type: 'changed' })).toMatchObject({ open: true, page: null, dirty: false, confirm: null, focus: 'settings:translation' });
+    // A change reported on the index is a no-op.
+    const index = settings(closedSettings, { type: 'show' });
+    expect(settings(index, { type: 'changed' })).toBe(index);
+  });
+
+  it('opens straight at a page (the Memory passphrase guidance opens Safekeeping)', () => {
+    const s = settings(closedSettings, { type: 'show', page: 'backup' });
+    expect(s).toMatchObject({ open: true, page: 'backup', focus: 'heading' });
+    expect(settings(s, { type: 'back' })).toMatchObject({ open: true, page: null, focus: 'settings:backup' });
+  });
+
+  it('names every destination once', () => {
+    expect(new Set(SETTINGS_PAGES).size).toBe(SETTINGS_PAGES.length);
+    for (const page of ['routine', 'translation', 'seal', 'partner', 'adaptive', 'backup', 'reset', 'updates', 'sources', 'origin', 'support']) {
+      expect(SETTINGS_PAGES, page).toContain(page);
+    }
+  });
+});
+
+describe('navigation — restore lockout (interface-audit S15)', () => {
+  it('after a restore replaces the data, nothing routes and Back is held until a clean reload', () => {
+    const live = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 });
+    const locked = run(live, { type: 'restored' });
+    expect(locked.locked).toBe(true);
+    expect(locked.sheet).toBeNull();
+    expect(locked.review).toBeNull();
+    expect(locked.dirty).toBe(false);
+    for (const a of [
+      { type: 'tab', tab: 'read' },
+      { type: 'push', frame: { key: 'search' }, generation: 0 },
+      { type: 'replace', frame: { key: 'book', id: 'jonah' }, generation: 0 },
+      { type: 'sheet', sheet: { key: 'chapter', id: '2026-07-14' }, caller: 'x', generation: 0 },
+      { type: 'review', open: true },
+      { type: 'dirty', dirty: true },
+      { type: 'day', day: '2026-07-15' },
+      { type: 'back' },
+    ] as NavAction[]) {
+      expect(reduceRoute(locked, a), a.type).toBe(locked);
+    }
+    // Held, not handed to the system: leaving would reopen on stale stores.
+    expect(onBack(locked)).toEqual({ state: locked, handled: true });
+    expect(initialNav(DAY).locked).toBe(false);
   });
 });

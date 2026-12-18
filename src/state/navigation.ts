@@ -60,6 +60,11 @@ export interface NavState {
   day: string;
   /** Bumped by a day change: work started before it never routes. */
   generation: number;
+  /**
+   * S15: a restore replaced the data under the live stores. Nothing routes, and
+   * Back is held, until a clean reload rebuilds them.
+   */
+  locked: boolean;
 }
 
 export type NavAction =
@@ -75,6 +80,7 @@ export type NavAction =
   | { type: 'discard' }
   | { type: 'stay' }
   | { type: 'day'; day: string }
+  | { type: 'restored' }
   | { type: 'back' };
 
 const root = (tab: Tab): Frame[] => [{ key: tab }];
@@ -93,6 +99,7 @@ export function initialNav(day: string): NavState {
     focus: null,
     day,
     generation: 0,
+    locked: false,
   };
 }
 
@@ -107,6 +114,7 @@ function withStack(s: NavState, stack: Frame[]): NavState {
  * the system takes it.
  */
 export function onBack(s: NavState): { state: NavState; handled: boolean } {
+  if (s.locked) return { state: s, handled: true };
   if (s.dirty) return { state: { ...s, confirm: 'discard', held: null }, handled: true };
   return pop(s);
 }
@@ -134,6 +142,7 @@ function pop(s: NavState): { state: NavState; handled: boolean } {
 }
 
 export function reduceRoute(s: NavState, a: NavAction): NavState {
+  if (s.locked) return s;
   switch (a.type) {
     case 'tab': {
       if (s.review) return s; // the focused review has no ribbon
@@ -194,8 +203,86 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       // A new generation, so nothing started on the old day can route. Pages,
       // the sheet and any dirty draft stay: they hold ids, not the day.
       return { ...s, day: a.day, generation: s.generation + 1 };
+    case 'restored':
+      return { ...s, locked: true, sheet: null, review: null, dirty: false, confirm: null, overlay: false, held: null, focus: null };
     case 'back':
       return onBack(s).state;
+  }
+}
+
+// interface-audit S15 — Settings: a short grouped index and one page at a
+// time, inside the gear's one modal (src/knot/Knot.tsx). The index rows that
+// hand off to the reader's appearance sheets are not pages.
+
+export const SETTINGS_PAGES = [
+  'routine',
+  'translation',
+  'seal',
+  'partner',
+  'adaptive',
+  'backup',
+  'reset',
+  'updates',
+  'sources',
+  'origin',
+  'support',
+] as const;
+export type SettingsPage = (typeof SETTINGS_PAGES)[number];
+
+export interface SettingsNav {
+  open: boolean;
+  /** The page showing, or null for the index. */
+  page: SettingsPage | null;
+  /** The page holds a draft that leaving would lose. */
+  dirty: boolean;
+  /** A dirty Back or Close waiting on Keep editing or Discard. */
+  confirm: 'back' | 'close' | null;
+  /** 'heading' for a new page, or `settings:<page>`: the index row to return to. */
+  focus: string | null;
+}
+
+export type SettingsAction =
+  | { type: 'show'; page?: SettingsPage }
+  | { type: 'open'; page: SettingsPage }
+  | { type: 'back' }
+  | { type: 'close' }
+  | { type: 'dirty'; dirty: boolean }
+  | { type: 'discard' }
+  | { type: 'stay' }
+  /** The page committed a change that rebuilds the services (a translation): back to its row. */
+  | { type: 'changed' };
+
+export const closedSettings: SettingsNav = { open: false, page: null, dirty: false, confirm: null, focus: null };
+
+export function reduceSettings(s: SettingsNav, a: SettingsAction): SettingsNav {
+  switch (a.type) {
+    case 'show':
+      return { open: true, page: a.page ?? null, dirty: false, confirm: null, focus: 'heading' };
+    case 'open':
+      if (!s.open || s.dirty) return s;
+      return { ...s, page: a.page, focus: 'heading' };
+    case 'back':
+      if (!s.open) return s;
+      if (s.dirty) return { ...s, confirm: 'back' };
+      if (s.page) return { ...s, page: null, focus: `settings:${s.page}` };
+      return closedSettings;
+    case 'close':
+      if (!s.open) return s;
+      if (s.dirty) return { ...s, confirm: 'close' };
+      return closedSettings;
+    case 'dirty':
+      if (s.dirty === a.dirty) return s;
+      return a.dirty ? { ...s, dirty: true } : { ...s, dirty: false, confirm: null };
+    case 'discard': {
+      if (!s.confirm) return s;
+      if (s.confirm === 'close') return closedSettings;
+      return reduceSettings({ ...s, dirty: false, confirm: null }, { type: 'back' });
+    }
+    case 'stay':
+      return s.confirm ? { ...s, confirm: null } : s;
+    case 'changed':
+      if (!s.page) return s;
+      return { ...s, page: null, dirty: false, confirm: null, focus: `settings:${s.page}` };
   }
 }
 

@@ -35,6 +35,8 @@ interface MemoryTabProps {
   onFocusedChange: (focused: boolean) => void;
   /** Bumped when the selected Memory tab is pressed again: return to the overview. */
   homeSignal: number;
+  /** Opens Settings at Safekeeping, where the backup passphrase is set (interface-audit S15). */
+  onOpenSafekeeping?: () => void;
 }
 
 // Screens hold ids only, never passage snapshots: each render re-reads.
@@ -113,6 +115,8 @@ export interface MemoryHomeProps {
   onReviewEarly?: () => void;
   /** Opens Browse on the Buried tab. */
   onBuried?: () => void;
+  /** Opens Settings at Safekeeping, for the passphrase guidance. */
+  onSafekeeping?: () => void;
   now: number;
   headingRef?: Ref<Text>;
   /** Review now, so leaving the reviewer returns focus to it. */
@@ -145,6 +149,7 @@ export function MemoryHome({
   onClose,
   onReviewEarly,
   onBuried,
+  onSafekeeping,
   now,
   headingRef,
   reviewRef,
@@ -177,7 +182,12 @@ export function MemoryHome({
           but the passphrase isn&apos;t available on this device, so nothing has changed yet. Set or confirm your backup
           passphrase in Settings, under Safekeeping, then try again. Reading works as before. {waiting}
         </Text>
-        <ActionButton label="Back" variant="reversed" onPress={onClose} />
+        {/* Safekeeping sets or confirms the passphrase. Memory never keeps an unprotected copy instead. */}
+        {onSafekeeping ? (
+          <ActionButton label="Open Safekeeping" variant="reversed" onPress={onSafekeeping} />
+        ) : (
+          <ActionButton label="Back" variant="reversed" onPress={onClose} />
+        )}
         <ActionButton label="Try again" variant="reversed" onPress={onRetry} />
       </>
     );
@@ -310,7 +320,7 @@ export function MemoryHome({
  * (test/ui-contracts.test.ts). EditionRoot hands it hardware Back first. Review goes only through the review store:
  * nothing here grades, and every library change is announced once.
  */
-export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal }: MemoryTabProps) {
+export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal, onOpenSafekeeping }: MemoryTabProps) {
   const insets = useSafeAreaInsets();
   const epoch = useMemoryEpoch((s) => s.epoch);
   const bump = useMemoryEpoch((s) => s.bump);
@@ -571,6 +581,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
             onClose={onClose}
             onReviewEarly={waitingCard ? () => setEarlyFor(waitingCard) : undefined}
             onBuried={() => go({ kind: 'browse', tab: 'buried' })}
+            onSafekeeping={onOpenSafekeeping}
             now={now}
             headingRef={headingRef}
             reviewRef={reviewRef}

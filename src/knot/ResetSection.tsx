@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import { useReducedMotion, useSharedValue } from 'react-native-reanimated';
+import { useSharedValue } from 'react-native-reanimated';
 import { deriveBolt } from '../flow/bolt';
 import type { SqlDb } from '../log/db';
 import type { Log } from '../log/log';
@@ -11,6 +11,7 @@ import { performReset } from '../reset/perform';
 import { ActionButton } from '../ui/controls';
 import { dyeFor } from '../ui/dye';
 import { useHoldGesture } from '../ui/holdGesture';
+import { useMotion } from '../ui/motion';
 import { tokens } from '../ui/tokens';
 import { UnravelRing } from '../ui/UnravelRing';
 
@@ -58,7 +59,8 @@ interface ResetSectionProps {
  */
 export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false }: ResetSectionProps) {
   const [rehearsed, setRehearsed] = useState(false);
-  const reducedMotion = useReducedMotion();
+  // The OS setting and the reader's own reduce-motion choice alike (S15).
+  const { reduced: reducedMotion } = useMotion();
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -66,6 +68,8 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
   // A failure before the wipe leaves everything intact, but must not be silent:
   // saying nothing made a broken native step look like a dead button.
   const [failure, setFailure] = useState<string | null>(null);
+  // Said in words when a hold is let go before the ring closes: nothing was erased.
+  const [released, setReleased] = useState(false);
   const progress = useSharedValue(0);
 
   useEffect(() => {
@@ -112,9 +116,13 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
     progress,
     { holdMs: tokens.reset.holdMs, maxDriftPx: tokens.seal.maxDriftPx, releaseMs: RESTORE_MS, enabled: true },
     {
-      onPressIn: () => onScrollLock(true),
+      onPressIn: () => {
+        setReleased(false);
+        onScrollLock(true);
+      },
       onCommit: () => void run(),
-      onPressOut: () => onScrollLock(false), // released early: it re-weaves
+      onPressOut: () => onScrollLock(false),
+      onCancel: () => setReleased(true), // released early: it re-weaves
     },
   );
 
@@ -152,6 +160,7 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
             variant="secondary"
             onPress={() => {
               setRehearsed(false);
+              setReleased(false);
               setConfirming(true);
             }}
             style={styles.btn}
@@ -179,6 +188,9 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
                   )}
                 </View>
               </GestureDetector>
+              <Text style={styles.body} accessibilityLiveRegion="polite">
+                {released ? 'Released early. Nothing was erased.' : `Hold for ${tokens.reset.holdMs / 1000} seconds while the ring unravels. Let go to stop.`}
+              </Text>
               <View style={styles.confirmRow}>
                 <Text style={styles.holdLabel}>Hold to unravel</Text>
                 <ActionButton label="Cancel" variant="secondary" onPress={() => setConfirming(false)} style={styles.btn} />
