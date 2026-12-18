@@ -60,7 +60,7 @@ function numOrNull(raw: string | null): number | null {
   return raw ? Number(raw) : null;
 }
 
-/** trial_start is stored as a logical 'YYYY-MM-DD' date (see OnboardingFlow.tsx), not epoch ms — Date.parse reads that ISO date-only form as UTC midnight, which is precise enough for a 7/90-day wall-clock grace window. */
+/** trial_start is stored as a logical 'YYYY-MM-DD' date (see src/onboarding/initialise.ts), not epoch ms — Date.parse reads that ISO date-only form as UTC midnight, which is precise enough for a 7/90-day wall-clock grace window. */
 function dateStringToEpochMs(raw: string | null): number | null {
   if (!raw) return null;
   const ms = Date.parse(raw);

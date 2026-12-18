@@ -1244,3 +1244,69 @@ describe('Settings and private actions (interface-audit S15)', () => {
     }
   });
 });
+
+// interface-audit S16 — the first reading is a title page, a book and a
+// chapter. Optional setup lives in Settings; first run asks no permission,
+// saves no cue or partner, and writes only through initialiseReading.
+describe('the first reading (interface-audit S16)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('first run is title, book, chapter, and writes only through initialiseReading', () => {
+    const flow = read('src/onboarding/OnboardingFlow.tsx');
+    expect(flow).toMatch(/type Step = 'title' \| 'book' \| 'chapter'/);
+    expect(flow).toMatch(/initialiseReading\(/);
+    for (const retired of ['AnchorScreen', 'PlaceScreen', 'NetScreen', 'TranslationScreen', 'SafekeepingScreen', 'DoneScreen']) {
+      expect(flow, retired).not.toContain(retired);
+    }
+    // No permission, no cue, no partner and no raw meta writes at first run.
+    expect(flow).not.toMatch(/\.permission\(|notifier\.|cue\.set|INTO partner|meta\.set|trial_seed|db\.run/);
+    // Back keeps the draft, the hardware back included.
+    expect(flow).toMatch(/hardwareBackPress/);
+    expect(flow).toMatch(/onBack=\{back\}/);
+  });
+
+  it('the title page shows the frontispiece and one action, with no excerpt of the origin', () => {
+    const premise = read('src/onboarding/screens/PremiseScreen.tsx');
+    expect(premise).toMatch(/<Frontispiece\b/);
+    expect(premise).toMatch(/label="Choose a book"/);
+    expect(premise).not.toMatch(/BrandOrigin/);
+  });
+
+  it('the book step confirms with the cover and a chapter grid, and asks for no second book', () => {
+    const books = read('src/onboarding/screens/BooksScreen.tsx');
+    expect(books).toMatch(/<BookPicker\b/);
+    expect(books).toMatch(/<BookCover\b/);
+    expect(books).toMatch(/<ChapterGrid\b/);
+    expect(books).not.toMatch(/And after that\?|nextBook/);
+    expect(books).toMatch(/primaryDisabled=\{!chapter \|\| !available\}/);
+    const picker = read('src/ui/BookPicker.tsx');
+    expect(picker).toMatch(/export function ChapterGrid/);
+    expect(picker).toMatch(/accessibilityLabel=\{chapterLabel\(book, c\)\}/);
+    expect(picker).toMatch(/accessibilityState=\{\{ selected: on \}\}/);
+  });
+
+  it('every first-run screen shares the Page: Back, focus on the title, a footer above the keyboard', () => {
+    const screen = read('src/onboarding/OnboardingScreen.tsx');
+    expect(screen).toMatch(/<Page\b/);
+    expect(screen).toMatch(/<PageHeader title=\{title\} onBack=\{onBack\} titleRef=\{titleRef\} \/>/);
+    expect(screen).toMatch(/InteractionManager\.runAfterInteractions\(\(\) => focusOn\(titleRef\)\)/);
+    expect(screen).toMatch(/<ActionBar\b/);
+  });
+
+  it('a cue first set from the reader is not logged as a change, as in Settings', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/services\.cue\.set\(c, services\.cue\.current\(\) \? \{\} : \{ firstSet: true \}\)/);
+  });
+
+  it('a reminder turned on only asks permission; nudges are planned at the next day open', () => {
+    const more = read('src/knot/MoreSection.tsx');
+    expect(more).toMatch(/onReminderOn=\{\(\) => void services\.notifier\.permission\(\)\}/);
+    expect(more).not.toMatch(/syncWindow/);
+  });
+
+  it('the opening names the reading sheet it opens, so only one control is called Settings', () => {
+    const opening = read('src/flow/ChapterOpening.tsx');
+    expect(opening).toMatch(/accessibilityLabel="Text and light" onPress=\{onSettings\}/);
+    expect(opening).not.toMatch(/accessibilityLabel="Settings"/);
+  });
+});

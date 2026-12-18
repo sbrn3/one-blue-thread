@@ -17,6 +17,7 @@ import {
   clearArtCache,
   coverPaths,
   emblemPaths,
+  frontispiecePaths,
   landscapePaths,
   markPaths,
   recallPaths,
@@ -191,6 +192,7 @@ describe('geometry', () => {
         ],
       ),
       ['recall', recallPaths()],
+      ['frontispiece', frontispiecePaths()],
     ];
     for (const [name, art] of arts) {
       const paths = pathsOf(art);
@@ -225,5 +227,25 @@ describe('geometry', () => {
   it('draws the recall mark the same for every question', () => {
     expect(JSON.stringify(recallPaths())).toBe(JSON.stringify(recallPaths()));
     expect(layersOf(recallPaths()).map((l) => l.key)).toEqual(['root', 'threads', 'rosette']);
+  });
+
+  it('draws the title page frontispiece the same every time, in ink alone', () => {
+    const random = vi.spyOn(Math, 'random').mockImplementation(() => {
+      throw new Error('Math.random');
+    });
+    const first = JSON.stringify(frontispiecePaths());
+    clearArtCache();
+    expect(JSON.stringify(frontispiecePaths())).toBe(first);
+    expect(random).not.toHaveBeenCalled();
+    const art = frontispiecePaths();
+    expect(art.viewBox).toBe('-118 -112 236 224');
+    expect(layersOf(art).map((l) => l.key)).toEqual(['root', 'thread', 'edge', 'sprays', 'mark']);
+    // One gold on one ground: every path is drawn in ink, nothing in a fixed colour.
+    for (const p of pathsOf(art)) {
+      expect(['ink', 'none']).toContain(p.fill);
+      expect(['ink', 'none']).toContain(p.stroke);
+    }
+    expect(art.pathCount).toBeGreaterThan(0);
+    expect(art.pathCount).toBeLessThanOrEqual(MAX_ART_PATHS);
   });
 });

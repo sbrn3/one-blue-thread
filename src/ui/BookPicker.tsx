@@ -26,6 +26,9 @@ const readerTone = byPalette((p) => ({
   pick: { borderColor: p.edge },
   pickSelected: { borderColor: p.accent, backgroundColor: p.accent },
   search: { borderColor: p.edge, color: p.ink },
+  cell: { borderColor: p.edge },
+  cellSelected: { borderColor: p.accent, backgroundColor: p.accent },
+  cellTextSelected: { color: p.onAccent },
   placeholder: p.muted,
 }));
 
@@ -107,6 +110,51 @@ export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAUL
   );
 }
 
+/** How a chapter is named: a single psalm in the singular ("Psalm 23"). */
+export function chapterLabel(book: string, chapter: number): string {
+  const name = book === 'psalms' ? 'Psalm' : (CANON.find((b) => b.id === book)?.name ?? book);
+  return `${name} ${chapter}`;
+}
+
+interface ChapterGridProps {
+  book: string;
+  selected: number | null;
+  onSelect: (chapter: number) => void;
+}
+
+/**
+ * The optional second half of choosing where to start (interface-audit S16):
+ * the chapters of the chosen book, counted from the bundled text, each named
+ * for a screen reader ("Mark 4") with the choice announced as selected. A book
+ * with no bundled text says so rather than offering cells that would not open.
+ */
+export function ChapterGrid({ book, selected, onSelect }: ChapterGridProps) {
+  const count = bundledChapterCount(book);
+  const t = readerTone(useReaderPalette());
+  if (count === 0) {
+    return <Text style={[styles.noResults, t?.muted]}>This book isn’t available offline. Choose another.</Text>;
+  }
+  return (
+    <View style={styles.grid}>
+      {Array.from({ length: count }, (_, i) => i + 1).map((c) => {
+        const on = selected === c;
+        return (
+          <Pressable
+            key={c}
+            onPress={() => onSelect(c)}
+            accessibilityRole="button"
+            accessibilityLabel={chapterLabel(book, c)}
+            accessibilityState={{ selected: on }}
+            style={({ pressed }) => [styles.cell, t?.cell, on && [styles.cellSelected, t?.cellSelected], pressed && styles.pressed]}
+          >
+            <Text style={[styles.cellText, t?.ink, on && [styles.cellTextSelected, t?.cellTextSelected]]}>{c}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   search: {
     borderWidth: 1.5,
@@ -166,4 +214,18 @@ const styles = StyleSheet.create({
     color: tokens.color.ink40,
     paddingVertical: 16,
   },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], marginTop: tokens.space[2] },
+  cell: {
+    minWidth: tokens.control.minTarget,
+    minHeight: tokens.control.minTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: tokens.radius.input,
+    borderWidth: 1,
+    borderColor: tokens.color.edge,
+  },
+  cellSelected: { borderColor: tokens.color.thread, backgroundColor: tokens.color.thread },
+  cellText: { fontFamily: tokens.font.display, fontSize: 15, color: tokens.color.ink },
+  cellTextSelected: { color: tokens.color.paper, fontWeight: '700' },
+  pressed: { opacity: 0.7 },
 });

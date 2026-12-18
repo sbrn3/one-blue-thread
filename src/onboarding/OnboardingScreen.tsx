@@ -1,22 +1,32 @@
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { type ReactNode, useEffect, useRef } from 'react';
+import { InteractionManager, StyleSheet, Text } from 'react-native';
 import { ActionButton } from '../ui/controls';
+import { ActionBar, Page, PageHeader, focusOn } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 
 interface OnboardingScreenProps {
-  step: string; // "1 of 6 · The anchor"
+  /** A small label over the body ("1 of 6 · The anchor"); the retired setup screens use it. */
+  step?: string;
   title: string;
   sub?: string;
   children?: ReactNode;
   primaryLabel: string;
   onPrimary: () => void;
   primaryDisabled?: boolean;
+  /** Shows Back in the header (and the flow takes the hardware back too). */
+  onBack?: () => void;
+  /** A line over the footer action: why it is unavailable, or what went wrong. */
+  note?: string | null;
   onSkip?: () => void;
   skipLabel?: string;
 }
 
-/** Shared layout for every onboarding screen (§05) — step label, heading, body, primary CTA, optional skip. */
+/**
+ * Shared layout for every first-run screen (§05, interface-audit S16): the
+ * shared Page, so the header (Back, then the title) comes first in focus
+ * order, the body scrolls above the keyboard, and the footer action sits above
+ * the keyboard and the bottom inset. Focus moves to the title when a screen opens.
+ */
 export function OnboardingScreen({
   step,
   title,
@@ -25,41 +35,35 @@ export function OnboardingScreen({
   primaryLabel,
   onPrimary,
   primaryDisabled,
+  onBack,
+  note,
   onSkip,
   skipLabel,
 }: OnboardingScreenProps) {
-  const insets = useSafeAreaInsets();
+  const titleRef = useRef<Text>(null);
+  // After layout and any transition, so the title exists to take focus.
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => focusOn(titleRef));
+    return () => task.cancel();
+  }, [title]);
   return (
-    <View style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.step}>{step}</Text>
-        <Text style={styles.title}>{title}</Text>
-        {sub ? <Text style={styles.sub}>{sub}</Text> : null}
-        {children}
-      </ScrollView>
-      <View style={[styles.footer, { paddingBottom: Math.max(32, insets.bottom) }]}>
-        <ActionButton
-          label={primaryLabel}
-          onPress={onPrimary}
-          disabled={primaryDisabled}
-          style={styles.primaryBtn}
-        />
-        {onSkip ? (
-          <ActionButton
-            label={skipLabel ?? 'Skip'}
-            variant="link"
-            onPress={onSkip}
-            style={styles.skipBtn}
-          />
-        ) : null}
-      </View>
-    </View>
+    <Page
+      header={<PageHeader title={title} onBack={onBack} titleRef={titleRef} />}
+      footer={
+        <ActionBar note={note ?? undefined}>
+          <ActionButton label={primaryLabel} onPress={onPrimary} disabled={primaryDisabled} />
+          {onSkip ? <ActionButton label={skipLabel ?? 'Skip'} variant="link" onPress={onSkip} /> : null}
+        </ActionBar>
+      }
+    >
+      {step ? <Text style={styles.step}>{step}</Text> : null}
+      {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+      {children}
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: tokens.color.paper },
-  content: { paddingHorizontal: 32, paddingTop: 64, paddingBottom: 48, gap: 4 },
   step: {
     fontFamily: tokens.font.display,
     fontWeight: '700',
@@ -67,32 +71,13 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     textTransform: 'uppercase',
     color: tokens.color.thread,
-    marginBottom: 12,
-  },
-  title: {
-    fontFamily: tokens.font.display,
-    fontWeight: '900',
-    fontSize: 30,
-    lineHeight: 34,
-    letterSpacing: -0.5,
-    color: tokens.color.ink,
-    marginBottom: 12,
+    marginBottom: tokens.space[3],
   },
   sub: {
-    fontFamily: tokens.font.scripture,
-    fontSize: 16,
-    lineHeight: 24,
-    color: tokens.color.ink40,
-    marginBottom: 22,
+    fontFamily: tokens.font.display,
+    fontSize: 15,
+    lineHeight: 22,
+    color: tokens.color.ink60,
+    marginBottom: tokens.space[4],
   },
-  footer: {
-    paddingHorizontal: 32,
-    paddingBottom: 32,
-    paddingTop: 12,
-  },
-  primaryBtn: {
-    borderRadius: 12,
-    paddingVertical: 16,
-  },
-  skipBtn: { marginTop: 14 },
 });

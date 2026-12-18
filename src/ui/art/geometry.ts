@@ -981,3 +981,48 @@ export function recallPaths(): Art {
     return flatten([...layer('threads', threads), ...layer('rosette', rosette)], [0, 0, 384, 170]);
   });
 }
+
+/**
+ * The title page's frontispiece, -118 -112 236 224 (interface-audit S16, the
+ * mockup's frontispiece): a rosette of twenty-four petals around a double
+ * ring, four sprays at the corners and the woven mark at the centre. No
+ * scatter, so nothing to seed; stroked and starred in `ink` alone, so the page
+ * gives it one colour (the gold of the title page).
+ */
+export function frontispiecePaths(): Art {
+  return cached('frontispiece', () => {
+    const thread = each(24, (i) =>
+      group(
+        [
+          ...path('M0 -42C-12 -55 -12 -71 0 -82C12 -71 12 -55 0 -42ZM0 -45Q-14 -65 0 -76Q14 -65 0 -45', { width: 0.68 }),
+          ...star(0, -89, i % 2 ? 1.4 : 2.8),
+          ...path('M0 -77v-11'),
+        ],
+        rot(i * 15),
+      ),
+    );
+    const edge = [
+      ...circ(0, 0, 46),
+      ...circ(0, 0, 43),
+      ...circ(0, 0, 84),
+      ...circ(0, 0, 86, { width: 0.5 }),
+      ...rotated(4, () => [...path('M0 -91v-14M-7 -98H7'), ...star(0, -98, 4)]),
+    ];
+    const sprays = rotated(4, () => [
+      ...sprig(59, -68, 35, 0.94),
+      ...sprig(69, -59, 56, 0.94),
+      ...path('M65 -65q-2 -16 19 -19q0 17-19 19l19-19'),
+      ...star(91, -91, 3),
+    ]);
+    const mark = group(
+      each(4, (i) => group(path('M7 20Q-2 10 7 5Q12 2 17 7L33 23M9 22Q3 15 7 11Q10 7 15 12L27 24'), rot(i * 90, 20, 20))),
+      chain(sc(1.47), tr(-20, -20)),
+      { width: 2.1 },
+    );
+    const plate = { fill: 'none', stroke: 'current', width: 0.88 } as const;
+    return flatten(
+      [...layer('thread', thread, plate), ...layer('edge', edge, plate), ...layer('sprays', sprays, plate), ...layer('mark', mark, plate)],
+      [-118, -112, 236, 224],
+    );
+  });
+}

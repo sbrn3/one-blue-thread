@@ -96,7 +96,7 @@ export function ChapterOpening({
               Aa
             </Text>
           </IconButton>
-          <IconButton accessibilityLabel="Settings" onPress={onSettings}>
+          <IconButton accessibilityLabel="Text and light" onPress={onSettings}>
             <Glyph d={GEAR} color={p.ink} />
           </IconButton>
         </View>

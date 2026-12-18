@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg from 'react-native-svg';
 import { tokens } from '../tokens';
 import { DECORATIVE, artElements, type Palette } from './Engraving';
-import { MARK_GOLD, coverPaths, markPaths, recallPaths, type Art } from './geometry';
+import { MARK_GOLD, coverPaths, frontispiecePaths, markPaths, recallPaths, type Art } from './geometry';
 import { bindingFor } from './registry';
 
 // The bound book (docs/plans/interface-audit, S03): its cover, the woven
@@ -59,6 +59,19 @@ export interface RecallMarkProps {
 export function RecallMark({ ground = tokens.color.reviewInk, width, style }: RecallMarkProps) {
   const palette = useMemo<Palette>(() => ({ ink: tokens.color.foil, paper: ground, sun: tokens.color.foil, ...spine }), [ground]);
   return <Plate art={recallPaths()} palette={palette} style={[sized(width), style]} />;
+}
+
+export interface FrontispieceProps {
+  /** The ground it is printed on; the title page's blue. */
+  ground?: string;
+  width?: number;
+  style?: StyleProp<ViewStyle>;
+}
+
+/** The title page's frontispiece, in gold on the page's ground (236 × 224, S16). */
+export function Frontispiece({ ground = tokens.color.thread, width, style }: FrontispieceProps) {
+  const palette = useMemo<Palette>(() => ({ ink: tokens.color.foil, paper: ground, sun: tokens.color.foil, ...spine }), [ground]);
+  return <Plate art={frontispiecePaths()} palette={palette} style={[sized(width), style]} />;
 }
 
 const sized = (width?: number): ViewStyle => (width == null ? { width: '100%' } : { width });

@@ -241,7 +241,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
 
   const handleSaveCue = useCallback(
     (c: Cue) => {
-      services.cue.set(c);
+      // A reader with no cue yet (S16 saves none at first run) is setting one, not changing it.
+      services.cue.set(c, services.cue.current() ? {} : { firstSet: true });
     },
     [services.cue],
   );

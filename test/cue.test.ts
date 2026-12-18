@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CueService, type Cue } from '../src/cue';
+import type { SqlDb } from '../src/log/db';
+import { Notifier, type NotificationsLike } from '../src/notify/notifier';
 import { Log } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
@@ -61,5 +63,57 @@ describe('CueService (docs/plans/knot-opener-icon, S06 — one source of truth f
     expect(() => cue.set(tea)).not.toThrow();
     expect(cue.current()).toEqual(tea);
     expect(ok).toHaveBeenCalledWith(tea);
+  });
+});
+
+// interface-audit S16 — turning a reminder on in Settings (CueEditor's
+// onReminderOn, wired in src/knot/MoreSection.tsx to notifier.permission())
+// asks for permission once, only after the explicit opt-in, and plans nothing:
+// nudges are planned at the next day's open, with the hour in effect then.
+describe('a reminder turned on (interface-audit S16)', () => {
+  function notifications(answer: 'granted' | 'denied') {
+    let status = 'undetermined';
+    const calls = { asked: 0, scheduled: 0 };
+    const fake: NotificationsLike = {
+      async getPermissionsAsync() {
+        return { status, canAskAgain: status !== 'granted' };
+      },
+      async requestPermissionsAsync() {
+        calls.asked += 1;
+        status = answer;
+        return { status };
+      },
+      async getAllScheduledNotificationsAsync() {
+        return [];
+      },
+      async scheduleNotificationAsync() {
+        calls.scheduled += 1;
+        return 'id';
+      },
+      async cancelScheduledNotificationAsync() {},
+    };
+    return { fake, calls };
+  }
+
+  const nudged = (db: SqlDb) => db.all("SELECT local_date FROM decisions WHERE point = 'nudge_hour'").length;
+
+  it.each(['granted', 'denied'] as const)('asks once (%s) and schedules no nudge', async (answer) => {
+    const { db, cue } = setup();
+    const { fake, calls } = notifications(answer);
+    cue.set(coffee, { firstSet: true }); // the explicit save comes first
+    expect(calls.asked).toBe(0);
+    expect(await new Notifier(db, fake).permission()).toBe(answer);
+    expect(calls.asked).toBe(1);
+    expect(calls.scheduled).toBe(0);
+    expect(nudged(db)).toBe(0);
+  });
+
+  it('a later ask after a grant raises no second prompt', async () => {
+    const { db } = setup();
+    const { fake, calls } = notifications('granted');
+    const notifier = new Notifier(db, fake);
+    await notifier.permission();
+    await notifier.permission();
+    expect(calls.asked).toBe(1);
   });
 });

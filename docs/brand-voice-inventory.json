@@ -47,7 +47,7 @@
   "src/onboarding/screens/DoneScreen.tsx": ["reader-owned", "operation-consent-error", "behavioural-fact"],
   "src/onboarding/screens/NetScreen.tsx": ["reader-owned", "operation-consent-error", "behavioural-fact"],
   "src/onboarding/screens/PlaceScreen.tsx": ["reader-owned", "operation-consent-error", "behavioural-fact"],
-  "src/onboarding/screens/PremiseScreen.tsx": ["scripture", "marketing"],
+  "src/onboarding/screens/PremiseScreen.tsx": ["marketing"],
   "src/onboarding/screens/SafekeepingScreen.tsx": ["reader-owned", "operation-consent-error"],
   "src/onboarding/screens/TranslationScreen.tsx": ["operation-consent-error"],
   "src/study/DictionaryLibrary.tsx": ["operation-consent-error", "attributed-human-commentary"],
