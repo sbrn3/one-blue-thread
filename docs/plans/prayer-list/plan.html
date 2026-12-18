@@ -89,16 +89,16 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <div class="meta">
   2026-12-18 · slug <code>prayer-list</code>
   <span class="badge navy">C4 Programme</span>
-  <span class="badge navy">29 files</span>
+  <span class="badge navy">30 files</span>
   <span class="badge navy">5 commits</span>
   <span class="badge yellow">~5 sessions</span>
-  <span class="badge red">Smart Review: not yet run, needs authority</span>
+  <span class="badge green">Smart Review: done, 1 HIGH and 6 MEDIUM resolved</span>
   <span class="badge navy">Aesthetics: existing edition direction reused</span>
-  <span class="badge yellow">Draft, awaiting owner review</span>
+  <span class="badge green">Approved 2026-12-18, deferred: build when the owner asks</span>
 </div>
 
 <div class="stat-row">
-  <div class="stat"><div class="stat-value">29</div><div class="stat-label">Files</div></div>
+  <div class="stat"><div class="stat-value">30</div><div class="stat-label">Files</div></div>
   <div class="stat"><div class="stat-value">5</div><div class="stat-label">Commits</div></div>
   <div class="stat"><div class="stat-value">8</div><div class="stat-label">Test files</div></div>
   <div class="stat"><div class="stat-value">~5</div><div class="stat-label">Sessions</div></div>
@@ -117,8 +117,8 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <h2>Problem &amp; Intent</h2>
 
   <h3>Status, owner &amp; next action</h3>
-  <p><strong>Draft, not approved.</strong> The owner reviews it.</p>
-  <p><strong>Next action:</strong> the owner answers the two open questions below, authorises the Smart Review, and approves or changes the plan. Implementation starts only after explicit approval. Commit, push, PR, merge and tag each need the owner's yes, which can be given once, up front.</p>
+  <p><strong>Approved, deferred.</strong> The owner (sngugi) approved this plan on 2026-12-18, after the Smart Review fixes, and chose to build it later.</p>
+  <p><strong>Next action:</strong> build when the owner asks, starting at S01 in <a href="exec.md">exec.md</a>. Commit, push, PR, merge and tag each need the owner's yes, which can be given once, up front, when the build starts.</p>
 
   <h3>Outcome and constraints</h3>
   <p>The owner describes One Blue Thread as a morning routine: read, memorise, pray, in that order. There is no place yet to keep who and what they are praying for.</p>
@@ -155,7 +155,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <li>reset;</li>
     <li>the fourth tab in the reducer, ribbon and shell;</li>
     <li>the Pray root (today), All, Past;</li>
-    <li>add, edit, move to Past, pray for again, and delete (pending Q1);</li>
+    <li>add, edit, move to Past, pray for again, and delete for good behind a confirm;</li>
     <li>copy updates in Reset and the pre-edition restore warning.</li>
   </ul>
   <p><strong>Non-goals:</strong></p>
@@ -177,26 +177,21 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <h3>Dependencies and unresolved gates</h3>
   <ul>
     <li><strong>Dependency met:</strong> the illustrated edition is merged at <code>943b15d</code>.</li>
-    <li><strong>Gate, Smart Review:</strong> C4 requires an independent read-only review before approval. Delegation was not authorised in this session, so it has not run.</li>
-    <li><strong>Gate, git authority:</strong> commit, push, PR and merge are not authorised by approval alone.</li>
-    <li><strong>Gate, device checks:</strong> the mandatory checklist (Verification tab) applies, because this changes a migration and the backup. The owner can't connect the phone at present. If they drop the checks again, as for v0.13.0, each item becomes a recorded gap.</li>
+    <li><strong>Smart Review:</strong> done on 2026-12-18. All 16 findings are resolved (see the Smart Review tab).</li>
+    <li><strong>Gate, start:</strong> the build starts only when the owner asks.</li>
+    <li><strong>Gate, git authority:</strong> commit, push, PR, merge and tag are not authorised by approval alone. Ask once, when the build starts.</li>
+    <li><strong>Gate, device checks:</strong> the mandatory checklist applies, because this changes a migration and the backup. The owner can't connect the phone at present. If they drop the checks again, as for v0.13.0, each item becomes a recorded gap.</li>
+    <li><strong>Unresolved product decisions:</strong> none.</li>
   </ul>
-  <p><strong>Open questions for the owner</strong> (the plan follows the recommendation until answered):</p>
+  <p><strong>Owner decisions (2026-12-18):</strong></p>
   <ol>
-    <li><strong>Q1. Can a prayer point be deleted for good,</strong> as well as moved to Past? The grill settled only that nothing is deleted <em>automatically</em>.
+    <li><strong>Q1, delete for good: yes.</strong> A prayer point can be deleted for good from its page, behind a confirm, alongside Move to Past. The confirm says plainly that copies stay in recovery snapshots and exported backups until those are replaced or deleted.</li>
+    <li><strong>Q2, forced encryption: no.</strong> Backups holding prayer points are encrypted only when the reader has set a passphrase, like headnotes and notes. The crypto is unchanged.
       <ul>
-        <li><em>Recommended: yes.</em> Delete sits on the point's page behind a confirm. These are private words about real people, and headnotes and notes can be deleted too.</li>
-        <li>Saying no removes one control and one store function from S04.</li>
-      </ul>
-    </li>
-    <li><strong>Q2. Must backups holding prayer points be encrypted?</strong> The grill and the journal say prayer points "ride in the encrypted backup". In the code, encryption is opt-in (Safekeeping passphrase, <code>Backup.isEncryptionEnabled</code>). Without a passphrase, exports and on-device recovery snapshots are plain JSON, exactly as headnotes and verse notes are today.
-      <ul>
-        <li><em>Recommended:</em> treat prayer points like the reader's other words. They ride in the backup, encrypted when the reader has a passphrase, and this plan does not change the crypto.</li>
-        <li>Forcing or prompting encryption would change a protected mechanism and deserves its own plan.</li>
+        <li>This corrects the grill and journal wording "the encrypted backup". S05 amends the journal.</li>
       </ul>
     </li>
   </ol>
-
   <h3>Evidence and decisions</h3>
   <p><strong>Inputs:</strong></p>
   <ul>
@@ -219,28 +214,42 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <li><code>test/brand-voice.test.ts</code>: <code>COPY_ROOTS</code> doesn't yet cover a new <code>src/prayer</code>;</li>
     <li><code>test/ui-contracts.test.ts</code>: <code>pane('library')</code> must stay the last pane.</li>
   </ul>
-  <p><strong>Decisions taken in planning, from the code:</strong></p>
+  <p><strong>Decisions taken in planning, from the code and the review:</strong></p>
   <ol>
-    <li><strong>Storage.</strong> One table holds the timing's own fields. Past is <em>derived</em> (stopped, or ended before today), so nothing is written at 4 AM.</li>
-    <li><strong>A save restarts the timing from today.</strong> This covers a timing edit and "pray for this again".</li>
-    <li><strong>"A month" runs to the same date next month, minus one day</strong> (clamped).</li>
-    <li><strong>Backup files that can't carry prayer points never erase them.</strong> That covers format 1, a v0.13.0 file and a rolled-back build. This extends the existing bookmarks and notes rule.</li>
-    <li><strong>An older app refuses a newer file, as today.</strong> A v0.13.0 app gets "newer version", so points are never silently dropped.</li>
-    <li><strong>Pray's pages are frames in its own route stack</strong>, like the Library. A dirty form uses the reducer's existing non-overlay draft guard. Discard on a held tab now also pops the form.</li>
-    <li><strong>The date chooser is built from <code>ChoiceChip</code></strong>, so no date-picker dependency is added.</li>
-    <li><strong>Lines are capped at 200 characters.</strong></li>
-    <li><strong>Today's list keeps the order points were added.</strong> Past shows newest-ended first.</li>
+    <li><strong>Storage.</strong> One table holds the timing's own fields, including the length kind (week, fortnight or month), because columns can't change after release. Past is <em>derived</em> (stopped, or ended before today), so nothing is written at 4 AM.</li>
+    <li><strong>A save restarts the timing only when the timing changed, or when the point is leaving Past.</strong> A text-only edit keeps its dates.</li>
+    <li><strong>"A month" ends on the same day of the next month, clamped to that month's last day, minus one day.</strong>
+      <ul>
+        <li>1 Mar runs to 31 Mar.</li>
+        <li>18 Dec runs to 17 Jan.</li>
+        <li>31 Jan 2027 runs to 27 Feb 2027.</li>
+      </ul>
+    </li>
+    <li><strong>Backup files that can't carry prayer points never erase them.</strong> That covers format 1, a v0.13.0 file and a rolled-back build. A present <code>prayer_points</code> must be an array; anything else is refused, never read as empty. A format-1 file that carries it is refused.</li>
+    <li><strong>Restore checks rules for each timing kind</strong> before any write. Its errors never quote a point's text.</li>
+    <li><strong>An older app refuses a newer file, as today.</strong> A build reverted on a V16 device accepts the newer file but keeps the phone's points.</li>
+    <li><strong>Pray's pages are frames in its own route stack.</strong>
+      <ul>
+        <li>A dirty form uses the reducer's non-overlay draft guard.</li>
+        <li>Discard on a held tab pops the form.</li>
+        <li><code>EditionRoot</code> focuses Pray's title only for <code>'heading'</code>. Pray owns row, Add-button and deleted-row focus.</li>
+      </ul>
+    </li>
+    <li><strong>The date chooser is built from <code>ChoiceChip</code>,</strong> with no new dependency. <code>ChoiceChip</code> gains an optional <code>accessibilityLabel</code>, so day chips read the full date.</li>
+    <li><strong>Lines are capped at 200 characters.</strong> Today's list keeps the order points were added. Past shows newest-ended first.</li>
   </ol>
 
   <h3>Documentation effects</h3>
   <ul>
-    <li><strong>At approval:</strong>
+    <li><strong>Done at approval (2026-12-18):</strong> a <code>ROADMAP.md</code> Planned entry, plus <code>STATUS.md</code> Active plans and <code>docs/plans/README.md</code>, all marked approved and deferred. <code>grill-summary.md</code> is kept as evidence.</li>
+    <li><strong>In S05:</strong>
       <ul>
-        <li><code>ROADMAP.md</code> gets a 📋 Planned entry (the grill asked for one; planning may not edit ROADMAP);</li>
-        <li><code>STATUS.md</code> Active Plans and <code>docs/plans/README.md</code> are updated together.</li>
+        <li><code>JOURNAL.md</code>: the encryption wording is corrected and a session entry added;</li>
+        <li><code>docs/CONTEXT.md</code>: checked, and changed only if a term changed (it has no "encrypted backup" wording);</li>
+        <li><code>OUTCOME.md</code>;</li>
+        <li>ROADMAP to Shipped.</li>
       </ul>
     </li>
-    <li><strong>In S05:</strong> <code>JOURNAL.md</code>, <code>OUTCOME.md</code>, and <code>docs/CONTEXT.md</code> only if a term changes.</li>
     <li><strong>In S03–S04:</strong> <code>docs/brand-voice-inventory.json</code>.</li>
     <li><strong>In the release PR:</strong> the What's new lines. Draft: "A Pray tab: keep who and what you're praying for, each with when to pray. Each morning shows today's list."</li>
     <li><strong>Unchanged:</strong> <code>README.md</code> and the descriptor.</li>
@@ -276,7 +285,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <li>As a partner, I never receive prayer points through the hand-off, so that the reader's private list stays private.</li>
     <li>As a reader offline, I want Pray to work fully with no network, so that it works on any morning.</li>
     <li>As a reader with the app open across 4 AM, I want today's list to move to the new day, so that I never pray from yesterday's list.</li>
-    <li>As a reader, I want a timing change to restart from the day I save it, so that "for a week" means a week from now.</li>
+    <li>As a reader, I want a timing change to restart from the day I save it, while a text-only edit keeps the dates, so that "for a week" means a week from now and fixing a typo changes nothing else.</li>
     <li>As a reader, I want to pray for a Past point again by choosing a new timing, so that I needn't retype it.</li>
     <li>As a reader, I want the unravel to erase every prayer point, and its warning to say so, so that starting over really starts over.</li>
     <li>As a reader, I want an All page listing every current point with its timing in words, so that I can see points not due today.</li>
@@ -289,13 +298,13 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <li>As a screen-reader user, I want the tab, title, lines, rows and controls labelled, with focus moving to each new page's title and back to the row I came from, so that Pray is fully usable by ear.</li>
     <li>As a reader with large text, I want the form's chips and grid to wrap at 44 pt targets and labels never to clip, so that I can choose dates comfortably.</li>
     <li>As a reader with reduce motion on, I want nothing in Pray to animate, so that it stays still.</li>
-    <li>As a reader, I want to delete a point for good after a confirm (pending Q1), so that I control my private words.</li>
+    <li>As a reader, I want to delete a point for good after a confirm that says copies remain in recovery snapshots and exported backups until those are replaced or deleted, so that I control my private words and know where copies are.</li>
   </ol>
   <h3>Out of Scope</h3>
   <ul class="requirements">
     <li>A verse attached to a point, people records, answered marks and a history of praying. All were declined in the grill.</li>
     <li>A Coming up section, a badge and a prayer notification. All were declined in round 4, and notification scheduling is protected.</li>
-    <li>Forced backup encryption (Q2). Changing the crypto needs its own plan.</li>
+    <li>Forced backup encryption. The owner decided against it on 2026-12-18 (Q2): backups are encrypted only when the reader has set a passphrase.</li>
     <li>Night light beyond the reader. That is the ROADMAP item "Night beyond the reader"; Pray keeps fixed paper like the Library.</li>
     <li>The descriptor and brand pass. The owner deferred it.</li>
     <li>The 200% ribbon wrap. It already exists with three tabs and is recorded as a gap.</li>
@@ -318,6 +327,20 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
         <li><code>test/ui-contracts.test.ts</code>: the ribbon order, pane order, no Modal, shared controls only, confirms;</li>
         <li><code>test/boundaries.test.ts</code>: lab, partner and prayer isolation;</li>
         <li><code>test/brand-voice.test.ts</code>: <code>src/prayer</code> joins the copy inventory.</li>
+      </ul>
+    </li>
+    <li><strong>Review-driven tests:</strong>
+      <ul>
+        <li>text-only edits keep the dates;</li>
+        <li>"a month" from 31 Jan;</li>
+        <li>the 4 AM boundary for the list and for a date save;</li>
+        <li><code>null</code> and non-array <code>prayer_points</code> refused;</li>
+        <li>format-1 files carrying the table refused;</li>
+        <li>per-kind restore rules;</li>
+        <li>no error quoting a point's text;</li>
+        <li>the pre-edition copy assertion updated in S02;</li>
+        <li>the reset guard over non-<code>sqlite_</code> tables;</li>
+        <li>the focus guard on <code>'heading'</code>.</li>
       </ul>
     </li>
     <li><strong>Not unit-tested:</strong> rendering, layout, focus movement and font scaling. These go to the device checklist and visual checks.</li>
@@ -416,61 +439,78 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <li>the destructive reset's table list;</li>
     <li>new cross-layer persistent state;</li>
     <li>a navigation shell change;</li>
-    <li>29 files.</li>
+    <li>30 files.</li>
   </ul>
-  <p>The skill sets C4 as the minimum for migrations, the backup path and destructive reset. The work itself is small and serial, so it runs inline with no delegation.</p>
-  <p>The authoritative file recipes, slice dependencies, commands, budgets, branching strategy, delegation decisions and rollback steps are in <a href="exec.md">exec.md</a>. Live status is recorded only in <a href="PROGRESS.md">PROGRESS.md</a>.</p>
-  <p><strong>Slices</strong> run serially in a sibling worktree <code>thread-pray</code> on <code>feat/pray-tab</code>, one commit each, then one PR:</p>
+  <p>The skill sets C4 as the minimum for migrations, the backup path and destructive reset. The work is serial, so it runs inline with no delegation.</p>
+  <p>The authoritative file recipes, slice dependencies, commands, budgets, branching strategy, stop conditions, gaps and rollback steps are in <a href="exec.md">exec.md</a>. Live status is recorded only in <a href="PROGRESS.md">PROGRESS.md</a>.</p>
+  <p><strong>Slices</strong> run in a sibling worktree <code>thread-pray</code> on <code>feat/pray-tab</code>, one commit each, then one PR:</p>
   <ol>
-    <li><strong>S01 Storage and timing:</strong> V16, the pure timing rules and the store.</li>
-    <li><strong>S02 Backup and the unravel:</strong> the dump and restore, reset, and two copy lines.</li>
-    <li><strong>S03 The fourth tab and the Pray page:</strong> the reducer, ribbon and shell; today, All and Past.</li>
-    <li><strong>S04 Add, edit and keep a prayer point:</strong> the form, the chip date chooser, Past, again and delete.</li>
+    <li><strong>S01 Storage and timing:</strong> V16 (with the length column), the pure timing rules and the store.</li>
+    <li><strong>S02 Backup and the unravel:</strong> the dump and restore with per-kind checks, reset, and the restore and erase copy.</li>
+    <li><strong>S03 The fourth tab and the Pray page:</strong> the reducer, ribbon and shell; today, All and Past; focus.</li>
+    <li><strong>S04 Add, edit and keep a prayer point:</strong> the form, the chip date chooser (with spoken dates), Past, again and delete.</li>
     <li><strong>S05 Integration, documents and outcome:</strong> the gates, export smoke, final audit, device checks or gaps, and the docs.</li>
   </ol>
-  <p><strong>Rollback:</strong> revert, and fix forward. A created V16 table is ignored by older code. An older app refuses newer backups cleanly.</p>
+  <p><strong>Rollback:</strong> revert, and fix forward. A created V16 table is ignored by older code, and the phone's points survive restores in a reverted build.</p>
 </div>
 
 <div id="review" class="panel">
   <h2>Smart Review</h2>
-  <p class="note"><strong>Not yet run.</strong> C4 requires an independent read-only review of this draft before approval, and that needs the owner's authority to start a reviewer. Planning was done inline, without delegation.</p>
-  <p>Once authorised, the reviewer gets this <code>plan.html</code>, <code>exec.md</code>, and the files named in Evidence. Findings are rated HIGH, MEDIUM or LOW and recorded here, with resolutions, before approval.</p>
-  <p>Risks the planner wants the reviewer to probe:</p>
-  <ul>
-    <li>the optional-table rule in <code>restoreDump</code>;</li>
-    <li>the 'discard' reducer change;</li>
-    <li>the date arithmetic at month ends;</li>
-    <li>the RESET guard test.</li>
-  </ul>
+  <p>An independent read-only review ran on 2026-12-18, against the draft plan, the exec recipe and the named code. Every finding is resolved in <code>exec.md</code> and in this page.</p>
+  <table class="evidence-table">
+    <thead><tr><th>#</th><th>Rating</th><th>Finding</th><th>Resolution</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>HIGH</td><td>S02 changes <code>PRE_EDITION_WARNING</code>, but <code>test/ui-contracts.test.ts</code> ~l.1134 asserts the old sentence.</td><td>S02 owns <code>ui-contracts.test.ts</code> and updates the assertion.</td></tr>
+      <tr><td>2</td><td>MEDIUM</td><td>Restore could wipe prayer points: format 1 didn't refuse the table; a <code>null</code> value could be read as <code>[]</code>; there were no per-kind rules.</td><td>A format-1 file carrying the table is refused. Present means an array, and missing tables are never planned as empty. <code>checkPrayerPoints</code> applies per-kind rules (length: <code>end_day ≥ start_day</code>; daily and monthly: no <code>end_day</code>; date: <code>end_day = event_day</code>).</td></tr>
+      <tr><td>3</td><td>MEDIUM</td><td>V16 couldn't record week, fortnight or month, so editing couldn't pre-fill it.</td><td>V16 gains a CHECKed <code>length</code> column. <code>draftFrom</code> pre-fills it, and a test covers it.</td></tr>
+      <tr><td>4</td><td>MEDIUM</td><td>Every save restarted the timing.</td><td>The timing restarts only when it changed or the point is leaving Past, otherwise the dates are kept. Tests cover a text-only edit, a timing edit and again-from-Past.</td></tr>
+      <tr><td>5</td><td>MEDIUM</td><td>Focus return was undefined, and EditionRoot could override row focus.</td><td>EditionRoot focuses the title only for <code>'heading'</code>. Pray maps <code>prayer:&lt;id&gt;</code> to the row, <code>prayer:new</code> to the Add button, and a deleted id to the title. Covered by contract and reducer tests.</td></tr>
+      <tr><td>6</td><td>MEDIUM</td><td>Q1 and Q2 were still marked pending, and the docs said "encrypted backup".</td><td>Both are recorded as decided everywhere. S05 corrects JOURNAL; CONTEXT has no such wording. This tab is filled in, and Next action updated.</td></tr>
+      <tr><td>7</td><td>MEDIUM</td><td>S03–S05 lacked stop conditions, the gaps weren't per slice, and the device checklist lived only in plan.html.</td><td>Every slice has its own Stop when and Gaps. The checklist is copied into S05.</td></tr>
+      <tr><td>8</td><td>LOW</td><td>S02's rollback note was wrong for a device that ran V16.</td><td>Corrected: a reverted build accepts schema-16 files, ignores prayer points in them, and keeps the phone's.</td></tr>
+      <tr><td>9</td><td>LOW</td><td>The narrow-ribbon check ignored the Memory badge.</td><td>Added to the visual check.</td></tr>
+      <tr><td>10</td><td>LOW</td><td>A day-grid chip would be read as a bare number.</td><td><code>ChoiceChip</code> gets an optional <code>accessibilityLabel</code> (S04 owns <code>controls.tsx</code>), and day chips read "15 March 2027".</td></tr>
+      <tr><td>11</td><td>LOW</td><td>Privacy: errors might quote text, and the delete copy overpromised.</td><td>Errors never quote text, with tests in S01 and S02. The delete confirm names the snapshots and exports that keep copies.</td></tr>
+      <tr><td>12</td><td>LOW</td><td><code>src/prayer/*.ts</code> escaped the brand-voice scan.</td><td>S01 adds them to the prose scan. S03 adds <code>src/prayer</code> to <code>COPY_ROOTS</code>.</td></tr>
+      <tr><td>13</td><td>LOW</td><td>The "a month" arithmetic was ambiguous.</td><td>Pinned: clamp to the target month's last day, then minus one day. 31 Jan is tested.</td></tr>
+      <tr><td>14</td><td>LOW</td><td>The reset guard would pick up SQLite internal tables.</td><td>It reads <code>type='table'</code> rows not named <code>sqlite_%</code>.</td></tr>
+      <tr><td>15</td><td>LOW</td><td>Story 25 and a save across 4 AM were untested.</td><td>Tests in S01 and S03, plus a device-checklist line.</td></tr>
+      <tr><td>16</td><td>LOW</td><td>The restore confirm said "overwrites everything", and "Owns" implied exclusivity.</td><td>S02 rewrites both confirms to be accurate. The table is relabelled "Sequential ownership".</td></tr>
+    </tbody>
+  </table>
 </div>
 
 <div id="verify" class="panel">
   <h2>Verification</h2>
+  <p>The executor's copy of this contract is in exec.md S05. Keep the two identical.</p>
   <h3>Automated (the real gate)</h3>
   <ul class="checklist">
-    <li><input type="checkbox"><span>Focused suites per slice (exec.md), then <code>npm.cmd test</code> and <code>npm.cmd run typecheck</code>, green → both pass</span></li>
-    <li><input type="checkbox"><span>Android export plus the Hermes compile smoke (S05) → the bundle builds and loads</span></li>
+    <li><input type="checkbox"><span>Focused suites per slice, then <code>npm.cmd test</code> and <code>npm.cmd run typecheck</code> → both pass</span></li>
+    <li><input type="checkbox"><span>Android export plus the Hermes compile smoke → the bundle builds and loads</span></li>
     <li><input type="checkbox"><span>CI APK build on the PR → green</span></li>
-    <li><input type="checkbox"><span>Independent final diff audit against plan.html and exec.md (C4) → no open HIGH or MEDIUM finding</span></li>
+    <li><input type="checkbox"><span>Independent final diff audit (C4) → no open HIGH or MEDIUM finding</span></li>
   </ul>
   <h3>Manual: mandatory (migration and backup)</h3>
-  <p>Run on the dev app, after restoring a synthetic backup. If the owner drops device checks, every item is recorded as a gap in OUTCOME.md.</p>
+  <p>Run on the dev app restored from a synthetic backup. If the owner drops device checks, every item is recorded as a gap in OUTCOME.md.</p>
   <ul class="checklist">
-    <li><input type="checkbox"><span>Open the dev app over a v0.13.0 (schema 15) database → it launches. Pray shows "No prayer points yet". Read, Memory and Library are unchanged.</span></li>
-    <li><input type="checkbox"><span>Add one synthetic point of each timing → each saves. Today's list shows exactly the ones due today, and All shows all four.</span></li>
-    <li><input type="checkbox"><span>Leave the form with unsaved text, by Back and then by a tab → "Discard your changes?" appears both times. Keep editing keeps the text; Discard leaves.</span></li>
-    <li><input type="checkbox"><span>Move a point to Past, then pray for it again with a new timing → it moves between Past and current, and the text is kept.</span></li>
-    <li><input type="checkbox"><span>With a passphrase set, Export now and inspect the file → the synthetic line text is not in it. Then restore it → the points come back.</span></li>
-    <li><input type="checkbox"><span>Restore a v0.13.0 backup file → the restore succeeds, and existing prayer points are still there.</span></li>
-    <li><input type="checkbox"><span>Restore a file whose <code>prayer_points</code> row has a bad timing (edited JSON, unencrypted) → it is refused with a message, and nothing changed.</span></li>
+    <li><input type="checkbox"><span>Open over a v0.13.0 (schema 15) database → it launches. Pray shows "No prayer points yet", and the other tabs are unchanged.</span></li>
+    <li><input type="checkbox"><span>Add one synthetic point of each timing → today's list shows the ones due today, and All shows all four.</span></li>
+    <li><input type="checkbox"><span>Leave a changed form by Back and then by a tab → "Discard your changes?" both times. Keep editing keeps the text.</span></li>
+    <li><input type="checkbox"><span>Edit only the text → its timing detail is unchanged. Change the timing → it restarts from today.</span></li>
+    <li><input type="checkbox"><span>Move to Past, then "Pray for this again" → it returns with the text kept.</span></li>
+    <li><input type="checkbox"><span>Delete → the confirm mentions snapshots and exports. The point is gone, and focus is on the title.</span></li>
+    <li><input type="checkbox"><span>With a passphrase set, Export now → the line isn't readable in the file. Restore → the points come back.</span></li>
+    <li><input type="checkbox"><span>Restore a v0.13.0 backup file → it succeeds, and the existing prayer points remain.</span></li>
+    <li><input type="checkbox"><span>Restore a file with a malformed <code>prayer_points</code> row → refused, and nothing changed.</span></li>
     <li><input type="checkbox"><span>Retry the recovery snapshot, then restore it → the prayer points come back.</span></li>
     <li><input type="checkbox"><span>Restore "Before the illustrated edition" (if present) → the warning names prayer points as kept, and they are.</span></li>
-    <li><input type="checkbox"><span>Unravel → after the restart, Pray is empty and first run shows.</span></li>
+    <li><input type="checkbox"><span>Leave Pray open across 4 AM → today's list moves to the new day.</span></li>
+    <li><input type="checkbox"><span>Unravel → after the restart, Pray is empty.</span></li>
   </ul>
   <h3>Visual</h3>
   <ul class="checklist">
-    <li><input type="checkbox"><span>Ribbon on a narrow phone and a tablet → Read · Memory · Pray · Library, with labels unclipped at 1× and the ribbon hanging under Pray</span></li>
-    <li><input type="checkbox"><span>Pray root, All, Past and the form at 200% text with TalkBack → lines and chips wrap, focus lands on titles and returns to the row, and no badge is announced</span></li>
+    <li><input type="checkbox"><span>Narrow phone and tablet, with the Memory badge showing (for example "Memory 12") → four labels unclipped at 1×, and the ribbon under Pray</span></li>
+    <li><input type="checkbox"><span>Root, All, Past and the form at 200% with TalkBack → content wraps, focus moves to titles and returns to rows, the day chips read the full date, and no Pray badge</span></li>
     <li><input type="checkbox"><span>Reduce motion on → nothing in Pray moves</span></li>
   </ul>
 </div>

@@ -2,12 +2,14 @@
 
 Grade: C4. The triggers:
 - an additive event-log database migration (V16);
-- a change to the backup dump and restore validation (prayer points ride in the encrypted backup);
+- a change to the backup dump and restore validation (prayer points ride in the backup);
 - a change to the destructive reset's table list;
 - new cross-layer persistent state;
 - a fourth tab in the navigation shell.
 
-That comes to about 29 files in 5 slices.
+That comes to about 30 files in 5 slices.
+
+Approved 2026-12-18 by the owner (sngugi). It is deferred: build when the owner asks.
 
 ## Protocol
 
@@ -17,282 +19,376 @@ Budgets: shared instructions <=500 estimated tokens. A slice targets <=1,200, wi
 
 Inspect narrowly. List paths first, search for bounded symbols and read line ranges. Check `git diff --stat` before a targeted diff, and keep test output quiet unless a failure needs it. Windows: use `npm.cmd` / `npx.cmd`.
 
-Write the failing behaviour test first, then the smallest change that turns it green, then refactor. Keep `test/ui-contracts.test.ts` and `test/boundaries.test.ts` green. Use `src/log/time.ts` (`addDays`, `logicalDate`) for every date. No `Math.random()`. No new dependency: the date chooser is built from `ChoiceChip`. Fixtures use synthetic lines only (for example "A friend's exam", "Sam's family"), never the owner's people.
+Write the failing behaviour test first, then the smallest change that turns it green, then refactor. Keep `test/ui-contracts.test.ts`, `test/boundaries.test.ts` and `test/brand-voice.test.ts` green. Use `src/log/time.ts` (`addDays`, `logicalDate`, `logicalToday`) for every date. No `Math.random()`. No new dependency. Fixtures use synthetic lines only (for example "A friend's exam", "Sam's family"), never the owner's people. No error, log or diagnostic ever quotes a prayer point's text.
 
 ## Standing decisions
 
-- **Branch and worktree.** Work in a sibling worktree `thread-pray` on `feat/pray-tab`, cut from `main` once this plan is approved. One commit per slice, in order, then one PR to `main`. Plan approval does not authorise commit, push, PR, merge or tag. Those need the owner's yes, which can be given once, up front.
-- **Owner.** One inline owner. No delegation, because the slices share `src/prayer/` and run in sequence.
+- **Branch and worktree.** When the owner asks for the build, cut a sibling worktree `thread-pray` on `feat/pray-tab` from current `main`. One commit per slice, in order, then one PR. Approval does not authorise commit, push, PR, merge or tag. Ask once, up front.
+- **Owner.** One inline owner. No delegation, because the slices run in sequence on shared files.
+- **Owner decisions (2026-12-18):**
+  - Q1, yes: a point can be deleted for good, behind a confirm, alongside Move to Past.
+  - Q2, no: backups are not force-encrypted. They are encrypted only when the reader has set a passphrase, like headnotes and notes. The crypto is unchanged.
 - **No events.** Prayer writes nothing to `events` or any lab table. `src/lab` and `src/partner` never import `src/prayer`.
-- **Past is derived, never written at 4 AM.** A point is Past when `stopped_day` is set, or when `end_day < today`. No background job, timer or notification.
+- **Past is derived, never written at 4 AM.** A point is Past when `stopped_day` is set, or when `end_day < today`.
+- **Saving restarts the timing only when the timing changed, or when the point is leaving Past.** Otherwise `start_day` and `end_day` are kept.
+- **"A month" ends on the same day of the next month, clamped to that month's last day, minus one day.** So 1 Mar runs to 31 Mar, 18 Dec to 17 Jan, and 31 Jan 2027 to 27 Feb 2027 (28 Feb 2028 in a leap year).
 - **Unverifiable steps** are recorded as a gap. Never claim a pass.
 - **Cross-slice integration owner:** S05.
 
 ## Execution waves
 
-29 distinct paths: 13 source, 8 test, 1 inventory, 7 docs. The work is all serial: every slice depends on the one before.
+30 distinct paths: 14 source, 8 test, 1 inventory, 7 docs. The work is all serial.
 
-| Task | Wave | Depends | Mode | Exclusive ownership |
+Ownership is **sequential**: a later slice may edit a file an earlier slice owned, but never at the same time.
+
+| Task | Wave | Depends | Mode | Sequential ownership |
 |---|---:|---|---|---|
-| S01 | 1 | — | inline | `src/log/schema.ts`, `src/prayer/timing.ts`, `src/prayer/store.ts`, `test/prayer.test.ts`, `test/schema.test.ts`, `test/boundaries.test.ts` |
-| S02 | 2 | S01 | inline | `src/backup/dump.ts`, `src/reset/index.ts`, `src/knot/BackupSection.tsx`, `src/knot/ResetSection.tsx`, `test/backup.test.ts`, `test/reset.test.ts` |
+| S01 | 1 | — | inline | `src/log/schema.ts`, `src/prayer/timing.ts`, `src/prayer/store.ts`, `test/prayer.test.ts`, `test/schema.test.ts`, `test/boundaries.test.ts`, `test/brand-voice.test.ts` |
+| S02 | 2 | S01 | inline | `src/backup/dump.ts`, `src/reset/index.ts`, `src/knot/BackupSection.tsx`, `src/knot/ResetSection.tsx`, `test/backup.test.ts`, `test/reset.test.ts`, `test/ui-contracts.test.ts` |
 | S03 | 3 | S02 | inline | `src/state/navigation.ts`, `src/ui/ThreadTabs.tsx`, `src/ui/EditionRoot.tsx`, `src/prayer/Pray.tsx`, `test/navigation.test.ts`, `test/ui-contracts.test.ts`, `test/brand-voice.test.ts`, `docs/brand-voice-inventory.json` |
-| S04 | 4 | S03 | inline | `src/prayer/draft.ts`, `src/prayer/PrayerForm.tsx`, `src/prayer/Pray.tsx`, `test/prayer.test.ts`, `test/ui-contracts.test.ts`, `docs/brand-voice-inventory.json` |
-| S05 | 5 | S04 | inline | `docs/CONTEXT.md`, `ROADMAP.md`, `STATUS.md`, `JOURNAL.md`, `docs/plans/README.md`, `docs/plans/prayer-list/OUTCOME.md`, `docs/plans/prayer-list/PROGRESS.md` |
+| S04 | 4 | S03 | inline | `src/prayer/draft.ts`, `src/prayer/PrayerForm.tsx`, `src/prayer/Pray.tsx`, `src/ui/controls.tsx`, `test/prayer.test.ts`, `test/ui-contracts.test.ts`, `docs/brand-voice-inventory.json` |
+| S05 | 5 | S04 | inline | `JOURNAL.md`, `ROADMAP.md`, `STATUS.md`, `docs/CONTEXT.md`, `docs/plans/README.md`, `docs/plans/prayer-list/OUTCOME.md`, `docs/plans/prayer-list/PROGRESS.md` |
 
 ## S01 — Storage and timing
 
-Depends: approval.
+Depends: the owner asks for the build.
 Mode: inline. **high-effort**, because it is an event-log database migration.
-Budget: 6 files, 3 suites, <=10 turns. Stories: 1–4, 9–14, 22, 23, 26, 27.
-Owns: see the table.
+Budget: 7 files, 4 suites, <=10 turns. Stories: 1–4, 9–14, 22, 23, 25, 26, 27.
 
 ### Files
 
 - `src/log/schema.ts` — MODIFY. Append `V16` after `V15` (~l.394) and add it to `MIGRATIONS` (~l.397). Write one comment block in the V14 style: the reader's own words, mutable, never in `events`, read by nothing in `/src/lab`. V16 is one statement:
-  `CREATE TABLE IF NOT EXISTS prayer_points (id INTEGER PRIMARY KEY, text TEXT NOT NULL, timing TEXT NOT NULL CHECK (timing IN ('daily','length','date','monthly')), start_day TEXT NOT NULL, end_day TEXT, event_day TEXT, lead_days INTEGER, month_day INTEGER CHECK (month_day IS NULL OR month_day BETWEEN 1 AND 31), stopped_day TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`.
-  It alters nothing else.
+  `CREATE TABLE IF NOT EXISTS prayer_points (id INTEGER PRIMARY KEY, text TEXT NOT NULL, timing TEXT NOT NULL CHECK (timing IN ('daily','length','date','monthly')), length TEXT CHECK (length IS NULL OR length IN ('week','fortnight','month')), start_day TEXT NOT NULL, end_day TEXT, event_day TEXT, lead_days INTEGER CHECK (lead_days IS NULL OR lead_days IN (0,3,7,14)), month_day INTEGER CHECK (month_day IS NULL OR month_day BETWEEN 1 AND 31), stopped_day TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`.
+  It alters nothing else. Columns can't change after release, so the `length` kind is stored, which lets the form pre-fill it.
 - `src/prayer/timing.ts` — NEW. Pure, imports only `../log/time`.
-  - Types: `Timing = {kind:'daily'} | {kind:'length'; length:'week'|'fortnight'|'month'} | {kind:'date'; eventDay:string; lead:0|3|7|14} | {kind:'monthly'; day:number}`.
-  - `endFor(t, startDay): string|null`:
+  - Types: `Timing = {kind:'daily'} | {kind:'length'; length:'week'|'fortnight'|'month'} | {kind:'date'; eventDay; lead:0|3|7|14} | {kind:'monthly'; day:1..31}`.
+  - `endFor(t, startDay)`:
     - week = start+6;
     - fortnight = start+13;
-    - month = the same date next month −1 day, clamped to month end;
+    - month = the Standing decisions rule;
     - date = `eventDay`;
     - daily and monthly = null.
-  - `dueOn(point, day): boolean`. Never before `start_day`. Never when stopped or after `end_day`.
+  - `sameTiming(a, b)`.
+  - `dueOn(point, day)`. Never before `start_day`. Never when stopped or after `end_day`.
     - daily: every day;
     - length: through `end_day`;
     - date: from `eventDay − lead` through `eventDay`;
     - monthly: day-of-month == `min(month_day, daysInMonth)`.
   - `isPast(point, day)`.
-  - `describe(point, day): string` gives the quiet detail line, for example "Every morning", "Until Thu 25 Dec", "Leading up to Mon 15 Mar", "On the 1st of each month", "Ended Thu 25 Dec" or "Stopped Fri 19 Dec". Format dates from the string by UTC fields, never the device clock.
+  - `describe(point, day)`, for example "Every morning", "Until Thu 25 Dec", "Leading up to Mon 15 Mar", "On the 1st of each month", "Ended Thu 25 Dec" or "Stopped Fri 19 Dec". Dates come from UTC fields of the string, never the device clock.
 - `src/prayer/store.ts` — NEW. Imports `../log/db` and `./timing` only.
   - `MAX_PRAYER_POINT = 200`.
-  - `PrayerPoint` row mapper.
-  - `listPoints(db)` returns every row in `id` order.
-  - `todayPoints(db, day)`, `currentPoints(db, day)` and `pastPoints(db, day)`. Past is sorted by the day it ended, newest first.
-  - `savePoint(db, {id?, text, timing}, day, now)`. It trims and caps the text and refuses a blank line (`{ok:false, reason:'blank'}`). It refuses a `date` timing before `day`, a month day outside 1–31, or a length or lead outside its set (`'invalid'`). Saving sets `start_day = day` and `end_day = endFor(...)`, clears `stopped_day` and stamps `updated_at`. This means "pray for this again" and a timing edit both restart from today.
-  - `stopPoint(db, id, day)` sets `stopped_day`.
-  - `deletePoint(db, id)` removes the row (open question Q1: drop it if the owner says no).
-  - Nothing logs.
-- `test/prayer.test.ts` — NEW. Follow the headnote and entries style in `test/editionJourney.test.ts`, with `openTestDb` and `migrate`. Cover:
-  - every timing shape over a run of days;
-  - the 4 AM boundary, by computing the day with `logicalDate(ts)`;
-  - 31 → Feb 28/29 and Apr 30;
-  - a run-up that crosses a month end;
+  - `todayPoints(db, day)`, `currentPoints(db, day)` and `pastPoints(db, day)`. Today and current are in id order. Past is newest-ended first.
+  - `getPoint(db, id)`.
+  - `savePoint(db, {id?, text, timing}, day, now)`:
+    - trims and caps the text;
+    - refuses a blank line with `'blank'`;
+    - refuses with `'invalid'` a `date` before `day`, or a month day, length or lead outside its set;
+    - on a new point, sets `start_day = day` and `end_day = endFor`;
+    - on an existing one, restarts (new `start_day`/`end_day`, `stopped_day` cleared) **only if** `!sameTiming` or `isPast`; otherwise it keeps them and updates only the text and `updated_at`.
+  - `stopPoint(db, id, day)`.
+  - `deletePoint(db, id)`: the owner decided yes (Q1).
+  - Errors carry a reason code only, never the text. Nothing logs.
+- `test/prayer.test.ts` — NEW. Use `openTestDb` and `migrate`, following `test/editionJourney.test.ts`. Cover:
+  - every timing over runs of days;
+  - the 4 AM boundary: days from `logicalDate(ts)` at 03:59 and 04:01, so today's list moves on at 4 AM (story 25);
+  - a `date` save at 04:01 refusing the previous day's date, which a 03:59 save accepts;
+  - 31 → 28/29 Feb and 30 Apr;
+  - a run-up crossing a month end;
   - a point added inside its run-up;
-  - a length starting on 31 Jan;
+  - "a month" from 1 Mar, 18 Dec, 31 Jan 2027 and 31 Jan 2028;
   - stopped vs ended;
-  - `describe` strings;
-  - blank and invalid refusals;
-  - the 200-character cap;
-  - again-after-Past restarting from today.
+  - `describe`;
+  - the refusals and the 200-character cap;
+  - a text-only edit keeping `start_day`/`end_day`;
+  - a timing edit restarting;
+  - again-from-Past restarting;
+  - no error message containing the point's text.
 - `test/schema.test.ts` — MODIFY.
   - The V15 test's `toBe(15)` and `toHaveLength(15)` (~l.165) become `MIGRATIONS.length`.
-  - Add a `v16` block: a real v15 db with seeded rows; a failure injected on the `prayer_points` CREATE rolls back to 15 with old bytes identical; two retries reach 16; the CHECK rejects a bad timing and month day 32.
-- `test/boundaries.test.ts` — MODIFY. Add three cases:
-  - `/src/lab` never imports `/src/prayer`;
-  - `/src/partner` never imports `/src/prayer`;
-  - `/src/prayer` imports no `/lab`, `/notify`, `/log/log`, `expo-notifications` or `fetch`, and contains no `.write(` or `INSERT INTO events`. This mirrors the headnote case at ~l.53.
+  - Add a `v16` block: a real v15 db; a failure injected on the CREATE rolls back to 15 with old bytes identical; two retries reach 16; the CHECKs reject a bad timing, length, lead and month day 32.
+- `test/boundaries.test.ts` — MODIFY. Mirror the headnote case at ~l.53:
+  - `/src/lab` and `/src/partner` never import `/src/prayer`;
+  - `/src/prayer` imports no `/lab`, `/notify`, `/log/log`, `expo-notifications` or `fetch`, and has no `.write(` or `INSERT INTO events`.
+- `test/brand-voice.test.ts` — MODIFY. The generated-prose scan (~l.48) also reads `src/prayer/*.ts`.
 
-### Stop inspecting when
+### Stop when
 
-- `MIGRATIONS`, `migrate`, `addDays` and the headnote boundary case are found.
+- Any existing migration statement would need editing.
+- `src/log/time.ts` lacks a helper and the change would alter its existing behaviour.
 
 ### Verify
 
-- `npx.cmd vitest run test/prayer.test.ts test/schema.test.ts test/boundaries.test.ts`
+- `npx.cmd vitest run test/prayer.test.ts test/schema.test.ts test/boundaries.test.ts test/brand-voice.test.ts`
 - `npm.cmd test -- --reporter=dot`
 - `npm.cmd run typecheck`
 
+### Gaps (unverifiable here)
+
+- The migration on a real device database is not proven.
+
 ### Done when
 
-- The tests and types pass, and changes stay inside Owns.
-- **Stop** if any existing migration statement would need editing.
-- Rollback: revert the commit. An installed V16 table is an empty, unread extra table that older code ignores, because `migrate()` loops to `MIGRATIONS.length` only.
+- Tests and types pass inside Owns.
+- Rollback: revert. A V16 table already created is an extra table that older code ignores.
 
 ## S02 — Backup and the unravel
 
 Depends: S01.
 Mode: inline. **high-effort**, because it touches the backup restore and the destructive reset.
-Budget: 6 files, 3 suites, <=10 turns. Stories: 15–21, 28.
-Owns: see the table.
+Budget: 7 files, 4 suites, <=10 turns. Stories: 15–21, 28.
 
 ### Files
 
 - `src/backup/dump.ts` — MODIFY.
-  - Add `PRAYER_BACKUP_TABLES = ['prayer_points']`. `BACKUP_TABLES = [...LEGACY, ...REVIEW, ...PRAYER]` (~l.34). Format 2 writes it; format 1 (the pre-edition shape) never does.
+  - Add `PRAYER_BACKUP_TABLES = ['prayer_points']`. `BACKUP_TABLES = [...LEGACY, ...REVIEW, ...PRAYER]` (~l.34). Format 2 writes it; format 1 never does.
   - Add `prayer_points` to `READER_OWNED_TABLES` (~l.37).
-  - In `restoreDump` format 2 (~l.273), require every table except `prayer_points`, which is optional. Plan only the present tables.
-  - `cleared` (~l.293) becomes `BACKUP_TABLES.filter(t => !READER_OWNED_TABLES.has(t) || t in tables)`. A file that cannot carry prayer points never erases them. That covers format 1, a v0.13.0 file, and a file written by a rolled-back build.
-  - `prayer_points` is strict in `planTables`: unknown columns are rejected, as for the review tables.
-  - New `checkPrayerPoints(rows)`, called before the transaction:
+  - Format-1 refusal (~l.277): a format-1 file carrying `prayer_points` is refused.
+  - Format 2 (~l.273): every table is required except `prayer_points`.
+    - When the key is present it must be an array. `null` or a non-array is refused, never treated as `[]`.
+    - Plan only the tables present.
+  - `planTables` stops using `?? []` for optional tables. A missing table is skipped, never planned as empty. `prayer_points` is strict: unknown columns are refused.
+  - `cleared` (~l.293) = `BACKUP_TABLES.filter(t => !READER_OWNED_TABLES.has(t) || t in tables)`. A file that can't carry prayer points never erases them.
+  - New `checkPrayerPoints(rows)`, run before the transaction:
     - unique positive ids;
     - non-blank text of at most `MAX_PRAYER_POINT`;
-    - a timing in the enum;
-    - ISO `YYYY-MM-DD` days;
-    - per-kind fields: `date` has `event_day` and `lead_days` ∈ {0,3,7,14}; `monthly` has `month_day` 1–31.
-    Any failure rejects the whole restore before any write.
-  - The crypto is untouched.
-- `src/reset/index.ts` — MODIFY. Add `'prayer_points'` to `RESET_TABLES` (~l.27), before the caches.
+    - ISO days.
+  - Its per-kind rules:
+    - `daily`: no `end_day`, `length`, `event_day`, `lead_days` or `month_day`;
+    - `monthly`: `month_day` 1–31, no `end_day`;
+    - `length`: `length` in its set, and `end_day >= start_day`;
+    - `date`: `event_day` and `lead_days` in its set, and `end_day == event_day`.
+  - Messages name the row number, never the text. The crypto is untouched.
+- `src/reset/index.ts` — MODIFY. Add `'prayer_points'` to `RESET_TABLES` (~l.27).
 - `src/knot/ResetSection.tsx` — MODIFY. The erase copy (~l.172) adds "your prayer points".
-- `src/knot/BackupSection.tsx` — MODIFY. `PRE_EDITION_WARNING` (~l.28) ends "Your bookmarks, verse notes and prayer points are kept." Update the comment above it.
+- `src/knot/BackupSection.tsx` — MODIFY.
+  - `PRE_EDITION_WARNING` (~l.28) ends "Your bookmarks, verse notes and prayer points are kept." Update the comment above it.
+  - The restore confirms (~l.131, ~l.159) become: "Restoring replaces your data on this phone with this backup's. A backup made before prayer points leaves yours in place. This cannot be undone." Use "recovery snapshot" in the ~l.159 version.
+- `test/ui-contracts.test.ts` — MODIFY. The ~l.1134 assertion becomes `/Your bookmarks, verse notes and prayer points are kept\./`.
 - `test/backup.test.ts` — MODIFY. Cover:
-  - a format-2 round trip carries prayer points byte for byte (the existing helper at ~l.555 now includes the table);
-  - an encrypted export's ciphertext does not contain the synthetic line, and decrypting restores it;
-  - a schema-15 format-2 dump without `prayer_points` restores and keeps the current points;
-  - a format-1 restore keeps them;
-  - a file with an empty `prayer_points` clears them;
-  - each malformed row (blank text, bad timing, bad day, month 32, duplicate id, unknown column) is refused with nothing changed;
-  - a db migrated only to 15 refuses a schema-16 file ("newer version");
-  - the table-order assertions at ~l.696 and ~l.160 include `PRAYER_BACKUP_TABLES`.
-- `test/reset.test.ts` — MODIFY. Seed a prayer point, then reset, and the table is empty. Add a guard: every table in `sqlite_master` after `migrate()` is in `RESET_TABLES`, so a future table can't escape the unravel.
+  - a format-2 round trip (helper ~l.555);
+  - an encrypted export with no plaintext line in the ciphertext, then a restore;
+  - a schema-15 format-2 dump keeping the phone's points;
+  - format 1 keeping them, and a format-1 file carrying `prayer_points` refused;
+  - `prayer_points: []` clearing them;
+  - `null` and an object each refused, with nothing changed;
+  - each per-kind violation, a blank line, a bad day, a duplicate id and an unknown column refused, with nothing changed and no message containing the text;
+  - a v15-only db refusing a schema-16 file;
+  - the order assertions (~l.160, ~l.696).
+- `test/reset.test.ts` — MODIFY.
+  - Seed a point, reset, and the table is empty.
+  - Guard: every `sqlite_master` row with `type='table'` and a name not starting `sqlite_` is in `RESET_TABLES`.
+
+### Stop when
+
+- `crypto.ts`, `io.ts` or the snapshot rotation would need to change.
+- An existing format-1 or format-2 test needs its expectation weakened, rather than extended.
 
 ### Verify
 
-- `npx.cmd vitest run test/backup.test.ts test/reset.test.ts test/brand-voice.test.ts`
-- Run the full suite and typecheck.
+- `npx.cmd vitest run test/backup.test.ts test/reset.test.ts test/ui-contracts.test.ts test/brand-voice.test.ts`
+- The full suite and typecheck.
+
+### Gaps
+
+- The on-device export, file restore and snapshot restore are not proven (S05 checklist).
 
 ### Done when
 
-- The tests pass. **Stop** if `crypto.ts`, `io.ts` or the snapshot rotation would need to change.
-- Rollback: revert. Files written by this build still restore in the reverted build. Their newer `schemaVersion` is refused cleanly, and nothing is half-applied.
+- Tests pass.
+- Rollback: revert. On a device that already ran V16, the reverted build accepts schema-16 files, ignores `prayer_points` in them and keeps the phone's own points. Nothing is lost.
 
 ## S03 — The fourth tab and the Pray page
 
 Depends: S02.
 Mode: inline.
 Budget: 8 files, 4 suites, <=10 turns. Stories: 5–8, 24, 25, 29–33, 36, 38.
-Owns: see the table.
 
 ### Files
 
 - `src/state/navigation.ts` — MODIFY.
   - `Tab` gets `'pray'` (~l.11). `RouteKey` gets `'prayers'` (id `'all'|'past'`) and `'prayer'` (id `'new'` or a point id).
   - `initialNav` stacks and callers gain `pray`.
-  - `'discard'` (~l.193): for a non-overlay draft with `held`, pop the draft's page first, then take the held tab. A discarded form must not wait under the Pray tab.
-- `src/ui/ThreadTabs.tsx` — MODIFY.
-  - `ThreadTab` and `TABS` (~l.12–18) read Read · Memory · Pray · Library.
-  - Pray has no badge, so the badge stays Memory-only.
-  - Update the header comment.
-  - Leave the type sizes alone. At 1× a 74 pt tab (320 pt screen) fits each label. The 200% wrapping is the existing gap, recorded in S05.
+  - `'discard'` (~l.193): a non-overlay draft with `held` pops the draft's page first, then takes the held tab.
+- `src/ui/ThreadTabs.tsx` — MODIFY. `ThreadTab` and `TABS` read Read · Memory · Pray · Library. The badge stays Memory-only. Update the comment. Leave the type sizes alone.
 - `src/ui/EditionRoot.tsx` — MODIFY.
-  - `seen` gains `pray: false` (~l.61).
-  - A `pray` pane sits between Memory and Library, so `{...pane('library')}` stays the last pane. It is wrapped in `ErrorBoundary`, with `<Pray db={services.db} day={day} stack={nav.stacks.pray} active=… onPush onReplace onBack onAnchor focus={nav.focus} titleRef={prayTitle} setDirty confirming stay discard />`.
-  - Reuse the `libraryPush`, `libraryReplace` and `libraryAnchor` callbacks, renamed `routePush`, `routeReplace` and `routeAnchor`.
-  - Add a focus effect for `pray` that mirrors the Library one (~l.175).
+  - `seen` gains `pray: false`.
+  - A `pray` pane sits between Memory and Library (`pane('library')` stays last), in `ErrorBoundary`, rendering `<Pray db={services.db} day={day} stack={nav.stacks.pray} active=… focus={nav.focus} onPush onReplace onBack onAnchor setDirty confirming stay discard titleRef={prayTitle} />`.
+  - Rename the Library push, replace and anchor callbacks `routePush`, `routeReplace` and `routeAnchor`, and share them.
+  - Pray's focus effect runs **only when `nav.focus === 'heading'` and `nav.tab === 'pray'`**, so it never overrides a row focus. Leave the Library effect (~l.175) as it is.
   - `setDirty` dispatches `{type:'dirty', dirty}`, non-overlay.
-- `src/prayer/Pray.tsx` — NEW. It stacks frames like `Library` (~l.77–118): an absolute layer per frame, and only the top one is accessible.
+- `src/prayer/Pray.tsx` — NEW. It stacks frames like `Library` (~l.77–118), and only the top frame is accessible.
   - **Root:**
-    - a `Page` (tone paper);
-    - a head row with the title "Pray" in the Library `pageTitle` style (display 30/700, ink), holding `titleRef`;
+    - a `Page` on paper;
+    - "Pray" in the Library `pageTitle` style (display 30/700), with `titleRef`;
     - an `Ornament kind="head"`;
-    - the day in the mono section style ("THURSDAY 18 DECEMBER", read from `day`);
-    - today's points as plain `Text` lines in Newsreader 21/30 ink, each on an `ink15` hairline. They are read-only: no tap, no tick, no count.
-  - Under the lines:
-    - `RuledRow` "All prayer points" (detail "N current");
-    - `RuledRow` "Past" (detail "N kept");
-    - `ActionButton variant="secondary"` "Add a prayer point".
+    - the day in mono section caps;
+    - today's points as plain `Text` (Newsreader 21/30, ink) on `ink15` hairlines, read-only;
+    - then `RuledRow` "All prayer points" ("N current"), `RuledRow` "Past" ("N kept"), and `ActionButton variant="secondary"` "Add a prayer point".
   - **States:**
-    - no points at all: `FeedbackState kind="empty"`, "No prayer points yet", "Write who or what you're praying for, and when.", with the action "Add a prayer point";
-    - none today: the line "Nothing on the list today." with the rows still shown;
-    - a read that throws: `FeedbackState kind="error"` with Retry.
-  - **`prayers` page:** a `PageHeader` with Back, then `RuledRow` per point (title = the line, detail = `describe`), which pushes `prayer`. Empty copy: "Nothing here yet."
-  - The day re-reads on the `day` prop, the stack depth and a local `version` bump after a save.
-  - S04 fills the `prayer` frame. Until then it renders a `FeedbackState`, and the form ships in the same PR.
-  - Focus: when `focus` matches `prayer:<id>` or `prayers:<id>`, it focuses that row's ref.
+    - no points: `FeedbackState kind="empty"`, "No prayer points yet", "Write who or what you're praying for, and when.", with the action "Add a prayer point";
+    - none today: "Nothing on the list today." with the rows still shown;
+    - a throw: `FeedbackState kind="error"` with Retry.
+  - **`prayers` page:** `PageHeader` with Back, and a `RuledRow` per point (the line, then `describe`) that pushes `prayer`. Empty: "Nothing here yet."
+  - Re-read on `day`, stack depth, and a `version` bump after save.
+  - Until S04, the `prayer` frame renders a `FeedbackState`. It never merges alone.
+  - **Focus**, which Pray owns for every key except `'heading'`:
+    - `prayer:<id>`: that row;
+    - `prayer:new`: the Add button;
+    - `prayers:all` / `prayers:past`: those rows;
+    - an id that no longer exists (deleted): the page title.
 - `test/navigation.test.ts` — MODIFY. The initial stacks and callers (~l.71, ~l.303) include `pray`. Cover:
-  - Pray keeps its own stack across tab switches;
-  - the selected Pray tab pressed again returns to its root;
-  - Back at the Pray root returns to its caller;
-  - a dirty `prayer` page holds Back and tab presses;
-  - Discard on a held tab pops the form, then switches.
+  - Pray keeps its own stack;
+  - re-select returns to root;
+  - Back at root goes to the caller;
+  - a dirty `prayer` page holds Back and tabs;
+  - Discard on a held tab pops the form, then switches;
+  - popping `prayer:new` yields focus `prayer:new`;
+  - a `day` action keeps the Pray stack and bumps the generation (story 25).
 - `test/ui-contracts.test.ts` — MODIFY.
-  - ThreadTabs labels include `'Pray'`, in this order.
-  - EditionRoot has `visited.pray &&`, and the pray pane comes before `pane('library')`.
-  - `src/prayer/Pray.tsx` opens no `<Modal|Sheet>` and uses no raw `Pressable` or `TextInput`.
-  - Pray has no badge prop.
+  - Ribbon labels in order, including `'Pray'`.
+  - `visited.pray &&`, with the pray pane before `pane('library')`.
+  - Pray's focus effect is guarded by `nav.focus === 'heading'`.
+  - `Pray.tsx` has no `<Modal|Sheet>`, raw `Pressable` or `TextInput`.
+  - No badge for Pray.
 - `test/brand-voice.test.ts` — MODIFY. Add `'src/prayer'` to `COPY_ROOTS`.
 - `docs/brand-voice-inventory.json` — MODIFY. Add `"src/prayer/Pray.tsx": ["reader-owned", "operation-consent-error"]`.
+
+### Stop when
+
+- An existing EditionRoot or ThreadTabs contract would need deleting, rather than extending.
+- The Library or Memory Back or focus behaviour would change.
+- Pray needs a Modal or Sheet.
 
 ### Verify
 
 - `npx.cmd vitest run test/navigation.test.ts test/ui-contracts.test.ts test/brand-voice.test.ts`
-- Run the full suite and typecheck.
+- The full suite and typecheck.
+
+### Gaps
+
+- Rendering, the ribbon width, TalkBack focus and 200% text are unproven without a renderer (S05 visual checks).
 
 ### Done when
 
-- The tests pass, and EditionRoot's existing contracts hold unedited, except the additions.
+- Tests pass.
 - Rollback: revert. No data changes in this slice.
 
 ## S04 — Add, edit and keep a prayer point
 
 Depends: S03.
 Mode: inline.
-Budget: 6 files, 3 suites, <=10 turns. Stories: 1–4, 9–14, 34, 35, 37, 39.
-Owns: see the table.
+Budget: 7 files, 3 suites, <=10 turns. Stories: 1–4, 9–14, 26, 27, 34, 35, 37, 39.
 
 ### Files
 
 - `src/prayer/draft.ts` — NEW, and pure.
   - `Draft = {text; kind|null; length|null; month|null (YYYY-MM); day|null; lead|null; monthDay|null}`.
-  - `draftFrom(point|null)`.
-  - `toTiming(draft, today): Timing | {error}`.
-  - `monthsFrom(today, 13)` returns this month plus the next 12.
-  - `daysIn(month)`, and `dayDisabled(month, d, today)` for days before today.
-  - `previewLine(draft, today)`, for example "Shows from Sun 1 Mar through Mon 15 Mar" or "Until Thu 25 Dec".
-- `src/prayer/PrayerForm.tsx` — NEW. A `Page` with `PageHeader` ("New prayer point", or "Prayer point" for an existing one) and Back.
-  - `LabelledField` "Prayer point", hint "One line, in your own words", `maxLength={MAX_PRAYER_POINT}`. Newlines are stripped on change.
-  - Section "When" with four `ChoiceChip`s: Every morning · For a while · Leading up to a date · Monthly.
+  - `draftFrom(point|null)`. It pre-fills every kind, including `length`. For a Past point the timing is empty.
+  - `toTiming(draft, today)` returns a `Timing` or `{error}`.
+  - `monthsFrom(today, 13)`, `daysIn(month)` and `dayDisabled(month, d, today)`.
+  - `monthLabel(month)` gives the spoken month and year, for example "March 2027".
+  - `previewLine(draft, today)`.
+- `src/ui/controls.tsx` — MODIFY. `ChoiceChip` (~l.149) gains an optional `accessibilityLabel`, defaulting to `label`. That is the only change.
+- `src/prayer/PrayerForm.tsx` — NEW. A `Page` with `PageHeader` ("New prayer point", or "Prayer point") and Back.
+  - `LabelledField` "Prayer point", hint "One line, in your own words", `maxLength={MAX_PRAYER_POINT}`. Newlines are stripped.
+  - Section "When" with four chips: Every morning · For a while · Leading up to a date · Monthly.
   - What each chip reveals:
     - For a while: 1 week / 2 weeks / A month;
-    - Leading up to a date: month chips, a day grid (wrapped 44 pt chips, past days disabled), and run-up chips: The day only / 3 days before / A week before / 2 weeks before;
-    - Monthly: a 1–31 grid, with the note "In shorter months, on the last day.";
+    - Leading up to a date: month chips, a day grid (44 pt chips, past days disabled, each with `accessibilityLabel` "15 March 2027"), and run-up chips: The day only / 3 days before / A week before / 2 weeks before;
+    - Monthly: a 1–31 grid, with "In shorter months, on the last day.";
     - Every morning: "Until you move it to Past."
   - `previewLine` sits under the choices.
-  - The footer `ActionBar` holds Save, disabled until the line is non-blank and the timing is complete.
-  - For a current point, the body ends with `RuledRow` "Move to Past". For a Past point, Save reads "Pray for this again" and the timing starts empty.
-  - Both carry `RuledRow tone="danger"` "Delete this prayer point". It confirms in the footer: "Delete it for good? This can't be undone." Delete · Keep.
-  - Dirty is any change from `draftFrom(point)`, and it calls `setDirty`. While `confirming`, the footer becomes "Discard your changes?" Keep editing · Discard (the `Knot.tsx` ~l.302 pattern).
-  - Save calls `savePoint`. On success it calls `setDirty(false)`, then `onBack()`, and announces "Saved". A refusal shows the error under the field, and the draft is kept.
-- `src/prayer/Pray.tsx` — MODIFY. The `prayer` frame renders `PrayerForm`. "Add" pushes `{key:'prayer', id:'new'}`.
-- `test/prayer.test.ts` — MODIFY. Cover the `draft.ts` cases: every incomplete draft is refused; month and day choices respect today; Feb in a leap year; the preview strings; `draftFrom` of a Past point clears the timing.
-- `test/ui-contracts.test.ts` — MODIFY. PrayerForm uses `LabelledField`, `ChoiceChip` and `ActionBar` only, with no raw inputs or Modal. Delete and Discard both pass through a confirm.
+  - The footer `ActionBar` holds Save, disabled until the draft is complete. Save calls `savePoint(..., logicalToday())` at press time. On success it calls `setDirty(false)`, then `onBack()`, and announces "Saved". A refusal writes the error under the field and keeps the draft.
+  - A current point ends with `RuledRow` "Move to Past". A Past point's Save reads "Pray for this again".
+  - Both carry `RuledRow tone="danger"` "Delete this prayer point". It confirms in the footer: "Delete this prayer point? It can't be undone. Copies stay in your recovery snapshots and any backups you exported, until those are replaced or deleted." Delete · Keep.
+  - Dirty means a change from `draftFrom(point)`, and it calls `setDirty`. While `confirming`, the footer becomes "Discard your changes?" Keep editing · Discard (`Knot.tsx` ~l.302).
+- `src/prayer/Pray.tsx` — MODIFY. The `prayer` frame renders `PrayerForm`. Add pushes `{key:'prayer', id:'new'}`. A delete pops to the list, where focus falls to the title.
+- `test/prayer.test.ts` — MODIFY. Cover the `draft.ts` cases:
+  - incomplete drafts refused;
+  - months and days respect today, and February in a leap year;
+  - previews;
+  - `draftFrom` pre-filling each kind, `length` included, and clearing a Past point's timing;
+  - `monthLabel`.
+- `test/ui-contracts.test.ts` — MODIFY.
+  - PrayerForm uses `LabelledField`, `ChoiceChip` and `ActionBar` only, with no raw inputs or Modal.
+  - Delete and Discard each confirm.
+  - The delete copy mentions recovery snapshots.
+  - Day chips pass `accessibilityLabel`.
 - `docs/brand-voice-inventory.json` — MODIFY. Add the PrayerForm entry.
+
+### Stop when
+
+- A date picker or any new dependency seems necessary.
+- The `ChoiceChip` change would alter an existing caller's label or behaviour.
+- The form needs a Modal.
 
 ### Verify
 
 - `npx.cmd vitest run test/prayer.test.ts test/ui-contracts.test.ts test/brand-voice.test.ts`
-- Run the full suite and typecheck.
+- The full suite and typecheck.
+
+### Gaps
+
+- Chip wrapping at 200%, keyboard behaviour over the footer, and TalkBack labels are not proven (S05).
 
 ### Done when
 
-- The tests pass, with no new dependency in `package.json`.
-- Rollback: revert S04. S03's placeholder frame remains, but it never merges alone.
+- Tests pass, with `package.json` unchanged.
+- Rollback: revert S04. S03's placeholder never merges alone.
 
 ## S05 — Integration, documents and outcome
 
 Depends: S04.
 Mode: inline.
-Budget: 7 docs, the full gates, <=10 turns. Stories: all (integration).
+Budget: 7 docs, the full gates, <=10 turns. Stories: all.
 
 ### Steps
 
-- Run `npm.cmd test` and `npm.cmd run typecheck`.
-- Run the Android export smoke: `npx.cmd expo export --platform android --output-dir .device/pray-export`, then compile it with the repo's `hermesc` as the edition did.
-- The independent final audit of the branch diff against `plan.html` and `exec.md` needs the owner's authority. Fix every HIGH and MEDIUM finding.
-- Run plan.html#verify's mandatory device checklist on a dev build restored from a synthetic backup. Or, if the owner again drops device checks, record each unrun item as a gap in OUTCOME.md.
-- Update the documents:
-  - `docs/CONTEXT.md`: only if a term changed;
-  - `ROADMAP.md`: Shipped;
-  - `STATUS.md`;
-  - `JOURNAL.md`;
-  - `docs/plans/README.md`;
-  - `OUTCOME.md`: commits, verification, gaps (200% ribbon labels, device checks) and disposition.
-- Draft the What's new lines in the release PR, not here. The tag is the owner's call.
+1. `npm.cmd test`, then `npm.cmd run typecheck`.
+2. `npx.cmd expo export --platform android --output-dir .device/pray-export`, then compile it with the repo's `hermesc`, as the edition did.
+3. The independent final audit of the branch diff against `plan.html` and `exec.md` needs the owner's authority. Fix every HIGH and MEDIUM finding.
+4. Run the device checklist below on the dev app restored from a **synthetic** backup. If the owner drops device checks, record each item as a gap.
+5. Update the documents:
+   - **JOURNAL.md:** in the 2026-12-17 decision, "they ride in the encrypted backup" becomes "they ride in the backup, encrypted when the reader has set a passphrase (owner, 2026-12-18)". Add the session entry.
+   - **docs/CONTEXT.md:** check the Prayer section. It has no "encrypted backup" wording at planning time; change it only if a term changed.
+   - **ROADMAP.md:** Shipped.
+   - **STATUS.md** and **docs/plans/README.md:** keep them in sync.
+   - **OUTCOME.md:** commits, verification, gaps (including the 200% ribbon wrap) and disposition.
+6. The What's new lines go in the release PR. The tag is the owner's call.
+
+### Device checklist (mandatory: migration and backup)
+
+- [ ] Open the dev app over a v0.13.0 (schema 15) database → it launches. Pray shows "No prayer points yet". Read, Memory and Library are unchanged.
+- [ ] Add one synthetic point of each timing → today's list shows the ones due today, and All shows all four.
+- [ ] Leave the form with unsaved text, by Back and then by a tab → "Discard your changes?" both times. Keep editing keeps the text.
+- [ ] Edit only a point's text → its timing detail is unchanged. Change its timing → the detail restarts from today.
+- [ ] Move a point to Past, then "Pray for this again" → it returns with the text kept.
+- [ ] Delete a point → the confirm mentions snapshots and exports. The point is gone, and focus lands on the title.
+- [ ] With a passphrase set, Export now → the synthetic line is not readable in the file. Restore it → the points come back.
+- [ ] Restore a v0.13.0 backup file → it succeeds, and the existing prayer points are still there.
+- [ ] Restore a file with a malformed `prayer_points` row (edited, unencrypted) → refused, and nothing changed.
+- [ ] Retry the recovery snapshot, then restore it → the prayer points come back.
+- [ ] Restore "Before the illustrated edition" (if present) → the warning names prayer points as kept, and they are.
+- [ ] Leave Pray open across 4 AM (or change the clock) → today's list moves to the new day.
+- [ ] Unravel → after the restart, Pray is empty.
+
+### Visual checks
+
+- [ ] Narrow phone and tablet, with the Memory badge showing (for example "Memory 12") → four labels unclipped at 1×, and the ribbon under Pray.
+- [ ] Root, All, Past and the form at 200% with TalkBack → content wraps, focus moves to titles and returns to rows, the day chips read the full date, and no Pray badge is announced.
+- [ ] Reduce motion on → nothing in Pray moves.
+
+### Stop when
+
+- A gate is red and the fix would cross into a protected mechanism the slices didn't plan.
+- The audit raises a HIGH finding that needs a product decision. Ask the owner.
+
+### Gaps
+
+- Any device or visual item the owner drops.
 
 ### Done when
 
-- The gates are green, the audit has no open HIGH or MEDIUM finding, and OUTCOME.md exists.
-- Rollback: revert the merge commit on `main`. A V16 table already created stays, empty or filled, and older code ignores it. Fix forward with a patch release.
+- The gates are green, the audit has no open HIGH or MEDIUM, and OUTCOME.md exists.
+- Rollback: revert the merge on `main`. An existing V16 table is ignored by older code, and the reverted build keeps the phone's points through restores. Fix forward with a patch release.

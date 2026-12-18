@@ -31,7 +31,7 @@ _Last updated: 2026-12-18, when the illustrated edition merged. Run `node script
 
     The evidence is in `docs/plans/interface-audit/OUTCOME.md`. Its What's new entry (`v0.13.0`) is already in `src/whatsNew/index.ts`.
 - **Saved, not approved:** the **experiments opt-in** plan (C4). It is on branch `docs/experiment-suite-review` (`b9e5866`), not on `main`.
-- **Parked:** the **Pray tab** grill, on `docs/prayer-list-grill`. After this merge it is rebased onto `main` and its plan is written; it then waits for the owner's review.
+- **Approved, deferred:** the **Pray tab** plan (C4, `docs/plans/prayer-list/`, branch `docs/prayer-list-grill`). The owner approved it on 2026-12-18 after the Smart Review fixes. Build it when the owner asks.
 
 ## Next actions
 
@@ -103,6 +103,7 @@ In order. Each item says what blocks it and where the details live.
 Keep this list and `docs/plans/README.md` in sync.
 
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.
+- **prayer-list** — 📋 approved, deferred (C4): the Pray tab. Next: build when the owner asks (`docs/plans/prayer-list/exec.md`, S01).
 - **experiment-suite-review** — 📋 saved, not approved (C4), on branch `docs/experiment-suite-review`. Open: next action 4.
 - **bibleproject-book-videos** — ✅ shipped `v0.11.0`. Open: restore from file on a device (unit-tested).
 - **whats-new** — ✅ shipped `v0.10.0`.

@@ -8,6 +8,11 @@ Status key: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked
 
 ## Planned
 
+- 📋 **The Pray tab** — a fourth tab, Pray, between Memory and Library. Prayer points
+  are one line in the reader's own words, each with a timing: every morning, for a
+  while, leading up to a date, or monthly. Pray shows today's list to read, with All
+  and Past one step away. No badge, no notification, nothing counted. Approved
+  2026-12-18 and deferred: build when the owner asks (`docs/plans/prayer-list/`).
 - 📋 **Experiments become opt-in** — the research engine moves behind one
   Experiments switch, off by default; the probe goes; the shorter reading after a
   lapse says why and offers the whole chapter. Saved, not approved. The plan is on
