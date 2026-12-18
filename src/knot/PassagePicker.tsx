@@ -21,6 +21,12 @@ interface PassagePickerProps {
   /** A refusal from the caller (duplicate, invalid, gone) — shown above the confirm button. */
   message?: string | null;
   onConfirm: (ref: PassageRef) => void;
+  /**
+   * 'add' only (interface-audit S09): keep the range in Later without
+   * starting it. Not an E4 mark. A refusal comes back as `message`, and the
+   * picker keeps its book, chapter and selection for a retry.
+   */
+  onSaveForLater?: (ref: PassageRef) => void;
   onCancel: () => void;
   /** Called when the reader changes chapter or selection — lets the caller clear a stale refusal. */
   onSelectionChange?: () => void;
@@ -30,7 +36,12 @@ interface PassagePickerProps {
 
 type Step = { kind: 'books' } | { kind: 'chapters'; book: string } | { kind: 'verses'; book: string; chapter: number };
 
-const CONFIRM: Record<PickerMode, string> = { add: 'Add', edit: 'Save', learn: 'Learn', headnote: 'Use these verses' };
+const CONFIRM: Record<PickerMode, string> = {
+  add: 'Start learning',
+  edit: 'Save changes',
+  learn: 'Start learning',
+  headnote: 'Use these verses',
+};
 const TITLE: Record<PickerMode, string> = { add: 'Add a passage', edit: 'Edit verses', learn: 'Learn this', headnote: 'Which verses?' };
 
 /**
@@ -40,7 +51,17 @@ const TITLE: Record<PickerMode, string> = { add: 'Add a passage', edit: 'Edit ve
  * inside one chapter. Rendered as a screen inside MemoryModal, never as its
  * own Modal (test/ui-contracts.test.ts).
  */
-export function PassagePicker({ mode, text, initial, message, onConfirm, onCancel, onSelectionChange, backRef }: PassagePickerProps) {
+export function PassagePicker({
+  mode,
+  text,
+  initial,
+  message,
+  onConfirm,
+  onSaveForLater,
+  onCancel,
+  onSelectionChange,
+  backRef,
+}: PassagePickerProps) {
   const [step, setStep] = useState<Step>(
     initial ? { kind: 'verses', book: initial.book, chapter: initial.chapter } : { kind: 'books' },
   );
@@ -109,9 +130,15 @@ export function PassagePicker({ mode, text, initial, message, onConfirm, onCance
   }, [stepKey, sel.start, sel.end]);
 
   const range = selectedRange(sel);
+  const picked = (): PassageRef | null =>
+    step.kind === 'verses' && range ? { book: step.book, chapter: step.chapter, verseStart: range.start, verseEnd: range.end } : null;
   const confirm = () => {
-    if (step.kind !== 'verses' || !range) return;
-    onConfirm({ book: step.book, chapter: step.chapter, verseStart: range.start, verseEnd: range.end });
+    const ref = picked();
+    if (ref) onConfirm(ref);
+  };
+  const saveForLater = () => {
+    const ref = picked();
+    if (ref && onSaveForLater) onSaveForLater(ref);
   };
 
   const backLabel = step.kind === 'books' || initial ? 'Cancel' : step.kind === 'chapters' ? '‹ Books' : '‹ Chapters';
@@ -227,6 +254,9 @@ export function PassagePicker({ mode, text, initial, message, onConfirm, onCance
               <Text style={styles.reference}>{rangeLabel(bookName(step.book), step.chapter, sel)}</Text>
               <ActionButton label={CONFIRM[mode]} onPress={confirm} disabled={!range} />
             </View>
+            {mode === 'add' && onSaveForLater ? (
+              <ActionButton label="Save for later" variant="quiet" onPress={saveForLater} disabled={!range} />
+            ) : null}
           </View>
         </>
       )}

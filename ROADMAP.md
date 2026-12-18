@@ -17,30 +17,38 @@ Status key: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked
 
 Each of these needs a grill and a plan before any work. The owner picks the order.
 
-- **Night mode** — a dark linen palette, following the system setting or set in
-  Preferences. Every token in `src/ui/tokens.ts` needs a dark pair, and the dyes
-  need checking for contrast.
-- **The shelf** — finished books as a row of woven bolts in the knot, each in its
-  dye, opening to its contents (headnotes). "A year of reading is a polychrome shelf."
+- **Night beyond the reader** *(narrowed 2026-12-18)* — the illustrated edition
+  (`feat/illustrated-edition`, not yet on `main`) gives the reader a Reading light:
+  Auto (by the hour), Dawn, Day, Dusk or Night. Settings, the Library, first run, the
+  headnote and translation sheets and the report prompts still keep the day
+  palette. What remains: decide whether night reaches those surfaces, and
+  whether Auto should follow the system dark setting. Their tokens need dark pairs
+  and the dyes a contrast check.
+- ✅ **The shelf** *(landed in the illustrated edition, not yet on `main`)* — the
+  Library opens on a shelf of illustrated cloth covers, one per book in its dye,
+  each opening to its chapters, readings and contents (headnotes).
 - **Sitting length** — a reader-set length for the day's reading, separate from
   the dose ladder. It overlaps with the experiments opt-in plan, so decide that first.
 - **Memory-verse widget** *(owner, 2026-10-11)* — spaced repetition on the home
   screen. It shows a due memory passage as a cloze card, and the reader reveals and
-  grades it without opening the app. It reuses the memory library's schedule
-  (`src/memory/`) and the cloze ladder. Grades from the widget must land in the
-  same schedule as grades in the app.
-  - Open questions: whether a widget grade counts toward the daily cap and the
-    `recall_shown` event; how much of a passage fits; and Android widget support
-    in Expo, which probably needs a config plugin or a native module.
+  rates it without opening the app. It reuses the cloze ladder and the review
+  store (`src/memory/reviewStore.ts`), the one writer of FSRS review cards.
+  A rating from the widget must commit through that store, exactly as a
+  rating in the app does.
+  - Open questions: whether a widget rating counts as a presentation
+    (`recall_shown`); how much of a passage fits; how undo works from a widget;
+    and Android widget support in Expo, which probably needs a config plugin or
+    a native module.
   - It replaces the earlier idea of a widget showing today's reference.
-- **Grade buttons in Anki's order** *(owner, 2026-10-11)* — recall cards and the
-  probe show **Held it · Partly · Lost it**, best first
-  (`src/flow/RecallZone.tsx`, `src/flow/ProbeZone.tsx`). Anki, which the owner
-  knows, runs worst first: **Again · Hard · Good · Easy**. Reversing the order to
-  **Lost it · Partly · Held it** would match that habit.
-  - Small, but it touches muscle memory, and the probe is part of E9. Check
-    whether the experiments opt-in plan (which removes the probe) lands first.
-  - Note that Anki has four grades; this app has three.
+- **Probe answers in Anki's order** *(owner, 2026-10-11; narrowed 2026-12-18)* —
+  the memory half of this item has landed in the illustrated edition
+  (`feat/illustrated-edition`, not yet on `main`). Memory review now rates with
+  Anki's four buttons, worst first: **Again · Hard · Good · Easy**, scheduled
+  by FSRS. The old three-grade recall card is gone. Only the next-day probe
+  still shows **Held it · Partly · Lost it**, best first
+  (`src/flow/ProbeZone.tsx`).
+  - The probe is part of E9 and is not a review. Leave it until the experiments
+    opt-in plan (which removes the probe) is decided; that plan stays separate.
 - **Audio** — listen to the day's reading. This needs a licensed or public-domain
   audio source, and a decision on what counts as reading for the seal.
 

@@ -12,7 +12,7 @@ const CATEGORIES = new Set([
   'behavioural-fact',
   'marketing',
 ]);
-const COPY_ROOTS = ['src/brand', 'src/flow', 'src/knot', 'src/onboarding', 'src/study', 'src/errors', 'src/ui'];
+const COPY_ROOTS = ['src/brand', 'src/flow', 'src/knot', 'src/library', 'src/onboarding', 'src/study', 'src/errors', 'src/ui'];
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

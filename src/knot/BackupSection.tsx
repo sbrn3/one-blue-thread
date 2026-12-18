@@ -7,7 +7,25 @@ import { tokens } from '../ui/tokens';
 
 interface BackupSectionProps {
   backup: Backup;
+  /**
+   * A restore replaced every table under the live stores. The host locks every
+   * route until a clean reload (interface-audit S15); nothing here runs after it.
+   */
+  onRestored: () => void;
 }
+
+/** Readable names for the on-device recovery slots (src/backup/io.ts). */
+const SLOT_LABEL: Record<RecoverySnapshotHandle['slot'], string> = {
+  current: 'Latest snapshot',
+  previous: 'Previous snapshot',
+  'pre-edition': 'Before the illustrated edition',
+};
+
+// What restoring the pre-edition (format-1) copy does: every table it holds is
+// replaced and Memory is rebuilt from the passages it held (src/backup/dump.ts).
+// It never held bookmarks or verse notes, so those stay.
+const PRE_EDITION_WARNING =
+  'Restoring this returns your reading, Memory and settings to how they were before the illustrated edition. Reviews and headnotes since then are replaced. Your bookmarks and verse notes are kept.';
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -24,7 +42,7 @@ function formatWhen(ts: number | null): string {
  * Encryption is opt-in: the passphrase lives in the OS keychain
  * (expo-secure-store), never in the app's own database.
  */
-export function BackupSection({ backup }: BackupSectionProps) {
+export function BackupSection({ backup, onRestored }: BackupSectionProps) {
   const [encryptionEnabled, setEncryptionEnabled] = useState(backup.isEncryptionEnabled());
   const [status, setStatus] = useState<BackupStatus>(() => backup.status());
   const [snapshots, setSnapshots] = useState<RecoverySnapshotInfo[]>([]);
@@ -120,13 +138,13 @@ export function BackupSection({ backup }: BackupSectionProps) {
             setBusy(true);
             try {
               await backup.restoreFrom(uri, passphrase);
-              setRestoreTarget(null);
-              Alert.alert('Restore complete', 'Close and reopen One Blue Thread to see the restored data.');
             } catch (e) {
-              Alert.alert('Restore failed', errorMessage(e));
-            } finally {
+              // Cancelled, unreadable or a wrong passphrase: nothing was replaced, and the passphrase form stays for a retry.
               setBusy(false);
+              Alert.alert('Restore failed', `${errorMessage(e)} Nothing on this phone was changed.`);
+              return;
             }
+            onRestored();
           },
         },
       ],
@@ -135,8 +153,10 @@ export function BackupSection({ backup }: BackupSectionProps) {
 
   const confirmAndRestoreSnapshot = (handle: RecoverySnapshotHandle, passphrase?: string) => {
     Alert.alert(
-      'Replace all data on this phone?',
-      'Restoring overwrites everything currently here with the contents of this recovery snapshot. This cannot be undone.',
+      handle.slot === 'pre-edition' ? 'Return to before the illustrated edition?' : 'Replace all data on this phone?',
+      handle.slot === 'pre-edition'
+        ? `${PRE_EDITION_WARNING} This cannot be undone.`
+        : 'Restoring overwrites everything currently here with the contents of this recovery snapshot. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -146,14 +166,14 @@ export function BackupSection({ backup }: BackupSectionProps) {
             setBusy(true);
             try {
               await backup.restoreRecoverySnapshot(handle, passphrase);
-              setRestoreSnapshot(null);
-              Alert.alert('Restore complete', 'Close and reopen One Blue Thread to see the restored data.');
             } catch (e) {
-              Alert.alert('Restore failed', errorMessage(e));
-            } finally {
+              // Nothing was replaced; the passphrase form stays for a retry.
               setBusy(false);
               refresh();
+              Alert.alert('Restore failed', `${errorMessage(e)} Nothing on this phone was changed.`);
+              return;
             }
+            onRestored();
           },
         },
       ],
@@ -220,7 +240,7 @@ export function BackupSection({ backup }: BackupSectionProps) {
       <View style={styles.divider} />
 
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>On-device recovery snapshot</Text>
+        <Text style={styles.sectionTitle}>Recovery on this phone</Text>
         {status.snapshotAttentionNeeded && <View style={styles.attentionDot} accessibilityLabel="Needs attention" />}
       </View>
       <Text style={styles.hint}>
@@ -233,13 +253,15 @@ export function BackupSection({ backup }: BackupSectionProps) {
       {snapshots.length > 0 && (
         <View style={styles.snapshotList}>
           {snapshots.map((snap) => (
-            <ActionButton
-              key={snap.handle.slot}
-              label={`Restore ${snap.handle.slot} — ${formatWhen(snap.exportedAt)}${snap.encrypted ? ' (encrypted)' : ''}`}
-              variant="secondary"
-              onPress={() => handleSelectSnapshot(snap)}
-              disabled={busy}
-            />
+            <View key={snap.handle.slot} style={styles.snapshot}>
+              <ActionButton
+                label={`Restore ${SLOT_LABEL[snap.handle.slot]} — ${formatWhen(snap.exportedAt)}${snap.encrypted ? ' (encrypted)' : ''}`}
+                variant="secondary"
+                onPress={() => handleSelectSnapshot(snap)}
+                disabled={busy}
+              />
+              {snap.handle.slot === 'pre-edition' ? <Text style={styles.hint}>{PRE_EDITION_WARNING}</Text> : null}
+            </View>
           ))}
         </View>
       )}
@@ -386,4 +408,5 @@ const styles = StyleSheet.create({
   snapshotList: {
     gap: 8,
   },
+  snapshot: { gap: 4 },
 });

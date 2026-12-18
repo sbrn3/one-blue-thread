@@ -3,13 +3,14 @@
 // S06, Direction A). Pure, so the order and the open/closed defaults are tested.
 //
 // The lapse and yesterday's probe start open (owner, 2026-10-08), so the lab's
-// E9 measurement sees the same probe the old screen showed. Memory and what's
-// new start folded.
+// E9 measurement sees the same probe the old screen showed. interface-audit S11
+// retired the memory row (review lives in Memory) and the update row (Settings
+// keeps What's new), leaving just these two activities.
 import { bookName } from '../text/canon';
 
-export type BeforeKind = 'lapse' | 'probe' | 'memory' | 'whatsNew';
+export type BeforeKind = 'lapse' | 'probe';
 
-export const BEFORE_ORDER: readonly BeforeKind[] = ['lapse', 'probe', 'memory', 'whatsNew'];
+export const BEFORE_ORDER: readonly BeforeKind[] = ['lapse', 'probe'];
 
 export interface BeforeItem {
   kind: BeforeKind;
@@ -25,9 +26,6 @@ export interface BeforeItem {
 export interface BeforeInput {
   lapse: 'one_question' | 'offramp' | 'dormant' | null;
   probe: { book: string; chapter: number; verseStart: number; verseEnd: number } | null;
-  due: { book: string; chapter: number; verse_start: number; verse_end: number }[];
-  /** Lines of what's new still to read; 0 once dismissed. */
-  whatsNewLines: number;
 }
 
 function ref(book: string, chapter: number, start: number, end: number): string {
@@ -43,11 +41,9 @@ const LAPSE_DETAIL: Record<NonNullable<BeforeInput['lapse']>, string> = {
 const DONE_DETAIL: Record<BeforeKind, string> = {
   lapse: 'Answered',
   probe: 'Done for today',
-  memory: 'Done for today',
-  whatsNew: 'Read',
 };
 
-export function buildBeforeYouRead({ lapse, probe, due, whatsNewLines }: BeforeInput): BeforeItem[] {
+export function buildBeforeYouRead({ lapse, probe }: BeforeInput): BeforeItem[] {
   const items: BeforeItem[] = [];
   if (lapse) {
     items.push({ kind: 'lapse', title: 'A check-in', detail: LAPSE_DETAIL[lapse], action: 'Open', startsOpen: true, done: false });
@@ -63,34 +59,13 @@ export function buildBeforeYouRead({ lapse, probe, due, whatsNewLines }: BeforeI
       done: false,
     });
   }
-  if (due.length > 0) {
-    const refs = due.map((p) => ref(p.book, p.chapter, p.verse_start, p.verse_end));
-    items.push({
-      kind: 'memory',
-      title: `${due.length} ${due.length === 1 ? 'passage' : 'passages'} to keep`,
-      detail: refs.length > 2 ? `${refs.slice(0, 2).join(' · ')} · +${refs.length - 2}` : refs.join(' · '),
-      action: 'Review',
-      startsOpen: false,
-      done: false,
-    });
-  }
-  if (whatsNewLines > 0) {
-    items.push({
-      kind: 'whatsNew',
-      title: 'New in this update',
-      detail: `${whatsNewLines} ${whatsNewLines === 1 ? 'note' : 'notes'} · until you dismiss them`,
-      action: 'Read',
-      startsOpen: false,
-      done: false,
-    });
-  }
   return items;
 }
 
 /**
  * Today's list with finished items kept in place as done rows. A dismissed
- * lapse or what's new leaves the input, but its row stays (done) for the rest
- * of the day, so nothing below it jumps up.
+ * lapse leaves the input, but its row stays (done) for the rest of the day,
+ * so nothing below it jumps up.
  */
 export function withFinished(current: BeforeItem[], finished: Partial<Record<BeforeKind, BeforeItem>>): BeforeItem[] {
   return BEFORE_ORDER.flatMap((kind) => {
@@ -104,8 +79,8 @@ export function withFinished(current: BeforeItem[], finished: Partial<Record<Bef
 /**
  * Whether an unfinished row's body is drawn, hidden, or not mounted yet.
  * Once a body has been open it stays mounted when folded, only hidden, so the
- * zone keeps its own state: a recall card graded before folding is never
- * offered for grading again on reopening.
+ * zone keeps its own state: a probe answered before folding is never offered
+ * again on reopening.
  */
 export function bodyMount(open: boolean, closing: boolean, everToggled: boolean): 'shown' | 'hidden' | 'none' {
   if (open || closing) return 'shown';

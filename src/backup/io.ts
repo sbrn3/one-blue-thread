@@ -11,7 +11,8 @@
  * path from it.
  */
 export interface RecoverySnapshotHandle {
-  readonly slot: 'current' | 'previous';
+  /** current/previous rotate weekly; pre-edition is written once before activation (S09) and never rotated. */
+  readonly slot: 'current' | 'previous' | 'pre-edition';
 }
 
 export interface RecoverySnapshotInfo {
@@ -31,12 +32,17 @@ export interface BackupIO {
   pickImportFile(): Promise<{ uri: string; name: string } | null>;
   readFile(uri: string): Promise<string>;
 
-  /** Writes a new persistent recovery snapshot, rotating the previous current into previous. */
+  /** Writes a new persistent recovery snapshot, rotating the previous current into previous. Never touches pre-edition. */
   writeRecoverySnapshot(content: string, info: { exportedAt: number; encrypted: boolean }): Promise<void>;
-  /** Recoverable snapshots, newest first. At most two: current, then previous. */
+  /**
+   * Writes the pre-edition snapshot to its own slot (write-new-then-move). Write-once: rejects if a
+   * complete snapshot is already there. Resolves once data and meta are both in place.
+   */
+  writePreEditionSnapshot(content: string, info: { exportedAt: number; encrypted: boolean }): Promise<void>;
+  /** Recoverable snapshots: current, then previous, then pre-edition, each only if present. */
   listRecoverySnapshots(): Promise<RecoverySnapshotInfo[]>;
   readRecoverySnapshot(handle: RecoverySnapshotHandle): Promise<string>;
-  /** Deletes every recovery snapshot (used by reset). */
+  /** Deletes every recovery snapshot, pre-edition included (used by reset). */
   deleteRecoverySnapshots(): Promise<void>;
 
   getSecret(key: string): Promise<string | null>;

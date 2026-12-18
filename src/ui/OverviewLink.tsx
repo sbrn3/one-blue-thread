@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { overviewsFor, type Overview } from '../study/overviews';
 import { bookName } from '../text/canon';
+import { useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
 interface OverviewLinkProps {
@@ -23,6 +24,9 @@ function linkLabel(o: Overview, multiPart: boolean): string {
  */
 export function OverviewLink({ book, lead }: OverviewLinkProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  // On the reader it takes the reading light (S11b); in the Library it keeps its fixed colour.
+  const palette = useReaderPalette();
+  const muted = palette && { color: palette.muted };
   const overviews = overviewsFor(book);
   if (overviews.length === 0) return null;
   const multiPart = overviews.length > 1;
@@ -35,7 +39,7 @@ export function OverviewLink({ book, lead }: OverviewLinkProps) {
   return (
     <View style={styles.wrap}>
       {(lead || multiPart) && (
-        <Text style={styles.lead}>
+        <Text style={[styles.lead, muted]}>
           {lead}
           {lead && multiPart ? ' ' : ''}
           {multiPart ? "BibleProject's overview, in two parts:" : ''}
@@ -50,11 +54,11 @@ export function OverviewLink({ book, lead }: OverviewLinkProps) {
             onPress={() => open(o.url)}
             style={({ pressed }) => [styles.link, pressed && styles.pressed]}
           >
-            <Text style={styles.linkText}>{linkLabel(o, multiPart)}</Text>
+            <Text style={[styles.linkText, muted]}>{linkLabel(o, multiPart)}</Text>
           </Pressable>
         ))}
       </View>
-      {failedUrl && <Text style={styles.lead}>Couldn&apos;t open a browser — visit {failedUrl}</Text>}
+      {failedUrl && <Text style={[styles.lead, muted]}>Couldn&apos;t open a browser — visit {failedUrl}</Text>}
     </View>
   );
 }

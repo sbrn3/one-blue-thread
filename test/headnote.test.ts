@@ -144,7 +144,7 @@ describe('saving a headnote', () => {
     const db = fresh();
     event(db, { type: 'seal', date: '2026-10-07', book: 'jude', chapter: 1 });
     saveHeadnote(db, { seal: latestSeal(db)!, text: 'Current' });
-    const old = buildDump(fresh());
+    const old = buildDump(fresh(), Date.now, { format: 1 });
     delete old.tables.headnotes;
     restoreDump(db, old);
     expect(db.all('SELECT * FROM headnotes')).toHaveLength(0);

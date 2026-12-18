@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>One Blue Thread — interface study</title>
+  <link rel="stylesheet" href="prototype.css">
+</head>
+<body>
+<header class="studio-head"><a class="brand" href="#">One Blue Thread <span>Interface study / 17 Dec 2026</span></a><a href="audit.md">Read the audit ↗</a></header>
+<main class="studio">
+  <section class="intro"><span class="eyebrow">A familiar practice. A quieter place.</span><h1>Read with attention.<br>Carry it with you.</h1><p>Keep the cloth, the blue thread, and the voice of Scripture. Give reading and memorisation equally clear places to happen.</p><p class="fine">Interactive design proposals · synthetic records · no app data touched · no direction approved</p></section>
+  <section class="directions" aria-label="Compare navigation directions">
+    <button data-direction="a"><span class="eyebrow">A / Two practices</span><span class="mini-layout"><i>Read</i><i>Memory</i></span><strong>Two doors into the app.</strong><span>Top tabs for the two practices. Archive and settings sit in a utility menu. Least navigation; secondary work is less visible.</span></button>
+    <button data-direction="b" aria-pressed="true"><span class="eyebrow">B / A place for each task</span><span class="mini-layout bottom"><i>Read</i><i>Memory</i><i>Library</i></span><strong>Keep the practices within reach.</strong><span>Three destinations. Reading and memory are direct; history, notes and study share a library. Recommended candidate.</span></button>
+    <button data-direction="c"><span class="eyebrow">C / A daily sitting</span><span class="mini-layout stack"><i>Read today's passage →</i><i>Review memory →</i></span><strong>Choose a practice, then focus.</strong><span>A Today page opens full-screen sessions. Quiet within each task, with an extra step to enter and return.</span></button>
+  </section>
+  <section class="workbench">
+    <aside class="inspector">
+      <span class="eyebrow">Explore the proposal</span><h2 id="direction-name">B · A place for each task</h2>
+      <label for="jump">Jump to a surface</label><select id="jump"></select>
+      <label for="scenario">Test a state</label><select id="scenario"><option value="normal">A normal day</option><option value="returning">Returning after a break</option><option value="complete">Reading already complete</option><option value="book-end">A book just finished</option><option value="empty">No memory passages yet</option><option value="none-due">Nothing due</option><option value="overdue">A review backlog</option><option value="loading">Loading the reading</option><option value="error">Reading load failed</option><option value="review-error">Review answer unavailable</option><option value="offline">Offline translation fallback</option><option value="long">A long review passage</option></select>
+      <label class="check"><input id="large-text" type="checkbox"> Large text stress check</label><label class="check"><input id="reduced-motion" type="checkbox"> Reduced motion</label>
+      <div class="inspector-actions"><button id="advance-time">Advance review clock 1 minute</button><button id="reset-demo">Reset this prototype</button></div>
+      <div class="design-note"><span class="eyebrow">Behavior note</span><p id="behavior-note"></p></div>
+      <p class="fine">All interval previews are illustrative design examples. The app's current five-box scheduler cannot provide these interactions unchanged. This prototype is a navigation and behavior study, not an Anki-compatible scheduler.</p>
+      <p class="fine">Try: Memory → Review → Show answer → Again. Review another card, then advance the clock to revisit the failed one. Undo and exit/resume also work in this browser tab.</p>
+    </aside>
+    <div class="device-stage"><div class="phone"><div class="status" aria-hidden="true"><span>9:41</span><span>● ▰</span></div><div id="app"></div></div><p class="caption">390 px reference phone · resize the browser for narrower layouts</p></div>
+    <aside class="rationale"><span class="eyebrow">What holds it together</span><h2>One material.<br>Two practices.</h2><div class="swatches"><i></i><i></i><i></i><i></i></div><p>Warm paper, deep indigo, and a small personal mark in madder. Scripture has its own reading voice; controls speak plainly.</p><hr><h3>The thread has a job.</h3><p>It closes a reading and becomes part of a book's cloth. Ordinary navigation stays quiet.</p><hr><h3>Memory has a rhythm.</h3><p>One prompt. Recall. Show answer. Grade. Next. The controls stay in one place.</p><hr><h3>Completion means finished.</h3><p>A headnote, another practice, or tomorrow's book can wait. No survey blocks the exit.</p><a href="audit.md">Evidence, coverage and open decisions ↗</a></aside>
+  </section>
+</main>
+<footer class="studio-foot">Design study only. Native gestures, screen readers, safe areas, scheduling, restore, notifications and device performance still require implementation and verification.</footer>
+<script src="prototype.js"></script>
+</body></html>

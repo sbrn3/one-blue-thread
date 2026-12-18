@@ -11,6 +11,24 @@
 // the 4.5:1 floor for body text, and it is used for secondary TEXT at ~56 sites
 // (day labels, captions, notes) — not just for rules. Darkened here rather than
 // carried forward.
+/**
+ * One reading light. `rule` is a decorative divider; `edge` is a line that
+ * carries meaning (3:1). `mark` is the reader's own action and error text.
+ */
+export interface LightPalette {
+  paper: string;
+  ink: string;
+  muted: string;
+  rule: string;
+  edge: string;
+  accent: string;
+  onAccent: string;
+  soft: string;
+  initial: string;
+  mark: string;
+  focus: string;
+}
+
 export const tokens = {
   color: {
     paper: '#F4F1E9', // linen ground
@@ -24,6 +42,17 @@ export const tokens = {
     ink15: '#E0DACB', // rules and gaps
     scrim: 'rgba(26,26,23,.45)', // modal/sheet backdrop — replaces ad hoc rgba literals
     markSoft: 'rgba(46,58,140,.08)', // the weft tint at low opacity — remembered-verse highlight, soft fills
+    // The illustrated edition's semantic roles (docs/plans/interface-audit,
+    // plan.html#design). Ratios live in test/editionTokens.test.ts.
+    edge: '#857D6F', // a meaningful line: field borders, outlines (3.3:1 on every light paper)
+    focus: '#2E3A8C', // the focus ring on paper; on the review ground it is `foil`
+    readerPaper: '#FAF5E8', // the reading page, warmer than the Library linen
+    initial: '#B2321B', // the drop initial and the hanging verse numbers
+    reviewInk: '#162E76', // the memory review ground
+    reviewNight: '#101E42', // the review ground under night light
+    reviewMuted: '#D7DEF2', // secondary text on the review ground
+    reversed: '#FFF8E8', // text and fills on the review ground
+    foil: '#FFD489', // gold stamping: the review title, focus on the review ground
   },
   // One natural dye per book, assigned by canonical index (see src/ui/dye.ts).
   // Only ever one on screen at a time; a year of reading is a polychrome shelf.
@@ -59,6 +88,41 @@ export const tokens = {
   space: { 1: 4, 2: 8, 3: 12, 4: 16, 6: 24, 8: 32, 12: 48 },
   radius: { input: 10, panel: 12, sheet: 20, pill: 999 },
   control: { minTarget: 44 },
+  // The reading column (plan.html#design): one gutter with hanging numerals,
+  // a 560 pt measure, and the reader's text-size steps (multiplied into the
+  // Scripture size; the system font scale applies on top).
+  reading: {
+    gutter: 24,
+    measure: 560,
+    scale: [0.88, 1, 1.15, 1.35],
+    defaultScale: 1,
+    scripture: { fontSize: 23, lineHeight: 33 },
+    recall: { fontSize: 34, lineHeight: 47 }, // short recall; long answers scroll
+    hangingNumber: { width: 20, gap: 9, fontSize: 12, lineHeight: 17 },
+  },
+  // Reading light. Auto reads the local hour once on opening (`lightAt`).
+  // Day is the reader paper; dawn, dusk and night recolour the page around it.
+  light: {
+    startHour: { dawn: 5, day: 8, dusk: 17, night: 20 },
+    palette: {
+      dawn: {
+        paper: '#FCF1E1', ink: '#171C27', muted: '#575347', rule: '#CDC5B1', edge: '#857D6F',
+        accent: '#203989', onAccent: '#FCF1E1', soft: '#E7E9F4', initial: '#AC391D', mark: '#B33118', focus: '#203989',
+      },
+      day: {
+        paper: '#FAF5E8', ink: '#171C27', muted: '#575347', rule: '#CDC5B1', edge: '#857D6F',
+        accent: '#203989', onAccent: '#FAF5E8', soft: '#E7E9F4', initial: '#B2321B', mark: '#B33118', focus: '#203989',
+      },
+      dusk: {
+        paper: '#F3E6D3', ink: '#261E29', muted: '#575347', rule: '#CBB99F', edge: '#857D6F',
+        accent: '#423779', onAccent: '#F3E6D3', soft: '#E7E9F4', initial: '#962615', mark: '#B33118', focus: '#423779',
+      },
+      night: {
+        paper: '#141F3A', ink: '#F5EFD9', muted: '#C1C8D9', rule: '#414B63', edge: '#989DAD',
+        accent: '#F3D391', onAccent: '#142345', soft: '#293959', initial: '#FFAE79', mark: '#FFAD89', focus: '#F3D391',
+      },
+    } satisfies Record<string, LightPalette>,
+  },
   // Motion is "tension and passage" (docs/plans/reading-screen-and-motion):
   // threads draw, pull taut, pass and settle. No spring, no bounce, and text
   // never fades in. Durations in ms; under reduce motion every one is 0 (see
@@ -81,3 +145,17 @@ export const tokens = {
     arrivalWeftMs: 600, // the weft drawn under the arrival header
   },
 } as const;
+
+export type Light = keyof typeof tokens.light.palette;
+export type LightChoice = 'auto' | Light;
+/** The reader's light choices, in the order the light picker shows them. */
+export const LIGHT_NAMES: readonly LightChoice[] = ['auto', 'dawn', 'day', 'dusk', 'night'];
+
+/** The light Auto picks for a local hour (0–23): dawn from 5, day 8, dusk 17, night 20. */
+export function lightAt(hour: number): Light {
+  const start = tokens.light.startHour;
+  if (hour >= start.night || hour < start.dawn) return 'night';
+  if (hour >= start.dusk) return 'dusk';
+  if (hour >= start.day) return 'day';
+  return 'dawn';
+}

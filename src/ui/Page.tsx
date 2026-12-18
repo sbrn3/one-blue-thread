@@ -1,0 +1,227 @@
+import { type ReactNode, type Ref, type RefObject, useRef } from 'react';
+import {
+  AccessibilityInfo,
+  findNodeHandle,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import { IconButton } from './controls';
+import { ReaderPalette, useReaderPalette } from './readerPalette';
+import { tokens } from './tokens';
+
+// The shared page (docs/plans/interface-audit S02). One owner of the safe
+// area, a column no wider than the reading measure, a header with a Back
+// target, a scrolling body, and fixed controls that sit above the keyboard and
+// the bottom inset and grow when their labels wrap.
+
+/**
+ * The grounds a page can stand on. The reader ground takes the reading light's
+ * palette where the reader provides one (S11b, ./readerPalette); the others are fixed.
+ */
+export type PageTone = 'paper' | 'reader' | 'review';
+
+const GROUND: Record<PageTone, string> = {
+  paper: tokens.color.paper,
+  reader: tokens.color.readerPaper,
+  review: tokens.color.reviewInk,
+};
+
+const INK: Record<PageTone, string> = {
+  paper: tokens.color.ink,
+  reader: tokens.color.ink,
+  review: tokens.color.reversed,
+};
+
+type FocusTarget = View | Text;
+
+/** Move screen-reader focus to a node, if it is mounted. */
+export function focusOn(ref: RefObject<FocusTarget | null> | null | undefined) {
+  const node = ref?.current;
+  if (!node) return;
+  const handle = findNodeHandle(node);
+  if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
+}
+
+/**
+ * The opener of a layer keeps this ref; when the layer closes, `returnFocus()`
+ * puts focus back on it. Pass `opener` as the control's `ref` and as a Sheet's
+ * `returnFocusRef`.
+ */
+export function useFocusReturn() {
+  const opener = useRef<View>(null);
+  return { opener, returnFocus: () => focusOn(opener) };
+}
+
+const BACK = 'm15 5-7 7 7 7';
+
+interface PageHeaderProps {
+  title: string;
+  /** Shows a Back target that closes the current layer. */
+  onBack?: () => void;
+  backLabel?: string;
+  /** Trailing actions, each its own 44 pt control. */
+  right?: ReactNode;
+  /** The title node, so an opener can move focus here on show. */
+  titleRef?: Ref<Text>;
+  tone?: PageTone;
+}
+
+/** A page's top bar: Back, a wrapping title, and its own actions. */
+export function PageHeader({ title, onBack, backLabel = 'Back', right, titleRef, tone = 'paper' }: PageHeaderProps) {
+  const palette = useReaderPalette();
+  const ink = tone === 'reader' && palette ? palette.ink : INK[tone];
+  return (
+    <View style={styles.header}>
+      {onBack ? (
+        <IconButton accessibilityLabel={backLabel} onPress={onBack}>
+          <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+            <Path d={BACK} stroke={ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
+        </IconButton>
+      ) : (
+        <View style={styles.headerSpacer} />
+      )}
+      <Text ref={titleRef} style={[styles.headerTitle, { color: ink }]} accessibilityRole="header">
+        {title}
+      </Text>
+      <View style={styles.headerRight}>{right ?? <View style={styles.headerSpacer} />}</View>
+    </View>
+  );
+}
+
+interface ActionBarProps {
+  children: ReactNode;
+  /** A short line above the actions: what they do, or why one is unavailable. */
+  note?: ReactNode;
+  tone?: PageTone;
+}
+
+/** The fixed controls under a page body. Its actions stack and grow; the Page adds the bottom inset. */
+export function ActionBar({ children, note, tone = 'paper' }: ActionBarProps) {
+  const reader = useReaderPalette();
+  const palette = tone === 'reader' ? reader : null;
+  return (
+    <View style={[styles.bar, tone === 'review' ? styles.barReview : null, palette && { borderTopColor: palette.rule }]}>
+      {note ? (
+        <Text style={[styles.barNote, tone === 'review' ? styles.barNoteReview : null, palette && { color: palette.muted }]}>{note}</Text>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+interface PageProps {
+  children: ReactNode;
+  /** Usually a <PageHeader>. Sits under the top inset and never scrolls away. */
+  header?: ReactNode;
+  /** Usually an <ActionBar>. Stays above the keyboard and the bottom inset. */
+  footer?: ReactNode;
+  tone?: PageTone;
+  /** False for a body that lays itself out, such as a review card. */
+  scroll?: boolean;
+  scrollRef?: Ref<ScrollView>;
+  /** The body's own padding; the column width and gutter are the Page's. */
+  contentStyle?: StyleProp<ViewStyle>;
+}
+
+/** A full page: the one owner of safe-area insets for whatever it holds. */
+export function Page({ children, header, footer, tone = 'paper', scroll = true, scrollRef, contentStyle }: PageProps) {
+  const insets = useSafeAreaInsets();
+  const palette = useReaderPalette();
+  const ground = tone === 'reader' && palette ? palette.paper : GROUND[tone];
+  const sides = { paddingLeft: insets.left, paddingRight: insets.right };
+  const body = (
+    <View style={[styles.column, styles.body, contentStyle]}>{children}</View>
+  );
+  const page = (
+    <KeyboardAvoidingView
+      style={[styles.page, sides, { backgroundColor: ground, paddingTop: insets.top }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      {header ? <View style={styles.column}>{header}</View> : null}
+      {scroll ? (
+        <ScrollView
+          ref={scrollRef}
+          style={styles.fill}
+          contentContainerStyle={[styles.scrollContent, footer ? null : { paddingBottom: insets.bottom }]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {body}
+        </ScrollView>
+      ) : (
+        <View style={[styles.fill, footer ? null : { paddingBottom: insets.bottom }]}>{body}</View>
+      )}
+      {footer ? (
+        <View style={[styles.column, { paddingBottom: insets.bottom }]}>
+          {footer}
+        </View>
+      ) : null}
+    </KeyboardAvoidingView>
+  );
+  // A fixed ground: whatever it holds keeps its fixed colours, even when it was opened from the reader.
+  return tone === 'reader' ? page : <ReaderPalette.Provider value={null}>{page}</ReaderPalette.Provider>;
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1 },
+  fill: { flex: 1 },
+  column: {
+    width: '100%',
+    maxWidth: tokens.reading.measure + tokens.reading.gutter * 2,
+    alignSelf: 'center',
+  },
+  body: {
+    flexGrow: 1,
+    paddingHorizontal: tokens.reading.gutter,
+  },
+  scrollContent: { flexGrow: 1 },
+  header: {
+    minHeight: tokens.control.minTarget + tokens.space[2],
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.space[1],
+    paddingHorizontal: tokens.space[3],
+  },
+  headerSpacer: { width: tokens.control.minTarget },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: tokens.font.display,
+    fontWeight: '600',
+    fontSize: 15,
+    lineHeight: 19,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    minWidth: tokens.control.minTarget,
+  },
+  bar: {
+    gap: tokens.space[2],
+    paddingTop: tokens.space[3],
+    paddingBottom: tokens.space[4],
+    paddingHorizontal: tokens.reading.gutter,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.color.ink15,
+  },
+  barReview: {
+    borderTopWidth: 0,
+  },
+  barNote: {
+    fontFamily: tokens.font.display,
+    fontSize: 13,
+    color: tokens.color.ink60,
+  },
+  barNoteReview: {
+    color: tokens.color.reviewMuted,
+  },
+});

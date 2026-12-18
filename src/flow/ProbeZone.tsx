@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { bookName } from '../text/canon';
+import { useAppearance } from '../ui/Appearance';
 import { ActionButton, ChoiceChip } from '../ui/controls';
 import { tokens } from '../ui/tokens';
 import type { ProbeGrade } from '../lab/probe';
@@ -25,6 +26,7 @@ interface ProbeZoneProps {
 export function ProbeZone({ book, chapter, verseStart, verseEnd, getSpanText, onGrade, embedded = false }: ProbeZoneProps) {
   const [revealed, setRevealed] = useState<string | null>(null);
   const [graded, setGraded] = useState(false);
+  const { palette } = useAppearance(); // the reading light (S11b)
 
   const single = verseStart === verseEnd;
   const range = single ? `${verseStart}` : `${verseStart}–${verseEnd}`;
@@ -45,25 +47,25 @@ export function ProbeZone({ book, chapter, verseStart, verseEnd, getSpanText, on
   if (graded) {
     return (
       <View style={[styles.zone, embedded && styles.embedded]}>
-        <Text style={styles.done}>Probe done for today.</Text>
+        <Text style={[styles.done, { color: palette.muted }]}>Probe done for today.</Text>
       </View>
     );
   }
 
   return (
     <View style={[styles.zone, embedded && styles.embedded]}>
-      <Text style={styles.prompt}>
+      <Text style={[styles.prompt, { color: palette.ink }]}>
         Yesterday you read {bookName(book)} {chapter}.{' '}
         {single ? `Do you remember verse ${verseStart}?` : `What do you remember of verses ${range}?`}
       </Text>
-      <Text style={styles.reference}>
+      <Text style={[styles.reference, { color: palette.muted }]}>
         {bookName(book)} {chapter}:{range}
       </Text>
       {revealed === null ? (
         <ActionButton label="Reveal" variant="secondary" onPress={() => void reveal()} style={styles.revealBtn} />
       ) : (
         <>
-          <Text style={styles.revealed}>{revealed}</Text>
+          <Text style={[styles.revealed, { color: palette.ink }]}>{revealed}</Text>
           <View style={styles.gradeRow}>
             <ChoiceChip label="Held it" onPress={() => grade('held')} />
             <ChoiceChip label="Partly" onPress={() => grade('partial')} />
@@ -95,13 +97,11 @@ const styles = StyleSheet.create({
   prompt: {
     fontFamily: tokens.font.display,
     fontSize: 15,
-    color: tokens.color.ink,
   },
   reference: {
     fontFamily: tokens.font.mono,
     fontSize: 13,
     letterSpacing: 0.5,
-    color: tokens.color.ink40,
   },
   revealBtn: {
     alignSelf: 'flex-start',
@@ -110,7 +110,6 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.scriptureItalic,
     fontSize: 17,
     lineHeight: 26,
-    color: tokens.color.ink,
   },
   gradeRow: {
     flexDirection: 'row',
@@ -123,6 +122,5 @@ const styles = StyleSheet.create({
   done: {
     fontFamily: tokens.font.mono,
     fontSize: 12,
-    color: tokens.color.ink40,
   },
 });

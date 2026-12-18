@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useAppearance } from '../ui/Appearance';
 import { tokens } from '../ui/tokens';
 
 interface StudyHintProps {
@@ -12,9 +13,10 @@ interface StudyHintProps {
  * doesn't have to guess.
  */
 export function StudyHint({ onDismiss }: StudyHintProps) {
+  const { palette } = useAppearance(); // the reading light (S11b)
   return (
-    <View style={styles.wrap} accessibilityLiveRegion="polite">
-      <Text style={styles.text}>Tap a verse for study notes or to remember it.</Text>
+    <View style={[styles.wrap, { backgroundColor: palette.soft }]} accessibilityLiveRegion="polite">
+      <Text style={[styles.text, { color: palette.muted }]}>Tap a verse for study notes or to remember it.</Text>
       <Pressable
         onPress={onDismiss}
         accessibilityRole="button"
@@ -22,7 +24,7 @@ export function StudyHint({ onDismiss }: StudyHintProps) {
         style={({ pressed }) => [styles.dismiss, pressed && styles.dismissPressed]}
         hitSlop={8}
       >
-        <Text style={styles.dismissLabel}>Got it</Text>
+        <Text style={[styles.dismissLabel, { color: palette.accent }]}>Got it</Text>
       </Pressable>
     </View>
   );
@@ -39,13 +41,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 10,
-    backgroundColor: tokens.color.ink15,
   },
   text: {
     flexShrink: 1,
     fontFamily: tokens.font.display,
     fontSize: 13,
-    color: tokens.color.ink60,
   },
   dismiss: {
     minHeight: tokens.control.minTarget,
@@ -60,6 +60,5 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.display,
     fontWeight: '700',
     fontSize: 13,
-    color: tokens.color.thread,
   },
 });

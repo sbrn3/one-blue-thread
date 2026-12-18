@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   findNodeHandle,
@@ -12,213 +12,186 @@ import {
   View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, {
-  useAnimatedProps,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Line, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Cue } from '../cue';
 import { useCue } from '../cue/useCue';
 import { WeaveZone } from '../flow/WeaveZone';
-import { deriveBolt } from '../flow/bolt';
+import { deriveBolt, finishedBookWindow } from '../flow/bolt';
 import { bundledChapterCount } from '../text';
 import { getSupportSummary, hasSupportAttention } from '../lab/diagnostics';
 import { getProfile } from '../lab/profile';
 import { computeStreak, meta } from '../log/log';
-import { logicalToday } from '../log/time';
 import type { Services } from '../services';
-import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
+import { closedSettings, reduceSettings, type SettingsPage } from '../state/navigation';
+import { useAppearance } from '../ui/Appearance';
+import { ActionBar, focusOn, PageHeader } from '../ui/Page';
 import { ActionButton } from '../ui/controls';
 import { fellLinePath, fellLinePoints } from '../ui/fellLine';
 import { easing, useMotion } from '../ui/motion';
-import { tokens } from '../ui/tokens';
-import { ChapterStrip } from './ChapterStrip';
-import { ChapterViewer } from './ChapterViewer';
-import { CueEditor } from './CueEditor';
-import { DisclosureSection } from './DisclosureSection';
-import { type HistoryEntry } from './history';
-import { HistoryModal } from './HistoryModal';
+import { tokens, type LightChoice } from '../ui/tokens';
 import { KnotIcon } from './KnotIcon';
-import { MemoryModal } from './MemoryModal';
-import { MemoryStrip } from './MemoryStrip';
-import { MoreSection, type MoreSectionKey } from './MoreSection';
+import { SETTINGS_TITLE, SettingsIndex, SettingsPageBody } from './MoreSection';
 
 interface KnotProps {
   services: Services;
+  /** The logical day (4 AM boundary), from the host: it moves on at a live day change. */
+  day: string;
   /** The reader switched translation — App.tsx rebuilds services so it takes effect. */
   onTranslationChanged: () => void;
+  /** A restore replaced the data: the host locks every route until a clean reload (S15). */
+  onRestored: () => void;
+  /** Opens Settings at a page from elsewhere (Memory's passphrase guidance opens Safekeeping); bump `n` to ask again. */
+  request?: { page: SettingsPage; n: number } | null;
 }
 
-type SectionKey = 'practice' | 'more';
+const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
 
 /**
- * §04 — the knot: the app's sole persistent control, present on every
- * screen. docs/plans/knot-opener-icon: a gear opener over an everyday tier
- * (the compact weave, Practice — open by default — the memory library
- * (docs/plans/recall-settings), and reading history) and
- * one "More" disclosure holding the rare tier, grouped Preferences, Your
- * data, About. The sheet looks and orders itself the same every time:
- * nothing is promoted or auto-expanded; only Support carries a "Needs
- * attention" marker (and lights the gear's dot). Backup state never does.
+ * §04 — the gear: Settings, reachable from Read. interface-audit S15 flattened
+ * it: one modal holding a short grouped index (src/knot/MoreSection.tsx) and
+ * one page at a time with Back (src/state/navigation.ts reduceSettings). The
+ * sheet looks and orders itself the same every time: nothing is promoted or
+ * opened for the reader; only Support carries attention and lights the gear's
+ * dot. Backup state never does. History, memory and study have their own
+ * destinations. A dirty page asks before Back or Close loses it, inside this
+ * same modal. Appearance hands off to the reader's own sheets once this closes.
  */
-export function Knot({ services, onTranslationChanged }: KnotProps) {
-  const { db, log, text, cue } = services;
-  const today = useRef(logicalToday()).current;
-  const reducedMotion = useReducedMotion();
+export function Knot({ services, day: today, onTranslationChanged, onRestored, request }: KnotProps) {
+  const { db, log, cue } = services;
+  const { reduced } = useMotion();
   const insets = useSafeAreaInsets();
+  const appearance = useAppearance();
 
-  const [open, setOpen] = useState(false);
+  const [settings, dispatch] = useReducer(reduceSettings, closedSettings);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const open = settings.open;
   const cueState = useCue(cue);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [memoryOpen, setMemoryOpen] = useState(false);
   const rehearsalPhase = useSealRehearsal((st) => st.phase);
-  const [viewingEntry, setViewingEntry] = useState<HistoryEntry | null>(null);
-  // Bumped when the chapter viewer closes, so a book's contents re-read a headnote edited there.
-  const [historyEpoch, setHistoryEpoch] = useState(0);
   const [paused, setPaused] = useState(() => meta.get(db, 'paused') === '1');
 
-  // The everyday tier's own two disclosures: Practice, and the "More" door
-  // into the rare tier below.
-  const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
-    practice: true,
-    more: false,
-  });
-  const toggleSection = useCallback((key: SectionKey) => {
-    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
-  }, []);
-
-  // The rare tier's items, all closed by default — MoreSection owns
-  // rendering them; this is only the open/closed record, same contract as
-  // DisclosureSection everywhere else in the knot.
-  const [moreSections, setMoreSections] = useState<Record<MoreSectionKey, boolean>>({
-    translation: false,
-    safekeeping: false,
-    reset: false,
-    partner: false,
-    seal: false,
-    adaptive: false,
-    origin: false,
-    study: false,
-    support: false,
-    whatsNew: false,
-  });
-  const toggleMoreSection = useCallback((key: MoreSectionKey) => {
-    setMoreSections((prev) => ({ ...prev, [key]: !prev[key] }));
-  }, []);
-
-  // The unravel hold (ResetSection, inside More) needs the sheet's own
-  // ScrollView to get out of the way for its duration, exactly like the
-  // seal's hold needs Flow's — see SealZone.tsx's onScrollLock. Without
-  // this the ScrollView's native responder can steal the touch mid-hold on
-  // a real device, snapping the animation back to 0 almost as soon as it
-  // starts.
+  // The unravel hold (the reset page) needs the sheet's own ScrollView to get
+  // out of the way for its duration, exactly like the seal's hold needs
+  // Flow's — see SealZone.tsx's onScrollLock. Without this the ScrollView's
+  // native responder can steal the touch mid-hold on a real device.
   const [scrollEnabled, setScrollEnabled] = useState(true);
 
   const openerRef = useRef<View>(null);
   const closeRef = useRef<View>(null);
+  const titleRef = useRef<Text>(null);
 
-  // The gear's dot, readable on the reading screen with the knot closed.
+  // The gear's dot, readable on the reading screen with Settings closed.
   // Support problems only — backup state never raises it. Deliberately the
   // cheap hasSupportAttention() probe, not getSupportSummary(db), whose
-  // unbounded amendment log is read once the knot is actually open (below).
+  // unbounded amendment log is read once Settings is actually open (below).
   const [openerAttention, setOpenerAttention] = useState(false);
   const refreshOpenerAttention = useCallback(() => {
     setOpenerAttention(hasSupportAttention(db));
   }, [db]);
   useEffect(refreshOpenerAttention, [refreshOpenerAttention]);
 
-  // Same derivation the flow uses. The knot reaches the weave independently of
-  // today's seal, so this must be correct on an unsealed day too.
+  // Same derivation the flow uses, on an unsealed day too. On a finishing day
+  // the cloth is the finished book's (S14), never an empty one for the next.
   const bolt = useMemo(
-    () => (open ? deriveBolt(db, log, today) : { book: '', sealed: [] }),
+    () => (open ? deriveBolt(db, log, today, finishedBookWindow(db, today) ?? undefined) : { book: '', sealed: [] }),
     [open, db, log, today],
   );
 
-  // Cheap existence check only — HistoryModal owns the actual paginated
-  // query (src/knot/history.ts) once opened.
-  const hasHistory = useMemo(() => {
-    if (!open) return false;
-    return db.all(`SELECT 1 FROM days WHERE sealed = 1 AND book IS NOT NULL LIMIT 1`).length > 0;
-  }, [open, db]);
-
-  // The Memory row's counts — re-read on open and whenever the library or
-  // the reading screen changes a passage (the epoch).
-  const memoryEpoch = useMemoryEpoch((st) => st.epoch);
-  const memoryCounts = useMemo(() => {
-    if (!open) return { due: 0, total: 0 };
-    const learned = services.memory.learned();
-    return { due: learned.filter((p) => p.due_date !== null && p.due_date <= today).length, total: learned.length };
-  }, [open, services.memory, today, memoryEpoch]);
-
-  // Re-read on every open — a Support-worthy error may have happened since
-  // the knot was last opened.
+  // Re-read on every open — a Support-worthy error may have happened since.
   const supportSummary = useMemo(() => (open ? getSupportSummary(db) : null), [open, db]);
 
-  // knot_open logs only when the knot itself opens (handleOpen below) — not
-  // again here when a history row is chosen from within an already-open knot.
-  const handleSelectHistoryEntry = useCallback((entry: HistoryEntry) => {
-    setViewingEntry(entry);
-  }, []);
-
   const handleCueSave = useCallback(
-    (next: Cue) => {
-      cue.set(next);
+    (next: Cue, opts?: { firstSet?: boolean }) => {
+      cue.set(next, opts?.firstSet ? { firstSet: true } : {});
     },
     [cue],
   );
+
+  // One knot_open per visit: moving between pages inside it logs nothing.
+  const show = useCallback(
+    (page?: SettingsPage) => {
+      if (!settingsRef.current.open) log.write({ type: 'knot_open' });
+      dispatch({ type: 'show', page });
+    },
+    [log],
+  );
+  useEffect(() => {
+    if (request) show(request.page);
+    // A request is answered once, by its number.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.n]);
+
+  const back = useCallback(() => dispatch({ type: 'back' }), []);
+  const close = useCallback(() => dispatch({ type: 'close' }), []);
+  const go = useCallback((page: SettingsPage) => dispatch({ type: 'open', page }), []);
+  const setDirty = useCallback((dirty: boolean) => dispatch({ type: 'dirty', dirty }), []);
+  const translationChanged = useCallback(() => {
+    dispatch({ type: 'changed' });
+    onTranslationChanged();
+  }, [onTranslationChanged]);
+
+  // Appearance is the reader's own sheet (src/ui/Appearance.tsx). It opens once
+  // this modal has closed, so it is never a second modal over this one.
+  const handOff = useRef<(() => void) | null>(null);
+  const toAppearance = () => {
+    handOff.current = () => appearance.openPicker('type');
+    close();
+  };
+  const toLight = () => {
+    handOff.current = () => appearance.openPicker('light');
+    close();
+  };
+
+  // Closed: focus back to the gear, the gear's dot re-read, any hand-off run.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      return;
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    setScrollEnabled(true);
+    const handle = findNodeHandle(openerRef.current);
+    if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
+    refreshOpenerAttention();
+    const next = handOff.current;
+    handOff.current = null;
+    next?.();
+  }, [open, refreshOpenerAttention]);
+
+  // A new page takes focus on its title; the index returns it to the row (SettingsIndex).
+  useEffect(() => {
+    if (open && settings.page && settings.focus === 'heading') focusOn(titleRef);
+  }, [open, settings.page, settings.focus]);
 
   const focusCloseControl = useCallback(() => {
     const handle = findNodeHandle(closeRef.current);
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
   }, []);
 
-  const restoreOpenerFocus = useCallback(() => {
-    const handle = findNodeHandle(openerRef.current);
-    if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
-  }, []);
-
-  const handleOpen = () => {
-    log.write({ type: 'knot_open' });
-    // Every row starts closed on every open — the sheet is the same each time.
-    setMoreSections((prev) => {
-      const closed = { ...prev };
-      for (const key of Object.keys(closed) as MoreSectionKey[]) closed[key] = false;
-      return closed;
-    });
-    setOpen(true);
-  };
-
-  const handleClose = () => {
-    setOpen(false);
-    restoreOpenerFocus();
-    // Whatever needed attention may have just been resolved (or a new
-    // thing may have surfaced) while the knot was open — re-read for the
-    // opener's dot rather than leaving it showing a stale answer.
-    refreshOpenerAttention();
-  };
-
   const handleResume = () => {
     meta.set(db, 'paused', '0');
     setPaused(false);
   };
 
+  const closeButton = (
+    <Pressable ref={closeRef} style={styles.closeRow} onPress={close} accessibilityRole="button" accessibilityLabel="Close">
+      <Text style={styles.close}>Close</Text>
+    </Pressable>
+  );
+
   return (
     <>
       <Pressable
         ref={openerRef}
-        style={[styles.button, { top: 56 + insets.top, right: 20 + insets.right }]}
-        onPress={handleOpen}
+        style={[styles.button, { right: tokens.space[4] + insets.right }]}
+        onPress={() => show()}
         accessibilityRole="button"
-        accessibilityLabel={
-          openerAttention
-            ? 'Open settings: weave, practice, and more — needs attention'
-            : 'Open settings: weave, practice, and more'
-        }
+        accessibilityLabel={openerAttention ? 'Open settings — needs attention' : 'Open settings'}
       >
         <KnotIcon />
         {/* The badge appears only when something needs attention — the
@@ -229,140 +202,110 @@ export function Knot({ services, onTranslationChanged }: KnotProps) {
 
       <Modal
         visible={open}
-        animationType={reducedMotion ? 'none' : 'slide'}
+        animationType={reduced ? 'none' : 'slide'}
         transparent
-        onRequestClose={handleClose}
+        onRequestClose={back}
         onShow={focusCloseControl}
       >
-        <KeyboardAvoidingView
-          style={styles.backdrop}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
+        <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           {/* An Android <Modal> is a separate native window, so the app's root
               GestureHandlerRootView does not reach it: without its own here,
               ResetSection's long-press never fires. */}
           <GestureHandlerRootView style={styles.gestureRoot}>
-          <View style={[styles.sheet, { paddingBottom: insets.bottom }]} accessibilityViewIsModal>
-            <Selvedge />
-            <Pressable
-              ref={closeRef}
-              style={styles.closeRow}
-              onPress={handleClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
+            <View
+              style={[styles.sheet, settings.page ? styles.sheetPage : null, { paddingBottom: insets.bottom }]}
+              accessibilityViewIsModal
             >
-              <Text style={styles.close}>Close</Text>
-            </Pressable>
-            <ScrollView
-              contentContainerStyle={styles.sheetContent}
-              keyboardShouldPersistTaps="handled"
-              scrollEnabled={scrollEnabled}
-            >
-              {paused && (
-                <View style={styles.pausedBanner}>
-                  <Text style={styles.pausedText}>Notifications are paused.</Text>
-                  <Pressable onPress={handleResume}>
-                    <Text style={styles.resumeLabel}>Resume</Text>
-                  </Pressable>
-                </View>
+              <Selvedge />
+              {settings.page ? (
+                <PageHeader title={SETTINGS_TITLE[settings.page]} onBack={back} titleRef={titleRef} right={closeButton} />
+              ) : (
+                <PageHeader title="Settings" titleRef={titleRef} right={closeButton} />
               )}
-
-              <WeaveZone
-                book={bolt.book}
-                chapterCount={bundledChapterCount(bolt.book)}
-                sealed={bolt.sealed}
-                streak={getProfile(db, 'streakVisible') === '1' ? computeStreak(db, today) : null}
-                compact
-                insetX={KNOT_PAD_X * 2}
-              />
-
-              <DisclosureSection
-                summary="Practice"
-                expanded={openSections.practice}
-                onToggle={() => toggleSection('practice')}
+              <ScrollView
+                contentContainerStyle={styles.sheetContent}
+                keyboardShouldPersistTaps="handled"
+                scrollEnabled={scrollEnabled}
               >
-                <CueEditor cue={cueState} onSave={handleCueSave} />
-              </DisclosureSection>
-              <HeadingWeft index={0} />
-
-              <MemoryStrip due={memoryCounts.due} total={memoryCounts.total} onOpen={() => setMemoryOpen(true)} />
-              <HeadingWeft index={1} />
-
-              <ChapterStrip hasHistory={hasHistory} onOpen={() => setHistoryOpen(true)} />
-              <HeadingWeft index={2} />
-
-              <DisclosureSection
-                summary="More"
-                status="Preferences, your data, about"
-                expanded={openSections.more}
-                onToggle={() => toggleSection('more')}
-              >
-                <MoreSection
-                  services={services}
-                  db={db}
-                  log={log}
-                  today={today}
-                  openSections={moreSections}
-                  onToggle={toggleMoreSection}
-                  supportSummary={supportSummary}
-                  onTranslationChanged={onTranslationChanged}
-                  viewingEntry={viewingEntry}
-                  onScrollLock={(locked) => setScrollEnabled(!locked)}
-                />
-              </DisclosureSection>
-              <HeadingWeft index={3} />
-
-              {/* Dev builds only: re-watch the seal's hold, animation and art
-                  without sealing anything (src/state/sealRehearsal.ts). */}
-              {__DEV__ && (
-                <View style={styles.devRow}>
-                  <ActionButton
-                    label={rehearsalPhase === 'off' ? 'Replay the seal (dev)' : 'Stop replaying the seal (dev)'}
-                    variant="quiet"
-                    accessibilityHint="Shows today's seal unsealed so the hold can be watched again. Nothing is saved."
-                    onPress={() => {
-                      if (rehearsalPhase === 'off') {
-                        useSealRehearsal.getState().start();
-                        handleClose();
-                      } else {
-                        useSealRehearsal.getState().stop();
-                      }
-                    }}
+                {settings.page ? (
+                  <SettingsPageBody
+                    page={settings.page}
+                    services={services}
+                    db={db}
+                    log={log}
+                    today={today}
+                    cue={cueState}
+                    onSaveCue={handleCueSave}
+                    supportSummary={supportSummary}
+                    onTranslationChanged={translationChanged}
+                    onScrollLock={(locked) => setScrollEnabled(!locked)}
+                    onDirty={setDirty}
+                    onRestored={onRestored}
                   />
-                </View>
-              )}
-            </ScrollView>
+                ) : (
+                  <>
+                    {paused && (
+                      <View style={styles.pausedBanner}>
+                        <Text style={styles.pausedText}>Notifications are paused.</Text>
+                        <Pressable onPress={handleResume} style={styles.resume} accessibilityRole="button">
+                          <Text style={styles.resumeLabel}>Resume</Text>
+                        </Pressable>
+                      </View>
+                    )}
 
-            {/* Siblings of the ScrollView, not children of it — rendered inside the
-                knot's own modal tree so opening either is never a second Modal
-                stacked on top of an already-open one (the "taps open nothing"
-                failure; see test/ui-contracts.test.ts). */}
-            <HistoryModal
-              visible={historyOpen}
-              db={db}
-              onClose={() => setHistoryOpen(false)}
-              onSelectEntry={handleSelectHistoryEntry}
-              refreshKey={historyEpoch}
-            />
+                    <WeaveZone
+                      book={bolt.book}
+                      chapterCount={bundledChapterCount(bolt.book)}
+                      sealed={bolt.sealed}
+                      streak={getProfile(db, 'streakVisible') === '1' ? computeStreak(db, today) : null}
+                      compact
+                      insetX={KNOT_PAD_X * 2}
+                    />
+                    <HeadingWeft index={0} />
 
-            <MemoryModal
-              visible={memoryOpen}
-              memory={services.memory}
-              text={text}
-              today={today}
-              onClose={() => setMemoryOpen(false)}
-            />
+                    <SettingsIndex
+                      services={services}
+                      db={db}
+                      cue={cueState}
+                      supportSummary={supportSummary}
+                      focus={settings.focus}
+                      go={go}
+                      onAppearance={toAppearance}
+                      onLight={toLight}
+                      lightLabel={LIGHT_LABEL[appearance.light]}
+                    />
 
-            <ChapterViewer
-              entry={viewingEntry}
-              text={text}
-              db={db}
-              onClose={() => {
-                setViewingEntry(null);
-                setHistoryEpoch((n) => n + 1);
-              }}
-            />
-          </View>
+                    {/* Dev builds only: re-watch the seal's hold, animation and art
+                        without sealing anything (src/state/sealRehearsal.ts). */}
+                    {__DEV__ && (
+                      <View style={styles.devRow}>
+                        <ActionButton
+                          label={rehearsalPhase === 'off' ? 'Replay the seal (dev)' : 'Stop replaying the seal (dev)'}
+                          variant="quiet"
+                          accessibilityHint="Shows today's seal unsealed so the hold can be watched again. Nothing is saved."
+                          onPress={() => {
+                            if (rehearsalPhase === 'off') {
+                              useSealRehearsal.getState().start();
+                              close();
+                            } else {
+                              useSealRehearsal.getState().stop();
+                            }
+                          }}
+                        />
+                      </View>
+                    )}
+                  </>
+                )}
+              </ScrollView>
+
+              {/* A dirty page asks here, in this same modal: never a second one. */}
+              {settings.confirm ? (
+                <ActionBar note="Discard your changes on this page?">
+                  <ActionButton label="Keep editing" variant="secondary" onPress={() => dispatch({ type: 'stay' })} />
+                  <ActionButton label="Discard" onPress={() => dispatch({ type: 'discard' })} />
+                </ActionBar>
+              ) : null}
+            </View>
           </GestureHandlerRootView>
         </KeyboardAvoidingView>
       </Modal>
@@ -461,21 +404,22 @@ function HeadingWeft({ index }: { index: number }) {
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   devRow: {
     borderTopWidth: 1,
     borderTopColor: tokens.color.ink15,
     paddingTop: 12,
+    marginTop: 12,
     alignItems: 'flex-start',
   },
   button: {
     position: 'absolute',
-    // top/right are overridden inline with insets.top/insets.right added in
-    // — a display cutout or curved-edge screen on the right can otherwise
-    // clip the opener (issue #30).
-    top: 56,
-    right: 20,
+    // interface-audit S15: the bottom corner of the Read pane, above the
+    // ribbon, so the gear never covers the chapter opening's light, Aa and
+    // settings row. `right` adds insets.right inline: a display cutout or
+    // curved-edge screen can otherwise clip it (issue #30).
+    bottom: tokens.space[4],
+    right: tokens.space[4],
     width: tokens.control.minTarget,
     height: tokens.control.minTarget,
     borderRadius: tokens.radius.pill,
@@ -513,6 +457,8 @@ const styles = StyleSheet.create({
     maxHeight: '85%',
     paddingTop: 12,
   },
+  // A page keeps one height while its content changes, so the sheet never jumps.
+  sheetPage: { height: '85%' },
   selvedge: {
     height: SELVEDGE_H,
     marginHorizontal: 20, // clear of the sheet's rounded corners
@@ -527,11 +473,11 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   closeRow: {
-    alignSelf: 'flex-end',
-    minHeight: 44,
+    minHeight: tokens.control.minTarget,
+    minWidth: tokens.control.minTarget,
     justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingBottom: 8,
+    alignItems: 'center',
+    paddingHorizontal: 8,
   },
   close: {
     fontFamily: tokens.font.mono,
@@ -544,7 +490,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: tokens.color.ink15,
     borderRadius: 12,
-    paddingVertical: 10,
+    paddingVertical: 4,
     paddingHorizontal: 16,
     marginBottom: 12,
   },
@@ -552,6 +498,10 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.mono,
     fontSize: 12,
     color: tokens.color.ink60,
+  },
+  resume: {
+    minHeight: tokens.control.minTarget,
+    justifyContent: 'center',
   },
   resumeLabel: {
     fontFamily: tokens.font.display,

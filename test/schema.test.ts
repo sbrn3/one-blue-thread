@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SqlDb } from '../src/log/db';
 import { MIGRATIONS, migrate, schemaVersion } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
 
@@ -89,6 +90,143 @@ describe('schema + migration harness (W1)', () => {
     expect(db.all('SELECT * FROM events')).toHaveLength(1);
     migrate(db);
     expect(schemaVersion(db)).toBe(MIGRATIONS.length);
+  });
+
+  describe('v15 — review cards, history, session, bookmarks and passage notes', () => {
+    const V15_TABLES = ['review_cards', 'review_history', 'review_session', 'bookmarks', 'passage_notes'];
+
+    // A real v14 database: two ranges in one chapter, a promoted mark, a
+    // library-added card, a plain candidate, a headnote and a cached chapter.
+    function v14Db(): SqlDb {
+      const db = openTestDb();
+      for (const stmt of MIGRATIONS.slice(0, 14).flat()) db.run(stmt);
+      db.run('PRAGMA user_version = 14');
+      db.run(
+        `INSERT INTO events (id, ts, tz_offset, local_date, type, book, chapter, build_sha)
+         VALUES (1, 1700000000000, 60, '2026-10-07', 'seal', 'JHN', 3, 'sha-a'),
+                (2, 1700000001000, 60, '2026-10-07', 'candidate_marked', 'JHN', 3, 'sha-a')`,
+      );
+      db.run(
+        `INSERT INTO passages (id, book, chapter, verse_start, verse_end, marked_at, promoted_at, box, due_date, rung, source)
+         VALUES (1, 'JHN', 3, 16, 17, 10, 20, 3, '2026-10-09', NULL, NULL),
+                (2, 'JHN', 3, 1, 3, 11, NULL, 1, NULL, NULL, NULL),
+                (3, 'PSA', 23, 1, 6, 12, 22, 2, NULL, 4, 'added')`,
+      );
+      db.run(
+        `INSERT INTO headnotes (local_date, seal_event_id, book, chapter, text, created_at, updated_at)
+         VALUES ('2026-10-07', 1, 'JHN', 3, 'Born again', 1, 1)`,
+      );
+      db.run(
+        `INSERT INTO chapter_cache (translation, book, chapter, verses_json, fetched_at) VALUES ('niv', 'JHN', 3, '["v1"]', 5)`,
+      );
+      db.run(`INSERT INTO meta (key, value) VALUES ('trial_seed', '42'), ('trial_start', '2026-01-01')`);
+      return db;
+    }
+
+    function snapshotOldData(db: SqlDb) {
+      const out: Record<string, unknown> = {};
+      for (const t of ['events', 'passages', 'headnotes', 'chapter_cache', 'meta', 'days']) {
+        out[`${t}:rows`] = JSON.stringify(db.all(`SELECT * FROM ${t} ORDER BY rowid`));
+        out[`${t}:cols`] = JSON.stringify(db.all(`PRAGMA table_info(${t})`));
+      }
+      out.indexes = JSON.stringify(
+        db.all(`SELECT name, sql FROM sqlite_master WHERE type = 'index' AND name NOT LIKE '%review%' AND name NOT LIKE '%bookmarks%' AND name NOT LIKE '%passage_notes%' ORDER BY name`),
+      );
+      return out;
+    }
+
+    function tablesOf(db: SqlDb): string[] {
+      return db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'`).map((r) => r.name);
+    }
+
+    it('survives an injected failure, then two retries, leaving every old byte alone', () => {
+      const db = v14Db();
+      const before = snapshotOldData(db);
+
+      // Fail part-way through V15: the first table is created, the second throws.
+      let failNext = true;
+      const flaky: SqlDb = {
+        ...db,
+        run(sql, params) {
+          if (failNext && /CREATE TABLE IF NOT EXISTS review_history/.test(sql)) {
+            failNext = false;
+            throw new Error('injected disk error');
+          }
+          db.run(sql, params);
+        },
+      };
+      expect(() => migrate(flaky)).toThrow('injected disk error');
+      expect(schemaVersion(db)).toBe(14);
+      for (const t of V15_TABLES) expect(tablesOf(db)).not.toContain(t); // the whole step rolled back
+      expect(snapshotOldData(db)).toEqual(before);
+
+      migrate(db);
+      migrate(db);
+      expect(schemaVersion(db)).toBe(15);
+      expect(MIGRATIONS).toHaveLength(15);
+      for (const t of V15_TABLES) expect(tablesOf(db)).toContain(t);
+      expect(snapshotOldData(db)).toEqual(before); // seeds, dates, event bytes and the chapter cache
+    });
+
+    it('creates the columns later sessions read and write', () => {
+      const db = v14Db();
+      migrate(db);
+      const cols = (t: string) => db.all<{ name: string }>(`PRAGMA table_info(${t})`).map((c) => c.name);
+      expect(cols('review_cards')).toEqual([
+        'card_id', 'passage_id', 'revision', 'mode', 'state', 'model_version', 'card_json', 'due_ms', 'due_day',
+        'paused', 'buried_until', 'introduced_day', 'cohort', 'rung', 'legacy_json', 'created_at', 'updated_at',
+      ]);
+      expect(cols('review_history')).toEqual([
+        'id', 'event_id', 'card_id', 'action', 'linked_event_id', 'rating', 'clock_ms', 'day', 'revlog_json',
+        'before_json', 'after_json', 'config_version',
+      ]);
+      expect(cols('review_session')).toEqual([
+        'id', 'version', 'day', 'ordered_ids', 'current_id', 'current_revision', 'side', 'source', 'undo_json',
+        'admissions_json', 'updated_at',
+      ]);
+      expect(cols('bookmarks')).toEqual(['id', 'book', 'chapter', 'verse_start', 'verse_end', 'created_at', 'updated_at']);
+      expect(cols('passage_notes')).toEqual([
+        'id', 'book', 'chapter', 'verse_start', 'verse_end', 'text', 'created_at', 'updated_at',
+      ]);
+      // Only notes carry words; nothing new stores a cached chapter body.
+      for (const t of V15_TABLES) expect(cols(t)).not.toContain('verses_json');
+    });
+
+    it('indexes eligibility, keeps one card per passage and one bookmark per exact range', () => {
+      const db = v14Db();
+      migrate(db);
+      const idx = db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'review_cards'`).map((r) => r.name);
+      expect(idx).toContain('idx_review_cards_eligible');
+
+      const card = (id: number, passage: number) =>
+        db.run(
+          `INSERT INTO review_cards (card_id, passage_id, mode, due_day, introduced_day, cohort, created_at, updated_at)
+           VALUES (?, ?, 'legacy', '2026-10-09', '2026-10-09', 'imported', 1, 1)`,
+          [id, passage],
+        );
+      card(1, 1);
+      expect(() => card(2, 1)).toThrow(); // unique passage_id
+
+      const mark = (start: number, end: number) =>
+        db.run(`INSERT INTO bookmarks (book, chapter, verse_start, verse_end, created_at, updated_at) VALUES ('JHN', 3, ?, ?, 1, 1)`, [start, end]);
+      mark(16, 17);
+      mark(1, 3); // a second range in the same chapter is fine
+      expect(() => mark(16, 17)).toThrow(); // the exact same range is not
+      expect(() => mark(5, 4)).toThrow(); // and a range must be canonical
+    });
+
+    it('never cascades into history: deleting a card leaves its rows behind', () => {
+      const db = v14Db();
+      migrate(db);
+      for (const t of V15_TABLES) expect(db.all(`PRAGMA foreign_key_list(${t})`)).toEqual([]);
+      db.run(
+        `INSERT INTO review_cards (card_id, passage_id, mode, due_day, introduced_day, cohort, created_at, updated_at)
+         VALUES (7, 1, 'legacy', '2026-10-09', '2026-10-09', 'imported', 1, 1)`,
+      );
+      db.run(`INSERT INTO review_history (card_id, action, clock_ms, day) VALUES (7, 'deleted', 2, '2026-10-09')`);
+      db.run('DELETE FROM review_cards WHERE card_id = 7');
+      expect(db.all('SELECT card_id FROM review_history')).toEqual([{ card_id: 7 }]);
+    });
   });
 
   it('partner table admits exactly one row (a dyad, not a group)', () => {

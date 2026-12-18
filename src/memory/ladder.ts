@@ -1,4 +1,5 @@
 import type { Grade } from '../log/types';
+import type { ReviewRating } from './scheduler';
 
 // The cloze ladder (docs/plans/recall-cloze-ladder): how much of a
 // recall card is hidden. Rung 1–7; 7 hides the whole passage. This is
@@ -17,6 +18,19 @@ function clampRung(rung: number): number {
 export function nextRung(rung: number, g: Grade): number {
   const r = clampRung(rung);
   return g === 'held' ? Math.min(MAX_RUNG, r + 1) : g === 'partial' ? r : Math.max(1, r - 1);
+}
+
+/**
+ * The four-rating hint step (S07). `settled` is true when the rating left the
+ * card in Review: a graduation or a successful review. Again steps back one,
+ * Hard holds, Good and Easy advance one only when settled. The old three
+ * grades stay on nextRung for the legacy path and never reach the scheduler.
+ */
+export function nextRungForRating(rung: number, rating: ReviewRating, settled: boolean): number {
+  const r = clampRung(rung);
+  if (rating === 'again') return Math.max(1, r - 1);
+  if (rating === 'hard') return r;
+  return settled ? Math.min(MAX_RUNG, r + 1) : r;
 }
 
 // Existing promoted passages have no rung yet; derive it from the box so

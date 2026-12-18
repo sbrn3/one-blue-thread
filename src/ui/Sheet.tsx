@@ -1,7 +1,9 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Modal, StyleSheet, useWindowDimensions } from 'react-native';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { Modal, StyleSheet, useWindowDimensions, type Text, type View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { easing, useMotion } from './motion';
+import { focusOn } from './Page';
 
 interface SheetProps {
   visible: boolean;
@@ -9,6 +11,10 @@ interface SheetProps {
   onRequestClose: () => void;
   onShow?: () => void;
   children: ReactNode;
+  /** Screen-reader focus moves here once the sheet is shown (usually its header). */
+  initialFocusRef?: RefObject<View | Text | null>;
+  /** And back here once it has gone (usually the control that opened it). */
+  returnFocusRef?: RefObject<View | Text | null>;
 }
 
 /**
@@ -25,8 +31,16 @@ interface SheetProps {
  * Closing keeps the Modal up until the fall finishes, drawing the last children
  * it was given while visible, so an owner can clear its state on close.
  * Reduce motion: shown and hidden at once.
+ *
+ * interface-audit S02: one sheet is the host for its context; deeper screens
+ * are routes inside it, never a second sheet (test/ui-contracts.test.ts). Android
+ * delivers hardware Back to the topmost window, so Back reaches the open sheet's
+ * owner; while the sheet is falling away it is already closed, and Back is
+ * ignored rather than closing whatever it was on top of twice. The Modal hides
+ * the page behind it from touch and from screen readers. It is a separate
+ * Android window, so it carries its own gesture root (as the knot does).
  */
-export function Sheet({ visible, onRequestClose, onShow, children }: SheetProps) {
+export function Sheet({ visible, onRequestClose, onShow, children, initialFocusRef, returnFocusRef }: SheetProps) {
   const { reduced, ms } = useMotion();
   const { height } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
@@ -34,6 +48,7 @@ export function Sheet({ visible, onRequestClose, onShow, children }: SheetProps)
   if (visible) shown.current = children;
   // 0 = in place, 1 = a full window height below.
   const offset = useSharedValue(visible ? 0 : 1);
+  const wasMounted = useRef(mounted);
 
   useEffect(() => {
     if (visible) {
@@ -52,11 +67,31 @@ export function Sheet({ visible, onRequestClose, onShow, children }: SheetProps)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduced, offset]);
 
+  // Focus returns to the opener once the sheet has actually gone.
+  useEffect(() => {
+    if (wasMounted.current && !mounted) focusOn(returnFocusRef);
+    wasMounted.current = mounted;
+  }, [mounted, returnFocusRef]);
+
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value * height }] }));
 
+  const requestClose = () => {
+    if (!visible) return;
+    onRequestClose();
+  };
+
+  const show = () => {
+    onShow?.();
+    focusOn(initialFocusRef);
+  };
+
   return (
-    <Modal visible={mounted} transparent animationType="none" onRequestClose={onRequestClose} onShow={onShow}>
-      <Animated.View style={[styles.fill, style]}>{shown.current}</Animated.View>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={requestClose} onShow={show}>
+      <GestureHandlerRootView style={styles.fill}>
+        <Animated.View style={[styles.fill, style]} accessibilityViewIsModal>
+          {shown.current}
+        </Animated.View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

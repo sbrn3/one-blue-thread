@@ -1,4 +1,5 @@
-import { Easing, useReducedMotion } from 'react-native-reanimated';
+import { createContext, useContext } from 'react';
+import { Easing, useReducedMotion, withTiming } from 'react-native-reanimated';
 import { motionMs, type MotionKey } from './motionTiming';
 
 export type EasingName = 'linear' | 'inOutCubic' | 'outCubic' | 'inCubic';
@@ -17,8 +18,30 @@ export function easing(name: EasingName) {
   }
 }
 
-/** `ms(key)` is the token's duration, or 0 under the OS reduce-motion setting. */
+/**
+ * The reader's own "reduce motion" choice, kept locally and off by default.
+ * The owner of the persisted setting wraps the app in
+ * `<MotionPreference.Provider value={reduce}>`; with no provider it is false
+ * and only the OS setting applies.
+ */
+export const MotionPreference = createContext(false);
+
+/**
+ * `reduced` is true when either the OS or the reader asks for less motion.
+ * `ms(key)` is the token's duration, or 0 when reduced. `to(target, key)`
+ * animates a shared value there, or, when reduced, is the final pose itself, so
+ * a preference changing mid-animation leaves the value at rest where it ends.
+ */
 export function useMotion() {
-  const reduced = useReducedMotion();
-  return { reduced, ms: (key: MotionKey) => motionMs(key, reduced) };
+  const osReduced = useReducedMotion();
+  const localReduced = useContext(MotionPreference);
+  const reduced = osReduced || localReduced;
+  return {
+    reduced,
+    osReduced,
+    localReduced,
+    ms: (key: MotionKey) => motionMs(key, reduced),
+    to: (target: number, key: MotionKey, ease: EasingName = 'inOutCubic') =>
+      reduced ? target : withTiming(target, { duration: motionMs(key, reduced), easing: easing(ease) }),
+  };
 }

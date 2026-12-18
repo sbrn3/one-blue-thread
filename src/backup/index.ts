@@ -6,6 +6,7 @@
 import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
 import { decryptPayload, encryptPayload, type CryptoLike, type EncryptedBackup } from './crypto';
+import { reviewsInitialised } from '../memory/importLegacy';
 import { buildDump, restoreDump, type BackupDump } from './dump';
 import type { BackupIO, RecoverySnapshotHandle, RecoverySnapshotInfo } from './io';
 
@@ -59,7 +60,7 @@ function numOrNull(raw: string | null): number | null {
   return raw ? Number(raw) : null;
 }
 
-/** trial_start is stored as a logical 'YYYY-MM-DD' date (see OnboardingFlow.tsx), not epoch ms — Date.parse reads that ISO date-only form as UTC midnight, which is precise enough for a 7/90-day wall-clock grace window. */
+/** trial_start is stored as a logical 'YYYY-MM-DD' date (see src/onboarding/initialise.ts), not epoch ms — Date.parse reads that ISO date-only form as UTC midnight, which is precise enough for a 7/90-day wall-clock grace window. */
 function dateStringToEpochMs(raw: string | null): number | null {
   if (!raw) return null;
   const ms = Date.parse(raw);
@@ -97,8 +98,8 @@ export class Backup {
   }
 
   /** Builds the dump and encrypts it if enabled. Writes nothing — the caller decides where the bytes go (share file vs. recovery snapshot). */
-  private async buildStoredFile(now: () => number): Promise<{ json: string; encrypted: boolean }> {
-    const dump = buildDump(this.db, now);
+  private async buildStoredFile(now: () => number, format: 1 | 2 = 2): Promise<{ json: string; encrypted: boolean }> {
+    const dump = buildDump(this.db, now, { format });
 
     let stored: StoredFile;
     if (this.isEncryptionEnabled()) {
@@ -146,16 +147,36 @@ export class Backup {
    * for local diagnostics (§19) while nothing sharing-bound ever sees it.
    */
   async retrySnapshot(now: () => number = Date.now): Promise<void> {
-    meta.set(this.db, META_SNAPSHOT_LAST_ATTEMPT, String(now()));
+    // One instant per snapshot: the dump's exportedAt and the sidecar's agree.
+    const exportedAt = now();
+    meta.set(this.db, META_SNAPSHOT_LAST_ATTEMPT, String(exportedAt));
     try {
-      const { json, encrypted } = await this.buildStoredFile(now);
-      await this.io.writeRecoverySnapshot(json, { exportedAt: now(), encrypted });
+      const { json, encrypted } = await this.buildStoredFile(() => exportedAt);
+      await this.io.writeRecoverySnapshot(json, { exportedAt, encrypted });
       meta.set(this.db, META_SNAPSHOT_LAST_OK, String(now()));
       meta.set(this.db, META_SNAPSHOT_LAST_ERROR, ''); // cleared — see status()
     } catch (e) {
       meta.set(this.db, META_SNAPSHOT_LAST_ERROR, snapshotErrorCode(e));
       throw e;
     }
+  }
+
+  /**
+   * Release safety: the snapshot S09 writes immediately before activating the
+   * edition. A format-1 dump (the legacy shape, so the v14 release can restore
+   * it as well as this one), encrypted exactly as recovery snapshots are, into
+   * its own 'pre-edition' slot that rotation never touches. Resolves only once
+   * the write has completed; throws on any failure, and refuses outright once
+   * the edition is active so the true pre-edition copy is never overwritten.
+   * Leaves the weekly snapshot bookkeeping alone.
+   */
+  async writePreEditionSnapshot(now: () => number = Date.now): Promise<void> {
+    if (reviewsInitialised(this.db)) {
+      throw new Error('The edition is already active; the pre-edition snapshot is kept as it was');
+    }
+    const exportedAt = now(); // one instant: the dump's exportedAt and the sidecar's agree
+    const { json, encrypted } = await this.buildStoredFile(() => exportedAt, 1);
+    await this.io.writePreEditionSnapshot(json, { exportedAt, encrypted });
   }
 
   /**
@@ -211,23 +232,30 @@ export class Backup {
    * a wrong passphrase throws (GCM auth-tag mismatch) rather than silently
    * corrupting the restore, and nothing is mutated before that check passes.
    */
-  async restoreFrom(uri: string, passphrase?: string): Promise<void> {
-    await this.applyStoredContent(await this.io.readFile(uri), passphrase);
+  async restoreFrom(uri: string, passphrase?: string, now: () => number = Date.now): Promise<void> {
+    await this.applyStoredContent(await this.io.readFile(uri), passphrase, now);
   }
 
   /** Same restore path, reading from a persistent recovery snapshot instead of a picked file. */
-  async restoreRecoverySnapshot(handle: RecoverySnapshotHandle, passphrase?: string): Promise<void> {
-    await this.applyStoredContent(await this.io.readRecoverySnapshot(handle), passphrase);
+  async restoreRecoverySnapshot(
+    handle: RecoverySnapshotHandle,
+    passphrase?: string,
+    now: () => number = Date.now,
+  ): Promise<void> {
+    await this.applyStoredContent(await this.io.readRecoverySnapshot(handle), passphrase, now);
   }
 
-  private async applyStoredContent(raw: string, passphrase?: string): Promise<void> {
+  private async applyStoredContent(raw: string, passphrase: string | undefined, now: () => number): Promise<void> {
     const stored = JSON.parse(raw) as StoredFile;
+    if (typeof stored !== 'object' || stored === null || stored.formatVersion !== 1 || typeof stored.encrypted !== 'boolean') {
+      throw new Error('Backup rejected: not a One Blue Thread backup file');
+    }
     const dump = stored.encrypted
       ? (JSON.parse(
           await decryptPayload(this.crypto, requirePassphrase(passphrase), stored.payload as EncryptedBackup),
         ) as BackupDump)
       : (stored.payload as BackupDump);
-    restoreDump(this.db, dump);
+    restoreDump(this.db, dump, { now });
   }
 }
 

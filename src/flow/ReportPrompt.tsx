@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { PhaseMetric } from '../lab/analysis/reversal';
 import { PHASE_DAYS } from '../lab/phases';
 import { ActionButton } from '../ui/controls';
+import { ReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { PhaseChart } from './PhaseChart';
 
@@ -21,17 +22,21 @@ interface ReportPromptProps {
  * it does not govern.
  */
 export function ReportPrompt({ recommendation, reportText, phases, onApply, onKeep }: ReportPromptProps) {
+  // S11b: a self-contained light card in every reading light. Its phase chart
+  // keeps fixed colours, so the card and its buttons keep theirs too.
   return (
-    <View style={styles.wrap}>
-      <Text style={styles.label}>A report is ready</Text>
-      {phases && phases.length > 0 && <PhaseChart phases={phases} totalDays={PHASE_DAYS} />}
-      <Text style={styles.mono}>{reportText}</Text>
-      <Text style={styles.recommendation}>{recommendation}</Text>
-      <View style={styles.buttons}>
-        <ActionButton label="Apply" onPress={onApply} />
-        <ActionButton label="Keep as is" variant="secondary" onPress={onKeep} />
+    <ReaderPalette.Provider value={null}>
+      <View style={styles.wrap}>
+        <Text style={styles.label}>A report is ready</Text>
+        {phases && phases.length > 0 && <PhaseChart phases={phases} totalDays={PHASE_DAYS} />}
+        <Text style={styles.mono}>{reportText}</Text>
+        <Text style={styles.recommendation}>{recommendation}</Text>
+        <View style={styles.buttons}>
+          <ActionButton label="Apply" onPress={onApply} />
+          <ActionButton label="Keep as is" variant="secondary" onPress={onKeep} />
+        </View>
       </View>
-    </View>
+    </ReaderPalette.Provider>
   );
 }
 

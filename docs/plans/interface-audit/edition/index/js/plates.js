@@ -1,0 +1,2 @@
+// plates — mockup.html main script lines 278-278
+const plates={'psalms.1':'garden','psalms.19':'stars','psalms.23':'river','psalms.46':'peaks','psalms.107':'sea','psalms.119':'lamp','psalms.121':'peaks','psalms.137':'garden','genesis.2':'garden','genesis.12':'desert','exodus.14':'sea','exodus.19':'peaks','john.6':'sea','john.21':'sea','revelation.21':'city','revelation.22':'river','mark.11':'city'}

@@ -9,7 +9,7 @@ for the origin of the name and the product's editorial rule.
 
 It is a free, open-source **Bible reading app for Android**. The World English
 Bible is bundled, so it works fully offline; memory passages come back as cloze
-cards on a spaced ladder; and there is no account, no feed, no ads, and no
+cards, scheduled on the phone by FSRS; and there is no account, no feed, no ads, and no
 telemetry. The network is used only for a licensed translation (NIV or ESV) you
 add your own free key for, and for links you choose to open.
 
@@ -24,50 +24,77 @@ no account, no telemetry.
 
 ## First run
 
-Onboarding really only asks one thing that matters: a cue, one sentence —
-"After ___, I read in ___." Pick something you already do every day so the
-reading rides along with it. Everything else it asks (reminder time,
-translation, starting book) is a sensible default you can change later.
+First run is three pages: a title page, a book, and a chapter to start from.
+Choose them and the first reading opens. It asks for no permission and no
+account. Your routine (the cue, "After ___, I read in ___."), a reminder, a
+licensed translation, a reading partner and backups are all optional, and all
+live in Settings.
 
-After that it's the same each day: your cue, a passage, sometimes a verse
-to recall from memory, then hold to seal. Miss a day and nothing happens —
-no streak, no catch-up. The only irreversible thing in the app is a
-deliberate, held-down reset that starts you over from scratch.
+After that it's the same each day: open Read, read, then hold to seal. Memory
+reviews wait in their own tab. Miss a day and nothing happens: no streak, no
+catch-up. The only irreversible thing in the app is a deliberate, held-down
+reset that starts you over from scratch.
 
 ## What's in it
 
-- **One daily flow.** Arrival (the day, your cue, today's chapter), recall
-  (memory passages due today), sometimes a next-day probe on a few verses you
-  read, the Scripture itself, the seal, the weave, and dismissal ("Now close
-  the app.").
-- **Scripture as the voice.** One paragraph per verse. Tap a verse for
-  Tyndale study notes, or to remember it or a passage; a dotted word opens the
-  Bible dictionary. Book introductions and the full dictionary, with search,
-  are offline.
-- **Memory on a ladder.** Passages you choose to learn come back on a
-  five-box Leitner schedule as cloze cards: a few key words hidden, then most,
-  then all of it, first with letter stubs and then with plain gaps. A daily cap
-  (2 by default) keeps it small; the memory library lets you add any passage,
-  edit, start over, delete, or review ahead.
+- **Three tabs: Read · Memory · Library.** Each keeps its place when you
+  switch away and come back.
+- **Read.** Today's chapter opens under an engraved opening, back at the line
+  you left. Sometimes a check-in after a lapse or a next-day probe on a few
+  verses you read comes first. Then the Scripture itself, the seal, the weave,
+  and dismissal ("Now close the app.").
+- **Scripture as the voice.** One paragraph per verse. Tap a verse to study
+  it: Tyndale study notes, Add to Memory, Later, a bookmark or a note of your
+  own. A dotted word opens the Bible dictionary. Book introductions and the
+  full dictionary, with search, are offline.
+- **Memory.** Passages you choose to learn come back as cloze cards: a few key
+  words hidden, then most, then all of it. Reveal the answer, then rate it
+  **Again · Hard · Good · Easy**. FSRS schedules each card on the phone,
+  offline. Learning steps come back within minutes. Due reviews are never
+  capped; starting many passages at once suggests a small batch (two by
+  default), and the rest can wait in Later, which holds verses you are not
+  learning yet. Undo takes back the last rating, and a card can be paused,
+  buried until tomorrow or reviewed early.
+- **Library.** Every book as an illustrated cloth cover, its chapters and
+  readings, search, your bookmarks, verse notes and headnotes, and the study
+  library.
 - **The seal.** Hold to seal the day along the fell line, or switch to two
-  taps in the knot.
+  taps in Settings.
 - **The weave.** Each book is a bolt of cloth: one warp thread per chapter,
   one weft pass per day read, and gaps that stay visible without counting
   against you.
 - **Headnotes and contents.** After you seal, you may keep one line about
   the day in your own words — a headnote, optional and editable. Each book's
   headnotes read back as its contents page: at "You finished" and, for every
-  reading of every book, in Reading history, alongside its overview.
+  reading of every book, in the Library, alongside its overview.
 - **Book bookends.** A book's first sitting and its finish link to
   BibleProject's video overview of it (opened in the browser, never embedded).
 - **The book end.** When you finish a book: learn any of the verses you
   marked, then pick what's next.
-- **The knot** (the gear, top right). Practice (your cue), Memory, and
-  searchable Reading history every day; under More, Translation (WEB bundled;
-  NIV or ESV with your own key, with a short guide), Sealing, Partner,
-  Adaptive policy, Safekeeping (encrypted backup and an on-device recovery
-  snapshot), Starting over (hold to unravel), What's new, Study library,
-  Origin story, and Support.
+- **Settings** (the gear). One index, each row a page with Back: reading
+  appearance and light, Translation (WEB bundled; NIV or ESV with your own
+  key, with a short guide), your routine and reminder, Sealing, Partner,
+  Adaptive policy, Safekeeping (backups and on-device recovery snapshots),
+  Starting over (hold to unravel), What's new, Sources, Origin story, and
+  Support.
+- **Moving to the illustrated edition.** The first launch of this version
+  saves a recovery copy of everything as it was, called "Before the
+  illustrated edition", before Memory changes. Only after that copy is safely
+  written are your learned passages moved onto the FSRS schedule. Each keeps
+  its due date, and is rescheduled from its first new rating. Until the move
+  finishes, Memory says it is getting ready and Read works as usual. If the
+  copy can't be written, nothing moves and Memory offers to try again. If
+  your backups are encrypted, the passphrase must be on the phone, because
+  the copy is never written unencrypted. The copy is listed in Safekeeping.
+  Restoring it returns to the old data: memory reviews since then are
+  replaced, and your bookmarks and verse notes are kept.
+- **Backups.** A recovery snapshot is saved on the phone each week, and the
+  previous one is kept. Snapshots stay on this phone, so export a backup
+  somewhere else as well; Safekeeping marks it until you confirm one was saved
+  outside the phone. Encryption is optional; an encrypted backup can't be restored without
+  its passphrase. A backup from an older version restores into this one. A
+  file from a newer version, or a damaged one, is refused and nothing is
+  changed.
 - **The lab.** Dormant for your first year, then it learns quietly which kind
   of reminder gets you back — only whether and when it nudges, never what or
   how much you read. One tap freezes it. See
@@ -95,11 +122,11 @@ npm run typecheck  # tsc --noEmit, strict
 
 ```
 /src
-  /onboarding  Premise·anchor·place·net·translation·books·safekeeping  (§05 ✓)
-  /flow      Arrival · Recall · Scripture · Seal · Weave · Dismissal   (W3–W6a)
-  /knot      The settings sheet: everyday tier (cue, memory library,
-             reading history) and rare tier (translation, sealing,
-             partner, adaptive, safekeeping, unravel, about)           (W5)
+  /onboarding  First run: title page, book, chapter
+  /flow      Read: opening · Scripture · Seal · Weave · Dismissal      (W3–W6a)
+  /knot      Settings (one index of pages) and the Memory tab
+  /review    The review card: reveal, four ratings
+  /library   The Library tab: shelf, book pages, search, entries
   /cue       Cue model, cue_strength metric, anchor validation         (W1 ✓ / §05)
   /notify    Rolling 30d window, cancel-on-seal + decision voiding     (W7 ✓)
   /text      TextProvider (WEB/NIV/ESV), sitting splitter              (W2 ✓ / §08)
@@ -107,7 +134,8 @@ npm run typecheck  # tsc --noEmit, strict
   /log       Event log: schema, driver, writer, time                   (W1 ✓)
   /lab       PRNG, phase assignment, ladder, reconcile, experiments,
              analysis (NAP/randomization/MRT/reports)                  (W1 ✓ / W8 ✓ / W9 (engine only) / W10 ✓)
-  /memory    Leitner scheduler, cloze ladder, memory library            (W1 ✓ / W6a)
+  /memory    FSRS adapter, review store and queue, cloze ladder,
+             legacy (Leitner) import                                   (W1 ✓ / W6a)
   /partner   Hand-off only. No network, by construction                (W12 ✓)
   /backup    On-device recovery snapshots + external export/restore    (W11 ✓)
   /reset     The unravel: erase everything, back to first run
@@ -149,8 +177,8 @@ version with no extra steps on the phone.
 Bundled **WEB** (public domain) ships in `assets/bible/web.json` — the app
 always works offline. Regenerate it with `node scripts/build-bible.mjs`.
 
-**NIV or ESV (licensed):** chosen in-app, at onboarding's translation
-screen or later from the knot's Translation row — not at build time. The API key is entered on-device and stored in
+**NIV or ESV (licensed):** chosen in-app, from the Translation page in
+Settings — not at build time. The API key is entered on-device and stored in
 SQLite (`meta` table), never compiled into the build or committed to the
 repo. NIV needs only a free key from api.bible (the specific NIV bible id
 is resolved automatically from the key via `/v1/bibles`); ESV needs a free
@@ -162,8 +190,8 @@ neither provider has a method capable of bulk-downloading the translation.
 
 Neither the ESV integration (`src/text/esv.ts`) nor the NIV one
 (`src/text/apiBible.ts`) has been exercised against a live key: both were built
-from published API docs and are unit-tested against fakes. The knot's
-Translation row proves a pasted key with a live round-trip before saving it and
+from published API docs and are unit-tested against fakes. The Translation
+page in Settings proves a pasted key with a live round-trip before saving it and
 refuses the save on failure, so the first real key doubles as the smoke test.
 
 ### Study resources
@@ -173,7 +201,7 @@ partitioned offline data. Reproducible JSON remains under `assets/tyndale`, whil
 the app loads checksum-verified gzip modules lazily to keep the APK compact.
 While reading, a few exact dictionary matches receive
 a dotted underline; tapping a verse opens study context and explicit
-single-verse or same-chapter passage remembering. The knot contains full
+single-verse or same-chapter passage remembering. The Library contains full
 title/alias dictionary search.
 
 Validate committed assets with `npm run check:tyndale`. To rebuild them, download

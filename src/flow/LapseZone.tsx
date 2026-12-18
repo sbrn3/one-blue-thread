@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Cue } from '../cue';
 import type { LadderResponse, Signature } from '../lab/ladder';
+import { useAppearance } from '../ui/Appearance';
 import { BookPicker } from '../ui/BookPicker';
 import { ActionButton } from '../ui/controls';
 import { tokens } from '../ui/tokens';
@@ -50,7 +51,9 @@ export function LapseZone({
   onDismiss,
   embedded = false,
 }: LapseZoneProps) {
-  const zone = [styles.zone, embedded && styles.embedded];
+  const { palette } = useAppearance(); // the reading light (S11b)
+  const zone = [styles.zone, { borderBottomColor: palette.rule }, embedded && styles.embedded];
+  const prompt = [styles.prompt, { color: palette.ink }];
   const [renegotiatingCue, setRenegotiatingCue] = useState(false);
   const [pickingBook, setPickingBook] = useState<string | null>(null);
 
@@ -58,7 +61,7 @@ export function LapseZone({
     if (response.route === 'cue_collapse') {
       return (
         <View style={zone}>
-          <Text style={styles.prompt}>{ONE_QUESTION_COPY.cue_collapse}</Text>
+          <Text style={prompt}>{ONE_QUESTION_COPY.cue_collapse}</Text>
           {renegotiatingCue ? (
             <View style={styles.pickerBlock}>
               <CueEditor cue={cue} onSave={onSaveCue} />
@@ -77,7 +80,7 @@ export function LapseZone({
     if (response.route === 'book_fatigue') {
       return (
         <View style={zone}>
-          <Text style={styles.prompt}>{ONE_QUESTION_COPY.book_fatigue}</Text>
+          <Text style={prompt}>{ONE_QUESTION_COPY.book_fatigue}</Text>
           {pickingBook !== null ? (
             <View style={styles.pickerBlock}>
               <BookPicker excludeId={currentBookId} selected={pickingBook} onSelect={setPickingBook} />
@@ -104,7 +107,7 @@ export function LapseZone({
 
     return (
       <View style={zone}>
-        <Text style={styles.prompt}>{ONE_QUESTION_COPY[response.route] ?? ONE_QUESTION_COPY.drift}</Text>
+        <Text style={prompt}>{ONE_QUESTION_COPY[response.route] ?? ONE_QUESTION_COPY.drift}</Text>
         <ActionButton label="OK" variant="secondary" onPress={onDismiss} style={styles.inlineBtn} />
       </View>
     );
@@ -113,7 +116,7 @@ export function LapseZone({
   if (response.action === 'offramp') {
     return (
       <View style={zone}>
-        <Text style={styles.prompt}>It&apos;s been a couple of weeks. What would help?</Text>
+        <Text style={prompt}>It&apos;s been a couple of weeks. What would help?</Text>
         <View style={styles.row}>
           <ActionButton
             label="Pause"
@@ -153,7 +156,7 @@ export function LapseZone({
 
   return (
     <View style={zone}>
-      <Text style={styles.farewell}>
+      <Text style={[styles.farewell, { color: palette.ink }]}>
         I&apos;ll be here.
         {response.farewell === 'handoff' && partnerName
           ? ` If you want to talk to someone about it, ${partnerName} is one tap away.`
@@ -175,7 +178,6 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     gap: 16,
     borderBottomWidth: 1,
-    borderBottomColor: tokens.color.ink15,
   },
   embedded: {
     paddingHorizontal: 0,
@@ -186,13 +188,11 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.scripture,
     fontSize: 17,
     lineHeight: 26,
-    color: tokens.color.ink,
   },
   farewell: {
     fontFamily: tokens.font.scriptureItalic,
     fontSize: 18,
     lineHeight: 28,
-    color: tokens.color.ink,
   },
   row: {
     flexDirection: 'row',

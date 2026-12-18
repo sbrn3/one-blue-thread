@@ -1,4 +1,5 @@
 import Svg, { Path } from 'react-native-svg';
+import { useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
 // A printed book's headpiece and tailpiece, as one hairline thread
@@ -16,6 +17,8 @@ interface OrnamentProps {
 }
 
 export function Ornament({ kind, width = 240 }: OrnamentProps) {
+  // On the reader it is drawn in the reading light (S11b); elsewhere in its fixed colours.
+  const palette = useReaderPalette();
   return (
     <Svg
       width={width}
@@ -24,10 +27,10 @@ export function Ornament({ kind, width = 240 }: OrnamentProps) {
       accessible={false}
       importantForAccessibility="no-hide-descendants"
     >
-      {kind === 'tail' && <Path d={TAIL_RULE} stroke={tokens.color.warp} strokeWidth={0.9} strokeOpacity={0.55} fill="none" />}
+      {kind === 'tail' && <Path d={TAIL_RULE} stroke={palette?.edge ?? tokens.color.warp} strokeWidth={0.9} strokeOpacity={0.55} fill="none" />}
       <Path
         d={kind === 'head' ? HEAD : TAIL}
-        stroke={tokens.color.thread}
+        stroke={palette?.accent ?? tokens.color.thread}
         strokeWidth={1.15}
         strokeLinecap="round"
         strokeLinejoin="round"

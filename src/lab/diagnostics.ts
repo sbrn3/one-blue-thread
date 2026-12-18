@@ -37,7 +37,7 @@ function numOrNull(raw: string | null): number | null {
   return raw ? Number(raw) : null;
 }
 
-/** trial_start is a logical 'YYYY-MM-DD' date (OnboardingFlow.tsx), not epoch ms. */
+/** trial_start is a logical 'YYYY-MM-DD' date (src/onboarding/initialise.ts), not epoch ms. */
 function dateStringToEpochMs(raw: string | null): number | null {
   if (!raw) return null;
   const ms = Date.parse(raw);

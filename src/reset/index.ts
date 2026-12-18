@@ -20,6 +20,11 @@ export const RESET_TABLES = [
   'profile',
   'meta',
   'headnotes',
+  'review_cards',
+  'review_history',
+  'review_session',
+  'bookmarks',
+  'passage_notes',
   'chapter_cache',
   'error_log',
 ] as const;

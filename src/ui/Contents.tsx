@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { headnoteRange, type ContentsRow, type Headnote } from '../headnote';
+import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
 interface ContentsProps {
@@ -15,7 +16,17 @@ interface ContentsProps {
  * headnote shows only its numbers — a gap is information, not a reproach.
  * The line wraps; the reference never truncates.
  */
+// On the reader (a finished book's contents, S11b) it takes the reading light; in the Library it keeps its fixed colours.
+const readerTone = byPalette((p) => ({
+  row: { borderTopColor: p.rule },
+  muted: { color: p.muted },
+  ink: { color: p.ink },
+  leader: { borderColor: p.edge },
+  leaderBare: { borderColor: p.rule },
+}));
+
 export function Contents({ rows, onOpen }: ContentsProps) {
+  const t = readerTone(useReaderPalette());
   let lastChapter: number | null = null;
   return (
     <View>
@@ -25,12 +36,12 @@ export function Contents({ rows, onOpen }: ContentsProps) {
           return (
             <View
               key={`bare-${row.from}`}
-              style={styles.row}
+              style={[styles.row, t?.row]}
               accessible
               accessibilityLabel={row.from === row.to ? `Chapter ${row.from}, no headnote` : `Chapters ${row.from} to ${row.to}, no headnote`}
             >
-              <Text style={[styles.number, styles.bare]}>{span}</Text>
-              <View style={[styles.leader, styles.leaderBare]} />
+              <Text style={[styles.number, styles.bare, t?.muted]}>{span}</Text>
+              <View style={[styles.leader, styles.leaderBare, t?.leaderBare]} />
             </View>
           );
         }
@@ -40,16 +51,16 @@ export function Contents({ rows, onOpen }: ContentsProps) {
         lastChapter = row.chapter;
         const body = (
           <>
-            <Text style={styles.number}>{showNumber ? row.chapter : ''}</Text>
-            <Text style={styles.line}>{h.text}</Text>
-            <View style={styles.leader} />
-            <Text style={styles.ref}>{ref}</Text>
+            <Text style={[styles.number, t?.muted]}>{showNumber ? row.chapter : ''}</Text>
+            <Text style={[styles.line, t?.ink]}>{h.text}</Text>
+            <View style={[styles.leader, t?.leader]} />
+            <Text style={[styles.ref, t?.muted]}>{ref}</Text>
           </>
         );
         return onOpen ? (
           <Pressable
             key={h.localDate}
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.row, t?.row, pressed && styles.pressed]}
             onPress={() => onOpen(h)}
             accessibilityRole="button"
             accessibilityLabel={`${h.text}. ${ref}`}
@@ -58,7 +69,7 @@ export function Contents({ rows, onOpen }: ContentsProps) {
             {body}
           </Pressable>
         ) : (
-          <View key={h.localDate} style={styles.row} accessible accessibilityLabel={`${h.text}. ${ref}`}>
+          <View key={h.localDate} style={[styles.row, t?.row]} accessible accessibilityLabel={`${h.text}. ${ref}`}>
             {body}
           </View>
         );

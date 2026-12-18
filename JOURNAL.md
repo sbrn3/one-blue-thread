@@ -5,6 +5,34 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-18 — illustrated edition built (interface-audit S01–S17)
+
+The owner approved running `docs/plans/interface-audit/exec.md` as an orchestrator. One fresh worker ran per session, and the orchestrator verified and committed each one. The rules are in `orchestration.md`, the ledger in `PROGRESS.md`, and the evidence in `OUTCOME.md`.
+
+- **What changed:**
+  - tabs for Read, Memory and Library;
+  - FSRS reviews, via ts-fsrs 6.0.1, replacing Leitner after a one-time import that saves a write-once "Before the illustrated edition" copy first;
+  - reading place, Aa and Auto/Dawn/Day/Dusk/Night;
+  - bookmarks and verse notes;
+  - the illustrated Library;
+  - a seal in one transaction;
+  - Settings as an index of pages;
+  - a three-step first run.
+- **Decisions made along the way:**
+  - **Device and visual checks:** dropped by the owner.
+  - **Memory while activation is pending or failed:** no Leitner fallback; it shows counts and retries.
+  - **Night:** reader-only, through the `ReaderPalette` context.
+  - **Reminders:** turning one on plans nothing until the next day-open. Cancelling planned nudges would void bandit decision rows, so it's left for the owner.
+  - **Gear dot:** stays Support-only.
+- **Verification:**
+  - 1,280 tests and a clean typecheck;
+  - an Android export at five checkpoints;
+  - the FSRS adapter matched Node on Hermes;
+  - a final audit found no HIGH or MEDIUM findings.
+- **Next:**
+  - `v0.13.0` was tagged without a device check, by the owner's choice; the blank-screen report on `743eab4` was never cleared on a device.
+  - After the merge, `docs/prayer-list-grill` is rebased and the Pray tab plan is written (owner-approved 2026-12-17/18).
+
 ## 2026-10-11 — every session wrapped up; one plan for what's next
 
 The owner asked for all the sessions to be wrapped up and the docs brought into line. STATUS.md was rewritten around one ordered **Next actions** list. Read that first; this entry only records what happened.

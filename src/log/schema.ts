@@ -294,8 +294,107 @@ const V14: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_headnotes_book ON headnotes(book, seal_event_id)`,
 ];
 
+// v15 — the illustrated edition (docs/plans/interface-audit, S06). Five new
+// tables; nothing old is altered. They stay empty until activation (S09) or a
+// format-1 restore imports the learned passages (src/memory/importLegacy.ts).
+//
+// review_cards: one scheduled card per learned passage. card_id is allocated
+// in code above every live AND historical id (nextReviewCardId), never by
+// SQLite, so a deleted card's id is never reused and its history can't attach
+// to a newer card. mode 'legacy' keeps the Leitner appointment until the first
+// real rating; 'fsrs' carries the scheduler card (model_version + card_json,
+// a StoredCard). state mirrors card_json's FSRS state, NULL while legacy.
+// due_day / buried_until are logical (4 AM) dates; a buried card is eligible
+// again from buried_until. cohort 'imported' | 'new'. legacy_json is the
+// passage's Leitner fields as they were at import.
+//
+// review_history: one row per card action, keyed by card_id only — never by
+// passage id, which SQLite can reuse. event_id is the events row Log.write
+// stamped for it; linked_event_id the event an undo reverses. A 'deleted' row
+// is the tombstone that outlives its card. No foreign keys, so no cascades.
+//
+// review_session: the single in-progress queue (id = 1) so a review resumes
+// exactly where it stopped, revealed answer and undo snapshot included.
+//
+// bookmarks / passage_notes: their own ids and canonical ranges. One bookmark
+// per exact range; only notes carry words. Neither stores chapter text.
+const V15: string[] = [
+  `CREATE TABLE IF NOT EXISTS review_cards (
+    card_id INTEGER PRIMARY KEY,
+    passage_id INTEGER NOT NULL UNIQUE,
+    revision INTEGER NOT NULL DEFAULT 0,
+    mode TEXT NOT NULL,
+    state INTEGER,
+    model_version TEXT,
+    card_json TEXT,
+    due_ms INTEGER,
+    due_day TEXT NOT NULL,
+    paused INTEGER NOT NULL DEFAULT 0,
+    buried_until TEXT,
+    introduced_day TEXT NOT NULL,
+    cohort TEXT NOT NULL,
+    rung INTEGER,
+    legacy_json TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_review_cards_eligible ON review_cards(paused, due_day, due_ms, card_id)`,
+  `CREATE TABLE IF NOT EXISTS review_history (
+    id INTEGER PRIMARY KEY,
+    event_id INTEGER,
+    card_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    linked_event_id INTEGER,
+    rating TEXT,
+    clock_ms INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    revlog_json TEXT,
+    before_json TEXT,
+    after_json TEXT,
+    config_version TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_review_history_card ON review_history(card_id, id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_review_history_event ON review_history(event_id) WHERE event_id IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS review_session (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    version INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    ordered_ids TEXT NOT NULL,
+    current_id INTEGER,
+    current_revision INTEGER,
+    side TEXT,
+    source TEXT,
+    undo_json TEXT,
+    admissions_json TEXT,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS bookmarks (
+    id INTEGER PRIMARY KEY,
+    book TEXT NOT NULL,
+    chapter INTEGER NOT NULL,
+    verse_start INTEGER NOT NULL,
+    verse_end INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK (verse_start >= 1 AND verse_end >= verse_start),
+    UNIQUE (book, chapter, verse_start, verse_end)
+  )`,
+  `CREATE TABLE IF NOT EXISTS passage_notes (
+    id INTEGER PRIMARY KEY,
+    book TEXT NOT NULL,
+    chapter INTEGER NOT NULL,
+    verse_start INTEGER NOT NULL,
+    verse_end INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK (verse_start >= 1 AND verse_end >= verse_start)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_passage_notes_range ON passage_notes(book, chapter, verse_start)`,
+];
+
 // Index = schema version - 1. New migrations append; nothing is edited.
-export const MIGRATIONS: string[][] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
+export const MIGRATIONS: string[][] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15];
 
 export function migrate(db: SqlDb): void {
   const row = db.get<{ user_version: number }>('PRAGMA user_version');

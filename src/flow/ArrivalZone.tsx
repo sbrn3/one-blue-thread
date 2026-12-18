@@ -1,92 +1,71 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import type { Cue } from '../cue';
 import { bookName } from '../text/canon';
-import { Ornament } from '../ui/Ornament';
+import { useAppearance } from '../ui/Appearance';
+import { Engraving } from '../ui/art/Engraving';
+import { IconButton } from '../ui/controls';
 import { OverviewLink } from '../ui/OverviewLink';
-import { fellLinePath, fellLinePoints } from '../ui/fellLine';
-import { easing, useMotion } from '../ui/motion';
-import { tokens } from '../ui/tokens';
+import { RAIL_WIDTH } from '../ui/rail';
+import { LIGHT_NAMES, tokens, type LightPalette } from '../ui/tokens';
+import { ChapterOpening } from './ChapterOpening';
+import type { VerseId } from './readingPlace';
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-const WEFT_H = 10;
-const WEFT_AMP = 1.4;
-// fellLine stops 16 px short of the width it is given (room for the seal's pill).
-const FELL_END_INSET = 16;
-
-/**
- * Direction A's arrival signature (S07): one weft drawn under the header as
- * the page opens, once per mount. The same deterministic wave as the seal
- * line, so the day opens and closes on one thread. Reduce motion: drawn.
- */
-function ArrivalWeft() {
-  const { reduced, ms } = useMotion();
-  const [width, setWidth] = useState(0);
-  const d = useMemo(() => fellLinePath(width + FELL_END_INSET, 0, WEFT_AMP, WEFT_H / 2), [width]);
-  const length = useMemo(() => {
-    const pts = fellLinePoints(width + FELL_END_INSET, 0, WEFT_AMP, WEFT_H / 2);
-    let len = 0;
-    for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-    return Math.ceil(len) + 1;
-  }, [width]);
-  const drawn = useSharedValue(0);
-  useEffect(() => {
-    if (width <= 0 || drawn.value > 0) return;
-    drawn.value = reduced ? 1 : withTiming(1, { duration: ms('arrivalWeftMs'), easing: easing('outCubic') });
-    // Once per mount: a later width change redraws the path but doesn't replay it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width]);
-  const props = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - drawn.value) }));
-
-  return (
-    <View
-      style={styles.weft}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-    >
-      {width > 0 && (
-        <Svg width={width} height={WEFT_H}>
-          <AnimatedPath
-            d={d}
-            stroke={tokens.color.thread}
-            strokeWidth={2}
-            strokeLinecap="round"
-            fill="none"
-            strokeDasharray={length}
-            animatedProps={props}
-          />
-        </Svg>
-      )}
-    </View>
-  );
-}
+// The head of today's reading (interface-audit S11; mockup reading, lightWindow).
+// The edition's ChapterOpening: the date (the reading light), Aa and Settings,
+// the book's title with its numeral, the translation, then the chapter's sky,
+// which opens the light picker on a tap and previews the five lights on a
+// horizontal drag: release commits, a vertical move cancels and scrolls. Under
+// it, the actual portion, the day and sitting counts while their experiments
+// show them, and the cue only once one is set.
 
 interface ArrivalZoneProps {
   today: string; // 'YYYY-MM-DD'
   cue: Cue | null;
   book: string;
   chapter: number;
+  /** Today's sitting, chapter-qualified; empty before the text has loaded. */
+  verses: readonly VerseId[];
   sittingIndex: number;
   sittingsTotal: number;
-  /** Today's sitting's first and last verse; null before the text has loaded. */
-  verseStart: number | null;
-  verseEnd: number | null;
   daysInBook: number;
   /** §14 E11, applied — omitted (the default) shows the day count, as before. */
   showDayCount: boolean;
   /** §14 E12, applied — omitted (the default) shows the sitting suffix, as before. */
   showSittingCount: boolean;
+  /** The translation's short form ("WEB") and full name, for the selector. */
+  translation: string;
+  translationName: string;
+  onChapters: () => void;
+  onSettings: () => void;
+  onTranslation: () => void;
+  /** Where the heading ends, in the zone's parent (the scroll content). */
+  onHeadingLayout?: (bottom: number) => void;
 }
 
 function formatDay(date: string): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
     weekday: 'short',
     day: 'numeric',
-    month: 'short',
+    month: 'long',
+    timeZone: 'UTC',
   });
+}
+
+/** "Psalm 23", never "Psalms 23". */
+export function runningTitle(book: string): string {
+  return book === 'psalms' ? 'Psalm' : bookName(book);
+}
+
+/** The verses actually in today's portion, across a merge if there is one. */
+export function portionLabel(verses: readonly VerseId[]): string | null {
+  if (verses.length === 0) return null;
+  const first = verses[0];
+  const last = verses[verses.length - 1];
+  if (first.chapter !== last.chapter) return `${first.chapter}:${first.verse} – ${last.chapter}:${last.verse}`;
+  return first.verse === last.verse ? `verse ${first.verse}` : `verses ${first.verse}–${last.verse}`;
 }
 
 export function ArrivalZone({
@@ -94,84 +73,219 @@ export function ArrivalZone({
   cue,
   book,
   chapter,
+  verses,
   sittingIndex,
   sittingsTotal,
-  verseStart,
-  verseEnd,
   daysInBook,
   showDayCount,
   showSittingCount,
+  translation,
+  translationName,
+  onChapters,
+  onSettings,
+  onTranslation,
+  onHeadingLayout,
 }: ArrivalZoneProps) {
-  // A book's first sitting opens like a book: a headpiece, and BibleProject's
-  // overview before you begin (docs/plans/bibleproject-book-videos).
+  const appearance = useAppearance();
+  const { resolved, artwork, palette, openPicker } = appearance;
+  const reference = useMemo(() => ({ book, chapter }), [book, chapter]);
+  // A book's first sitting opens like a book: BibleProject's overview before you begin.
   const firstSitting = chapter === 1 && sittingIndex === 0;
   // §14 E11/E12, applied: the day and sitting counts each show only while on.
-  const dayLine = showDayCount ? `${formatDay(today)} · day ${daysInBook} in ${bookName(book)}` : formatDay(today);
-  const verses =
-    verseStart === null || verseEnd === null
-      ? null
-      : verseStart === verseEnd
-        ? `verse ${verseStart}`
-        : `verses ${verseStart}–${verseEnd}`;
-  const sitting = showSittingCount && sittingsTotal > 1 ? `sitting ${sittingIndex + 1} of ${sittingsTotal}` : null;
-  const subline = [verses, sitting].filter(Boolean).join(' · ');
+  const subline = [
+    portionLabel(verses),
+    showSittingCount && sittingsTotal > 1 ? `sitting ${sittingIndex + 1} of ${sittingsTotal}` : null,
+    showDayCount ? `day ${daysInBook} in ${bookName(book)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
-  // Direction A (docs/plans/reading-screen-and-motion, S06): three short lines
-  // and the cue, so the first verse is on the first screen even on a busy day.
-  // Read top to bottom: date, title, verses, cue.
+  const zoneY = useRef(0);
+  const headingH = useRef(0);
+  const report = () => onHeadingLayout?.(zoneY.current + headingH.current);
+
   return (
-    <View style={styles.zone}>
-      {firstSitting && <Ornament kind="head" />}
-      <Text style={styles.day}>{dayLine}</Text>
+    <View
+      style={styles.zone}
+      onLayout={(e) => {
+        zoneY.current = e.nativeEvent.layout.y;
+        report();
+      }}
+    >
+      <View
+        onLayout={(e) => {
+          if (!artwork) {
+            headingH.current = e.nativeEvent.layout.height;
+            report();
+          }
+        }}
+      >
+        <ChapterOpening
+          title={runningTitle(book)}
+          numeral={chapter}
+          translation={translation}
+          translationName={translationName}
+          dateLabel={formatDay(today)}
+          light={resolved}
+          onLight={() => openPicker('light', reference)}
+          onTextSize={() => openPicker('type', reference)}
+          onSettings={onSettings}
+          onChapters={onChapters}
+          onTranslation={onTranslation}
+        >
+          {artwork ? (
+            <View
+              onLayout={(e) => {
+                headingH.current = e.nativeEvent.layout.y;
+                report();
+              }}
+            >
+              <Sky reference={reference} />
+            </View>
+          ) : null}
+        </ChapterOpening>
+      </View>
       {firstSitting && <OverviewLink book={book} lead="Before you begin:" />}
-      <Text style={styles.chapter} accessibilityRole="header">
-        {bookName(book)} {chapter}
-      </Text>
-      {subline !== '' && <Text style={styles.subline}>{subline}</Text>}
-      <Text style={styles.echo}>
-        {cue ? `After ${cue.anchor}, in ${cue.place}.` : 'No cue set yet — read when it suits you.'}
-      </Text>
-      <ArrivalWeft />
+      {subline !== '' && <Text style={[styles.subline, { color: palette.muted }]}>{subline}</Text>}
+      {cue ? <Text style={[styles.echo, { color: palette.muted }]}>{`After ${cue.anchor}, in ${cue.place}.`}</Text> : null}
     </View>
   );
 }
 
+/**
+ * The chapter's engraving as the reading-light control. A tap opens the
+ * picker. A horizontal drag previews the light under the finger, from Auto at
+ * the left to Night at the right, and release keeps it; a vertical move fails
+ * the drag before it starts, so the page scrolls and nothing changes.
+ */
+function Sky({ reference }: { reference: { book: string; chapter: number } }) {
+  const { resolved, light, setLight, previewLight, openPicker } = useAppearance();
+  const width = useSharedValue(1);
+  const index = useSharedValue(-1);
+  const latest = useRef({ setLight, previewLight });
+  latest.current = { setLight, previewLight };
+  const count = LIGHT_NAMES.length;
+  const gesture = useMemo(() => {
+    const show = (i: number) => latest.current.previewLight(i < 0 ? null : LIGHT_NAMES[i]);
+    const keep = (i: number) => {
+      if (i >= 0) latest.current.setLight(LIGHT_NAMES[i]);
+      latest.current.previewLight(null);
+    };
+    return Gesture.Pan()
+      .activeOffsetX([-12, 12])
+      .failOffsetY([-10, 10])
+      .onUpdate((e) => {
+        const i = Math.min(count - 1, Math.max(0, Math.floor((e.x / width.value) * count)));
+        if (i !== index.value) {
+          index.value = i; // only a change of light crosses to JS, never every frame
+          runOnJS(show)(i);
+        }
+      })
+      .onEnd((_e, success) => {
+        if (success) runOnJS(keep)(index.value);
+      })
+      .onFinalize(() => {
+        index.value = -1;
+        runOnJS(show)(-1);
+      });
+  }, [count, index, width]);
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        style={styles.skyBleed}
+        onLayout={(e) => {
+          width.value = Math.max(1, e.nativeEvent.layout.width);
+        }}
+      >
+        <IconButton
+          accessibilityLabel="Change reading light"
+          accessibilityHint={`Now ${light === 'auto' ? `Auto (${resolved})` : light}. Or drag across the sky`}
+          onPress={() => openPicker('light', reference)}
+          style={styles.sky}
+        >
+          <Engraving reference={reference} light={resolved} animate />
+        </IconButton>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+/**
+ * The compact running title (mockup syncPlace's `.running`): it shows only
+ * once the heading has left the viewport, decided on the UI thread from the
+ * scroll, so a scroll never re-renders the page.
+ */
+export function RunningTitle({
+  scrollY,
+  headingBottom,
+  top,
+  label,
+  palette,
+}: {
+  scrollY: SharedValue<number>;
+  headingBottom: SharedValue<number>;
+  /** The top safe-area inset: the title sits just under it. */
+  top: number;
+  label: string;
+  palette: LightPalette;
+}) {
+  const shown = useAnimatedStyle(() => ({
+    opacity: headingBottom.value > 0 && scrollY.value > headingBottom.value ? 1 : 0,
+  }));
+  return (
+    <Animated.View
+      style={[styles.running, { top, backgroundColor: palette.paper, borderBottomColor: palette.rule }, shown]}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text style={[styles.runningText, { color: palette.ink }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
+  // The rail is the one left inset; the gutter closes the right.
   zone: {
-    paddingHorizontal: 32,
-    paddingTop: 30,
+    paddingRight: tokens.reading.gutter,
+    paddingTop: tokens.space[4],
+    paddingBottom: tokens.space[4],
   },
-  day: {
-    fontFamily: tokens.font.mono,
-    fontSize: 12,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-    color: tokens.color.ink40,
+  // Full bleed: through the rail lane and the gutter to both edges.
+  skyBleed: {
+    marginLeft: -RAIL_WIDTH,
+    marginRight: -tokens.reading.gutter,
+    marginBottom: tokens.space[4],
   },
-  chapter: {
-    fontFamily: tokens.font.display,
-    fontWeight: '900',
-    fontSize: 34,
-    lineHeight: 38,
-    color: tokens.color.ink,
-    marginTop: 14,
-    marginBottom: 4,
-  },
+  sky: { alignSelf: 'stretch', borderRadius: 0, padding: 0 },
   subline: {
     fontFamily: tokens.font.mono,
     fontSize: 13,
-    color: tokens.color.ink40,
+    lineHeight: 18,
   },
   echo: {
     fontFamily: tokens.font.scriptureItalic,
     fontSize: 16,
     lineHeight: 22,
-    color: tokens.color.ink60,
-    marginTop: 10,
+    marginTop: tokens.space[2],
   },
-  weft: {
-    height: WEFT_H,
-    marginTop: 14,
-    marginBottom: 18,
+  running: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    paddingLeft: RAIL_WIDTH,
+    paddingRight: tokens.reading.gutter,
+    paddingVertical: tokens.space[2],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    zIndex: 50,
+  },
+  runningText: {
+    fontFamily: tokens.font.scriptureItalic,
+    fontSize: 17,
+    lineHeight: 24,
   },
 });

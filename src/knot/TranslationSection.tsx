@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Provider, TranslationService } from '../text/translationService';
 import { ActionButton } from '../ui/controls';
@@ -9,6 +9,8 @@ interface TranslationSectionProps {
   translation: TranslationService;
   /** Called after a successful switch — the caller (Knot → App.tsx) rebuilds services so it takes effect. */
   onChanged: () => void;
+  /** A key typed or a provider picked but not yet saved: Settings asks before Back or Close would lose it. */
+  onDirty?: (dirty: boolean) => void;
 }
 
 export const WEB_NAME = 'World English Bible (WEB)';
@@ -31,12 +33,26 @@ function errorMessage(e: unknown): string {
  * bad key refuses the save and leaves the current translation untouched, so
  * the reader is never silently put back on the WEB while believing otherwise.
  */
-export function TranslationSection({ translation, onChanged }: TranslationSectionProps) {
+export function TranslationSection({ translation, onChanged, onDirty }: TranslationSectionProps) {
   const [current, setCurrent] = useState(() => translation.current());
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<Provider | null>(null);
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState(false);
+  // interface-audit S15: each verification is numbered. Cancel, another pick or
+  // leaving the page moves the number on, so a late answer commits nothing.
+  const attempt = useRef(0);
+  useEffect(
+    () => () => {
+      attempt.current += 1;
+      onDirty?.(false);
+    },
+    [onDirty],
+  );
+  const dirty = editing && (picked !== current || (picked !== null && apiKey.trim() !== (translation.keyFor(picked) ?? '')));
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
 
   const startEdit = () => {
     setPicked(current);
@@ -46,6 +62,8 @@ export function TranslationSection({ translation, onChanged }: TranslationSectio
 
   const pick = (provider: Provider | null) => {
     if (provider === picked) return; // re-tapping the selected card must not clobber typing
+    attempt.current += 1;
+    setBusy(false);
     setPicked(provider);
     setApiKey(provider ? (translation.keyFor(provider) ?? '') : ''); // a key used before is kept per provider
   };
@@ -53,21 +71,37 @@ export function TranslationSection({ translation, onChanged }: TranslationSectio
   const saveLicensed = async () => {
     const key = apiKey.trim();
     if (!picked || !key) return;
+    const mine = ++attempt.current;
     setBusy(true);
+    let validated;
     try {
-      const validated = await translation.validate(picked, key);
-      translation.set(picked, key, validated);
-      setCurrent(picked);
-      setEditing(false);
-      onChanged();
+      validated = await translation.validate(picked, key);
     } catch (e) {
-      Alert.alert('Could not verify that key', errorMessage(e));
-    } finally {
+      if (attempt.current !== mine) return;
       setBusy(false);
+      // The key stays in the field for a retry; the message never repeats it.
+      Alert.alert('Could not verify that key', errorMessage(e).split(key).join('…'));
+      return;
     }
+    if (attempt.current !== mine) return;
+    translation.set(picked, key, validated);
+    setBusy(false);
+    setCurrent(picked);
+    setApiKey('');
+    setEditing(false);
+    onChanged();
+  };
+
+  const cancel = () => {
+    attempt.current += 1;
+    setBusy(false);
+    setApiKey('');
+    setPicked(current);
+    setEditing(false);
   };
 
   const useWeb = () => {
+    attempt.current += 1;
     translation.setOffline();
     setCurrent(null);
     setEditing(false);
@@ -132,7 +166,7 @@ export function TranslationSection({ translation, onChanged }: TranslationSectio
       )}
 
       <View style={styles.row}>
-        <ActionButton label="Cancel" variant="secondary" onPress={() => setEditing(false)} disabled={busy} />
+        <ActionButton label="Cancel" variant="secondary" onPress={cancel} />
         {picked === null ? (
           <ActionButton label="Use the WEB" onPress={useWeb} disabled={current === null} />
         ) : (

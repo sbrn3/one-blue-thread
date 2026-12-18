@@ -11,15 +11,22 @@ import * as Sharing from 'expo-sharing';
 import type { BackupIO, RecoverySnapshotHandle } from './io';
 
 // One directory under persistent document storage — never Paths.cache, which
-// the OS can purge at any time. "current"/"previous" are the only two
-// snapshots ever retained; a metadata sidecar per slot carries exportedAt/
-// encrypted so discovery never has to parse (or expose) the payload itself.
+// the OS can purge at any time. "current"/"previous" are the two rotating
+// weekly snapshots; "pre-edition" is written once before the edition activates
+// and rotation never touches it. A metadata sidecar per slot carries
+// exportedAt/encrypted so discovery never has to parse (or expose) the payload.
 const RECOVERY_DIR_NAME = 'recovery';
-const SLOT_FILE: Record<RecoverySnapshotHandle['slot'], string> = { current: 'current.json', previous: 'previous.json' };
+const SLOT_FILE: Record<RecoverySnapshotHandle['slot'], string> = {
+  current: 'current.json',
+  previous: 'previous.json',
+  'pre-edition': 'pre-edition.json',
+};
 const SLOT_META_FILE: Record<RecoverySnapshotHandle['slot'], string> = {
   current: 'current.meta.json',
   previous: 'previous.meta.json',
+  'pre-edition': 'pre-edition.meta.json',
 };
+const SLOTS: readonly RecoverySnapshotHandle['slot'][] = ['current', 'previous', 'pre-edition'];
 
 interface SnapshotMeta {
   exportedAt: number;
@@ -94,14 +101,53 @@ export const nativeBackupIo: BackupIO = {
     currentMeta.write(JSON.stringify({ exportedAt: info.exportedAt, encrypted: info.encrypted } satisfies SnapshotMeta));
   },
 
+  async writePreEditionSnapshot(content, info) {
+    const dir = recoveryDirectory();
+    const at = (name: string) => new File(dir, name);
+
+    // Write-once, in its own slot only: the current/previous files are never
+    // named here, and rotation never names this one. A complete pair is never
+    // replaced. Both new files are fully written to temp names first; only
+    // then is any leftover half of an interrupted earlier write cleared, and
+    // the data moved into place before its meta, so the slot lists only once
+    // both are there.
+    const data = SLOT_FILE['pre-edition'];
+    const sidecar = SLOT_META_FILE['pre-edition'];
+    if (at(data).exists && at(sidecar).exists) throw new Error('A pre-edition snapshot already exists');
+
+    const writeTemp = (name: string, body: string) => {
+      if (at(name).exists) at(name).delete();
+      at(name).create();
+      at(name).write(body);
+    };
+    writeTemp('pre-edition.tmp.json', content);
+    writeTemp(
+      'pre-edition.meta.tmp.json',
+      JSON.stringify({ exportedAt: info.exportedAt, encrypted: info.encrypted } satisfies SnapshotMeta),
+    );
+
+    if (at(data).exists) at(data).delete(); // a lone half: never listed, never restorable
+    if (at(sidecar).exists) at(sidecar).delete();
+    at('pre-edition.tmp.json').moveSync(at(data));
+    at('pre-edition.meta.tmp.json').moveSync(at(sidecar));
+  },
+
   async listRecoverySnapshots() {
     const dir = recoveryDirectory();
     const out: Array<{ handle: RecoverySnapshotHandle; exportedAt: number; encrypted: boolean }> = [];
-    for (const slot of ['current', 'previous'] as const) {
+    for (const slot of SLOTS) {
+      // Only complete pairs are listed; a lone temp file or half a pair from an
+      // interrupted write, or an unreadable sidecar, is skipped.
       const file = new File(dir, SLOT_FILE[slot]);
       const metaFile = new File(dir, SLOT_META_FILE[slot]);
       if (!file.exists || !metaFile.exists) continue;
-      const parsed = JSON.parse(await metaFile.text()) as SnapshotMeta;
+      let parsed: SnapshotMeta;
+      try {
+        parsed = JSON.parse(await metaFile.text()) as SnapshotMeta;
+      } catch {
+        continue;
+      }
+      if (typeof parsed?.exportedAt !== 'number' || typeof parsed.encrypted !== 'boolean') continue;
       out.push({ handle: { slot }, exportedAt: parsed.exportedAt, encrypted: parsed.encrypted });
     }
     return out;

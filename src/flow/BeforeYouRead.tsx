@@ -2,8 +2,9 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Line } from 'react-native-svg';
+import { useAppearance } from '../ui/Appearance';
 import { easing, useMotion } from '../ui/motion';
-import { tokens } from '../ui/tokens';
+import { tokens, type LightPalette } from '../ui/tokens';
 import { type BeforeInput, type BeforeItem, type BeforeKind, bodyMount, buildBeforeYouRead, withFinished } from './beforeList';
 
 interface BeforeYouReadProps {
@@ -16,18 +17,12 @@ interface BeforeYouReadProps {
   renderBody: (kind: BeforeKind, finish: () => void) => ReactNode;
 }
 
-const DOT: Record<BeforeKind, object> = {
-  lapse: { backgroundColor: tokens.color.madder },
-  probe: { backgroundColor: tokens.color.madder },
-  memory: { backgroundColor: tokens.color.thread },
-  whatsNew: { backgroundColor: tokens.color.ink15, borderWidth: 1, borderColor: tokens.color.ink40 },
-};
-
-const SEAM: Record<BeforeKind, string> = {
-  lapse: tokens.color.madder,
-  probe: tokens.color.madder,
-  memory: tokens.color.thread,
-  whatsNew: tokens.color.ink15,
+// interface-audit S11: the memory and update rows are retired (review lives in
+// Memory, updates in Settings), so only the lapse and the E9 probe have a colour.
+// The palette role of each kind's dot and seam: both are a mark made for you (S11b: in the reading light).
+const MARK: Record<BeforeKind, keyof LightPalette> = {
+  lapse: 'mark',
+  probe: 'mark',
 };
 
 /**
@@ -87,8 +82,8 @@ function StitchedBody({
 /**
  * §04, Direction A (docs/plans/reading-screen-and-motion, S06): everything due
  * before the reading, in one list between the arrival header and Scripture.
- * The rows replace the separate lapse, recall, probe and what's-new blocks
- * that used to stack above the text. Nothing due renders nothing.
+ * The rows replace the separate lapse and probe blocks that used to stack
+ * above the text. Nothing due renders nothing: no empty wrapper.
  *
  * Remount it each day (Flow keys it by date) so finished rows don't carry over.
  */
@@ -98,6 +93,11 @@ export function BeforeYouRead({ input, renderBody }: BeforeYouReadProps) {
   // Closed, but still unpicking its stitch.
   const [closing, setClosing] = useState<Partial<Record<BeforeKind, boolean>>>({});
   const { reduced, ms } = useMotion();
+  const { palette } = useAppearance();
+  const dot = (kind: BeforeKind) => ({ backgroundColor: palette[MARK[kind]] });
+  const rule = { borderColor: palette.rule };
+  const title = [styles.title, { color: palette.ink }];
+  const muted = { color: palette.muted };
   const layout = reduced ? undefined : LinearTransition.duration(ms('stitchMs'));
 
   const items = withFinished(buildBeforeYouRead(input), finished);
@@ -106,17 +106,17 @@ export function BeforeYouRead({ input, renderBody }: BeforeYouReadProps) {
   const finish = (item: BeforeItem) => setFinished((prev) => (prev[item.kind] ? prev : { ...prev, [item.kind]: item }));
 
   return (
-    <View style={styles.list}>
-      <Text style={styles.header}>Before you read</Text>
+    <View style={[styles.list, rule]}>
+      <Text style={[styles.header, muted]}>Before you read</Text>
       {items.map((item, index) => {
         const last = index === items.length - 1;
         if (item.done) {
           return (
-            <View key={item.kind} style={[styles.row, last && styles.rowLast]} accessible accessibilityLabel={`${item.title}, ${item.detail}`}>
-              <View style={[styles.dot, DOT[item.kind], styles.dotDone]} />
+            <View key={item.kind} style={[styles.row, rule, last && styles.rowLast]} accessible accessibilityLabel={`${item.title}, ${item.detail}`}>
+              <View style={[styles.dot, dot(item.kind), styles.dotDone]} />
               <View style={styles.text}>
-                <Text style={[styles.title, styles.titleDone]}>{item.title}</Text>
-                <Text style={styles.detail}>{item.detail}</Text>
+                <Text style={[title, muted]}>{item.title}</Text>
+                <Text style={[styles.detail, muted]}>{item.detail}</Text>
               </View>
             </View>
           );
@@ -131,25 +131,25 @@ export function BeforeYouRead({ input, renderBody }: BeforeYouReadProps) {
           <Animated.View key={item.kind} layout={layout}>
             <Pressable
               onPress={toggle}
-              style={({ pressed }) => [styles.row, last && !open && styles.rowLast, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.row, rule, last && !open && styles.rowLast, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityState={{ expanded: open }}
               accessibilityLabel={`${item.title}, ${item.detail}`}
               hitSlop={8}
             >
-              <View style={[styles.dot, DOT[item.kind]]} />
+              <View style={[styles.dot, dot(item.kind)]} />
               <View style={styles.text}>
-                <Text style={styles.title}>{item.title}</Text>
-                <Text style={styles.detail}>{item.detail}</Text>
+                <Text style={title}>{item.title}</Text>
+                <Text style={[styles.detail, muted]}>{item.detail}</Text>
               </View>
-              <Text style={[styles.go, open && styles.goOpen]}>{open ? 'Hide' : item.action}</Text>
+              <Text style={[styles.go, { color: open ? palette.muted : palette.accent }]}>{open ? 'Hide' : item.action}</Text>
             </Pressable>
             {mount !== 'none' && (
               <StitchedBody
                 open={open}
                 hidden={mount === 'hidden'}
                 animateIn={opened[item.kind] !== undefined}
-                seam={SEAM[item.kind]}
+                seam={palette[MARK[item.kind]]}
                 onClosed={() => setClosing((prev) => ({ ...prev, [item.kind]: false }))}
               >
                 {renderBody(item.kind, () => finish(item))}
@@ -163,19 +163,19 @@ export function BeforeYouRead({ input, renderBody }: BeforeYouReadProps) {
 }
 
 const styles = StyleSheet.create({
+  // Aligned with the Scripture column: past the hanging numbers, to the gutter.
   list: {
-    marginHorizontal: 32,
+    marginLeft: tokens.reading.hangingNumber.width + tokens.reading.hangingNumber.gap,
+    marginRight: tokens.reading.gutter,
     marginBottom: 22,
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: tokens.color.ink15,
   },
   header: {
     fontFamily: tokens.font.mono,
     fontSize: 11,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
-    color: tokens.color.ink40,
     paddingTop: 10,
     paddingBottom: 2,
   },
@@ -186,16 +186,14 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: tokens.color.ink15,
   },
   rowLast: { borderBottomWidth: 0 },
   pressed: { opacity: 0.7 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   dotDone: { opacity: 0.35 },
   text: { flex: 1 },
-  title: { fontFamily: tokens.font.display, fontSize: 14, color: tokens.color.ink },
-  titleDone: { color: tokens.color.ink40 },
-  detail: { fontFamily: tokens.font.mono, fontSize: 11.5, color: tokens.color.ink40 },
+  title: { fontFamily: tokens.font.display, fontSize: 14 },
+  detail: { fontFamily: tokens.font.mono, fontSize: 11.5 },
   // Wraps rather than truncates at large font sizes.
   go: {
     maxWidth: '35%',
@@ -203,9 +201,7 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.display,
     fontWeight: '600',
     fontSize: 13,
-    color: tokens.color.thread,
   },
-  goOpen: { color: tokens.color.ink40 },
   hidden: { display: 'none' },
   body: {
     marginLeft: 3,

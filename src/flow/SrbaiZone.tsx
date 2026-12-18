@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { SRBAI_QUESTIONS, type SrbaiAnswers } from '../lab/srbai';
+import { useAppearance } from '../ui/Appearance';
 import { ActionButton, ChoiceChip } from '../ui/controls';
 import { tokens } from '../ui/tokens';
 
@@ -44,6 +45,9 @@ export function SrbaiZone({ eyeballDates, onSave }: SrbaiZoneProps) {
   const [reflection, setReflection] = useState('');
   const [showEyeball, setShowEyeball] = useState(false);
   const [saved, setSaved] = useState(false);
+  const { palette } = useAppearance(); // the reading light (S11b)
+  const zone = [styles.zone, { borderBottomColor: palette.rule }];
+  const muted = { color: palette.muted };
 
   const canSave = answers.every((a) => a !== null);
 
@@ -69,29 +73,29 @@ export function SrbaiZone({ eyeballDates, onSave }: SrbaiZoneProps) {
 
   if (saved) {
     return (
-      <View style={styles.zone}>
-        <Text style={styles.done}>Thanks — see you next month.</Text>
+      <View style={zone}>
+        <Text style={[styles.done, muted]}>Thanks — see you next month.</Text>
       </View>
     );
   }
 
   return (
-    <View style={styles.zone}>
-      <Text style={styles.label}>Once a month · ~30 seconds</Text>
+    <View style={zone}>
+      <Text style={[styles.label, muted]}>Once a month · ~30 seconds</Text>
       {SRBAI_QUESTIONS.map((q, i) => (
         <View key={q} style={styles.question}>
-          <Text style={styles.questionText}>{q}</Text>
+          <Text style={[styles.questionText, { color: palette.ink }]}>{q}</Text>
           <LikertRow value={answers[i]} onChange={(v) => setAnswer(i, v)} />
         </View>
       ))}
-      <Text style={styles.scaleHint}>1 = strongly disagree · 5 = strongly agree</Text>
+      <Text style={[styles.scaleHint, muted]}>1 = strongly disagree · 5 = strongly agree</Text>
 
       <TextInput
-        style={styles.reflectionInput}
+        style={[styles.reflectionInput, { color: palette.ink, borderColor: palette.rule }]}
         value={reflection}
         onChangeText={setReflection}
         placeholder="One line — anything stayed with you this month?"
-        placeholderTextColor={tokens.color.ink40}
+        placeholderTextColor={palette.muted}
         multiline
       />
 
@@ -104,10 +108,10 @@ export function SrbaiZone({ eyeballDates, onSave }: SrbaiZoneProps) {
       {showEyeball && (
         <View style={styles.eyeballList}>
           {eyeballDates.length === 0 ? (
-            <Text style={styles.eyeballDate}>Nothing this month.</Text>
+            <Text style={[styles.eyeballDate, muted]}>Nothing this month.</Text>
           ) : (
             eyeballDates.map((d) => (
-              <Text key={d} style={styles.eyeballDate}>
+              <Text key={d} style={[styles.eyeballDate, muted]}>
                 {d}
               </Text>
             ))
@@ -126,21 +130,18 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     gap: 14,
     borderBottomWidth: 1,
-    borderBottomColor: tokens.color.ink15,
   },
   label: {
     fontFamily: tokens.font.mono,
     fontSize: 11,
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: tokens.color.ink40,
   },
   question: { gap: 8 },
   questionText: {
     fontFamily: tokens.font.scripture,
     fontSize: 15,
     lineHeight: 22,
-    color: tokens.color.ink,
   },
   likertRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   likertDot: {
@@ -152,14 +153,11 @@ const styles = StyleSheet.create({
   scaleHint: {
     fontFamily: tokens.font.mono,
     fontSize: 11,
-    color: tokens.color.ink40,
   },
   reflectionInput: {
     fontFamily: tokens.font.scripture,
     fontSize: 15,
-    color: tokens.color.ink,
     borderWidth: 1,
-    borderColor: tokens.color.ink15,
     borderRadius: 10,
     padding: 12,
     minHeight: 60,
@@ -174,7 +172,6 @@ const styles = StyleSheet.create({
   eyeballDate: {
     fontFamily: tokens.font.mono,
     fontSize: 12,
-    color: tokens.color.ink60,
   },
   saveBtn: {
     alignSelf: 'flex-start',
@@ -182,6 +179,5 @@ const styles = StyleSheet.create({
   done: {
     fontFamily: tokens.font.mono,
     fontSize: 12,
-    color: tokens.color.ink40,
   },
 });

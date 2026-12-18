@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bundledChapterCount } from '../text';
 import { CANON, type Book } from '../text/canon';
+import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
 interface BookPickerProps {
@@ -14,22 +15,40 @@ interface BookPickerProps {
 
 const DEFAULT_RECOMMENDED = ['philippians', 'mark', 'james', 'psalms'];
 
+// On the reader (book end, the lapse row: S11b) it takes the reading light; in
+// onboarding it keeps its fixed colours. The field and the pick circle are
+// meaningful edges, so they draw in `edge`.
+const readerTone = byPalette((p) => ({
+  row: { borderBottomColor: p.rule },
+  ink: { color: p.ink },
+  muted: { color: p.muted },
+  accent: { color: p.accent },
+  pick: { borderColor: p.edge },
+  pickSelected: { borderColor: p.accent, backgroundColor: p.accent },
+  search: { borderColor: p.edge, color: p.ink },
+  cell: { borderColor: p.edge },
+  cellSelected: { borderColor: p.accent, backgroundColor: p.accent },
+  cellTextSelected: { color: p.onAccent },
+  placeholder: p.muted,
+}));
+
 function BookRow({ book, selected, onPress }: { book: Book; selected: boolean; onPress: () => void }) {
   const chapters = bundledChapterCount(book.id);
+  const t = readerTone(useReaderPalette());
   return (
     <Pressable
-      style={styles.row}
+      style={[styles.row, t?.row]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
     >
       <View>
-        <Text style={styles.rowTitle}>{book.name}</Text>
-        <Text style={styles.rowSub}>
+        <Text style={[styles.rowTitle, t?.ink]}>{book.name}</Text>
+        <Text style={[styles.rowSub, t?.muted]}>
           {chapters} {chapters === 1 ? 'chapter' : 'chapters'}
         </Text>
       </View>
-      <View style={[styles.pick, selected && styles.pickSelected]} />
+      <View style={[styles.pick, t?.pick, selected && [styles.pickSelected, t?.pickSelected]]} />
     </Pressable>
   );
 }
@@ -43,6 +62,7 @@ function BookRow({ book, selected, onPress }: { book: Book; selected: boolean; o
 export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAULT_RECOMMENDED }: BookPickerProps) {
   const [query, setQuery] = useState('');
   const [browseOpen, setBrowseOpen] = useState(false);
+  const t = readerTone(useReaderPalette());
 
   const pool = CANON.filter((b) => b.id !== excludeId);
   const filtered = query ? pool.filter((b) => b.name.toLowerCase().includes(query.toLowerCase())) : pool;
@@ -53,9 +73,9 @@ export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAUL
   return (
     <View>
       <TextInput
-        style={styles.search}
+        style={[styles.search, t?.search]}
         placeholder="Search any of the 66 books…"
-        placeholderTextColor={tokens.color.ink40}
+        placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
         value={query}
         onChangeText={setQuery}
         autoCapitalize="none"
@@ -63,7 +83,7 @@ export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAUL
 
       {!query && recommendedBooks.length > 0 && (
         <>
-          <Text style={styles.sectionLabel}>A few common starting points</Text>
+          <Text style={[styles.sectionLabel, t?.muted]}>A few common starting points</Text>
           {recommendedBooks.map((b) => (
             <BookRow key={b.id} book={b} selected={selected === b.id} onPress={() => onSelect(b.id)} />
           ))}
@@ -71,21 +91,66 @@ export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAUL
       )}
 
       <Pressable
-        style={styles.browseToggle}
+        style={[styles.browseToggle, t?.row]}
         onPress={() => setBrowseOpen((o) => !o)}
         accessibilityRole="button"
         accessibilityState={{ expanded: browseOpen || !!query }}
       >
-        <Text style={styles.browseLabel}>Browse all 66 books</Text>
-        <Text style={styles.browseArrow}>{browseOpen || query ? '↑' : '↓'}</Text>
+        <Text style={[styles.browseLabel, t?.accent]}>Browse all 66 books</Text>
+        <Text style={[styles.browseArrow, t?.accent]}>{browseOpen || query ? '↑' : '↓'}</Text>
       </Pressable>
 
       {(browseOpen || query) &&
         (filtered.length === 0 ? (
-          <Text style={styles.noResults}>No book matches &quot;{query}&quot;.</Text>
+          <Text style={[styles.noResults, t?.muted]}>No book matches &quot;{query}&quot;.</Text>
         ) : (
           filtered.map((b) => <BookRow key={b.id} book={b} selected={selected === b.id} onPress={() => onSelect(b.id)} />)
         ))}
+    </View>
+  );
+}
+
+/** How a chapter is named: a single psalm in the singular ("Psalm 23"). */
+export function chapterLabel(book: string, chapter: number): string {
+  const name = book === 'psalms' ? 'Psalm' : (CANON.find((b) => b.id === book)?.name ?? book);
+  return `${name} ${chapter}`;
+}
+
+interface ChapterGridProps {
+  book: string;
+  selected: number | null;
+  onSelect: (chapter: number) => void;
+}
+
+/**
+ * The optional second half of choosing where to start (interface-audit S16):
+ * the chapters of the chosen book, counted from the bundled text, each named
+ * for a screen reader ("Mark 4") with the choice announced as selected. A book
+ * with no bundled text says so rather than offering cells that would not open.
+ */
+export function ChapterGrid({ book, selected, onSelect }: ChapterGridProps) {
+  const count = bundledChapterCount(book);
+  const t = readerTone(useReaderPalette());
+  if (count === 0) {
+    return <Text style={[styles.noResults, t?.muted]}>This book isn’t available offline. Choose another.</Text>;
+  }
+  return (
+    <View style={styles.grid}>
+      {Array.from({ length: count }, (_, i) => i + 1).map((c) => {
+        const on = selected === c;
+        return (
+          <Pressable
+            key={c}
+            onPress={() => onSelect(c)}
+            accessibilityRole="button"
+            accessibilityLabel={chapterLabel(book, c)}
+            accessibilityState={{ selected: on }}
+            style={({ pressed }) => [styles.cell, t?.cell, on && [styles.cellSelected, t?.cellSelected], pressed && styles.pressed]}
+          >
+            <Text style={[styles.cellText, t?.ink, on && [styles.cellTextSelected, t?.cellTextSelected]]}>{c}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -149,4 +214,18 @@ const styles = StyleSheet.create({
     color: tokens.color.ink40,
     paddingVertical: 16,
   },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], marginTop: tokens.space[2] },
+  cell: {
+    minWidth: tokens.control.minTarget,
+    minHeight: tokens.control.minTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: tokens.radius.input,
+    borderWidth: 1,
+    borderColor: tokens.color.edge,
+  },
+  cellSelected: { borderColor: tokens.color.thread, backgroundColor: tokens.color.thread },
+  cellText: { fontFamily: tokens.font.display, fontSize: 15, color: tokens.color.ink },
+  cellTextSelected: { color: tokens.color.paper, fontWeight: '700' },
+  pressed: { opacity: 0.7 },
 });
