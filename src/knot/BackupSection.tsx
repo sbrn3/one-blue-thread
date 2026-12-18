@@ -21,8 +21,11 @@ const SLOT_LABEL: Record<RecoverySnapshotHandle['slot'], string> = {
   'pre-edition': 'Before the illustrated edition',
 };
 
+// What restoring the pre-edition (format-1) copy does: every table it holds is
+// replaced and Memory is rebuilt from the passages it held (src/backup/dump.ts).
+// It never held bookmarks or verse notes, so those stay.
 const PRE_EDITION_WARNING =
-  'Restoring this returns to how things were before the illustrated edition. Everything since then, including memory reviews, is replaced.';
+  'Restoring this returns your reading, Memory and settings to how they were before the illustrated edition. Reviews and headnotes since then are replaced. Your bookmarks and verse notes are kept.';
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -150,10 +153,10 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
 
   const confirmAndRestoreSnapshot = (handle: RecoverySnapshotHandle, passphrase?: string) => {
     Alert.alert(
-      'Replace all data on this phone?',
-      `Restoring overwrites everything currently here with the contents of this recovery snapshot. This cannot be undone.${
-        handle.slot === 'pre-edition' ? ` ${PRE_EDITION_WARNING}` : ''
-      }`,
+      handle.slot === 'pre-edition' ? 'Return to before the illustrated edition?' : 'Replace all data on this phone?',
+      handle.slot === 'pre-edition'
+        ? `${PRE_EDITION_WARNING} This cannot be undone.`
+        : 'Restoring overwrites everything currently here with the contents of this recovery snapshot. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {

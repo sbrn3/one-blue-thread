@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
-import { ReadingHistory } from '../knot/HistoryModal';
+import { ReadingHistory } from './ReadingHistory';
 import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
 import type { Frame } from '../state/navigation';

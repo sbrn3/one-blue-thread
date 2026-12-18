@@ -1,25 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  findNodeHandle,
-  Pressable,
-  SectionList,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Sheet } from '../ui/Sheet';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { Headnote } from '../headnote';
+import { listHistoryPage, matchingBookIds, type HistoryEntry } from '../knot/history';
 import type { SqlDb } from '../log/db';
-import type { TextProvider } from '../text/provider';
 import { bookName } from '../text/canon';
 import { ActionButton } from '../ui/controls';
 import { tokens } from '../ui/tokens';
-import type { Headnote } from '../headnote';
-import { BookContents } from './BookContents';
-import { ChapterPage } from './ChapterViewer';
-import { listHistoryPage, matchingBookIds, type HistoryEntry } from './history';
+
+// Reading history, a page in the Library's one stack (interface-audit S13).
+// Moved here in S17, when the Settings history sheet that also hosted it retired.
 
 const PAGE_SIZE = 40;
 
@@ -63,7 +52,7 @@ interface ReadingHistoryProps {
  * merge-forward day (§21.2) may have folded in more than one chapter, so this
  * never claims "every chapter read". Its search, its loaded pages and its
  * cursor live here, so a host that keeps it mounted under the page it opened
- * (S13: the Library stack, or HistoryModal's own) finds them as they were on
+ * (the Library stack) finds them as they were on
  * return.
  */
 export function ReadingHistory({ db, active, onOpenEntry, onOpenBook }: ReadingHistoryProps) {
@@ -175,126 +164,8 @@ export function ReadingHistory({ db, active, onOpenEntry, onOpenBook }: ReadingH
   );
 }
 
-interface HistoryModalProps {
-  visible: boolean;
-  db: SqlDb;
-  onClose: () => void;
-  /**
-   * With text, a chosen day opens as a page in this sheet's own stack. A host
-   * that passes none gets the entry here instead (the settings sheet, until
-   * S15 retires its history entry).
-   */
-  text?: TextProvider;
-  onSelectEntry?: (entry: HistoryEntry) => void;
-  /** Bumped by the host after a chapter it showed closes, so a book's contents re-read edited headnotes. */
-  refreshKey?: number;
-}
-
-type HistoryScreen = { kind: 'book'; book: string } | { kind: 'chapter'; entry: HistoryEntry };
-
-/**
- * Reading history as a sheet. Its list, a book's contents and a sealed day's
- * chapter share one page stack inside this one Modal — never a second modal
- * above the first. The list stays mounted under the pages, so its search and
- * cursor are as they were on return.
- */
-export function HistoryModal({ visible, db, onClose, text, onSelectEntry, refreshKey = 0 }: HistoryModalProps) {
-  const insets = useSafeAreaInsets();
-  const [stack, setStack] = useState<HistoryScreen[]>([]);
-  const [returned, setReturned] = useState(0);
-  const inner = useRef<(() => boolean) | null>(null);
-  const closeRef = useRef<View>(null);
-  useEffect(() => {
-    if (!visible) setStack([]);
-  }, [visible]);
-  const push = (screen: HistoryScreen) => setStack((s) => [...s, screen]);
-  const pop = () => {
-    setStack((s) => s.slice(0, -1));
-    setReturned((n) => n + 1);
-  };
-  const openEntry = (entry: HistoryEntry) => (text ? push({ kind: 'chapter', entry }) : onSelectEntry?.(entry));
-  const back = () => {
-    if (inner.current?.()) return;
-    if (stack.length > 0) pop();
-    else onClose();
-  };
-  const top = stack[stack.length - 1];
-
-  const focusClose = useCallback(() => {
-    const handle = findNodeHandle(closeRef.current);
-    if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
-  }, []);
-
-  return (
-    <Sheet visible={visible} onRequestClose={back} onShow={focusClose}>
-      <View style={[styles.wrap, { paddingTop: insets.top, paddingBottom: insets.bottom }]} accessibilityViewIsModal>
-        <View style={styles.headerRow}>
-          <Text style={styles.title}>Reading history</Text>
-          <Pressable ref={closeRef} style={styles.closeRow} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
-            <Text style={styles.close}>Close</Text>
-          </Pressable>
-        </View>
-        <View style={styles.fill}>
-          <View
-            style={[styles.fill, top ? styles.hidden : null]}
-            pointerEvents={top ? 'none' : 'auto'}
-            importantForAccessibility={top ? 'no-hide-descendants' : 'auto'}
-            accessibilityElementsHidden={!!top}
-          >
-            <ReadingHistory db={db} active={visible} onOpenEntry={openEntry} onOpenBook={(book) => push({ kind: 'book', book })} />
-          </View>
-          {top?.kind === 'book' ? (
-            <View style={styles.layer}>
-              <BookContents
-                db={db}
-                book={top.book}
-                refreshKey={refreshKey + returned}
-                onBack={pop}
-                onOpen={(h) => openEntry(entryForHeadnote(h))}
-              />
-            </View>
-          ) : top?.kind === 'chapter' && text ? (
-            <View style={styles.layer}>
-              <ActionButton label="Back" variant="link" onPress={back} style={styles.backLink} />
-              <ChapterPage reference={{ mode: 'history', entry: top.entry }} text={text} db={db} backRef={inner} />
-            </View>
-          ) : null}
-        </View>
-      </View>
-    </Sheet>
-  );
-}
-
 const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    backgroundColor: tokens.color.paper,
-    paddingHorizontal: 24,
-  },
   fill: { flex: 1 },
-  hidden: { opacity: 0 },
-  layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: tokens.color.paper },
-  backLink: { alignSelf: 'flex-start', paddingHorizontal: 0 },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    fontFamily: tokens.font.display,
-    fontWeight: '900',
-    fontSize: 22,
-    color: tokens.color.ink,
-  },
-  closeRow: {
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  close: {
-    fontFamily: tokens.font.mono,
-    fontSize: 13,
-    color: tokens.color.ink40,
-  },
   search: {
     borderWidth: 1.5,
     borderColor: tokens.color.ink15,

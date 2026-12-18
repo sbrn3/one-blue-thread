@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SETTINGS_PAGES } from '../src/state/navigation';
@@ -50,13 +50,9 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/flow/SealZone.tsx',
   'src/flow/SrbaiZone.tsx',
   'src/flow/StudyHint.tsx',
-  'src/flow/WhatsNewCard.tsx',
   'src/knot/BackupSection.tsx',
   'src/knot/BookContents.tsx', // Back sits at tokens.control.minTarget
-  'src/knot/ChapterStrip.tsx',
   'src/knot/ChapterViewer.tsx',
-  'src/knot/DisclosureSection.tsx',
-  'src/knot/HistoryModal.tsx',
   'src/knot/Knot.tsx',
   'src/knot/MemoryModal.tsx',
   'src/knot/PartnerSection.tsx',
@@ -66,13 +62,8 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/library/BookShelf.tsx',
   // interface-audit S13: each tab and chapter cell sits at tokens.control.minTarget.
   'src/library/Library.tsx',
-  'src/onboarding/screens/AnchorScreen.tsx',
-  'src/onboarding/screens/PlaceScreen.tsx',
-  'src/onboarding/screens/SafekeepingScreen.tsx',
-  // Translation copy/state/provider/key/fallback logic is untouched (parked
-  // knot-translation-switch plan) — but its existing Pressables/TextInputs
-  // are still in scope for target-size auditing, per the plan's own carve-out.
-  'src/onboarding/screens/TranslationScreen.tsx',
+  // interface-audit S17 (moved from the Settings history sheet): book headers at tokens.control.minTarget, rows 48pt tall.
+  'src/library/ReadingHistory.tsx',
   // interface-audit S04: the four grade buttons are two-line and sit at tokens.control.minTarget or more.
   'src/review/ReviewCard.tsx',
   'src/study/DictionaryLibrary.tsx',
@@ -173,12 +164,12 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
     return names;
   }
 
-  it('sanity: at least one component rendering a <Modal> is discoverable, HistoryModal and ChapterViewer included', () => {
+  it('sanity: at least one component rendering a <Modal> is discoverable, ChapterViewer and DictionaryLibrary included', () => {
     // Guards the invariant below against silently matching nothing — a
     // regex that finds no modal-rendering components would make the next
     // test vacuously pass no matter what Knot.tsx does.
     const names = componentsThatRenderAModal();
-    expect(names.has('HistoryModal')).toBe(true);
+    expect(names.has('Knot')).toBe(true);
     expect(names.has('ChapterViewer')).toBe(true);
     expect(names.has('DictionaryLibrary')).toBe(true);
     // The pages they host are not modals, so a page stack can hold them.
@@ -187,16 +178,13 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
     }
   });
 
-  it('pages sit inside their host: reading history and the study library each keep one stack in one Modal', () => {
+  it('pages sit inside their host: the study library keeps one stack in one Modal, and reading history is a Library page', () => {
     const inside = (code: string, open: string, close: string, child: string) => {
       const a = code.indexOf(open);
       const b = code.lastIndexOf(close);
       const c = code.indexOf(child, a);
       return a > -1 && c > a && c < b;
     };
-    const history = codeOf(join(SRC, 'knot', 'HistoryModal.tsx'));
-    expect(history.match(/<Sheet[\s>]/g)).toHaveLength(1);
-    for (const child of ['<ReadingHistory', '<BookContents', '<ChapterPage']) expect(inside(history, '<Sheet', '</Sheet>', child), child).toBe(true);
     const dictionary = codeOf(join(SRC, 'study', 'DictionaryLibrary.tsx'));
     expect(dictionary.match(/<Sheet[\s>]/g)).toHaveLength(1);
     for (const child of ['<DictionarySearch', '<DictionaryArticle', '<BookIntroductions', '<StudySources']) {
@@ -205,7 +193,10 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
     const viewer = codeOf(join(SRC, 'knot', 'ChapterViewer.tsx'));
     expect(inside(viewer, '<Sheet', '</Sheet>', '<ChapterPage')).toBe(true);
     // The Library opens no modal at all: every page is a frame in its stack.
-    expect(codeOf(join(SRC, 'library', 'Library.tsx'))).not.toMatch(OPENS_A_MODAL);
+    const library = codeOf(join(SRC, 'library', 'Library.tsx'));
+    expect(library).not.toMatch(OPENS_A_MODAL);
+    for (const page of ['<ReadingHistory', '<BookReadings', '<ChapterPage']) expect(library, page).toContain(page);
+    expect(codeOf(join(SRC, 'library', 'ReadingHistory.tsx'))).not.toMatch(OPENS_A_MODAL);
   });
 
   // docs/plans/knot-opener-icon — source-walking guards (no component renderer).
@@ -533,37 +524,16 @@ describe('edition checkpoint (interface-audit S04)', () => {
     expect(shelf).not.toMatch(/numberOfLines/);
   });
 
-  it('EditionProof is synthetic: bundled text, an in-memory scheduler, explicit times and no database', () => {
-    const proof = read('src/dev/EditionProof.tsx');
-    expect(proof).toMatch(/export function EditionProof\b/);
-    expect(proof).not.toMatch(/from ['"][./]*(?:services|log\/log|log\/db|log\/expoDb)['"]|expo-sqlite|openDb/);
-    expect(proof).toMatch(/bundledPassage\('psalms', 23, 1, 6\)/);
-    expect(proof).toMatch(/bundledPassage\('psalms', 119, 105, 105\)/);
-    expect(proof).toMatch(/getScheduler\(\)/);
-    expect(proof).not.toMatch(/Date\.now\(|new Date\(|Math\.random/);
-    // The screenshot's shelf order for this fixture.
-    expect(proof).toMatch(/\['psalms', 'mark', 'ruth', 'philippians'\]/);
-    // Focused recall has no tab bar.
-    expect(fnBody(proof, 'ReviewScreen')).not.toMatch(/ThreadTabs/);
-  });
-
-  it('the proof uses the production recognisers: no raw touchables or gestures of its own', () => {
-    const proof = read('src/dev/EditionProof.tsx');
-    expect(proof).not.toMatch(RAW_INTERACTIVE);
-    expect(proof).not.toMatch(/Gesture\.|GestureDetector|PanResponder|onStartShouldSetResponder|TouchableOpacity/);
-  });
-
-  it('App selects the proof only under __DEV__ and an explicit flag, and keeps every root', () => {
+  // interface-audit S17: the S04 harness and its development flag are gone.
+  it('App has one root: the real runtime, with every provider and no development harness', () => {
     const app = read('App.tsx');
-    expect(app).toMatch(/const EDITION_PROOF = __DEV__ && process\.env\.EXPO_PUBLIC_EDITION_PROOF === '1';/);
-    // Loaded lazily inside the flagged branch, so release builds drop it.
-    expect(app).not.toMatch(/^import .*EditionProof/m);
-    expect(app).toMatch(/require\('\.\/src\/dev\/EditionProof'\)/);
-    expect(app).toMatch(/\{EDITION_PROOF \? <EditionProofRoot \/> : <AppRuntime \/>\}/);
+    expect(app).not.toMatch(/EDITION_PROOF|EditionProof|src\/dev|require\('\.\/src/);
+    expect(app).toMatch(/<ErrorBoundary>\s*<AppRuntime \/>\s*<\/ErrorBoundary>/);
     expect(app).toMatch(/useFonts\(/);
     expect(app).toMatch(/<GestureHandlerRootView/);
     expect(app).toMatch(/<SafeAreaProvider/);
     expect(app).toMatch(/<ErrorBoundary>/);
+    expect(existsSync(join(SRC, 'dev'))).toBe(false);
   });
 });
 
@@ -1158,7 +1128,13 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(backup.match(/onRestored\(\)/g)?.length).toBeGreaterThanOrEqual(2);
     // The pre-edition slot is named and warned about; it restores through the same confirmation and passphrase path.
     expect(backup).toContain('Before the illustrated edition');
-    expect(backup).toMatch(/returns to how things were before the illustrated edition/);
+    // S17: worded from what restoreDump does with a format-1 file (test/editionJourney.test.ts):
+    // reading, Memory and settings go back, and the reader's own bookmarks and verse notes stay.
+    expect(backup).toMatch(/returns your reading, Memory and settings to how they were before the illustrated edition/);
+    expect(backup).toMatch(/Your bookmarks and verse notes are kept\./);
+    expect(backup).not.toMatch(/Everything since then/);
+    // Its confirmation does not claim to overwrite everything.
+    expect(backup).toMatch(/handle\.slot === 'pre-edition'\s*\?\s*`\$\{PRE_EDITION_WARNING\} This cannot be undone\.`/);
     expect(backup).toMatch(/snap\.handle\.slot === 'pre-edition'/);
     expect(backup).toMatch(/Keep the passphrase field for a retry|setSnapshotPassphrase\(''\)/);
     const root = read('src/ui/EditionRoot.tsx');
@@ -1308,5 +1284,86 @@ describe('the first reading (interface-audit S16)', () => {
     const opening = read('src/flow/ChapterOpening.tsx');
     expect(opening).toMatch(/accessibilityLabel="Text and light" onPress=\{onSettings\}/);
     expect(opening).not.toMatch(/accessibilityLabel="Settings"/);
+  });
+});
+
+// interface-audit S17 — the edition is the only app. Every interactive file
+// is live, every retired surface is gone, and each has a replacement that an
+// earlier session's contract already tests.
+describe('the edition is the only app (interface-audit S17)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  /** Repo paths of every source file App.tsx can reach through relative imports or requires. */
+  function reachableFromApp(): Set<string> {
+    const seen = new Set<string>();
+    const resolve = (from: string, spec: string): string | null => {
+      const base = join(from, '..', spec);
+      for (const c of [`${base}.tsx`, `${base}.ts`, join(base, 'index.ts'), join(base, 'index.tsx')]) {
+        if (existsSync(c) && statSync(c).isFile()) return c;
+      }
+      return null;
+    };
+    const visit = (file: string) => {
+      const path = toRepoPath(file);
+      if (seen.has(path)) return;
+      seen.add(path);
+      for (const m of codeOf(file).matchAll(/(?:from\s+|require\(|import\()\s*['"](\.[^'"]+)['"]/g)) {
+        const next = resolve(file, m[1]);
+        if (next) visit(next);
+      }
+    };
+    visit(join(ROOT, 'App.tsx'));
+    return seen;
+  }
+
+  it('every screen module and every allowlisted interactive caller is reachable from App', () => {
+    const live = reachableFromApp();
+    expect(live.has('src/ui/EditionRoot.tsx')).toBe(true);
+    for (const f of walk(SRC).map(toRepoPath)) {
+      if (f.endsWith('.tsx')) expect(live.has(f), `${f} is not reachable from App.tsx — delete it or wire it`).toBe(true);
+    }
+    for (const f of INTERACTIVE_CALLER_ALLOWLIST) expect(live.has(f), `${f} is allowlisted but unreachable`).toBe(true);
+  });
+
+  // Retired surface → where its job lives now, and the contract that tests it.
+  const RETIRED: { gone: string; name: string; home: string; proof: RegExp }[] = [
+    { gone: 'src/flow/WhatsNewCard.tsx', name: 'WhatsNewCard', home: 'src/knot/MoreSection.tsx', proof: /<WhatsNewHistory/ },
+    { gone: 'src/knot/ChapterStrip.tsx', name: 'ChapterStrip', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
+    { gone: 'src/knot/DisclosureSection.tsx', name: 'DisclosureSection', home: 'src/knot/MoreSection.tsx', proof: /case 'backup':/ },
+    { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/knot/MoreSection.tsx', proof: /<CueEditor/ },
+    { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/knot/MoreSection.tsx', proof: /<CueEditor/ },
+    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/CueEditor.tsx', proof: /Remind me at/ },
+    { gone: 'src/onboarding/screens/TranslationScreen.tsx', name: 'TranslationScreen', home: 'src/knot/MoreSection.tsx', proof: /<TranslationSection/ },
+    { gone: 'src/onboarding/screens/SafekeepingScreen.tsx', name: 'SafekeepingScreen', home: 'src/knot/MoreSection.tsx', proof: /<BackupSection/ },
+    { gone: 'src/onboarding/screens/DoneScreen.tsx', name: 'DoneScreen', home: 'src/onboarding/OnboardingFlow.tsx', proof: /initialiseReading\(/ },
+    { gone: 'src/knot/HistoryModal.tsx', name: 'HistoryModal', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
+    { gone: 'src/dev/EditionProof.tsx', name: 'EditionProof', home: 'App.tsx', proof: /<AppRuntime \/>/ },
+  ];
+
+  it('every retired surface is deleted, imported or rendered by no source file, and replaced by a live, tested home', () => {
+    const live = reachableFromApp();
+    const sources = [...walk(SRC), join(ROOT, 'App.tsx')];
+    for (const { gone, name, home, proof } of RETIRED) {
+      expect(existsSync(join(ROOT, gone)), gone).toBe(false);
+      // Code, not history: an old comment may still say where a page came from.
+      const used = new RegExp(`<${name}\\b|import[^;]*\\b${name}\\b|/${name}['"]|\\b${name}\\(`);
+      for (const f of sources) expect(codeOf(f), `${toRepoPath(f)} still uses ${name}`).not.toMatch(used);
+      expect(live.has(home), `${home} is not live`).toBe(true);
+      expect(read(home), `${home} lost the replacement for ${name}`).toMatch(proof);
+    }
+  });
+
+  it('the first-run draft carries only what first run asks for', () => {
+    const types = read('src/onboarding/types.ts');
+    expect(types).not.toMatch(/\b(anchor|anchorValidated|place|nudgeHour|provider|apiKey|partnerName)\s*:/);
+    for (const field of ['book', 'chapter', 'nextBook']) expect(types).toMatch(new RegExp(`\\b${field}:`));
+  });
+
+  it('no source file outside src/memory calls the retired Leitner grader', () => {
+    for (const f of walk(SRC)) {
+      const path = toRepoPath(f);
+      if (path.startsWith('src/memory/')) continue;
+      expect(codeOf(f), path).not.toMatch(/memory\.grade\(|\.due\(\s*today|from ['"][./]*memory\/leitner['"][^\n]*reschedule/);
+    }
   });
 });
