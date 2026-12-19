@@ -79,11 +79,13 @@ re-find by symbol.
   It gets one commit per slice and one PR at S09. `main` never holds a half-removed lab. The
   interface-audit session's font/token step may land on `main` in parallel; its only overlap
   is `App.tsx` (S05/S08). Whichever lands second rebases.
-- **Authorization gate.** Commit, push, PR, merge and tag each need the owner's explicit
-  OK (AGENTS.md). Plan approval alone doesn't grant them. S00 records whatever the owner grants.
-- **Who builds (owner, 2026-12-20).** All Thread builds run from the orchestrator session
-  (worktree `thread-visual`), not the planning session. The planning session commits and pushes
-  the plan docs on `docs/match-the-mockup`, hands over the branch and commit, and stops.
+- **Authorization.** This plan is approved and queued, so the owner's standing authority in
+  `AGENTS.md` → Orchestration covers commit, push, PR, merge and tag (2026-12-20). Merge with
+  `gh pr merge --match-head-commit <verified sha>`.
+- **Who builds (owner, 2026-12-20).** All Thread builds run from the orchestrator: the session on
+  the `Orchestrator:` line of the Build queue issue (#84), not the planning session. The planning
+  session commits and pushes the plan docs on `docs/match-the-mockup`, hands over the branch and
+  commit, and stops. The orchestrator keeps the issue's `Now:` line on the current slice.
   - The orchestrator runs S00–S09: one fresh worker per slice from this file, using the
     `Worker` named for each slice. It also owns the PR, the merge and the v0.14.0 tag.
   - Merge order agreed: v0.13.2 (fidelity stage A) merges first, then this removal, then fidelity
@@ -93,7 +95,7 @@ re-find by symbol.
     report). S06 changes only what its Files list names. Fidelity F8 moves "Suggested batch size" from the Memory
     tab into Settings after this merges, so S07 leaves it where it is.
   - A product question this plan doesn't settle goes to the owner.
-  - The owner's authorization still governs commit, push, PR, merge and tag.
+  - Standing authority (`AGENTS.md` → Orchestration) covers commit, push, PR, merge and tag.
 - **No migration.** Every retired table (`exp_phases`, `decisions`, `probes`, `srbai`,
   `reports`, `bandit`, `profile`, `cue`, `partner`, …) and every `days` column stays in
   `src/log/schema.ts`, `src/backup/dump.ts` and `src/reset/index.ts`, unchanged. If a slice seems to need a
@@ -173,7 +175,16 @@ Demo: `git log --oneline -3` shows the plan commit on top of v0.13.2, and the ga
 - Files touched by the F1 font sweep must keep `tokens.font.*` families with weights defined in `app.json`
   (`test/fonts.test.ts`). The new Settings pages use F2's controls (`src/ui/controls.tsx`, `LineIcon`).
 - Re-find every symbol S01–S08 cite. If one moved, fix this file in the same commit.
-- Record the owner's authorization scope under Standing decisions.
+- **Keep main's agent-neutral orchestration (PR #85).** When bringing the plan commit onto the branch:
+  - Don't let it overwrite `.agents/skills/README.md` or `.agents/skills/plan/references/complex-plans.md`
+    with Claude-only `.claude/agents/` wording. Name workers neutrally: a fresh context per slice,
+    a subagent if the tool has one (Claude subagents, Codex subagents, Antigravity `invoke_subagent`).
+    Keep main's Antigravity mentions.
+  - In `.agents/skills/plan/SKILL.md` (line 51 of this plan's copy), replace "Plan approval does not
+    authorize commit, push, PR, merge or tag; list each as a gate." with "For queued plans, standing
+    authority covers commit, push, PR, merge and tag once the plan is approved and queued
+    (`AGENTS.md` → Orchestration); record only exceptions or unresolved product gates."
+  - The gate and `node scripts/catch-me-up.mjs` stay clean (no doc drift).
 - Rollback: delete the branch.
 
 ## S01 — Reader picks a sitting length
@@ -560,4 +571,4 @@ Depends: all. Worker: inline.
   Record each result in `PROGRESS.md`. A failed or unrunnable item stops the run before the tag.
 - `checks.json`: the `auto` checks are green in the gate. The `you` items wait for the owner's answers in `plan.html` Try it.
 - Final audit (C4): an independent read-only review of `git diff main...feat/match-the-mockup` against `plan.html` + this file. Fix HIGH and MEDIUM.
-- Redraw `plan.html` How it works as built. Open the PR (per the authorization gate) and wait for green CI. Tell the orchestrator session it is ready; it sequences the merge and the v0.14.0 tag. Then write `OUTCOME.md`.
+- Redraw `plan.html` How it works as built. Open the PR and wait for green CI. Merge it at the verified head and tag v0.14.0 under standing authority, then update the Build queue issue. Then write `OUTCOME.md`.
