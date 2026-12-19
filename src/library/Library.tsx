@@ -622,9 +622,9 @@ const styles = StyleSheet.create({
   },
   pageTitle: {
     flexShrink: 1,
-    fontFamily: tokens.font.display,
+    fontFamily: tokens.font.scriptureDisplay,
     fontSize: 30,
-    fontWeight: '700',
+    fontWeight: '500',
     color: tokens.color.ink,
   },
   icons: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
@@ -643,7 +643,7 @@ const styles = StyleSheet.create({
     color: tokens.color.ink60,
     paddingBottom: tokens.space[2],
   },
-  tabSelected: { color: tokens.color.thread, fontWeight: '700' },
+  tabSelected: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '700' },
   underline: { height: 2, backgroundColor: 'transparent' },
   underlineSelected: { backgroundColor: tokens.color.thread },
   footer: { marginTop: tokens.space[2] },
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
   viewTop: { flexDirection: 'row', gap: tokens.space[4], alignItems: 'center', paddingTop: tokens.space[2] },
   viewTitle: { flex: 1, gap: tokens.space[1] },
   bookName: {
-    fontFamily: tokens.font.scripture,
+    fontFamily: tokens.font.scriptureDisplay,
     fontWeight: '500',
     fontSize: 30,
     lineHeight: 34,
@@ -679,6 +679,6 @@ const styles = StyleSheet.create({
   },
   cellCurrent: { borderColor: tokens.color.thread, backgroundColor: tokens.color.thread },
   cellText: { fontFamily: tokens.font.display, fontSize: 15, color: tokens.color.ink },
-  cellTextCurrent: { color: tokens.color.paper, fontWeight: '700' },
+  cellTextCurrent: { fontFamily: tokens.font.display, color: tokens.color.paper, fontWeight: '700' },
   search: { gap: tokens.space[2], paddingBottom: tokens.space[8] },
 });

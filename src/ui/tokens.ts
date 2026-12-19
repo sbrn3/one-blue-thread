@@ -65,14 +65,15 @@ export const tokens = {
     '#8E2F4A', // cochineal
   ],
   font: {
-    display: 'Schibsted Grotesk', // the app's voice (400–900)
-    scripture: 'Newsreader', // the text's voice — a different register
-    mono: 'JetBrains Mono', // data, timestamps, reports
-    // The italics are separate files. On Android a custom family never gets an
-    // italic from the style prop, so those lines fell back to a system face.
-    // Use these families instead of an italic style (test/fonts.test.ts).
-    displayItalic: 'SchibstedGrotesk-Italic',
-    scriptureItalic: 'Newsreader-Italic',
+    // Static instances registered per weight and style by the expo-font
+    // plugin in app.json (cut by scripts/fonts/instance.py). Android picks the
+    // file from fontWeight / fontStyle, and anything not defined there falls
+    // back to Roboto, so pair each family only with these
+    // (test/fonts.test.ts checks every style in src):
+    display: 'Schibsted Grotesk', // the app's voice: 400 500 600 700 800; italic 400 700
+    scripture: 'Newsreader', // the text's voice, text optical size: 400 500 600; italic 400 500
+    scriptureDisplay: 'Newsreader Display', // large titles, display optical size: 400 500 600; italic 400 500
+    mono: 'JetBrains Mono', // data, timestamps, reports: 400 500 700
   },
   // Erasing everything is a hold too, but a longer one: the seal is a daily
   // gesture, and muscle memory from it must not carry into an irreversible

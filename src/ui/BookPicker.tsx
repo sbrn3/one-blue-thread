@@ -226,6 +226,6 @@ const styles = StyleSheet.create({
   },
   cellSelected: { borderColor: tokens.color.thread, backgroundColor: tokens.color.thread },
   cellText: { fontFamily: tokens.font.display, fontSize: 15, color: tokens.color.ink },
-  cellTextSelected: { color: tokens.color.paper, fontWeight: '700' },
+  cellTextSelected: { fontFamily: tokens.font.display, color: tokens.color.paper, fontWeight: '700' },
   pressed: { opacity: 0.7 },
 });

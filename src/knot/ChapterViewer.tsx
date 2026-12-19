@@ -397,7 +397,7 @@ const styles = StyleSheet.create({
   picker: { flex: 1, padding: 24 },
   title: {
     fontFamily: tokens.font.display,
-    fontWeight: '900',
+    fontWeight: '800',
     fontSize: 28,
     color: tokens.color.ink,
     paddingHorizontal: 32,

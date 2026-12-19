@@ -148,7 +148,8 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: 'row', alignItems: 'center' },
   textSize: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 24,
     lineHeight: 28,
   },
@@ -165,13 +166,14 @@ const styles = StyleSheet.create({
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[2], flexShrink: 1 },
   title: {
     flexShrink: 1,
-    fontFamily: tokens.font.scripture,
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
     fontSize: 58,
     lineHeight: 64,
     letterSpacing: -1.5,
   },
   titleLong: { fontSize: 40, lineHeight: 46, letterSpacing: -1 },
-  titleName: { fontFamily: tokens.font.scriptureItalic },
+  titleName: { fontFamily: tokens.font.scriptureDisplay, fontWeight: '500', fontStyle: 'italic' },
   translationRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
   translation: {
     fontFamily: tokens.font.display,

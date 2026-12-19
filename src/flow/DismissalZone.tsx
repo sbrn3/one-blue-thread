@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
   contentsBlock: { alignSelf: 'stretch', gap: tokens.space[2] },
   bookName: {
     fontFamily: tokens.font.display,
-    fontWeight: '900',
+    fontWeight: '800',
     fontSize: 34,
     lineHeight: 38,
   },
@@ -422,7 +422,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   close: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 20,
   },
 });

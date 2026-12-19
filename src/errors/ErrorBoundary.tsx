@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: tokens.font.display,
-    fontWeight: '900',
+    fontWeight: '800',
     fontSize: 20,
     color: tokens.color.ink,
   },

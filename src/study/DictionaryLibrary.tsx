@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
   },
   control: { minWidth: 56, minHeight: 48, justifyContent: 'center' },
   link: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '700' },
-  title: { flex: 1, textAlign: 'center', fontFamily: tokens.font.display, fontWeight: '900', fontSize: 19, color: tokens.color.ink },
+  title: { flex: 1, textAlign: 'center', fontFamily: tokens.font.display, fontWeight: '800', fontSize: 19, color: tokens.color.ink },
   flex: { flex: 1 },
   sheetBody: { flex: 1, paddingHorizontal: 20 },
   input: {
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
   resultTitle: { fontFamily: tokens.font.display, fontSize: 16, color: tokens.color.ink },
   content: { paddingVertical: 24, gap: 16 },
   resource: { gap: 10, borderBottomWidth: 1, borderColor: tokens.color.ink15, paddingBottom: 18 },
-  subhead: { fontFamily: tokens.font.display, fontSize: 22, fontWeight: '900', color: tokens.color.ink },
+  subhead: { fontFamily: tokens.font.display, fontSize: 22, fontWeight: '800', color: tokens.color.ink },
   body: { fontFamily: tokens.font.display, fontSize: 15, lineHeight: 23, color: tokens.color.ink },
   attribution: { fontFamily: tokens.font.mono, fontSize: 10, lineHeight: 16, color: tokens.color.ink40, marginTop: 16 },
 });

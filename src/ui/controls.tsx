@@ -390,6 +390,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   chipLabelSelected: {
+    fontFamily: tokens.font.display,
     color: tokens.color.paper,
     fontWeight: '700',
   },
@@ -499,7 +500,7 @@ const variantStyles: Record<ActionVariant, { base: ViewStyle; pressed: ViewStyle
   link: {
     base: { backgroundColor: 'transparent', paddingHorizontal: tokens.space[2] },
     pressed: { opacity: 0.7 },
-    label: { color: tokens.color.ink40, textDecorationLine: 'underline', fontWeight: '600' },
+    label: { fontFamily: tokens.font.display, color: tokens.color.ink40, textDecorationLine: 'underline', fontWeight: '600' },
   },
   // The memory review's call to action: a cream fill on the review ground.
   reversed: {

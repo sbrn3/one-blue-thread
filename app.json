@@ -36,6 +36,159 @@
           "resizeMode": "contain",
           "backgroundColor": "#F4F1E9"
         }
+      ],
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Schibsted Grotesk",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/static/SchibstedGrotesk-Regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/SchibstedGrotesk-Medium.ttf",
+                    "weight": 500,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/SchibstedGrotesk-SemiBold.ttf",
+                    "weight": 600,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/SchibstedGrotesk-Bold.ttf",
+                    "weight": 700,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/SchibstedGrotesk-ExtraBold.ttf",
+                    "weight": 800,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/SchibstedGrotesk-Italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/static/SchibstedGrotesk-BoldItalic.ttf",
+                    "weight": 700,
+                    "style": "italic"
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Newsreader",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/static/Newsreader-Regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/Newsreader-Medium.ttf",
+                    "weight": 500,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/Newsreader-SemiBold.ttf",
+                    "weight": 600,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/Newsreader-Italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/static/Newsreader-MediumItalic.ttf",
+                    "weight": 500,
+                    "style": "italic"
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Newsreader Display",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/static/NewsreaderDisplay-Regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/NewsreaderDisplay-Medium.ttf",
+                    "weight": 500,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/NewsreaderDisplay-SemiBold.ttf",
+                    "weight": 600,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/NewsreaderDisplay-Italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/static/NewsreaderDisplay-MediumItalic.ttf",
+                    "weight": 500,
+                    "style": "italic"
+                  }
+                ]
+              },
+              {
+                "fontFamily": "JetBrains Mono",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/static/JetBrainsMono-Regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/JetBrainsMono-Medium.ttf",
+                    "weight": 500,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/static/JetBrainsMono-Bold.ttf",
+                    "weight": 700,
+                    "style": "normal"
+                  }
+                ]
+              }
+            ]
+          },
+          "ios": {
+            "fonts": [
+              "./assets/fonts/static/SchibstedGrotesk-Regular.ttf",
+              "./assets/fonts/static/SchibstedGrotesk-Medium.ttf",
+              "./assets/fonts/static/SchibstedGrotesk-SemiBold.ttf",
+              "./assets/fonts/static/SchibstedGrotesk-Bold.ttf",
+              "./assets/fonts/static/SchibstedGrotesk-ExtraBold.ttf",
+              "./assets/fonts/static/SchibstedGrotesk-Italic.ttf",
+              "./assets/fonts/static/SchibstedGrotesk-BoldItalic.ttf",
+              "./assets/fonts/static/Newsreader-Regular.ttf",
+              "./assets/fonts/static/Newsreader-Medium.ttf",
+              "./assets/fonts/static/Newsreader-SemiBold.ttf",
+              "./assets/fonts/static/Newsreader-Italic.ttf",
+              "./assets/fonts/static/Newsreader-MediumItalic.ttf",
+              "./assets/fonts/static/NewsreaderDisplay-Regular.ttf",
+              "./assets/fonts/static/NewsreaderDisplay-Medium.ttf",
+              "./assets/fonts/static/NewsreaderDisplay-SemiBold.ttf",
+              "./assets/fonts/static/NewsreaderDisplay-Italic.ttf",
+              "./assets/fonts/static/NewsreaderDisplay-MediumItalic.ttf",
+              "./assets/fonts/static/JetBrainsMono-Regular.ttf",
+              "./assets/fonts/static/JetBrainsMono-Medium.ttf",
+              "./assets/fonts/static/JetBrainsMono-Bold.ttf"
+            ]
+          }
+        }
       ]
     ]
   }

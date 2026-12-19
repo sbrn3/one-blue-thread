@@ -898,8 +898,8 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    fontFamily: tokens.font.display,
-    fontWeight: '700',
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
     fontSize: 22,
     color: tokens.color.ink,
   },
@@ -927,11 +927,11 @@ const styles = StyleSheet.create({
     lineHeight: 36,
     color: tokens.color.reversed,
   },
-  heroCount: { fontFamily: tokens.font.scriptureItalic, color: tokens.color.foil },
+  heroCount: { fontFamily: tokens.font.scripture, fontStyle: 'italic', color: tokens.color.foil },
   heroNote: { fontFamily: tokens.font.display, fontSize: 15, lineHeight: 22, color: tokens.color.reversed },
   counts: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[4] },
   count: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.reviewMuted },
-  countNumber: { fontWeight: '700', color: tokens.color.reversed },
+  countNumber: { fontFamily: tokens.font.display, fontWeight: '700', color: tokens.color.reversed },
   section: {
     fontFamily: tokens.font.scripture,
     fontSize: 22,
@@ -1001,7 +1001,8 @@ const styles = StyleSheet.create({
     color: tokens.color.ink60,
   },
   passageText: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 18,
     lineHeight: 27,
     color: tokens.color.ink,
@@ -1013,7 +1014,7 @@ const styles = StyleSheet.create({
     textDecorationColor: tokens.color.thread,
   },
   preview: { gap: tokens.space[3], paddingTop: tokens.space[3] },
-  previewRef: { fontFamily: tokens.font.scriptureItalic, fontSize: 22, color: tokens.color.thread },
+  previewRef: { fontFamily: tokens.font.scripture, fontStyle: 'italic', fontSize: 22, color: tokens.color.thread },
   attribution: {
     fontFamily: tokens.font.mono,
     fontSize: 10,

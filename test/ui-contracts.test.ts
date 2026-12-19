@@ -529,7 +529,7 @@ describe('edition checkpoint (interface-audit S04)', () => {
     const app = read('App.tsx');
     expect(app).not.toMatch(/EDITION_PROOF|EditionProof|src\/dev|require\('\.\/src/);
     expect(app).toMatch(/<ErrorBoundary>\s*<AppRuntime \/>\s*<\/ErrorBoundary>/);
-    expect(app).toMatch(/useFonts\(/);
+    expect(app).not.toMatch(/useFonts\(/); // the faces are native (app.json), test/fonts.test.ts
     expect(app).toMatch(/<GestureHandlerRootView/);
     expect(app).toMatch(/<SafeAreaProvider/);
     expect(app).toMatch(/<ErrorBoundary>/);

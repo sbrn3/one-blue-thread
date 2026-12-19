@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     minWidth: 22,
     fontFamily: tokens.font.mono,
-    fontWeight: '600',
+    fontWeight: '700',
     fontSize: 12,
     lineHeight: 22,
     color: tokens.color.ink40,

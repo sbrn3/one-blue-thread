@@ -110,6 +110,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   labelSelected: {
+    fontFamily: tokens.font.scripture,
     color: tokens.color.thread,
     fontWeight: '600',
   },

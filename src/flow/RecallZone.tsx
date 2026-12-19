@@ -389,7 +389,8 @@ const styles = StyleSheet.create({
   },
   idle: { justifyContent: 'center', gap: tokens.space[3], paddingVertical: tokens.space[6] },
   idleTitle: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 28,
     lineHeight: 34,
     color: tokens.color.foil,

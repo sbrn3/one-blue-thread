@@ -97,6 +97,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
-  verdictPass: { color: tokens.color.thread, fontWeight: '500' },
+  verdictPass: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '500' },
   verdictFail: { color: tokens.color.madder },
 });

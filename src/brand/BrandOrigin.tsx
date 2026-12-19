@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
   },
   reference: {
     fontFamily: tokens.font.mono,
-    fontWeight: '600',
+    fontWeight: '700',
     fontSize: 11,
     letterSpacing: 1.2,
     textTransform: 'uppercase',

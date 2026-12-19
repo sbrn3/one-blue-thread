@@ -267,7 +267,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   echo: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 16,
     lineHeight: 22,
     marginTop: tokens.space[2],
@@ -284,7 +285,8 @@ const styles = StyleSheet.create({
     zIndex: 50,
   },
   runningText: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 17,
     lineHeight: 24,
   },

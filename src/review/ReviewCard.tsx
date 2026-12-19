@@ -339,7 +339,9 @@ const styles = StyleSheet.create({
   mark: { width: 'auto', alignSelf: 'stretch', marginHorizontal: -tokens.reading.gutter, marginBottom: tokens.space[8] },
   markLong: { width: 140, alignSelf: 'center', marginBottom: tokens.space[4] },
   reference: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    fontStyle: 'italic',
     fontSize: 28,
     lineHeight: 34,
     color: tokens.color.foil,
@@ -383,7 +385,7 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
     textDecorationColor: tokens.color.foil,
   },
-  countNumber: { fontWeight: '700', color: tokens.color.reversed },
+  countNumber: { fontFamily: tokens.font.display, fontWeight: '700', color: tokens.color.reversed },
   error: {
     fontFamily: tokens.font.display,
     fontWeight: '600',

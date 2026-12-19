@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
     outlineOffset: 2,
   },
   title: {
-    fontFamily: tokens.font.scripture,
+    fontFamily: tokens.font.scriptureDisplay,
     fontWeight: '500',
     fontSize: 22,
     lineHeight: 26,
@@ -223,6 +223,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   detail: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.ink60 },
-  current: { color: tokens.color.thread, fontWeight: '600' },
+  current: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '600' },
   resumeLink: { alignSelf: 'flex-start' },
 });
