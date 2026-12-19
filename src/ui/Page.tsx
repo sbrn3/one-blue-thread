@@ -12,8 +12,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
 import { IconButton } from './controls';
+import { LineIcon } from './LineIcon';
 import { ReaderPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
@@ -60,8 +60,6 @@ export function useFocusReturn() {
   return { opener, returnFocus: () => focusOn(opener) };
 }
 
-const BACK = 'm15 5-7 7 7 7';
-
 interface PageHeaderProps {
   title: string;
   /** Shows a Back target that closes the current layer. */
@@ -82,9 +80,7 @@ export function PageHeader({ title, onBack, backLabel = 'Back', right, titleRef,
     <View style={styles.header}>
       {onBack ? (
         <IconButton accessibilityLabel={backLabel} onPress={onBack}>
-          <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-            <Path d={BACK} stroke={ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
+          <LineIcon name="back" color={ink} />
         </IconButton>
       ) : (
         <View style={styles.headerSpacer} />

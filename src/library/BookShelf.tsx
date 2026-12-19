@@ -152,6 +152,7 @@ function Row({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (id:
   return (
     <View>
       <RuledRow
+        icon="read"
         title={book.name}
         detail={book.resume ?? (book.finished ? `${book.detail}, finished` : book.detail)}
         onPress={() => onOpenBook(book.id)}

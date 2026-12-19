@@ -1,6 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { reviewFaces } from '../memory/memory';
 import { intervalLabel, type ReviewChoices } from '../memory/reviewPolicy';
 import type { EarlyReceipt, ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/reviewStore';
@@ -9,6 +8,7 @@ import { ReviewCard, type ReviewFace } from '../review/ReviewCard';
 import { resolveRange, UNLABELLED_SOURCE, type TextProvider } from '../text';
 import { bookName } from '../text/canon';
 import { ActionButton, IconButton } from '../ui/controls';
+import { LineIcon } from '../ui/LineIcon';
 import { Page, PageHeader } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 
@@ -27,7 +27,6 @@ interface RecallZoneProps {
 }
 
 const CREDIT: Record<string, string> = { WEB: 'World English Bible', NIV: 'New International Version', ESV: 'English Standard Version' };
-const UNDO = 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11';
 
 type Loaded =
   | { key: string; status: 'loading' }
@@ -258,13 +257,11 @@ export function RecallZone({ store, text, onExit }: RecallZoneProps) {
         right={
           <View style={styles.headerActions}>
             <IconButton accessibilityLabel="Undo last action" onPress={undo} disabled={!snap.undo || pending}>
-              <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-                <Path d={UNDO} stroke={tokens.color.reversed} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-              </Svg>
+              <LineIcon name="undo" color={tokens.color.reversed} />
             </IconButton>
             {current ? (
               <IconButton accessibilityLabel="More card actions" onPress={() => setMore((m) => !m)} selected={more}>
-                <Text style={styles.moreGlyph}>⋯</Text>
+                <LineIcon name="more" color={tokens.color.reversed} />
               </IconButton>
             ) : null}
           </View>
@@ -379,7 +376,6 @@ function IdleState({ snap, now }: { snap: ReviewSnapshot; now: number }) {
 
 const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center' },
-  moreGlyph: { fontFamily: tokens.font.display, fontSize: 22, color: tokens.color.reversed },
   moreRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -219,7 +219,7 @@ export function MemoryHome({
             <Text style={styles.countNumber}>{snapshot.counts.review}</Text> Review
           </Text>
         </View>
-        <ActionButton ref={reviewRef} label={resume ? 'Resume review' : 'Review now'} variant="reversed" onPress={onReview} />
+        <ActionButton ref={reviewRef} label={resume ? 'Resume review' : 'Review now'} variant="reversed" arrow onPress={onReview} />
       </>
     );
   } else if (snapshot.status === 'empty') {
@@ -227,7 +227,7 @@ export function MemoryHome({
       <>
         <Text style={styles.heroTitle}>Your first card</Text>
         <Text style={styles.heroNote}>Choose a verse in Read, or add a passage here.</Text>
-        <ActionButton label="Choose a passage" variant="reversed" onPress={onAdd} />
+        <ActionButton label="Choose a passage" variant="reversed" arrow onPress={onAdd} />
       </>
     );
   } else if (snapshot.status === 'waiting' && snapshot.waitingUntil !== null) {
@@ -237,7 +237,7 @@ export function MemoryHome({
         <Text style={styles.heroNote} accessibilityLiveRegion="polite">
           The next card returns in {intervalLabel(snapshot.waitingUntil - now)}.
         </Text>
-        {onReviewEarly ? <ActionButton label="Review it early" variant="reversed" onPress={onReviewEarly} /> : null}
+        {onReviewEarly ? <ActionButton label="Review it early" variant="reversed" arrow onPress={onReviewEarly} /> : null}
       </>
     );
   } else {
@@ -251,6 +251,7 @@ export function MemoryHome({
           <ActionButton
             label={`See ${snapshot.counts.buried} buried until tomorrow`}
             variant="reversed"
+            arrow
             onPress={onBuried}
           />
         ) : null}
@@ -274,9 +275,9 @@ export function MemoryHome({
       <Text style={styles.section} accessibilityRole="header">
         Your passages
       </Text>
-      <RuledRow title="Browse cards" detail={`${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`} onPress={onBrowse} disabled={!ready} />
-      <RuledRow title="Saved for later" detail={`${laterCount} waiting`} onPress={onLater} disabled={!ready} />
-      <RuledRow title="Add a passage" detail="Choose a book and verses" onPress={onAdd} disabled={!ready} />
+      <RuledRow icon="memory" title="Browse cards" detail={`${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`} onPress={onBrowse} disabled={!ready} />
+      <RuledRow icon="save" title="Saved for later" detail={`${laterCount} waiting`} onPress={onLater} disabled={!ready} />
+      <RuledRow icon="plus" title="Add a passage" detail="Choose a book and verses" onPress={onAdd} disabled={!ready} />
 
       <View style={styles.capRow}>
         <View style={styles.capCopy}>

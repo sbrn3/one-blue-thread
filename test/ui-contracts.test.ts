@@ -289,6 +289,14 @@ describe('edition primitives (interface-audit S02)', () => {
     expect(controls).not.toMatch(/\bheight:\s*\d/);
   });
 
+  it('buttons and chips are small-radius rectangles, not pills (edition-fidelity F2)', () => {
+    const controls = ui('controls.tsx').split('StyleSheet.create(')[1] ?? '';
+    const block = (name: string) => controls.match(new RegExp(`\\n  ${name}: \\{[^}]*\\}`))?.[0] ?? '';
+    expect(block('actionBase')).toMatch(/borderRadius: tokens\.radius\.control/);
+    expect(block('chip')).toMatch(/borderRadius: tokens\.radius\.control/);
+    expect(ui('LineIcon.tsx')).toMatch(/LINE_STROKE = 1\.65/);
+  });
+
   it('every pressable control keeps the 44 pt floor and shows focus', () => {
     const controls = ui('controls.tsx');
     const pressables = controls.match(/<Pressable[\s>]/g) ?? [];

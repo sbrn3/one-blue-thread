@@ -154,6 +154,7 @@ function RevealControl({ onReveal, pending }: { onReveal: () => void; pending: b
           key="reveal"
           label="Show answer"
           variant="reversed"
+          arrow
           onPress={onReveal}
           disabled={pending}
           busy={pending}

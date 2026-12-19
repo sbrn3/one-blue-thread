@@ -1,6 +1,5 @@
 import { type MutableRefObject, type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
 import { ReadingHistory } from './ReadingHistory';
@@ -15,6 +14,7 @@ import type { TextProvider } from '../text/provider';
 import { BookCover } from '../ui/art/Binding';
 import { ActionButton, IconButton, LabelledField, RuledRow } from '../ui/controls';
 import { FeedbackState } from '../ui/FeedbackState';
+import { LineIcon } from '../ui/LineIcon';
 import { Page, PageHeader } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 import { BookShelf, type ShelfBook } from './BookShelf';
@@ -221,21 +221,6 @@ function chapterTitle(id: string): string {
 
 // ── The Library's home: Books, Headnotes and Saved ───────────────────────
 
-const ICON = {
-  search: 'm20 20-4.5-4.5',
-  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
-  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-};
-
-function Glyph({ d, circle = false }: { d: string; circle?: boolean }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      {circle ? <Circle cx={10.5} cy={10.5} r={6.5} stroke={tokens.color.ink} strokeWidth={2} /> : null}
-      <Path d={d} stroke={tokens.color.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
 function LibraryHome(p: PageProps) {
   const { db, tab, setTab, top, titleRef } = p;
   // Lists mount on their first visit and then stay, each keeping its own offset.
@@ -256,11 +241,11 @@ function LibraryHome(p: PageProps) {
         </Text>
         <View style={styles.icons}>
           <IconButton accessibilityLabel="Search library" onPress={() => p.onPush({ key: 'search' })}>
-            <Glyph d={ICON.search} circle />
+            <LineIcon name="search" color={tokens.color.ink} />
           </IconButton>
           {tab === 0 ? (
             <IconButton accessibilityLabel={p.layout === 'covers' ? 'Show list' : 'Show covers'} onPress={p.toggleLayout}>
-              <Glyph d={p.layout === 'covers' ? ICON.list : ICON.grid} />
+              <LineIcon name={p.layout === 'covers' ? 'list' : 'grid'} color={tokens.color.ink} />
             </IconButton>
           ) : null}
         </View>
@@ -351,9 +336,9 @@ function Shelf(p: PageProps) {
         onResume={p.onResume}
         footer={
           <View style={styles.footer}>
-            <RuledRow title="Find a book or passage" detail="By name or a reference like Mark 4:39" onPress={() => p.onPush({ key: 'search' })} />
-            <RuledRow title="Reading history" detail="Every sealed reading" onPress={() => p.onPush({ key: 'history' })} />
-            <RuledRow title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
+            <RuledRow icon="search" title="Find a book or passage" detail="By name or a reference like Mark 4:39" onPress={() => p.onPush({ key: 'search' })} />
+            <RuledRow icon="calendar" title="Reading history" detail="Every sealed reading" onPress={() => p.onPush({ key: 'history' })} />
+            <RuledRow icon="read" title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
           </View>
         }
       />
@@ -466,10 +451,10 @@ function snippet(e: LibraryEntry): string {
 
 function EntryRow({ entry, onOpen }: { entry: LibraryEntry; onOpen: (e: LibraryEntry) => void }) {
   const label = entryLabel(entry);
-  if (entry.kind === 'bookmark') return <RuledRow title={label} detail={snippet(entry)} onPress={() => onOpen(entry)} />;
+  if (entry.kind === 'bookmark') return <RuledRow icon="save" title={label} detail={snippet(entry)} onPress={() => onOpen(entry)} />;
   const words = entry.text ?? '';
   const title = words.length > 89 ? `${words.slice(0, 89).trimEnd()}…` : words;
-  return <RuledRow title={title} detail={entry.kind === 'note' ? `${label} · note` : label} onPress={() => onOpen(entry)} />;
+  return <RuledRow icon="pen" title={title} detail={entry.kind === 'note' ? `${label} · note` : label} onPress={() => onOpen(entry)} />;
 }
 
 // ── A book ───────────────────────────────────────────────────────────────
@@ -508,7 +493,7 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
           );
         })}
       </View>
-      <RuledRow title={`About ${bookName(book)}`} detail="Introductions from the Tyndale study notes" onPress={() => p.onPush({ key: 'intro', id: book })} />
+      <RuledRow icon="info" title={`About ${bookName(book)}`} detail="Introductions from the Tyndale study notes" onPress={() => p.onPush({ key: 'intro', id: book })} />
       <BookReadings
         db={db}
         book={book}
@@ -576,11 +561,12 @@ function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: num
         autoCorrect={false}
         returnKeyType="search"
       />
-      <RuledRow title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
+      <RuledRow icon="read" title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
       {refs.map((r) =>
         r.kind === 'book' ? (
           <RuledRow
             key={`book:${r.book}`}
+            icon="read"
             title={bookName(r.book)}
             detail={`${bundledChapterCount(r.book)} ${bundledChapterCount(r.book) === 1 ? 'chapter' : 'chapters'}`}
             onPress={() => p.onPush({ key: 'book', id: r.book })}
@@ -588,6 +574,7 @@ function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: num
         ) : (
           <RuledRow
             key={`ref:${r.book}:${r.chapter}:${r.verse ?? ''}`}
+            icon="read"
             title={referenceLabel(r)}
             detail={p.place && chapterIntent(r, p.place).kind === 'resume' ? 'Where you are reading' : 'Open the chapter'}
             onPress={() => p.openChapter(r)}
