@@ -52,3 +52,12 @@ merge, because it restyles screens that plan edits or deletes.
 - Sweep every `fontWeight` in `src` onto a defined weight of its family. Change no layout.
 - Done when: on the emulator, buttons and titles render in Schibsted or Newsreader (not Roboto), and the reader title
   and verse text match the mockup's weight.
+
+## Owner decisions (2026-12-20)
+
+There are no open decisions: the mockup is the spec, except where the owner has ruled otherwise.
+
+- **Thread rail:** removed (F7). The seal line stays across the page.
+- **Suggested batch size:** moves from the Memory tab to Settings (F7/F8).
+- **Outlines:** stay at 3:1 contrast or more (`edge`), not the mockup's 2.3:1 faint blue.
+- **Reading counts line** ("verses 1–6 · day 1 in Psalms"): stays, per match-the-mockup's decision that day and sitting counts always show.
