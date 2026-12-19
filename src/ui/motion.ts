@@ -4,8 +4,14 @@ import { motionMs, type MotionKey } from './motionTiming';
 
 export type EasingName = 'linear' | 'inOutCubic' | 'outCubic' | 'inCubic';
 
-/** The app's four easings. No spring and no bounce: see tokens.motion. */
+/**
+ * The app's four easings. No spring and no bounce: see tokens.motion.
+ * A worklet, because animation callbacks run on the UI thread and call it there
+ * (Cloth's beat). A plain function called from the UI thread throws and takes
+ * the whole React instance down: v0.13.0 went blank white on every seal.
+ */
 export function easing(name: EasingName) {
+  'worklet';
   switch (name) {
     case 'linear':
       return Easing.linear;
