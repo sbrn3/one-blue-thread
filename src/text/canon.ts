@@ -82,6 +82,19 @@ export function bookName(id: string): string {
   return CANON.find((b) => b.id === id)?.name ?? id;
 }
 
+/**
+ * The book's name before one chapter or verse: "Psalm 23", "Psalm 23:2". A
+ * single psalm is named in the singular; every other book keeps its name.
+ */
+export function chapterBookName(id: string): string {
+  return id === 'psalms' ? 'Psalm' : bookName(id);
+}
+
+/** "Psalm 23:2", "Psalm 23:1–3", "John 3:16": verses within one chapter. */
+export function verseReference(book: string, chapter: number, start: number, end: number = start): string {
+  return `${chapterBookName(book)} ${chapter}:${end > start ? `${start}–${end}` : start}`;
+}
+
 export function nextBook(id: string): Book | null {
   const i = CANON.findIndex((b) => b.id === id);
   return i >= 0 && i + 1 < CANON.length ? CANON[i + 1] : null;

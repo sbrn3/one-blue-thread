@@ -5,7 +5,7 @@ import type { Log } from '../log/log';
 import type { SqlDb } from '../log/db';
 import type { AppEvent } from '../log/types';
 import { daysBetweenInclusive, logicalDate } from '../log/time';
-import { bookName, CANON, nextBook } from '../text/canon';
+import { bookName, CANON, chapterBookName, nextBook } from '../text/canon';
 import { bundledChapterCount } from '../text';
 import type { ChapterSource, TextProvider } from '../text/provider';
 import { buildDailyPortion, type DailyPortion, type Sitting } from '../text/sittings';
@@ -107,7 +107,7 @@ function readingIdOf(book: string, chapter: number, sitting: number): string {
 }
 
 function labelOf(t: ReadingTarget): string {
-  return `${bookName(t.book)} ${t.chapter}`;
+  return `${chapterBookName(t.book)} ${t.chapter}`;
 }
 
 function isTarget(t: { book?: unknown; chapter?: unknown }): t is ReadingTarget {

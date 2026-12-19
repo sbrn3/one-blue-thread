@@ -1,4 +1,4 @@
-import { type MutableRefObject, type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
+import { type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
@@ -138,7 +138,7 @@ interface PageProps extends LibraryProps {
 function LibraryPage(p: PageProps) {
   const { frame, top, titleRef } = p;
   const titled = top ? titleRef : undefined;
-  const header = (title: string) => <PageHeader title={title} onBack={p.onBack} titleRef={titled} />;
+  const header = (title: string, right?: ReactNode) => <PageHeader title={title} onBack={p.onBack} titleRef={titled} right={right} />;
   const openChapter = (target: Place & { verse?: number | null }, replace = false) => {
     const intent = chapterIntent(target, p.place);
     if (intent.kind === 'resume') return p.onResume();
@@ -192,7 +192,15 @@ function LibraryPage(p: PageProps) {
       );
     case 'article':
       return (
-        <Page header={header(p.study.article(frame.id ?? '')?.title ?? 'Bible dictionary')} scroll={false}>
+        <Page
+          header={header(
+            'Bible dictionary',
+            <IconButton accessibilityLabel="Search the dictionary" onPress={() => p.onPush({ key: 'dictionary' })}>
+              <LineIcon name="search" color={tokens.color.ink} />
+            </IconButton>,
+          )}
+          scroll={false}
+        >
           <DictionaryArticle study={p.study} id={frame.id ?? ''} onOpenArticle={openArticle} />
         </Page>
       );

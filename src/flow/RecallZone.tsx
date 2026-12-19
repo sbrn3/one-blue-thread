@@ -6,7 +6,7 @@ import type { EarlyReceipt, ReviewOutcome, ReviewSnapshot, ReviewStore } from '.
 import { REVIEW_RATINGS, type ReviewRating } from '../memory/scheduler';
 import { ReviewCard, type ReviewFace } from '../review/ReviewCard';
 import { resolveRange, UNLABELLED_SOURCE, type TextProvider } from '../text';
-import { bookName } from '../text/canon';
+import { verseReference } from '../text/canon';
 import { ActionButton, IconButton } from '../ui/controls';
 import { LineIcon } from '../ui/LineIcon';
 import { Page, PageHeader } from '../ui/Page';
@@ -34,8 +34,7 @@ type Loaded =
   | { key: string; status: 'failed'; message: string };
 
 function reference(c: NonNullable<ReviewSnapshot['current']>): string {
-  const range = c.verseStart === c.verseEnd ? `${c.verseStart}` : `${c.verseStart}–${c.verseEnd}`;
-  return `${bookName(c.book)} ${c.chapter}:${range}`;
+  return verseReference(c.book, c.chapter, c.verseStart, c.verseEnd);
 }
 
 /** Plain words for a refusal; null when the screen simply re-reads the queue. */

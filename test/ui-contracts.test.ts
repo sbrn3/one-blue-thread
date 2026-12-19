@@ -866,6 +866,23 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(sheet).not.toMatch(/useReducedMotion/);
   });
 
+  it('Study notes and the dictionary are full pages in the sheet’s own stack, and the sheet names the verse as the reader does (edition-fidelity F4)', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    // The sheet offers Study notes as a row; the notes no longer list inside it.
+    expect(sheet).toMatch(/title="Study notes"[^>]*onPress=\{\(\) => push\(\{ kind: 'study' \}\)\}/);
+    expect(sheet).toMatch(/title="Later"/);
+    expect(sheet).toMatch(/label="Look up a word"/);
+    expect(sheet).toMatch(/push\(\{ kind: 'search' \}\)/);
+    // Every page but the verse and its Add to Memory preview fills the window, in the same Modal.
+    expect(sheet.match(/<Modal[\s>]/g)).toHaveLength(1);
+    expect(sheet).toMatch(/const onSheet = page\.kind === 'verse' \|\| page\.kind === 'memory';/);
+    expect(sheet).toMatch(/<Page\b[^>]*tone="reader"/);
+    // "Psalm 23:2" comes from the canon helper, not from bookName.
+    expect(sheet).toMatch(/const reference = verse \? verseReference\(/);
+    expect(sheet).not.toMatch(/\$\{bookName\(verse\.book\)\} \$\{verse\.chapter\}/);
+    expect(sheet).not.toMatch(/\{resource\.title\}\s*<\/Text>/);
+  });
+
   it('the writing sheet asks before Close, the backdrop or Android Back loses a draft', () => {
     const sheet = read('src/flow/HeadnoteSheet.tsx');
     expect(sheet).toMatch(/if \(!dirty\) return onClose\(\);/);

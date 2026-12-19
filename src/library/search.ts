@@ -2,7 +2,7 @@ import { getHeadnote } from '../headnote';
 import type { HistoryEntry } from '../knot/history';
 import type { SqlDb } from '../log/db';
 import { bundledChapterCount, bundledPassage } from '../text';
-import { bookName, CANON, nextBook } from '../text/canon';
+import { bookName, CANON, chapterBookName, nextBook, verseReference } from '../text/canon';
 import { headnoteRange } from '../headnote';
 import { listEntries, type EntryCursor, type LibraryEntry } from './entries';
 
@@ -95,9 +95,8 @@ export function findReferences(query: string): ReferenceResult[] {
 /** "Psalm 23:1–3", "John 3", "Psalms": a single psalm is named in the singular. */
 export function referenceLabel(r: { book: string; chapter?: number | null; verse?: number | null; verseEnd?: number | null }): string {
   if (r.chapter == null) return bookName(r.book);
-  const name = r.book === 'psalms' ? 'Psalm' : bookName(r.book);
-  if (r.verse == null) return `${name} ${r.chapter}`;
-  return `${name} ${r.chapter}:${r.verse}${r.verseEnd != null && r.verseEnd > r.verse ? `–${r.verseEnd}` : ''}`;
+  if (r.verse == null) return `${chapterBookName(r.book)} ${r.chapter}`;
+  return verseReference(r.book, r.chapter, r.verse, r.verseEnd ?? r.verse);
 }
 
 /** An entry's reference, with the book. */

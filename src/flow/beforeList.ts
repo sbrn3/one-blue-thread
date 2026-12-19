@@ -6,7 +6,7 @@
 // E9 measurement sees the same probe the old screen showed. interface-audit S11
 // retired the memory row (review lives in Memory) and the update row (Settings
 // keeps What's new), leaving just these two activities.
-import { bookName } from '../text/canon';
+import { verseReference } from '../text/canon';
 
 export type BeforeKind = 'lapse' | 'probe';
 
@@ -29,7 +29,7 @@ export interface BeforeInput {
 }
 
 function ref(book: string, chapter: number, start: number, end: number): string {
-  return `${bookName(book)} ${chapter}:${start === end ? start : `${start}–${end}`}`;
+  return verseReference(book, chapter, start, end);
 }
 
 const LAPSE_DETAIL: Record<NonNullable<BeforeInput['lapse']>, string> = {

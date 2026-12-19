@@ -86,6 +86,8 @@ interface ActionButtonProps {
   variant?: ActionVariant;
   disabled?: boolean;
   busy?: boolean;
+  /** The accessible name, where it must say more than the label ("Add this verse to Memory"). Defaults to the label. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   /** Opt in only where the larger tap area can't overlap a neighbouring target. */
   hitSlop?: boolean;
@@ -112,6 +114,7 @@ export function ActionButton({
   variant = 'primary',
   disabled = false,
   busy = false,
+  accessibilityLabel,
   accessibilityHint,
   hitSlop = false,
   icon,
@@ -134,7 +137,7 @@ export function ActionButton({
       disabled={isDisabled}
       hitSlop={hitSlop ? HIT_SLOP : undefined}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: isDisabled, busy }}
       style={({ pressed }) => [
@@ -261,6 +264,8 @@ interface RuledRowProps {
   /** Danger rows are coloured, so their title must also say what they do. */
   tone?: 'default' | 'danger';
   disabled?: boolean;
+  /** The accessible name, where it must say more than the title. Defaults to the title and detail. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
   /** The opener ref a layer returns focus to (see useFocusReturn in ./Page). */
@@ -268,7 +273,7 @@ interface RuledRowProps {
 }
 
 /** A full-width row on a hairline rule with a trailing chevron — Settings, lists, menus. */
-export function RuledRow({ title, detail, onPress, icon, tone = 'default', disabled = false, accessibilityHint, style, ref }: RuledRowProps) {
+export function RuledRow({ title, detail, onPress, icon, tone = 'default', disabled = false, accessibilityLabel, accessibilityHint, style, ref }: RuledRowProps) {
   const ring = useFocusRing();
   const danger = tone === 'danger';
   const t = readerTone(useReaderPalette());
@@ -280,7 +285,7 @@ export function RuledRow({ title, detail, onPress, icon, tone = 'default', disab
       onBlur={ring.onBlur}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={detail ? `${title}, ${detail}` : title}
+      accessibilityLabel={accessibilityLabel ?? (detail ? `${title}, ${detail}` : title)}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       style={({ pressed }) => [

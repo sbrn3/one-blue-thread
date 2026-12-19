@@ -11,7 +11,7 @@ import type { ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/revie
 import type { ReviewsGate, ReviewsStatus } from '../services';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { dueTotal } from '../state/navigation';
-import { bookName } from '../text/canon';
+import { chapterBookName, verseReference } from '../text/canon';
 import type { TextProvider, Verse } from '../text/provider';
 import { ActionButton, ChoiceChip, RuledRow } from '../ui/controls';
 import { focusOn } from '../ui/Page';
@@ -61,8 +61,7 @@ const TABS: { key: BrowseTab; label: string }[] = [
 const KIND_LABEL = { new: 'New', learning: 'Learning', review: 'Review' } as const;
 
 function reference(p: Pick<Passage, 'book' | 'chapter' | 'verse_start' | 'verse_end'>): string {
-  const range = p.verse_start === p.verse_end ? `${p.verse_start}` : `${p.verse_start}–${p.verse_end}`;
-  return `${bookName(p.book)} ${p.chapter}:${range}`;
+  return verseReference(p.book, p.chapter, p.verse_start, p.verse_end);
 }
 
 function daysBetween(from: string, to: string): number {
@@ -619,7 +618,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
               <RuledRow
                 key={p.id}
                 title={reference(p)}
-                detail={p.source === 'added' ? 'Saved from the picker' : `Marked while reading ${bookName(p.book)} ${p.chapter}`}
+                detail={p.source === 'added' ? 'Saved from the picker' : `Marked while reading ${chapterBookName(p.book)} ${p.chapter}`}
                 onPress={() => go({ kind: 'passage', id: p.id, from: 'later' })}
               />
             ))}
@@ -646,7 +645,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                 )}
                 {text.attribution() ? <Text style={styles.attribution}>{text.attribution()}</Text> : null}
                 <Text style={styles.fact}>
-                  {current.source === 'added' ? 'Added from the picker' : `Marked while reading ${bookName(current.book)} ${current.chapter}`}
+                  {current.source === 'added' ? 'Added from the picker' : `Marked while reading ${chapterBookName(current.book)} ${current.chapter}`}
                 </Text>
                 {message ? <Text style={styles.message} accessibilityRole="alert">{message}</Text> : null}
 

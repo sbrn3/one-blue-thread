@@ -41,6 +41,7 @@ const SHARED = [
   'src/ui/BookPicker.tsx',
   'src/knot/CueEditor.tsx',
   'src/flow/WeaveZone.tsx',
+  'src/study/DictionaryLibrary.tsx', // edition-fidelity F4: the search and the article open from the verse sheet too
 ];
 
 const HEX = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})\b/gi;
