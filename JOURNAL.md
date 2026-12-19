@@ -5,6 +5,18 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-20 — v0.13.2: edition fidelity, stage A (F1–F5)
+
+The visual pass from `docs/plans/edition-fidelity/`, built from the orchestrator session. Each session was checked on the emulator against the mockup renders.
+
+- **F1 fonts:** static instances registered as Android XML families (expo-font `fontDefinitions`), so bold is never Roboto, plus Newsreader Display for large titles. `test/fonts.test.ts` scans every style.
+- **F2 controls:** small-radius buttons, an underlined primary, arrow actions, icon rows and `LineIcon`.
+- **F3 first use:** a double-rule welcome with "Try Psalm 23"; a "Book or reference" field over the canonical list; a chapter select.
+- **F4 study:** the verse sheet quotes the verse. Study notes and the dictionary are full pages in one stack. References read "Psalm 23:2" (`verseReference`).
+- **F5 review and Library:** the MEMORY REVIEW header with an edge-to-edge band; per-book dyes and emblems with no neighbours alike; cover page edges; the book page.
+- **Owner decisions:** the thread rail is removed and the batch size moves to Settings (both in stage B), and outlines keep 3:1 contrast. Orchestration: one session builds (AGENTS.md, PR #82). The build queue lives in the orchestrator's memory and renders to a page with `scripts/queue/render.mjs`.
+- **Next:** match-the-mockup (v0.14.0), then stage B (F6–F9).
+
 ## 2026-12-19 — v0.13.1: the seal no longer blanks the app; emulator screen checks
 
 The owner reported that v0.13.0 doesn't follow the mockup, and chose an Android emulator so Claude can check screens itself.

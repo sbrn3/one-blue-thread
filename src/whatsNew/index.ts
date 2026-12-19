@@ -15,6 +15,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.13.2',
+    lines: [
+      'Titles, buttons and labels now use the illustrated edition’s own fonts and shapes.',
+      'Start from any book or reference, such as Mark 4:39, or try Psalm 23 straight away.',
+      'Study notes open as a page, and each book in the Library has its own cover.',
+    ],
+  },
+  {
     id: 'v0.13.0',
     lines: [
       'Three tabs: Read, Memory and Library. The reader reopens at the line you left.',
