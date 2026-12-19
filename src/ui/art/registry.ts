@@ -79,7 +79,62 @@ const FEATURED: Readonly<Record<string, Binding>> = {
   genesis: { dye: '#405879', emblem: 'star' },
 };
 
+/** The mockup's eight cover dyes: indigo, rust, green, brown, plum, slate, teal, umber. */
 const COVER_DYES = ['#263982', '#97432d', '#335948', '#704731', '#5e344b', '#405879', '#38555b', '#744f2d'];
+
+/** Which of the eight dyes each featured binding is a hand-mixed shade of. */
+const FEATURED_DYE_INDEX: Readonly<Record<string, number>> = { psalms: 0, mark: 1, ruth: 2, philippians: 3, john: 4, genesis: 5 };
+
+/** Every dye a cover can take: the eight, and the featured books' own shades of them. */
+export const COVER_PALETTE: readonly string[] = [...new Set([...COVER_DYES, ...Object.values(FEATURED).map((b) => b.dye)])];
+
+/**
+ * A family's emblem, when it would repeat its neighbour's, gives way to the
+ * first of these that differs (edition-fidelity F5). The harp is Psalms'
+ * own and is never borrowed.
+ */
+const STAND_INS: Readonly<Record<EmblemTheme, readonly EmblemTheme[]>> = {
+  palm: ['summit', 'star', 'olive'],
+  olive: ['vine', 'wheat', 'star'],
+  summit: ['star', 'palm', 'arch'],
+  star: ['summit', 'olive', 'arch'],
+  arch: ['olive', 'star', 'summit'],
+  wheat: ['olive', 'vine', 'palm'],
+  boat: ['star', 'summit', 'olive'],
+  vine: ['olive', 'wheat', 'star'],
+  harp: ['star', 'olive', 'summit'],
+};
+
+/**
+ * Every book's binding, worked out once in canon order. The six featured
+ * books keep the mockup's hand binding. Every other book takes its family's
+ * emblem and the mockup's dye by index ((i × 5 + 3) mod 8), except that no
+ * two neighbouring books share an emblem or a dye: where they would, the
+ * later book takes a stand-in emblem, or the next dye along.
+ */
+const BINDINGS: ReadonlyMap<string, Binding> = (() => {
+  const out = new Map<string, Binding>();
+  let prev: { emblem: EmblemTheme | null; dye: number } = { emblem: null, dye: -1 };
+  CANON.forEach((book, i) => {
+    const featured = FEATURED[book.id];
+    if (featured) {
+      out.set(book.id, featured);
+      prev = { emblem: featured.emblem, dye: FEATURED_DYE_INDEX[book.id] };
+      return;
+    }
+    const next = CANON[i + 1] ? FEATURED[CANON[i + 1].id] : undefined;
+    const nextDye = next ? FEATURED_DYE_INDEX[CANON[i + 1].id] : -1;
+    const family = BY_BOOK[book.id];
+    const own: EmblemTheme = (family && MOTIFS[family]) || 'star';
+    const clashes = (e: EmblemTheme) => e === prev.emblem || e === next?.emblem;
+    const emblem = clashes(own) ? (STAND_INS[own].find((e) => !clashes(e)) ?? own) : own;
+    let dye = (i * 5 + 3) % COVER_DYES.length;
+    while (dye === prev.dye || dye === nextDye) dye = (dye + 1) % COVER_DYES.length;
+    out.set(book.id, { dye: COVER_DYES[dye], emblem });
+    prev = { emblem, dye };
+  });
+  return out;
+})();
 
 /** The twelve art samples of the mockup's Art & motion scene, in its order. */
 export const ARTWORK_SAMPLES: readonly ArtRef[] = (
@@ -110,11 +165,7 @@ export function plateOf(scene: SceneId): Plate {
 }
 
 export function bindingFor(book: string): Binding {
-  const featured = FEATURED[book];
-  if (featured) return featured;
-  const i = Math.max(0, CANON.findIndex((b) => b.id === book));
-  const family = BY_BOOK[book];
-  return { dye: COVER_DYES[(i * 5 + 3) % COVER_DYES.length], emblem: (family && MOTIFS[family]) || 'star' };
+  return BINDINGS.get(book) ?? BINDINGS.get(CANON[0].id)!;
 }
 
 /**

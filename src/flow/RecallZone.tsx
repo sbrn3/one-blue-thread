@@ -4,12 +4,12 @@ import { reviewFaces } from '../memory/memory';
 import { intervalLabel, type ReviewChoices } from '../memory/reviewPolicy';
 import type { EarlyReceipt, ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/reviewStore';
 import { REVIEW_RATINGS, type ReviewRating } from '../memory/scheduler';
-import { ReviewCard, type ReviewFace } from '../review/ReviewCard';
+import { ReviewCard, ReviewHeader, type ReviewFace } from '../review/ReviewCard';
 import { resolveRange, UNLABELLED_SOURCE, type TextProvider } from '../text';
 import { verseReference } from '../text/canon';
 import { ActionButton, IconButton } from '../ui/controls';
 import { LineIcon } from '../ui/LineIcon';
-import { Page, PageHeader } from '../ui/Page';
+import { Page } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 
 // interface-audit S09: the focused reviewer. One card at a time, driven only
@@ -248,11 +248,10 @@ export function RecallZone({ store, text, onExit }: RecallZoneProps) {
 
   const header = (
     <View>
-      <PageHeader
+      <ReviewHeader
         title="Memory review"
-        onBack={exit}
-        backLabel="Exit review"
-        tone="review"
+        onClose={exit}
+        closeLabel="Exit review"
         right={
           <View style={styles.headerActions}>
             <IconButton accessibilityLabel="Undo last action" onPress={undo} disabled={!snap.undo || pending}>
@@ -504,7 +503,7 @@ export function EarlyReview({
     [target, shown, store],
   );
 
-  const header = <PageHeader title="Early review" onBack={onDone} backLabel="Back to Memory" tone="review" />;
+  const header = <ReviewHeader title="Early review" onClose={onDone} closeLabel="Back to Memory" />;
   const idle = (title: string, note: string, footer: ReactNode = null) => (
     <Page
       tone="review"

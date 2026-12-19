@@ -34,11 +34,39 @@ export interface BindingProps {
   style?: StyleProp<ViewStyle>;
 }
 
+export interface BookCoverProps extends BindingProps {
+  /**
+   * Show the page block under the board, as the mockup's jacket does with
+   * stacked shadows: a tan line, the cream page edge, then a grey one.
+   */
+  pageEdge?: boolean;
+}
+
+/**
+ * The page block's three edges, painted back to front, and how far each drops
+ * below the board: under the board a tan line, then the cream pages, then grey.
+ */
+const PAGE_EDGE = [
+  { color: '#9c9586', drop: 4 },
+  { color: '#f1e7d2', drop: 3 },
+  { color: '#a9a18b', drop: 1.5 },
+] as const;
+
 /** A book's cloth cover, foil-stamped with its emblem (156 × 200). */
-export function BookCover({ book, width, style }: BindingProps) {
+export function BookCover({ book, width, style, pageEdge = false }: BookCoverProps) {
   const { dye } = bindingFor(book);
   const palette = useMemo<Palette>(() => ({ ink: tokens.color.foil, paper: dye, sun: tokens.color.foil, ...spine }), [dye]);
-  return <Plate art={coverPaths(book)} palette={palette} style={[styles.cover, { backgroundColor: dye }, sized(width), style]} />;
+  if (!pageEdge) {
+    return <Plate art={coverPaths(book)} palette={palette} style={[styles.cover, { backgroundColor: dye }, sized(width), style]} />;
+  }
+  return (
+    <View style={[sized(width), styles.withPages, style]} {...DECORATIVE}>
+      {PAGE_EDGE.map(({ color, drop }) => (
+        <View key={color} style={[styles.cover, styles.pages, { top: drop, bottom: PAGE_EDGE[0].drop - drop, backgroundColor: color }]} />
+      ))}
+      <Plate art={coverPaths(book)} palette={palette} style={[styles.cover, { backgroundColor: dye }, sized()]} />
+    </View>
+  );
 }
 
 /** The woven bookmark, in the book's dye with gold work (178 × 313). */
@@ -84,4 +112,6 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 7,
     overflow: 'hidden',
   },
+  withPages: { paddingBottom: PAGE_EDGE[0].drop },
+  pages: { position: 'absolute', left: 0, right: 0 },
 });
