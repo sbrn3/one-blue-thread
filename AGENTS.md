@@ -166,6 +166,10 @@ Reanimated and must honour the OS reduce-motion setting.
 | `docs/plans/<slug>/` | One folder per C2-C4 change: `plan.html` owns approved intent/scope; `exec.md` owns recipes; `PROGRESS.md` owns live status; C4 adds `OUTCOME.md` after completion. `grill-summary.md` / `level-up.md` / `mockup.html` remain evidence/scratch. |
 | `docs/plans/README.md` | Index / triage ledger of all plans. Created with the first saved plan. |
 
+## Orchestration
+
+One orchestrator session builds, merges, tags and uses the Android emulator. Other sessions plan with the owner: once a plan is approved, push its docs and message the orchestrator with the branch and commit, then stop. Don't build, merge or tag from a planning session.
+
 ## Working rules
 
 - Preserve unrelated pre-existing changes in the working tree.
