@@ -64,6 +64,8 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/library/Library.tsx',
   // interface-audit S17 (moved from the Settings history sheet): book headers at tokens.control.minTarget, rows 48pt tall.
   'src/library/ReadingHistory.tsx',
+  // edition-fidelity F3: the starting-chapter select is 48pt tall and each chapter row 52pt.
+  'src/onboarding/screens/BooksScreen.tsx',
   // interface-audit S04: the four grade buttons are two-line and sit at tokens.control.minTarget or more.
   'src/review/ReviewCard.tsx',
   'src/study/DictionaryLibrary.tsx',
@@ -1249,24 +1251,39 @@ describe('the first reading (interface-audit S16)', () => {
     expect(flow).toMatch(/onBack=\{back\}/);
   });
 
-  it('the title page shows the frontispiece and one action, with no excerpt of the origin', () => {
+  it('the title page shows the frontispiece, Choose a book and Try Psalm 23, with no excerpt of the origin', () => {
     const premise = read('src/onboarding/screens/PremiseScreen.tsx');
     expect(premise).toMatch(/<Frontispiece\b/);
     expect(premise).toMatch(/label="Choose a book"/);
+    expect(premise).toMatch(/label="Try Psalm 23"/);
+    expect(premise).toMatch(/Keep verses in memory\./);
     expect(premise).not.toMatch(/BrandOrigin/);
+    // The sample opens through the same one writer, at Psalm 23.
+    const flow = read('src/onboarding/OnboardingFlow.tsx');
+    expect(flow).toMatch(/book: 'psalms', chapter: 23/);
+    expect(flow).toMatch(/onSample=\{\(\) => open\(SAMPLE\)\}/);
   });
 
-  it('the book step confirms with the cover and a chapter grid, and asks for no second book', () => {
+  it('choosing a book is a reference field over ruled rows that lead straight on: no radios, no Next (edition-fidelity F3)', () => {
     const books = read('src/onboarding/screens/BooksScreen.tsx');
-    expect(books).toMatch(/<BookPicker\b/);
+    expect(books).toMatch(/label="Book or reference"/);
+    expect(books).toMatch(/placeholder="Try Mark 4:39"/);
+    expect(books).toMatch(/<RuledRow key=\{p\.key\} icon="read"/);
+    expect(books).toMatch(/onPress=\{\(\) => onPick\(p\.book, p\.chapter\)\}/);
+    expect(books).not.toMatch(/<BookPicker\b|<ChapterGrid\b|"Next"/);
+    expect(read('src/onboarding/startingPoints.ts')).toMatch(/findReferences\(query\)/);
+  });
+
+  it('the first reading confirms with the cover, a chapter select in a Sheet, and asks for no second book', () => {
+    const books = read('src/onboarding/screens/BooksScreen.tsx');
     expect(books).toMatch(/<BookCover\b/);
-    expect(books).toMatch(/<ChapterGrid\b/);
+    expect(books).toMatch(/<Sheet\b/);
+    expect(books).toMatch(/accessibilityLabel=\{`Starting chapter, \$\{label\}`\}/);
+    expect(books).toMatch(/accessibilityLabel=\{chapterLabel\(book, c\)\}/);
+    expect(books).toMatch(/accessibilityState=\{\{ selected: on \}\}/);
+    expect(books).toMatch(/Bible translation/);
     expect(books).not.toMatch(/And after that\?|nextBook/);
     expect(books).toMatch(/primaryDisabled=\{!chapter \|\| !available\}/);
-    const picker = read('src/ui/BookPicker.tsx');
-    expect(picker).toMatch(/export function ChapterGrid/);
-    expect(picker).toMatch(/accessibilityLabel=\{chapterLabel\(book, c\)\}/);
-    expect(picker).toMatch(/accessibilityState=\{\{ selected: on \}\}/);
   });
 
   it('every first-run screen shares the Page: Back, focus on the title, a footer above the keyboard', () => {

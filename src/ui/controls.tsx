@@ -78,7 +78,7 @@ function Check({ color }: { color: string }) {
   return <Glyph d={CHECK} color={color} size={15} />;
 }
 
-type ActionVariant = 'primary' | 'secondary' | 'quiet' | 'link' | 'reversed';
+type ActionVariant = 'primary' | 'secondary' | 'quiet' | 'link' | 'reversed' | 'reversedLink';
 
 interface ActionButtonProps {
   label: string;
@@ -144,7 +144,7 @@ export function ActionButton({
         tv?.base,
         pressed && !isDisabled && [v.pressed, tv?.pressed],
         isDisabled && styles.disabled,
-        ring.focused && (variant === 'reversed' ? styles.focusedOnReview : [styles.focused, t?.focus]),
+        ring.focused && (variant === 'reversed' || variant === 'reversedLink' ? styles.focusedOnReview : [styles.focused, t?.focus]),
         style,
       ]}
     >
@@ -575,5 +575,11 @@ const variantStyles: Record<ActionVariant, { base: ViewStyle; pressed: ViewStyle
     base: { backgroundColor: tokens.color.reversed, borderRadius: tokens.radius.cta },
     pressed: { opacity: 0.85 },
     label: { color: tokens.color.reviewInk },
+  },
+  // Cream text with no fill on the review ground: the welcome's "Try Psalm 23".
+  reversedLink: {
+    base: { backgroundColor: 'transparent' },
+    pressed: { opacity: 0.7 },
+    label: { color: tokens.color.reversed },
   },
 };
