@@ -501,18 +501,21 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     if (active) checkFitsOnScreen();
   }, [active, checkFitsOnScreen]);
 
-  // A new day re-arms the once-per-reading guards (the session reloads for it above).
-  const guardsDay = useRef(today);
+  // A new day re-arms the once-per-reading guards (the session reloads for it above),
+  // and so does a new reading on screen: a re-split (match-the-mockup S01) names a
+  // different verse range, so the seal stays locked until its own end is reached.
+  const guardsKey = `${today}|${session.readingId}`;
+  const guardsFor = useRef(guardsKey);
   useEffect(() => {
-    if (guardsDay.current === today) return;
-    guardsDay.current = today;
+    if (guardsFor.current === guardsKey) return;
+    guardsFor.current = guardsKey;
     readingStartLogged.current = false;
     scrollEndLogged.current = false;
     readingStartFired.value = false;
     scrollEndFired.value = false;
     setHasStartedReading(false);
     setHasReachedEnd(false);
-  }, [today, readingStartFired, scrollEndFired]);
+  }, [guardsKey, readingStartFired, scrollEndFired]);
 
   // S08: today's row weaves in only after a seal made just now, never for a
   // day that loaded already sealed. Keyed by date so midnight clears it.

@@ -217,6 +217,7 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
 export const SETTINGS_PAGES = [
   'routine',
   'translation',
+  'length',
   'seal',
   'partner',
   'adaptive',

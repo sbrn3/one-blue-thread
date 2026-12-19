@@ -68,6 +68,16 @@ describe('TranslationService', () => {
     expect(meta.get(db, 'current_sitting')).toBe('0');
   });
 
+  it('clears current_verse on switch, both online and offline, so the reading re-splits from the chapter start', async () => {
+    const { db, translation } = setup();
+    meta.set(db, 'current_verse', '12');
+    translation.set('niv', 'k', await translation.validate('niv', 'k', nivFetch));
+    expect(meta.get(db, 'current_verse')).toBe('');
+    meta.set(db, 'current_verse', '7');
+    translation.setOffline();
+    expect(meta.get(db, 'current_verse')).toBe('');
+  });
+
   it('validate() rejects a bad key without saving anything', async () => {
     const { translation } = setup();
     const badFetch = (async () => ({ ok: false, status: 401, json: async () => ({}) })) as unknown as typeof fetch;

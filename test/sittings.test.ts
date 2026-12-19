@@ -3,7 +3,15 @@ import { Log, meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import { useSession } from '../src/state/session';
 import { ChainedProvider, type TextProvider, type Verse } from '../src/text/provider';
-import { buildDailyPortion, sourceOfVerse, splitSittings } from '../src/text/sittings';
+import {
+  buildDailyPortion,
+  layoutChapter,
+  legacyPosition,
+  parseSittingLength,
+  SITTING_SIZES,
+  sourceOfVerse,
+  splitSittings,
+} from '../src/text/sittings';
 import { openTestDb } from './util/testDb';
 
 function verses(n: number, paragraphEvery?: number): Verse[] {
@@ -48,6 +56,114 @@ describe('splitSittings (§04, §13.4)', () => {
   });
 });
 
+describe('sitting length (match-the-mockup S01)', () => {
+  it('parses the four sizes and falls back to standard', () => {
+    expect(SITTING_SIZES).toEqual({ short: 20, standard: 40, long: 60, whole: Infinity });
+    expect(parseSittingLength('short')).toBe('short');
+    expect(parseSittingLength('whole')).toBe('whole');
+    expect(parseSittingLength(null)).toBe('standard');
+    expect(parseSittingLength('huge')).toBe('standard');
+  });
+
+  it('whole never splits', () => {
+    expect(splitSittings(verses(176), Infinity)).toHaveLength(1);
+    expect(splitSittings(verses(176), Infinity)[0]).toHaveLength(176);
+  });
+});
+
+describe('layoutChapter (match-the-mockup S01)', () => {
+  const nums = (s: Verse[][]) => s.map((x) => x.map((v) => v.verse));
+  const flatNums = (s: Verse[][]) => s.flat().map((v) => v.verse);
+
+  it('from the first verse with nothing done, it is exactly splitSittings', () => {
+    for (const size of [20, 40, 60, Infinity]) {
+      const vs = verses(176, 8);
+      const laid = layoutChapter(vs, size, 0, 1);
+      expect(nums(laid.sittings)).toEqual(nums(splitSittings(vs, size)));
+      expect(laid.index).toBe(0);
+    }
+  });
+
+  it('re-splits the unread rest mid-chapter: Psalm 119, one sitting done, from 37, short', () => {
+    const vs = verses(176);
+    const laid = layoutChapter(vs, 20, 1, 37);
+    expect(laid.index).toBe(1);
+    expect(laid.sittings).toHaveLength(8);
+    expect(laid.sittings[1][0].verse).toBe(37);
+    expect(nums(laid.sittings)[0]).toEqual(Array.from({ length: 36 }, (_, i) => i + 1));
+    expect(flatNums(laid.sittings)).toEqual(vs.map((v) => v.verse));
+  });
+
+  it('keeps several done sittings as balanced, non-empty slices', () => {
+    const vs = verses(176);
+    const laid = layoutChapter(vs, 40, 3, 61);
+    expect(laid.index).toBe(3);
+    expect(laid.sittings.slice(0, 3).map((s) => s.length)).toEqual([20, 20, 20]);
+    expect(laid.sittings[3][0].verse).toBe(61);
+    expect(flatNums(laid.sittings)).toEqual(vs.map((v) => v.verse));
+  });
+
+  it('a sealed sitting keeps its exact range', () => {
+    const vs = verses(176);
+    const laid = layoutChapter(vs, 20, 1, 37, 72);
+    expect(laid.index).toBe(1);
+    expect(laid.sittings[1].map((v) => v.verse)).toEqual(Array.from({ length: 36 }, (_, i) => i + 37));
+    expect(flatNums(laid.sittings)).toEqual(vs.map((v) => v.verse));
+  });
+
+  it('clamps: more done than verses before, a verse past the end, a seal end before its start', () => {
+    const vs = verses(50);
+    const many = layoutChapter(vs, 20, 9, 4);
+    expect(many.index).toBe(3);
+    expect(many.sittings.slice(0, 3).every((s) => s.length === 1)).toBe(true);
+    expect(flatNums(many.sittings)).toEqual(vs.map((v) => v.verse));
+
+    const past = layoutChapter(vs, 20, 1, 999);
+    expect(past.sittings[past.index].length).toBeGreaterThan(0);
+    expect(flatNums(past.sittings)).toEqual(vs.map((v) => v.verse));
+
+    const backwards = layoutChapter(vs, 20, 1, 30, 10);
+    expect(backwards.sittings[backwards.index][0].verse).toBe(30);
+    expect(flatNums(backwards.sittings)).toEqual(vs.map((v) => v.verse));
+  });
+
+  it('never loses a verse read before when nothing was counted done', () => {
+    const vs = verses(80);
+    const laid = layoutChapter(vs, 20, 0, 41);
+    expect(laid.sittings[laid.index][0].verse).toBe(41);
+    expect(flatNums(laid.sittings)).toEqual(vs.map((v) => v.verse));
+  });
+
+  it('never loses or duplicates a verse across sizes and positions', () => {
+    for (const n of [5, 41, 89, 176]) {
+      const vs = verses(n, 8);
+      for (const size of [20, 40, 60, Infinity]) {
+        for (const done of [0, 1, 2, 5]) {
+          for (const from of [1, 2, Math.ceil(n / 2), n]) {
+            const laid = layoutChapter(vs, size, done, from);
+            expect(flatNums(laid.sittings)).toEqual(vs.map((v) => v.verse));
+            expect(laid.sittings.every((s) => s.length > 0)).toBe(true);
+            expect(laid.index).toBeLessThan(laid.sittings.length);
+            expect(laid.sittings[laid.index][0].verse).toBe(from);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('legacyPosition (match-the-mockup S01)', () => {
+  it('is the verse after the last sealed one, when it is in the chapter', () => {
+    expect(legacyPosition({ verse_last: 60 }, verses(176))).toBe(61);
+  });
+
+  it('is null past the chapter end, with no seal, or with no range', () => {
+    expect(legacyPosition({ verse_last: 176 }, verses(176))).toBeNull();
+    expect(legacyPosition(null, verses(176))).toBeNull();
+    expect(legacyPosition({}, verses(176))).toBeNull();
+  });
+});
+
 // ── S05: per-chapter source through joins, splits and session load ───
 
 function chapterVerses(book: string, chapter: number, count: number, tag: string, paragraphEvery?: number): Verse[] {
@@ -83,36 +199,30 @@ function mixedChain(counts: Record<number, number>, offline: number[] = [], para
   };
 }
 
-describe('buildDailyPortion — per-chapter source (S05)', () => {
-  it('a mixed-source join keeps repeated verse numbers distinct and each chapter attributed', async () => {
-    const { text, store } = mixedChain({ 1: 3, 2: 3, 3: 30 }, [2]);
-    const portion = await buildDailyPortion(text, 'jude', 1, 3, 10);
-
-    expect(portion.chapters).toEqual([1, 2, 3]);
-    expect(portion.chapterSources).toEqual([
-      { chapter: 1, source: 'NIV', attribution: NOTICE },
-      { chapter: 2, source: 'WEB', attribution: null },
-      { chapter: 3, source: 'NIV', attribution: NOTICE },
-    ]);
-    const flat = portion.sittings.flat();
-    expect(flat.filter((v) => v.verse === 1).map((v) => `${v.chapter}:${v.text}`)).toEqual([
-      '1:NIV 1:1',
-      '2:WEB 2:1',
-      '3:NIV 3:1',
-    ]);
-    // Verse identity is untouched: the very objects the provider returned.
-    expect(flat[0]).toBe(store.get('NIV:1')![0]);
-    expect(flat[3]).toBe(store.get('WEB:2')![0]);
-    expect(sourceOfVerse(portion, flat[3])).toEqual({ chapter: 2, source: 'WEB', attribution: null });
-    expect(sourceOfVerse(portion, flat[0])?.source).toBe('NIV');
+describe('buildDailyPortion — one chapter, never merged (S05, match-the-mockup S01)', () => {
+  it('a short chapter is read alone: nothing merges forward', async () => {
+    const { text } = mixedChain({ 1: 3, 2: 3, 3: 30 }, [2]);
+    const portion = await buildDailyPortion(text, 'jude', 1);
+    expect(portion.chapters).toEqual([1]);
+    expect(portion.sittings).toHaveLength(1);
+    expect(portion.sittings[0].map((v) => v.verse)).toEqual([1, 2, 3]);
   });
 
-  it('a split chapter keeps its cut boundaries and one source for every sitting', async () => {
-    const { text } = mixedChain({ 1: 176 }, [], 8);
-    const portion = await buildDailyPortion(text, 'psalms', 1, 1, null);
-    const expected = splitSittings(chapterVerses('psalms', 1, 176, 'NIV', 8));
-    expect(portion.sittings.map((s) => s.length)).toEqual(expected.map((s) => s.length));
+  it('a long chapter comes back whole, with its own source; the session splits it', async () => {
+    const { text, store } = mixedChain({ 1: 176 }, [], 8);
+    const portion = await buildDailyPortion(text, 'psalms', 1);
+    expect(portion.sittings).toHaveLength(1);
+    expect(portion.sittings[0]).toHaveLength(176);
+    // Verse identity is untouched: the very objects the provider returned.
+    expect(portion.sittings[0][0]).toBe(store.get('NIV:1')![0]);
     expect(portion.chapterSources).toEqual([{ chapter: 1, source: 'NIV', attribution: NOTICE }]);
+    expect(sourceOfVerse(portion, portion.sittings[0][0])?.source).toBe('NIV');
+  });
+
+  it('a chapter served by the fallback is attributed to it', async () => {
+    const { text } = mixedChain({ 1: 3 }, [1]);
+    const portion = await buildDailyPortion(text, 'jude', 1);
+    expect(portion.chapterSources).toEqual([{ chapter: 1, source: 'WEB', attribution: null }]);
   });
 
   it('simple provider fakes still work and are labelled unlabelled', async () => {
@@ -122,7 +232,7 @@ describe('buildDailyPortion — per-chapter source (S05)', () => {
       },
       attribution: () => null,
     };
-    const portion = await buildDailyPortion(fake, 'x', 1, 1, null);
+    const portion = await buildDailyPortion(fake, 'x', 1);
     expect(portion.chapterSources).toEqual([{ chapter: 1, source: 'unlabelled', attribution: null }]);
   });
 });

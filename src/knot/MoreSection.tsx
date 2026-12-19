@@ -13,6 +13,7 @@ import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { ActionButton, RuledRow } from '../ui/controls';
 import { focusOn } from '../ui/Page';
+import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
 import { tokens } from '../ui/tokens';
 import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY } from '../whatsNew';
 import { AdaptiveSection } from './AdaptiveSection';
@@ -23,6 +24,7 @@ import { issueUrl } from './issueLink';
 import { PartnerSection } from './PartnerSection';
 import { ResetSection } from './ResetSection';
 import { SealModeSection } from './SealModeSection';
+import { SittingLengthSection } from './SittingLengthSection';
 import { TranslationSection, translationName } from './TranslationSection';
 import { WhatsNewHistory } from './WhatsNewHistory';
 
@@ -30,6 +32,7 @@ import { WhatsNewHistory } from './WhatsNewHistory';
 export const SETTINGS_TITLE: Record<SettingsPage, string> = {
   routine: 'Routine and reminder',
   translation: 'Bible translation',
+  length: 'Sitting length',
   seal: 'Sealing',
   partner: 'Partner',
   adaptive: 'Adaptive reminders',
@@ -81,6 +84,12 @@ export function SettingsIndex({ services, db, cue, supportSummary, focus, go, on
         <RuledRow title="Reading appearance" detail="Text size, artwork and motion" onPress={onAppearance} />
         <RuledRow title="Reading light" detail={lightLabel} onPress={onLight} />
         <Row page="translation" detail={translationName(services.translation.current())} go={go} rowRef={row('translation')} />
+        <Row
+          page="length"
+          detail={SITTING_LENGTH_LABELS[parseSittingLength(meta.get(db, 'sitting_length'))].title}
+          go={go}
+          rowRef={row('length')}
+        />
       </Group>
       <Group label="Practice">
         <Row page="routine" detail={cue ? `After ${cue.anchor}` : 'Not set yet'} go={go} rowRef={row('routine')} />
@@ -202,6 +211,9 @@ export function SettingsPageBody({
       );
     case 'translation':
       return <TranslationSection translation={services.translation} onChanged={onTranslationChanged} onDirty={onDirty} />;
+    case 'length':
+      // The same reload path as a translation switch, so the unread rest re-splits at once.
+      return <SittingLengthSection db={db} onChanged={onTranslationChanged} />;
     case 'seal':
       return <SealModeSection db={db} />;
     case 'partner':
