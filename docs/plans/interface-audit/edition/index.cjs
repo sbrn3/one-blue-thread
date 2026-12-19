@@ -138,11 +138,15 @@ if (process.argv.includes('--screens')) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'edition-screens-'));
   const screens = path.join(out, 'screens');
   fs.mkdirSync(screens, { recursive: true });
+  // --hour=N fixes the mockup's clock (its Auto light reads getHours() at open), suffixing -hN.
+  const hourArg = process.argv.find((x) => x.startsWith('--hour='));
+  const hour = hourArg ? Number(hourArg.slice(7)) : null;
+  const clock = hour === null ? '' : `<script>Date.prototype.getHours=function(){return ${hour}}</script>`;
   for (const [n, slug] of SCENES) {
     const page = path.join(tmp, `scene${n}.html`);
     const inject = `<script>addEventListener('load',()=>setTimeout(()=>{selectScene(${n});render()},800))</script></body>`;
-    fs.writeFileSync(page, html.replace('</body>', inject));
-    const png = path.join(screens, `scene${n}-${slug}.png`);
+    fs.writeFileSync(page, html.replace('<head>', '<head>' + clock).replace('</body>', inject));
+    const png = path.join(screens, `scene${n}-${slug}${hour === null ? '' : '-h' + hour}.png`);
     execFileSync(browser, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--window-size=1440,1000',
       '--virtual-time-budget=6000', `--user-data-dir=${path.join(tmp, 'profile')}`, `--screenshot=${png}`,
       'file:///' + page.replace(/\\/g, '/')], { stdio: 'ignore' });
