@@ -14,6 +14,7 @@ import { activateReviews, Memory } from '../src/memory/memory';
 import { ReviewStore, type ReviewSnapshot } from '../src/memory/reviewStore';
 import { getScheduler } from '../src/memory/scheduler';
 import { Notifier, type NotificationsLike } from '../src/notify';
+import { ReminderService } from '../src/reminder';
 import { createDayWatch } from '../src/state/navigation';
 import { setSessionClock, useSession } from '../src/state/session';
 import { createTextProvider, type TextProvider } from '../src/text';
@@ -168,7 +169,8 @@ function servicesFor(db: SqlDb, clock: { now: number }, io: BackupIO, notificati
   const memory = new Memory(db, log);
   const reviews = new ReviewStore({ db, log, scheduler: getScheduler, clock: () => ({ now: clock.now }) });
   const backup = new Backup(db, {} as CryptoLike, io);
-  const notifier = new Notifier(db, notifications);
+  const reminder = new ReminderService(db);
+  const notifier = new Notifier(db, notifications, reminder);
   const today = () => logicalDate(clock.now);
   const activate = () => activateReviews(db, backup, () => ({ now: clock.now, today: today() }));
   return { db, log, text, memory, reviews, backup, notifier, today, activate };

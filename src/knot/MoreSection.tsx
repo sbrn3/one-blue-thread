@@ -14,14 +14,15 @@ import type { SettingsPage } from '../state/navigation';
 import { ActionButton, RuledRow } from '../ui/controls';
 import { focusOn } from '../ui/Page';
 import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
+import { formatReminderHour } from '../reminder';
 import { tokens } from '../ui/tokens';
 import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY } from '../whatsNew';
 import { AdaptiveSection } from './AdaptiveSection';
 import { BackupSection } from './BackupSection';
-import { CueEditor } from './CueEditor';
 import { DiagnosticsSection } from './DiagnosticsSection';
 import { issueUrl } from './issueLink';
 import { PartnerSection } from './PartnerSection';
+import { ReminderSection } from './ReminderSection';
 import { ResetSection } from './ResetSection';
 import { SealModeSection } from './SealModeSection';
 import { SittingLengthSection } from './SittingLengthSection';
@@ -30,7 +31,7 @@ import { WhatsNewHistory } from './WhatsNewHistory';
 
 /** Each page's title, as its header and its index row say it. */
 export const SETTINGS_TITLE: Record<SettingsPage, string> = {
-  routine: 'Routine and reminder',
+  reminder: 'Reminder',
   translation: 'Bible translation',
   length: 'Sitting length',
   seal: 'Sealing',
@@ -47,7 +48,7 @@ export const SETTINGS_TITLE: Record<SettingsPage, string> = {
 interface SettingsIndexProps {
   services: Services;
   db: SqlDb;
-  cue: Cue | null;
+  cue?: Cue | null;
   supportSummary: SupportSummary | null;
   /** `settings:<page>` after Back from that page: its row takes focus again. */
   focus: string | null;
@@ -65,7 +66,7 @@ interface SettingsIndexProps {
  * backup state never does (the owner does not treat backup as a priority).
  * History, memory and study live in their own destinations, not here.
  */
-export function SettingsIndex({ services, db, cue, supportSummary, focus, go, onAppearance, onLight, lightLabel }: SettingsIndexProps) {
+export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, lightLabel }: SettingsIndexProps) {
   const rows = useRef<Partial<Record<SettingsPage, View | null>>>({});
   useEffect(() => {
     if (!focus?.startsWith('settings:')) return;
@@ -77,6 +78,9 @@ export function SettingsIndex({ services, db, cue, supportSummary, focus, go, on
   };
   const unread = unseenReleases(RELEASES, meta.get(db, WHATS_NEW_SEEN_KEY)).length;
   const supportAttention = supportSummary ? needsAttention(supportSummary) : false;
+  const reminderHour = services.reminder.hour();
+  const reminderDetail =
+    reminderHour === null ? 'Off' : services.reminder.paused() ? 'Paused' : formatReminderHour(reminderHour);
 
   return (
     <>
@@ -90,9 +94,9 @@ export function SettingsIndex({ services, db, cue, supportSummary, focus, go, on
           go={go}
           rowRef={row('length')}
         />
+        <Row page="reminder" detail={reminderDetail} go={go} rowRef={row('reminder')} />
       </Group>
       <Group label="Practice">
-        <Row page="routine" detail={cue ? `After ${cue.anchor}` : 'Not set yet'} go={go} rowRef={row('routine')} />
         <Row page="seal" detail={getProfile(db, 'seal') === 'tap' ? 'Two taps' : 'Hold'} go={go} rowRef={row('seal')} />
         <Row page="partner" go={go} rowRef={row('partner')} />
         <Row page="adaptive" go={go} rowRef={row('adaptive')} />
@@ -162,8 +166,8 @@ interface SettingsPageProps {
   db: SqlDb;
   log: Log;
   today: string;
-  cue: Cue | null;
-  onSaveCue: (cue: Cue, opts?: { firstSet?: boolean }) => void;
+  cue?: Cue | null;
+  onSaveCue?: (cue: Cue, opts?: { firstSet?: boolean }) => void;
   supportSummary: SupportSummary | null;
   /** After a translation switch: the app rebuilds its services and Settings returns to the row (App.tsx). */
   onTranslationChanged: () => void;
@@ -182,8 +186,6 @@ export function SettingsPageBody({
   db,
   log,
   today,
-  cue,
-  onSaveCue,
   supportSummary,
   onTranslationChanged,
   onScrollLock,
@@ -199,16 +201,8 @@ export function SettingsPageBody({
   const linkFailure = linkFailed ? <Text style={styles.error}>Couldn&apos;t open the browser.</Text> : null;
 
   switch (page) {
-    case 'routine':
-      return (
-        <CueEditor
-          cue={cue}
-          onSave={onSaveCue}
-          onDirty={onDirty}
-          // Asked only once the reader has saved a reminder on; the notifier's contract is unchanged.
-          onReminderOn={() => void services.notifier.permission()}
-        />
-      );
+    case 'reminder':
+      return <ReminderSection reminder={services.reminder} notifier={services.notifier} />;
     case 'translation':
       return <TranslationSection translation={services.translation} onChanged={onTranslationChanged} onDirty={onDirty} />;
     case 'length':

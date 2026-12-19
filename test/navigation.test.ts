@@ -339,15 +339,15 @@ describe('navigation — Settings (interface-audit S15)', () => {
   });
 
   it('a dirty page holds Back and Close until the reader chooses', () => {
-    const dirty = settings(closedSettings, { type: 'show' }, { type: 'open', page: 'routine' }, { type: 'dirty', dirty: true });
+    const dirty = settings(closedSettings, { type: 'show' }, { type: 'open', page: 'reminder' }, { type: 'dirty', dirty: true });
     const asking = settings(dirty, { type: 'back' });
-    expect(asking).toMatchObject({ page: 'routine', dirty: true, confirm: 'back' });
+    expect(asking).toMatchObject({ page: 'reminder', dirty: true, confirm: 'back' });
     // No other page opens over the draft.
-    expect(settings(asking, { type: 'open', page: 'backup' }).page).toBe('routine');
+    expect(settings(asking, { type: 'open', page: 'backup' }).page).toBe('reminder');
     // Keep editing stays put with the draft.
-    expect(settings(asking, { type: 'stay' })).toMatchObject({ page: 'routine', dirty: true, confirm: null });
+    expect(settings(asking, { type: 'stay' })).toMatchObject({ page: 'reminder', dirty: true, confirm: null });
     // Discard on Back returns to the row; Discard on Close closes.
-    expect(settings(asking, { type: 'discard' })).toMatchObject({ page: null, dirty: false, confirm: null, focus: 'settings:routine' });
+    expect(settings(asking, { type: 'discard' })).toMatchObject({ page: null, dirty: false, confirm: null, focus: 'settings:reminder' });
     const closing = settings(dirty, { type: 'close' });
     expect(closing.confirm).toBe('close');
     expect(settings(closing, { type: 'discard' })).toEqual(closedSettings);
@@ -371,7 +371,7 @@ describe('navigation — Settings (interface-audit S15)', () => {
 
   it('names every destination once', () => {
     expect(new Set(SETTINGS_PAGES).size).toBe(SETTINGS_PAGES.length);
-    for (const page of ['routine', 'translation', 'length', 'seal', 'partner', 'adaptive', 'backup', 'reset', 'updates', 'sources', 'origin', 'support']) {
+    for (const page of ['reminder', 'translation', 'length', 'seal', 'partner', 'adaptive', 'backup', 'reset', 'updates', 'sources', 'origin', 'support']) {
       expect(SETTINGS_PAGES, page).toContain(page);
     }
   });

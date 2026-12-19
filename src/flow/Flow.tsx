@@ -226,13 +226,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   useEffect(() => {
     if (session.status !== 'ready' || syncedFor.current === today) return;
     syncedFor.current = today;
-    // Known simplification: runs once per app open against whatever
-    // cue is active then. Editing the cue mid-session (via the knot)
-    // doesn't retroactively reschedule notifications already planned
-    // for future dates — they catch up on the next open.
-    const currentCue = services.cue.current();
-    if (currentCue) void notifier.syncWindow(currentCue, today);
-  }, [session.status, notifier, services.cue, today]);
+    void notifier.sync(today);
+  }, [session.status, notifier, today]);
 
   // §14 E4, applied — the completion floor. 'one_verse' only requires
   // reading to have started; the default 'full_chapter' requires

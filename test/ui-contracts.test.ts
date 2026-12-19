@@ -1361,12 +1361,12 @@ describe('the edition is the only app (interface-audit S17)', () => {
 
   it('every retired surface is deleted, imported or rendered by no source file, and replaced by a live, tested home', () => {
     const live = reachableFromApp();
-    const sources = [...walk(SRC), join(ROOT, 'App.tsx')];
+    const sources = [...walk(SRC), join(ROOT, 'App.tsx')].map((f) => [toRepoPath(f), codeOf(f)] as const);
     for (const { gone, name, home, proof } of RETIRED) {
       expect(existsSync(join(ROOT, gone)), gone).toBe(false);
       // Code, not history: an old comment may still say where a page came from.
       const used = new RegExp(`<${name}\\b|import[^;]*\\b${name}\\b|/${name}['"]|\\b${name}\\(`);
-      for (const f of sources) expect(codeOf(f), `${toRepoPath(f)} still uses ${name}`).not.toMatch(used);
+      for (const [path, code] of sources) expect(code, `${path} still uses ${name}`).not.toMatch(used);
       expect(live.has(home), `${home} is not live`).toBe(true);
       expect(read(home), `${home} lost the replacement for ${name}`).toMatch(proof);
     }

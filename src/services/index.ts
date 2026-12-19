@@ -17,6 +17,7 @@ import { getScheduler } from '../memory/scheduler';
 import { Notifier } from '../notify';
 import { PartnerService } from '../partner';
 import { nativePartnerIo } from '../partner/nativeIo';
+import { ReminderService } from '../reminder';
 import { createTextProvider, type TextProvider } from '../text';
 import { createStudyProvider, type StudyProvider } from '../study';
 import { migrateLegacyProviderKey, TranslationService } from '../text/translationService';
@@ -40,6 +41,7 @@ export interface Services {
    */
   activateReviews: () => Promise<ActivationResult>;
   notifier: Notifier;
+  reminder: ReminderService;
   backup: Backup;
   partner: PartnerService;
 }
@@ -71,7 +73,9 @@ export function createServices(db: SqlDb): Services {
   const study = createStudyProvider();
   const cue = new CueService(db, log);
   const memory = new Memory(db, log);
-  const notifier = new Notifier(db, ExpoNotifications);
+  const reminder = new ReminderService(db);
+  const notifier = new Notifier(db, ExpoNotifications, reminder);
+  reminder.subscribe(() => void notifier.sync());
   const backup = new Backup(db, expoCrypto, nativeBackupIo);
   const partner = new PartnerService(db, log, nativePartnerIo);
   // One clock for every review action: the device's instant and zone.
@@ -89,6 +93,7 @@ export function createServices(db: SqlDb): Services {
     reviewsActive: () => reviewsInitialised(db),
     activateReviews: () => activateReviews(db, backup, () => ({ now: Date.now(), today: logicalToday() })),
     notifier,
+    reminder,
     backup,
     partner,
   };

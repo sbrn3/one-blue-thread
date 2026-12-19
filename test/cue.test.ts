@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CueService, type Cue } from '../src/cue';
 import type { SqlDb } from '../src/log/db';
 import { Notifier, type NotificationsLike } from '../src/notify/notifier';
+import { ReminderService } from '../src/reminder';
 import { Log } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
@@ -102,7 +103,7 @@ describe('a reminder turned on (interface-audit S16)', () => {
     const { fake, calls } = notifications(answer);
     cue.set(coffee, { firstSet: true }); // the explicit save comes first
     expect(calls.asked).toBe(0);
-    expect(await new Notifier(db, fake).permission()).toBe(answer);
+    expect(await new Notifier(db, fake, new ReminderService(db)).permission()).toBe(answer);
     expect(calls.asked).toBe(1);
     expect(calls.scheduled).toBe(0);
     expect(nudged(db)).toBe(0);
@@ -111,7 +112,7 @@ describe('a reminder turned on (interface-audit S16)', () => {
   it('a later ask after a grant raises no second prompt', async () => {
     const { db } = setup();
     const { fake, calls } = notifications('granted');
-    const notifier = new Notifier(db, fake);
+    const notifier = new Notifier(db, fake, new ReminderService(db));
     await notifier.permission();
     await notifier.permission();
     expect(calls.asked).toBe(1);

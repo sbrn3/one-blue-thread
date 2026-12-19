@@ -36,7 +36,7 @@ const SHARED = [
   'src/ui/Ornament.tsx',
   'src/ui/Cloth.tsx',
   'src/ui/BookPicker.tsx',
-  'src/knot/CueEditor.tsx',
+  'src/knot/ReminderSection.tsx',
   'src/flow/WeaveZone.tsx',
   'src/study/DictionaryLibrary.tsx', // edition-fidelity F4: the search and the article open from the verse sheet too
 ];
