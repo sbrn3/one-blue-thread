@@ -30,7 +30,7 @@ _Last updated: 2026-12-18, when the illustrated edition merged. Run `node script
     - a three-step first run.
 
     The evidence is in `docs/plans/interface-audit/OUTCOME.md`. Its What's new entry (`v0.13.0`) is already in `src/whatsNew/index.ts`.
-- **Saved, not approved:** the **experiments opt-in** plan (C4). It is on branch `docs/experiment-suite-review` (`b9e5866`), not on `main`.
+- **Approved, queued:** **match-the-mockup** (C4, 2026-12-20). It removes the experiments, cue and partner, sets the reminder at a time you choose, and adds a sitting length setting. Plan on `docs/match-the-mockup`; the orchestrator builds it after v0.13.2 and tags v0.14.0. It supersedes the experiments opt-in plan.
 - **Parked:** the **Pray tab** grill, on `docs/prayer-list-grill`. After this merge it is rebased onto `main` and its plan is written; it then waits for the owner's review.
 
 ## Next actions
@@ -54,16 +54,7 @@ In order. Each item says what blocks it and where the details live.
       - The checklist is in `docs/plans/reading-screen-and-motion/OUTCOME.md` → "Remaining gaps".
       - It includes rechecking cb00f1a, Direction A on a busy and a quiet day, a one-verse seal with no scroll, TalkBack order, and reduce motion (ask before toggling it).
       - The What's new lines are drafted in that file.
-- [ ] 4. **Decide on the experiments opt-in plan (owner).** Why it exists: the owner couldn't tell the probe from their own memory passages, and the day's reading had shrunk to a few verses without explanation. Read `docs/plans/experiment-suite-review/plan.html` on its branch, then approve, change or drop it.
-      - What it does:
-     - the research engine goes behind one Experiments switch, off by default;
-     - the probe is removed from "Before you read";
-     - the shorter reading after a lapse says why, and offers "Read the whole chapter";
-     - nudge delivery is recorded.
-      - **If approved:**
-     - rebase its branch onto `main` first, because its exec.md predates waves 3–4 landing;
-     - its release becomes `v0.14.0` if `v0.13.0` ships first;
-     - it changes notification scheduling, so its mandatory device checklist must pass before its tag.
+- [x] 4. **Decided (2026-12-20):** the experiments are removed, not made opt-in. See match-the-mockup.
 - [ ] 5. **Owner device checks still open from earlier releases.** These need the phone and the owner's hands. The sweep session's results are in each plan's PROGRESS.md (#70).
       - **recall-cloze-ladder:** cloze card wrapping, the narrowed probe, TalkBack.
       - **recall-settings:** the memory library actions, the daily cap, the book-end multi-pick.
@@ -105,7 +96,8 @@ In order. Each item says what blocks it and where the details live.
 Keep this list and `docs/plans/README.md` in sync.
 
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.
-- **experiment-suite-review** — 📋 saved, not approved (C4), on branch `docs/experiment-suite-review`. Open: next action 4.
+- **match-the-mockup** — 📋 approved (C4), on `docs/match-the-mockup`. Built by the orchestrator session after v0.13.2.
+- **experiment-suite-review** — ❄️ superseded by match-the-mockup.
 - **bibleproject-book-videos** — ✅ shipped `v0.11.0`. Open: restore from file on a device (unit-tested).
 - **whats-new** — ✅ shipped `v0.10.0`.
 - **recall-settings** — ✅ shipped `v0.9.0`. Open: device checks (next action 5).

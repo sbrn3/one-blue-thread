@@ -1,0 +1,16 @@
+{
+  "plan": "match-the-mockup",
+  "checks": [
+    { "id": "S01-split", "kind": "auto", "ask": "Long chapters split at the chosen size; a mid-chapter change re-splits from the first unread verse with nothing lost or repeated", "expect": "layoutChapter cases green", "test": "test/sittings.test.ts" },
+    { "id": "S01-legacy", "kind": "auto", "ask": "An upgrade resumes at the verse after the last seal, including E10-sized readings; no seal means restart the chapter", "expect": "legacy cases green", "test": "test/session.test.ts" },
+    { "id": "S01-guard", "kind": "auto", "ask": "A re-split changes the reading id, so the seal guards re-arm", "expect": "readingId case green", "test": "test/session.test.ts" },
+    { "id": "S03-schedule", "kind": "auto", "ask": "Reminders at the set hour, today included when ahead; change, pause and off reschedule or cancel all; no decisions rows", "expect": "notifier cases green with the output-shape fake", "test": "test/notify.test.ts" },
+    { "id": "S03-seed", "kind": "auto", "ask": "The reminder hour is seeded once from the old cue", "expect": "seed cases green", "test": "test/reminder.test.ts" },
+    { "id": "S04-return", "kind": "auto", "ask": "The return link shows only after a missed day, before today's seal", "expect": "truth table green", "test": "test/returnLink.test.ts" },
+    { "id": "S08-reconcile", "kind": "auto", "ask": "Missed days are closed once, idempotently, with integrity checks", "expect": "reconcile cases green", "test": "test/reconcile-steps.test.ts" },
+    { "id": "S08-boundaries", "kind": "auto", "ask": "Nothing imports lab, partner or cue", "expect": "boundaries green", "test": "test/boundaries.test.ts" },
+    { "id": "S09-delivery", "kind": "in_use", "ask": "Reminders arrive on unread days only", "expect": "count of reminders seen on unread vs read days over the first two weeks", "measure": "owner's own count, with the number of days" },
+    { "id": "you-1", "kind": "you", "ask": "On the dev app, partway through a long chapter, switch Standard to Short", "expect": "where the next sitting starts and how it's labelled", "why": "routine check: the riskiest new behaviour", "pass": "it carries on from the next unread verse, and 'sitting N of M' makes sense", "fail": "it jumps ahead, repeats verses, or the count looks wrong" },
+    { "id": "you-2", "kind": "you", "ask": "Open the dev app and read one sitting through to the end", "expect": "what comes before and after Scripture", "why": "routine check: the point of the change", "pass": "arrival, Scripture, hold to seal, weave, close, and nothing else asks for anything", "fail": "any list, question, report or check-in appears" }
+  ]
+}

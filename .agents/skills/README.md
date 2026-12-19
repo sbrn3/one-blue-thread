@@ -14,7 +14,7 @@ single-user). If a step still reads like a different project, fix it here.
 |---|---|
 | `catch-me-up` | Orient a new session from `scripts/catch-me-up.mjs`; `--fix` reconciles stale docs and triages bugs and the roadmap |
 | `grill` | Interview to sharpen an unresolved design before planning |
-| `plan` | Evidence-backed interactive plan before implementation |
+| `plan` | Graded plan before implementation (5.3): owner page with How it works, exec.md recipes, vertical slices handed to the `.claude/agents/` workers |
 | `save-plan` | Retain an approved-but-deferred plan and sync the ledgers |
 | `improve-codebase-architecture` | Find high-leverage module-deepening work (analysis only) |
 | `level-up-ui` | Force a dull surface toward a distinctive committed direction |
