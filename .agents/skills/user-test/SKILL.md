@@ -13,7 +13,8 @@ or a report.
 
 1. Accept a batch name and optional intent: `--force-all`, `--new-round`, or
    `--show-history`.
-2. Locate the batch definition at `.claude/test-batches/<name>.json`. If absent,
+2. Locate the batch definition at `.agents/test-batches/<name>.json` (for an older
+   batch, fall back to reading `.claude/test-batches/<name>.json`). If absent,
    help create a minimal JSON definition from the plan's acceptance criteria or
    the user stories — don't invent behavior.
 3. Read its history file if present. A normal round includes failed, untested,

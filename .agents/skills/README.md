@@ -1,7 +1,7 @@
 # Repository skills
 
-Canonical workflow instructions shared by Claude Code and Codex. The host-local
-skills (`~/.claude/skills/`, Codex wrappers) are discovery shims that redirect
+Canonical workflow instructions shared by Claude Code, Codex and Antigravity. The host-local
+skills (`~/.claude/skills/`, Codex wrappers, Antigravity global skills) are discovery shims that redirect
 here whenever `.agents/skills/<name>/SKILL.md` exists — so editing a `SKILL.md`
 in this folder changes the behavior every tool gets. `AGENTS.md` at the repo root
 outranks any skill on conflict.

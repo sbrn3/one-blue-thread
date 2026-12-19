@@ -147,13 +147,24 @@ else{
   out(open.length?open.map((pr)=>`- #${pr.number} ${pr.title} — \`${pr.headRefName}\`${pr.isDraft?' (draft)':''}`).join('\n'):'- none');
 }
 out();
+// The pinned "Build queue" issue (label `orchestration`) is live orchestration
+// state, not a bug or request: print it whole, in its own section.
+const isQueue=(issue)=>issue.labels.some((label)=>label.name==='orchestration');
+out('## Build queue');
+if(openIssues.error)out(`- unavailable: ${openIssues.error}`);
+else{
+  const queues=openIssues.data.filter(isQueue);
+  out(queues.length?queues.map((issue)=>`#${issue.number} ${issue.title}\n\n${(issue.body||'(no body)').trim()}`).join('\n\n'):'- none (no open `orchestration` issue)');
+}
+out();
 out('## Open issues');
 if(openIssues.error)out(`- unavailable: ${openIssues.error}`);
-else out(openIssues.data.length?openIssues.data.map((issue)=>{
+else if(openIssues.data.filter((issue)=>!isQueue(issue)).length===0)out('- none');
+else out(openIssues.data.filter((issue)=>!isQueue(issue)).map((issue)=>{
   const labels=issue.labels.map((label)=>label.name).join(', ');
   const body=summarize(issue.body||'(no body)',200);
   return `- #${issue.number} ${issue.title} [${labels||'no labels'}] — ${body}`;
-}).join('\n'):'- none');
+}).join('\n'));
 out();
 out('## Doc drift');
 const drift=[];

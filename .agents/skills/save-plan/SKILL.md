@@ -5,8 +5,10 @@ description: Reconcile a completed One Blue Thread plan with the plan ledger and
 
 # Save plan
 
-For a plan the user wants retained for later. Updates planning documentation
-only — no implementing, committing, pushing, or deploying.
+For a plan the owner explicitly parks or defers. An approved plan normally goes
+straight to the build queue instead: it hands off with a `Handoff:` comment on the
+Build queue issue (`AGENTS.md` → Orchestration), and approved means queued. Updates
+planning documentation only — no implementing, committing, pushing, or deploying.
 
 1. Identify the plan folder. For graded plans, confirm approval intent/scope in
    `plan.html`, the executable graph and gates in `exec.md`, and live status in
