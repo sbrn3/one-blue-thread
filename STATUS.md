@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-18, when the illustrated edition merged. Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
+_Last updated: 2026-12-20, when the build queue moved to issue #84. Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
 
 ## Where things stand
 
@@ -102,8 +102,9 @@ In order. Each item says what blocks it and where the details live.
 
 ## Active plans
 
-Keep this list and `docs/plans/README.md` in sync. The orchestrator session owns the build order (AGENTS.md → Orchestration).
+Keep this list and `docs/plans/README.md` in sync. The live build order is the pinned Build queue issue #84 (AGENTS.md → Orchestration).
 
+- **agent-neutral-orchestration**: 🔨 building, first in the queue. The queue and the orchestration rules move out of Claude's memory into issue #84 and AGENTS.md, so Codex or Antigravity can take over. C2, docs and scripts only.
 - **edition-fidelity**: stage A (F1–F5) ✅ shipped in `v0.13.2`. Stage B (F6–F9: Night everywhere, the reader, Memory, Settings) is 📋 queued after match-the-mockup. The gaps are in `docs/plans/edition-fidelity/differences.md`.
 - **match-the-mockup**: 📋 approved and queued, building next for `v0.14.0`. Plan on branch `docs/match-the-mockup` (d254b32).
 - **prayer-list**: 📋 approved and queued after edition-fidelity stage B. Plan on `docs/prayer-list-grill` (4db7ec6).

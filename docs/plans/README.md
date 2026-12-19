@@ -29,3 +29,8 @@ Status: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked.
 | seal-affordance | The seal becomes the fell line: a button-like pill on a thread across the page, and the rail locks onto it | ✅ shipped | Merged to `main` as PR #43 (rail fix + fell-line seal), in the next release after `v0.7.0`. Open: device check of rail/line alignment, hold feel, notched phone. |
 
 Keep this table and `STATUS.md`'s Active Plans table in sync.
+| agent-neutral-orchestration | Orchestration any coding agent can run: the build queue moves to pinned issue #84, the rules and standing authority to `AGENTS.md`, and the skills lose Claude-only wording | 🔨 building | C2, docs and scripts only. Approved 2026-12-20, first in the queue. Steps 0 and 4 (Codex and Antigravity checks) remain. See plan.md. |
+| interface-audit | The illustrated edition: the whole interface redesigned to the mockup in 17 sessions | ✅ shipped | C4. `v0.13.0` (PR #80); the seal crash it shipped with was fixed in `v0.13.1` (PR #81). |
+| edition-fidelity | Make the installed app match the mockup, checked screen by screen on an Android emulator | ✅ stage A shipped | Stage A (F1–F5) shipped in `v0.13.2` (PR #83). Stage B (F6–F9) is queued after match-the-mockup (issue #84). |
+| match-the-mockup | Remove what the mockup doesn't have (experiments, the reading cue, the partner) and add sitting length and a reminder | 📋 queued | C4, approved. Plan on branch `docs/match-the-mockup`. Ships as `v0.14.0`; order in issue #84. |
+| prayer-list | A Pray tab for prayer points, included in backups and the full reset | 📋 queued | C4, approved. Plan on branch `docs/prayer-list-grill`. Order in issue #84. |

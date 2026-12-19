@@ -19,14 +19,16 @@ covers, and do not re-read `ROADMAP.md` or the plans ledger to re-check what its
 "Doc drift" section reports. `--no-fetch` skips the network fetch if the user
 asks for speed over freshness.
 
-In parallel with the script, run `ListAgents` and note any other `thread*`
-sessions. Do not message them or wait on them; the script's dirty-worktree flags
-cover the "forgotten work" risk.
+If your tool can list other sessions (Claude Code: `ListAgents`), note other
+`thread*` sessions. Do not message them or wait on them; the script's
+dirty-worktree flags cover the "forgotten work" risk. Read the queue state from
+the script's `## Build queue` section (do not re-run `gh issue view` unless you
+need comments).
 
 Read further only when the brief needs it: the top of `STATUS.md` (current phase)
 if the fact sheet leaves "what shipped last" unclear, the newest `JOURNAL.md`
-entry if the last session's context matters. `AGENTS.md` is already loaded via
-`CLAUDE.md`.
+entry if the last session's context matters. Your tool has already loaded
+`AGENTS.md` (if it didn't, read `git show origin/main:AGENTS.md`).
 
 ## 2. Brief (hard cap ~180 words)
 
@@ -34,11 +36,11 @@ Only these sections. No preamble. One clause per bullet. Empty section → "none
 
 - **State** — up to 3 bullets: branch, what shipped last, anything dirty,
   divergent, or failing in CI (from the script's Flags / CI).
-- **Other sessions** — one line per other `thread*` session from `ListAgents`,
-  or "none".
+- **Orchestration** — the queue's `Orchestrator:`/`Now:` lines and next plan,
+  plus other sessions if your tool lists them.
 - **Doc drift** — count plus the one or two that matter; mention `--fix`.
 - **Bugs** — one line per open issue: `#n title — <=10-word read`, marking any
-  that look like feature requests.
+  that look like feature requests; skip the `orchestration`-labelled issue.
 - **Roadmap** — top planned item and what's active now, one line each.
 - **Next** — one recommended action. At most one alternative.
 
@@ -62,7 +64,8 @@ would drift its own copy. If no suitable checkout exists, say so and stop.
    add one lean 📋 line to the right section of `ROADMAP.md` pointing at `#n`,
    then
    `gh issue close <n> --comment "Reclassified as a feature request during /catch-me-up triage — tracked in ROADMAP.md. No broken behaviour behind this; reopen if that's wrong."`
-   Borderline cases are flagged, not closed.
+   Borderline cases are flagged, not closed. **Never** reclassify, comment on,
+   or close an `orchestration`-labelled issue.
 3. **Re-triage the roadmap.** Re-order 📋 items by leverage and dependency
    (unblockers and cheap high-pain wins first), group related items into batches
    that could each ship as one plan, mark 🔨 now / 📋 next / 📋 later. Rewrite

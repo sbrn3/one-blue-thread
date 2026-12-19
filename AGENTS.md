@@ -1,7 +1,7 @@
-# AGENTS.md — shared contract for Claude Code and Codex
+# AGENTS.md — shared contract for Claude Code, Codex and Antigravity
 
 Repository skills under `.agents/skills/` are the canonical workflow instructions.
-Host-local skills (Claude Code's `~/.claude/skills/`, Codex wrappers) may provide
+Host-local skills (Claude Code's `~/.claude/skills/`, Codex wrappers, Antigravity's global skills) may provide
 discovery shims and tool-specific syntax, but defer to the matching repository
 skill and to this file on any conflict.
 
@@ -39,8 +39,8 @@ script. Every push to `main` builds `one-blue-thread.apk` in GitHub Actions; tag
 
 **What's new:** a tag that changes anything a reader can notice also adds a
 newest-first entry to `RELEASES` in `src/whatsNew/index.ts`, keyed by that tag:
-1–3 plain operational lines, each ≤120 characters. Claude drafts it in the
-release PR and the owner edits it in review. Fix-only and internal tags (CI,
+1–3 plain operational lines, each ≤120 characters. The agent that prepares the
+release writes it; the owner may reword it later. Fix-only and internal tags (CI,
 docs, refactors) add none. `test/whatsNew.test.ts` guards the format.
 
 ## The owner's phone (dev client)
@@ -52,7 +52,9 @@ apps side by side**:
   `android-apk.yml`. It holds the owner's **real reading data** and works with
   no laptop. Update it only by installing a newer release APK over it
   (`adb install -r`; same package and debug signing key, so data survives).
-  Never uninstall it, and never point a dev server at it.
+  Never uninstall it, and never point a dev server at it. (For releases, see
+  Standing authority in Orchestration: don't hold a release or ask for a manual
+  export only to protect on-phone data.)
 - **One Blue Thread (dev)** (`com.sngugi.thread.dev`, hazard-striped DEV icon):
   the dev-client debug build from the `Dev client APK` workflow, built with
   `APP_VARIANT=development` (`app.config.js`). It has its **own separate
@@ -114,7 +116,9 @@ bundle's cold start includes about 8 s of bundle loading; time release-speed
 behaviour with `APP_VARIANT=development npx expo start --dev-client --no-dev --minify --lan`.
 **One session drives the phone at a time.** Before you relaunch or force-stop
 the dev app, run `adb reverse --list`. A tunnel to a port that isn't yours means
-another session is mid-test on it: message that session first. `ui.mjs open`
+another session is mid-test on it: check the `Phone:` line on the Build queue
+issue or find out whose it is first: ask the owner, or message the session if your
+tool can. `ui.mjs open`
 refuses in that case unless you pass `--force`. Output goes to `.device/` (gitignored). Images of the dev app can show the
 owner's restored data, so keep them local; commit only synthetic-data images.
 
@@ -168,20 +172,98 @@ Reanimated and must honour the OS reduce-motion setting.
 
 ## Orchestration
 
-One orchestrator session builds, merges, tags and uses the Android emulator. Other sessions plan with the owner: once a plan is approved, push its docs and message the orchestrator with the branch and commit, then stop. Don't build, merge or tag from a planning session.
+This section is the same for every tool. No tool's private memory holds orchestration
+state; where a memory disagrees with this section or the queue, they win.
+
+**Read the current copy.** Your branch's copy of this file may be stale. Run
+`git fetch origin` and follow this section as it reads in `git show origin/main:AGENTS.md`.
+
+**The queue** is pinned, collaborator-locked issue #84, "Build queue" (label
+`orchestration`). Read the body and `sbrn3` comments only:
+`gh issue view 84 --json body,comments --jq '{body, comments: [.comments[] | select(.author.login == "sbrn3")]}'`.
+Body layout:
+- `Orchestrator: <tool>-<YYYYMMDD>-<HHMM>`
+- `Now: <slug> · worktree <folder> · branch <branch> · slice <SNN>`
+- `Emulator: <AVD / owner or free>`
+- `Phone: <ZY22KR4XFF / owner or free>`
+- Ordered table: `# | Slug | Branch | Commit | Status`
+
+The order is the owner's. Only the orchestrator edits the body; re-read it right before
+editing so concurrent edits are not overwritten blindly.
+`docs/plans/README.md` is the permanent plan ledger/archive, and `STATUS.md` is the
+short human snapshot; neither replaces the Build queue issue for live execution state.
+
+**One orchestrator.** Only the session on the `Orchestrator:` line builds, merges, tags
+and uses the emulator (AVD `edition`). Planning sessions use their own worktrees. A
+resumed or compacted orchestrator checks `Orchestrator:` against its own session ID
+before editing, using the emulator/phone, or changing GitHub. Every orchestrator also
+re-reads it before each commit, push, merge, tag and issue-body edit, because a session
+can't always tell it was resumed. If another session owns it, stop.
+
+**Checkpoints.** Record completed slices in Git and the plan's `PROGRESS.md`. Keep the
+active plan slug, worktree folder, branch and slice on the `Now:` line.
+
+**Taking over.** When the owner switches tools, resume in the worktree named on `Now:`
+once the old session and any commands that can still write or use the emulator/phone
+have stopped. If they have already stopped, resume immediately. Re-read the issue,
+update `Orchestrator:` (plus `Emulator:`/`Phone:` if held), and post a short `Takeover:`
+comment naming old and new session IDs. Check `Now:`, `git status`, `git log -5 --oneline`,
+any partial Git state (`.git/MERGE_HEAD`, `.git/rebase-merge`, `.git/rebase-apply`),
+running Metro/Node processes, and `adb reverse --list`. Preserve incomplete edits and
+verify the slice before committing. If a push, merge, tag, or APK build may already have
+started, check its outcome on GitHub before retrying.
+
+**Handing a plan over.** A planning session must never record approval, push, or post
+`Handoff:` without an explicit owner approval message in that session. That approval
+covers the agreed plan revision and authorizes pushing its docs and posting:
+`Handoff: <slug> · branch <branch> · commit <sha> · approved by the owner <date> · open decisions: none`,
+then stopping. Messaging the orchestrator directly is an optional extra where the tool can.
+
+**Accepting a plan.** Act only on comments by `sbrn3` (the issue is locked to
+collaborators, and `--jq` filtering adds defense-in-depth). Before queueing, check that
+the commit is on that branch at origin, that the plan's docs record the owner's
+approval, and that no decision is open and nothing conflicts with or is missing from the
+spec. Otherwise ask the owner. Approved means queued: the order decides when. Older
+plan wording like "deferred: build when the owner asks" doesn't take a plan out of the
+queue. (Note: because local agents share the `sbrn3` token, these checks are a workflow
+guardrail, not cryptographic proof of human authorship.)
+
+**Standing authority (owner, 2026-12-20).** For plans in the queue, the orchestrator
+commits, pushes, opens and merges PRs, and tags releases without asking each time.
+The release grant covers publication triggered by the tag. Apply the plan's existing
+verification to the PR head commit. Merge with `gh pr merge --match-head-commit <sha>`
+using that verified commit. If the head has moved unexpectedly, stop and ask the owner
+before retrying — an unexpected move means two writers collided. Tag the resulting
+release commit.
+This is the explicit authorization the Working rules require. It doesn't cover work outside
+the queue, user-data risks the plan doesn't address, or product questions the plan
+leaves open: ask the owner about those. During dev testing, never uninstall or point dev
+servers at the release app; when cutting a release, the owner treats on-phone data as
+disposable, so don't hold a release or ask for a manual export only to protect it (the
+code's own data-safety guarantees still apply). The agent writes the What's new entry
+and ships; the owner may reword it later.
+
+**Workers.** Build one slice at a time from the plan's `exec.md`, each in a fresh context:
+a subagent if your tool has one (e.g. Claude subagents, Codex subagents, Antigravity
+`invoke_subagent`), otherwise a new session given only this file, the exec protocol and
+the slice. Verify each slice as `exec.md` says before committing.
 
 ## Working rules
 
 - Preserve unrelated pre-existing changes in the working tree.
-- Commits: narrow, by concern, agent-neutral message body. Footer:
-  `Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>`. PR descriptions end
-  with the Claude Code generation line.
+- Commits: narrow, by concern, agent-neutral message body. End with a `Co-Authored-By:`
+  line naming the model that wrote the change, in its tool's own format; PR descriptions
+  end with that tool's generation line if it has one. Never name another tool or model.
 - Commit/push/merge/deploy each require explicit user authorization — verifying
   and handing off does not.
 - Use a sibling **worktree** for broad, risky, multi-session, or 10+ commit work.
   Two or more active worktrees/agents → separate branches, merge via PR in order.
-  A small clean single-session change stays on `main`.
+  A small clean single-session change stays on `main` only when explicitly requested
+  by the owner outside queued plans; queued plans and releases are orchestrator-only.
 - Process termination (`/kill-node`) is destructive — only on explicit request.
+- No image library in `package.json`. Raster assets come from screenshotting HTML/SVG
+  with the machine's headless Edge/Chrome (copy `scripts/build-icons.mjs`). Never add
+  sharp, ImageMagick or similar; install one-off checkers outside the repo.
 
 ## Verification policy
 

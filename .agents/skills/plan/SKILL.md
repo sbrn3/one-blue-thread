@@ -160,8 +160,9 @@ Define ordered commits, dependency order, branch/worktree/PR strategy, and a
 one-sentence rollback per slice in `exec.md`. Use a sibling worktree for broad,
 risky, multi-session, or 10+ commit work; a small clean single-session change
 stays on `main`. Two or more active worktrees → separate branches, PR-ordered
-merges. Record missing authorization as a gate; plan approval alone does not
-authorize commit, push, PR, merge, or deploy.
+merges. For queued plans, standing authority covers commit, push, PR, merge and
+tag once the plan is approved and queued (`AGENTS.md` → Orchestration); record
+only exceptions or unresolved product gates.
 
 ## Phase 6 — Verification `[always]`
 
