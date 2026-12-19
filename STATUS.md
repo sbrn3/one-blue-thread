@@ -37,8 +37,10 @@ _Last updated: 2026-12-18, when the illustrated edition merged. Run `node script
 
 In order. Each item says what blocks it and where the details live.
 
-- [ ] 1. **Find the blank white screen on `main` (it blocks any release from `main`, now checked through `v0.13.0` itself).**
-      - **Update, 2026-12-18:** the owner chose to tag `v0.13.0` without a device check; they can't connect the phone and are happy to reset the app. The edition rewrote the launch path (S11). If v0.13.0 opens blank, fix forward with a patch release.
+- [x] 1. **Find the blank white screen on `main`.** Found on the Android emulator, 2026-12-19, and fixed in `v0.13.1`.
+      - **Cause:** every seal blanked the app white. Cloth's weave completion callback ran on the UI thread and called `easing()`, a plain JS function, so Worklets destroyed the React instance. The seal itself was saved. `easing()` is now a worklet, and `test/workletCallbacks.test.ts` guards every completion callback. This bug arrived with the S08 cloth weave (`a46a95f`), so it was also live in the waves 3–4 bundles.
+      - **Launch:** a fresh install of v0.13.0 cold-started normally twice on the emulator (Android 14, x86_64 release build). The launch-time white frame below was not reproduced.
+      - **Update, 2026-12-18:** the owner chose to tag `v0.13.0` without a device check; they can't connect the phone and are happy to reset the app.
       - **What was seen:** the dev app on a dev bundle of `743eab4` (waves 3–4) showed a full white frame. uiautomator found no nodes. Yet JS logged `launchDismissed` at 3634 ms with no errors. Metro also logged `[study] prewarm` three times; it should run once.
       - **Comparison:** `v0.12.0`, served by the same Metro ten minutes earlier, rendered normally.
       - **Confidence:** this was seen once and never reproduced.
