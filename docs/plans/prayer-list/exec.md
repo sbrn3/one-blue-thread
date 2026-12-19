@@ -9,7 +9,7 @@ Grade: C4. The triggers:
 
 That comes to about 30 files in 5 slices.
 
-Approved 2026-12-18 by the owner (sngugi). It is deferred: build when the owner asks.
+Approved 2026-12-18 by the owner (sngugi). This plan is approved for the build queue. The orchestrator starts at S01 when it reaches the front of the queue.
 
 ## Protocol
 
@@ -23,7 +23,7 @@ Write the failing behaviour test first, then the smallest change that turns it g
 
 ## Standing decisions
 
-- **Branch and worktree.** When the owner asks for the build, cut a sibling worktree `thread-pray` on `feat/pray-tab` from current `main`. One commit per slice, in order, then one PR. Approval does not authorise commit, push, PR, merge or tag. Ask once, up front.
+- **Branch and worktree.** When this plan reaches the front of the queue, cut a sibling worktree `thread-pray` on `feat/pray-tab` from current `main`. Make one commit per slice in order, then open one PR. Follow the current repository orchestration rules for standing authority to commit, push, open and merge the PR, and tag the release.
 - **Owner.** One inline owner. No delegation, because the slices run in sequence on shared files.
 - **Owner decisions (2026-12-18):**
   - Q1, yes: a point can be deleted for good, behind a confirm, alongside Move to Past.
@@ -51,7 +51,7 @@ Ownership is **sequential**: a later slice may edit a file an earlier slice owne
 
 ## S01 — Storage and timing
 
-Depends: the owner asks for the build.
+Depends: the plan reaches the front of the Build queue (issue #84).
 Mode: inline. **high-effort**, because it is an event-log database migration.
 Budget: 7 files, 4 suites, <=10 turns. Stories: 1–4, 9–14, 22, 23, 25, 26, 27.
 
@@ -347,7 +347,7 @@ Budget: 7 docs, the full gates, <=10 turns. Stories: all.
 
 1. `npm.cmd test`, then `npm.cmd run typecheck`.
 2. `npx.cmd expo export --platform android --output-dir .device/pray-export`, then compile it with the repo's `hermesc`, as the edition did.
-3. The independent final audit of the branch diff against `plan.html` and `exec.md` needs the owner's authority. Fix every HIGH and MEDIUM finding.
+3. Run the independent final audit of the branch diff against `plan.html` and `exec.md` (standing authority covers it, `AGENTS.md` → Orchestration). Fix every HIGH and MEDIUM finding.
 4. Run the device checklist below on the dev app restored from a **synthetic** backup. If the owner drops device checks, record each item as a gap.
 5. Update the documents:
    - **JOURNAL.md:** in the 2026-12-17 decision, "they ride in the encrypted backup" becomes "they ride in the backup, encrypted when the reader has set a passphrase (owner, 2026-12-18)". Add the session entry.
@@ -355,7 +355,7 @@ Budget: 7 docs, the full gates, <=10 turns. Stories: all.
    - **ROADMAP.md:** Shipped.
    - **STATUS.md** and **docs/plans/README.md:** keep them in sync.
    - **OUTCOME.md:** commits, verification, gaps (including the 200% ribbon wrap) and disposition.
-6. The What's new lines go in the release PR. The tag is the owner's call.
+6. The What's new lines go in the release PR. The orchestrator merges and tags under standing authority (`AGENTS.md` → Orchestration).
 
 ### Device checklist (mandatory: migration and backup)
 

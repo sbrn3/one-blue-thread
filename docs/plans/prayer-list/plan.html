@@ -94,7 +94,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <span class="badge yellow">~5 sessions</span>
   <span class="badge green">Smart Review: done, 1 HIGH and 6 MEDIUM resolved</span>
   <span class="badge navy">Aesthetics: existing edition direction reused</span>
-  <span class="badge green">Approved 2026-12-18, deferred: build when the owner asks</span>
+  <span class="badge green">Approved 2026-12-18, queued (Build queue issue #84)</span>
 </div>
 
 <div class="stat-row">
@@ -117,8 +117,8 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <h2>Problem &amp; Intent</h2>
 
   <h3>Status, owner &amp; next action</h3>
-  <p><strong>Approved, deferred.</strong> The owner (sngugi) approved this plan on 2026-12-18, after the Smart Review fixes, and chose to build it later.</p>
-  <p><strong>Next action:</strong> build when the owner asks, starting at S01 in <a href="exec.md">exec.md</a>. Commit, push, PR, merge and tag each need the owner's yes, which can be given once, up front, when the build starts.</p>
+  <p><strong>Approved, queued.</strong> The owner (sngugi) approved this plan on 2026-12-18, after the Smart Review fixes. Since 2026-12-20 approved means queued: it is in the Build queue (issue #84), and the order decides when it is built.</p>
+  <p><strong>Next action:</strong> the orchestrator builds it from S01 in <a href="exec.md">exec.md</a> when it reaches the front of the queue. Commit, push, PR, merge and tag fall under the owner's standing authority (<code>AGENTS.md</code> → Orchestration).</p>
 
   <h3>Outcome and constraints</h3>
   <p>The owner describes One Blue Thread as a morning routine: read, memorise, pray, in that order. There is no place yet to keep who and what they are praying for.</p>
@@ -178,7 +178,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <ul>
     <li><strong>Dependency met:</strong> the illustrated edition is merged at <code>943b15d</code>.</li>
     <li><strong>Smart Review:</strong> done on 2026-12-18. All 16 findings are resolved (see the Smart Review tab).</li>
-    <li><strong>Gate, start:</strong> the build starts only when the owner asks.</li>
+    <li><strong>Gate, start:</strong> the build starts when the plan reaches the front of the Build queue (issue #84).</li>
     <li><strong>Gate, git authority:</strong> commit, push, PR, merge and tag are not authorised by approval alone. Ask once, when the build starts.</li>
     <li><strong>Gate, device checks:</strong> the mandatory checklist applies, because this changes a migration and the backup. The owner can't connect the phone at present. If they drop the checks again, as for v0.13.0, each item becomes a recorded gap.</li>
     <li><strong>Unresolved product decisions:</strong> none.</li>
