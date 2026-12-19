@@ -53,6 +53,15 @@ and a translation the reader may choose outright: it is named, not hidden.
 api.esv.org) that the reader unlocks with their own free, non-commercial API key
 from the publisher. Its source is the **licensed provider**.
 
+**Sitting** — one day's part of a chapter. The daily reading is one chapter; a
+chapter longer than one and a half sitting lengths is split into balanced
+sittings at paragraph breaks ("Psalm 119 · sitting 2 of 4").
+
+**Sitting length** — the reader's choice of how big a sitting is: Short (~20
+verses), Standard (~40, the default), Long (~60) or Whole chapter (never split).
+Short chapters are never joined. A change re-splits the unread rest of today's
+chapter at once. It never shrinks on its own: a missed day doesn't change it.
+
 ## The reading screen
 
 **The arrival** — the reading screen's short header: the date, the chapter, today's

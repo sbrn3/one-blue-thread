@@ -16,6 +16,28 @@ The visual pass from `docs/plans/edition-fidelity/`, built from the orchestrator
 - **F5 review and Library:** the MEMORY REVIEW header with an edge-to-edge band; per-book dyes and emblems with no neighbours alike; cover page edges; the book page.
 - **Owner decisions:** the thread rail is removed and the batch size moves to Settings (both in stage B), and outlines keep 3:1 contrast. Orchestration: one session builds (AGENTS.md, PR #82). The build queue lives in the orchestrator's memory and renders to a page with `scripts/queue/render.mjs`.
 - **Next:** match-the-mockup (v0.14.0), then stage B (F6–F9).
+## 2026-12-19 — experiments retired, not made opt-in (grill: match-the-mockup)
+
+The owner: "I don't want to do this experiment stuff anymore tbh. it really
+overcomplicated the app." v0.13.0 shipped the edition design with the old lab
+still running underneath it, so the app is a mish mash of the mockup and
+features it never had.
+
+- **Decision:** remove the experiment suite and everything else the mockup lacks.
+  That covers the Before-you-read task list, lapse coaching, the probe, the SRBAI check-in, the year
+  review, experiment reports and Adaptive settings, along with the hidden dose ladder, E10 arms,
+  adaptive cue timing and the E11/E12 count reversals. This supersedes the unapproved
+  opt-in plan on `docs/experiment-suite-review`.
+- **Replacements:** after a miss, the reading is the usual one. The reminder fires at a time
+  the reader sets. A reader-set sitting length controls where long chapters split.
+- **Also removed** ("none of these are useful or core"): the reading cue, the cue
+  check quiz, the partner hand-off and the hold/tap seal preference. `src/lab` is
+  deleted rather than left dormant, and the trial-only hard rules are retired.
+- **Why it's hard to reverse:** the trial year stops. Its logged history stays in
+  the append-only log, but no new phases, arms or decisions are written.
+- Details: `docs/plans/match-the-mockup/grill-summary.md`.
+
+---
 
 ## 2026-12-19 — v0.13.1: the seal no longer blanks the app; emulator screen checks
 
