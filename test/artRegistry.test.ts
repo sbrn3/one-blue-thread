@@ -4,6 +4,7 @@ import { dyeFor } from '../src/ui/dye';
 import { tokens } from '../src/ui/tokens';
 import {
   ARTWORK_SAMPLES,
+  COVER_PALETTE,
   SCENES,
   bindingFor,
   engravingTreatment,
@@ -116,7 +117,23 @@ describe('scene table', () => {
     expect(bindingFor('genesis')).toEqual({ dye: '#405879', emblem: 'star' });
     expect(bindingFor('exodus')).toEqual({ dye: '#263982', emblem: 'palm' }); // index 1, desert
     expect(bindingFor('joshua')).toEqual({ dye: '#5e344b', emblem: 'summit' }); // index 5, peaks
-    expect(bindingFor('isaiah').emblem).toBe('olive'); // river
+    expect(bindingFor('jeremiah').emblem).toBe('olive'); // river
+    expect(bindingFor('leviticus').emblem).toBe('summit'); // desert, but Exodus already has the palm
+    expect(bindingFor('isaiah').emblem).toBe('vine'); // river, but the Song of Songs already has the olive
+  });
+
+  it('never gives neighbouring books the same emblem or dye, and every dye comes from the palette', () => {
+    CANON.forEach((b, i) => {
+      const here = bindingFor(b.id);
+      expect(COVER_PALETTE, b.id).toContain(here.dye);
+      const next = CANON[i + 1];
+      if (!next) return;
+      const there = bindingFor(next.id);
+      expect(there.emblem, `${b.id} / ${next.id}`).not.toBe(here.emblem);
+      expect(there.dye, `${b.id} / ${next.id}`).not.toBe(here.dye);
+    });
+    // The harp stays Psalms' own.
+    expect(CANON.filter((b) => bindingFor(b.id).emblem === 'harp').map((b) => b.id)).toEqual(['psalms']);
   });
 
   it('leaves the historical thread dyes alone', () => {

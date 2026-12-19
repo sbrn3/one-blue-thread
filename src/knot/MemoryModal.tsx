@@ -11,7 +11,7 @@ import type { ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/revie
 import type { ReviewsGate, ReviewsStatus } from '../services';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { dueTotal } from '../state/navigation';
-import { bookName } from '../text/canon';
+import { chapterBookName, verseReference } from '../text/canon';
 import type { TextProvider, Verse } from '../text/provider';
 import { ActionButton, ChoiceChip, RuledRow } from '../ui/controls';
 import { focusOn } from '../ui/Page';
@@ -61,8 +61,7 @@ const TABS: { key: BrowseTab; label: string }[] = [
 const KIND_LABEL = { new: 'New', learning: 'Learning', review: 'Review' } as const;
 
 function reference(p: Pick<Passage, 'book' | 'chapter' | 'verse_start' | 'verse_end'>): string {
-  const range = p.verse_start === p.verse_end ? `${p.verse_start}` : `${p.verse_start}–${p.verse_end}`;
-  return `${bookName(p.book)} ${p.chapter}:${range}`;
+  return verseReference(p.book, p.chapter, p.verse_start, p.verse_end);
 }
 
 function daysBetween(from: string, to: string): number {
@@ -219,7 +218,7 @@ export function MemoryHome({
             <Text style={styles.countNumber}>{snapshot.counts.review}</Text> Review
           </Text>
         </View>
-        <ActionButton ref={reviewRef} label={resume ? 'Resume review' : 'Review now'} variant="reversed" onPress={onReview} />
+        <ActionButton ref={reviewRef} label={resume ? 'Resume review' : 'Review now'} variant="reversed" arrow onPress={onReview} />
       </>
     );
   } else if (snapshot.status === 'empty') {
@@ -227,7 +226,7 @@ export function MemoryHome({
       <>
         <Text style={styles.heroTitle}>Your first card</Text>
         <Text style={styles.heroNote}>Choose a verse in Read, or add a passage here.</Text>
-        <ActionButton label="Choose a passage" variant="reversed" onPress={onAdd} />
+        <ActionButton label="Choose a passage" variant="reversed" arrow onPress={onAdd} />
       </>
     );
   } else if (snapshot.status === 'waiting' && snapshot.waitingUntil !== null) {
@@ -237,7 +236,7 @@ export function MemoryHome({
         <Text style={styles.heroNote} accessibilityLiveRegion="polite">
           The next card returns in {intervalLabel(snapshot.waitingUntil - now)}.
         </Text>
-        {onReviewEarly ? <ActionButton label="Review it early" variant="reversed" onPress={onReviewEarly} /> : null}
+        {onReviewEarly ? <ActionButton label="Review it early" variant="reversed" arrow onPress={onReviewEarly} /> : null}
       </>
     );
   } else {
@@ -251,6 +250,7 @@ export function MemoryHome({
           <ActionButton
             label={`See ${snapshot.counts.buried} buried until tomorrow`}
             variant="reversed"
+            arrow
             onPress={onBuried}
           />
         ) : null}
@@ -274,9 +274,9 @@ export function MemoryHome({
       <Text style={styles.section} accessibilityRole="header">
         Your passages
       </Text>
-      <RuledRow title="Browse cards" detail={`${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`} onPress={onBrowse} disabled={!ready} />
-      <RuledRow title="Saved for later" detail={`${laterCount} waiting`} onPress={onLater} disabled={!ready} />
-      <RuledRow title="Add a passage" detail="Choose a book and verses" onPress={onAdd} disabled={!ready} />
+      <RuledRow icon="memory" title="Browse cards" detail={`${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`} onPress={onBrowse} disabled={!ready} />
+      <RuledRow icon="save" title="Saved for later" detail={`${laterCount} waiting`} onPress={onLater} disabled={!ready} />
+      <RuledRow icon="plus" title="Add a passage" detail="Choose a book and verses" onPress={onAdd} disabled={!ready} />
 
       <View style={styles.capRow}>
         <View style={styles.capCopy}>
@@ -618,7 +618,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
               <RuledRow
                 key={p.id}
                 title={reference(p)}
-                detail={p.source === 'added' ? 'Saved from the picker' : `Marked while reading ${bookName(p.book)} ${p.chapter}`}
+                detail={p.source === 'added' ? 'Saved from the picker' : `Marked while reading ${chapterBookName(p.book)} ${p.chapter}`}
                 onPress={() => go({ kind: 'passage', id: p.id, from: 'later' })}
               />
             ))}
@@ -645,7 +645,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                 )}
                 {text.attribution() ? <Text style={styles.attribution}>{text.attribution()}</Text> : null}
                 <Text style={styles.fact}>
-                  {current.source === 'added' ? 'Added from the picker' : `Marked while reading ${bookName(current.book)} ${current.chapter}`}
+                  {current.source === 'added' ? 'Added from the picker' : `Marked while reading ${chapterBookName(current.book)} ${current.chapter}`}
                 </Text>
                 {message ? <Text style={styles.message} accessibilityRole="alert">{message}</Text> : null}
 
@@ -898,8 +898,8 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    fontFamily: tokens.font.display,
-    fontWeight: '700',
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
     fontSize: 22,
     color: tokens.color.ink,
   },
@@ -927,11 +927,11 @@ const styles = StyleSheet.create({
     lineHeight: 36,
     color: tokens.color.reversed,
   },
-  heroCount: { fontFamily: tokens.font.scriptureItalic, color: tokens.color.foil },
+  heroCount: { fontFamily: tokens.font.scripture, fontStyle: 'italic', color: tokens.color.foil },
   heroNote: { fontFamily: tokens.font.display, fontSize: 15, lineHeight: 22, color: tokens.color.reversed },
   counts: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[4] },
   count: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.reviewMuted },
-  countNumber: { fontWeight: '700', color: tokens.color.reversed },
+  countNumber: { fontFamily: tokens.font.display, fontWeight: '700', color: tokens.color.reversed },
   section: {
     fontFamily: tokens.font.scripture,
     fontSize: 22,
@@ -1001,7 +1001,8 @@ const styles = StyleSheet.create({
     color: tokens.color.ink60,
   },
   passageText: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 18,
     lineHeight: 27,
     color: tokens.color.ink,
@@ -1013,7 +1014,7 @@ const styles = StyleSheet.create({
     textDecorationColor: tokens.color.thread,
   },
   preview: { gap: tokens.space[3], paddingTop: tokens.space[3] },
-  previewRef: { fontFamily: tokens.font.scriptureItalic, fontSize: 22, color: tokens.color.thread },
+  previewRef: { fontFamily: tokens.font.scripture, fontStyle: 'italic', fontSize: 22, color: tokens.color.thread },
   attribution: {
     fontFamily: tokens.font.mono,
     fontSize: 10,

@@ -32,13 +32,15 @@ export function ResourceText({ content, onOpenArticle, palette }: { content:Reso
 }
 
 const styles = StyleSheet.create({
-  wrap:{ gap:12 },
-  body:{ fontFamily:tokens.font.display, fontSize:16, lineHeight:24, color:tokens.color.ink },
-  heading:{ fontSize:17, fontWeight:'800' },
-  em:{ fontFamily:tokens.font.displayItalic },
+  // edition-fidelity F4: the notes and articles in Schibsted at the mockup's
+  // 1.62 leading; a heading inside them is a Newsreader subhead.
+  wrap:{ gap:14 },
+  body:{ fontFamily:tokens.font.display, fontSize:16, lineHeight:26, color:tokens.color.ink },
+  heading:{ fontFamily:tokens.font.scripture, fontSize:21, lineHeight:26, fontWeight:'500', letterSpacing:-0.4 },
+  em:{ fontFamily:tokens.font.display, fontStyle:'italic' },
   reference:{ color:tokens.color.ink60 },
   link:{ color:tokens.color.thread, textDecorationLine:'underline' },
-  omit:{ fontFamily:tokens.font.displayItalic, fontSize:13, lineHeight:20, color:tokens.color.ink40 },
+  omit:{ fontFamily:tokens.font.display, fontStyle:'italic', fontSize:13, lineHeight:20, color:tokens.color.ink40 },
   listItem:{ flexDirection:'row', paddingRight:12 },
-  bullet:{ fontFamily:tokens.font.display, fontSize:16, lineHeight:24, color:tokens.color.ink, marginRight:8 },
+  bullet:{ fontFamily:tokens.font.display, fontSize:16, lineHeight:26, color:tokens.color.ink, marginRight:8 },
 });

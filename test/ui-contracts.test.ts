@@ -64,6 +64,8 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/library/Library.tsx',
   // interface-audit S17 (moved from the Settings history sheet): book headers at tokens.control.minTarget, rows 48pt tall.
   'src/library/ReadingHistory.tsx',
+  // edition-fidelity F3: the starting-chapter select is 48pt tall and each chapter row 52pt.
+  'src/onboarding/screens/BooksScreen.tsx',
   // interface-audit S04: the four grade buttons are two-line and sit at tokens.control.minTarget or more.
   'src/review/ReviewCard.tsx',
   'src/study/DictionaryLibrary.tsx',
@@ -287,6 +289,14 @@ describe('edition primitives (interface-audit S02)', () => {
     const controls = ui('controls.tsx');
     expect(controls).not.toMatch(/numberOfLines/);
     expect(controls).not.toMatch(/\bheight:\s*\d/);
+  });
+
+  it('buttons and chips are small-radius rectangles, not pills (edition-fidelity F2)', () => {
+    const controls = ui('controls.tsx').split('StyleSheet.create(')[1] ?? '';
+    const block = (name: string) => controls.match(new RegExp(`\\n  ${name}: \\{[^}]*\\}`))?.[0] ?? '';
+    expect(block('actionBase')).toMatch(/borderRadius: tokens\.radius\.control/);
+    expect(block('chip')).toMatch(/borderRadius: tokens\.radius\.control/);
+    expect(ui('LineIcon.tsx')).toMatch(/LINE_STROKE = 1\.65/);
   });
 
   it('every pressable control keeps the 44 pt floor and shows focus', () => {
@@ -529,7 +539,7 @@ describe('edition checkpoint (interface-audit S04)', () => {
     const app = read('App.tsx');
     expect(app).not.toMatch(/EDITION_PROOF|EditionProof|src\/dev|require\('\.\/src/);
     expect(app).toMatch(/<ErrorBoundary>\s*<AppRuntime \/>\s*<\/ErrorBoundary>/);
-    expect(app).toMatch(/useFonts\(/);
+    expect(app).not.toMatch(/useFonts\(/); // the faces are native (app.json), test/fonts.test.ts
     expect(app).toMatch(/<GestureHandlerRootView/);
     expect(app).toMatch(/<SafeAreaProvider/);
     expect(app).toMatch(/<ErrorBoundary>/);
@@ -854,6 +864,23 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(sheet).toMatch(/onRequestClose=\{back\}/);
     expect(sheet).toMatch(/useMotion\(\)/);
     expect(sheet).not.toMatch(/useReducedMotion/);
+  });
+
+  it('Study notes and the dictionary are full pages in the sheet’s own stack, and the sheet names the verse as the reader does (edition-fidelity F4)', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    // The sheet offers Study notes as a row; the notes no longer list inside it.
+    expect(sheet).toMatch(/title="Study notes"[^>]*onPress=\{\(\) => push\(\{ kind: 'study' \}\)\}/);
+    expect(sheet).toMatch(/title="Later"/);
+    expect(sheet).toMatch(/label="Look up a word"/);
+    expect(sheet).toMatch(/push\(\{ kind: 'search' \}\)/);
+    // Every page but the verse and its Add to Memory preview fills the window, in the same Modal.
+    expect(sheet.match(/<Modal[\s>]/g)).toHaveLength(1);
+    expect(sheet).toMatch(/const onSheet = page\.kind === 'verse' \|\| page\.kind === 'memory';/);
+    expect(sheet).toMatch(/<Page\b[^>]*tone="reader"/);
+    // "Psalm 23:2" comes from the canon helper, not from bookName.
+    expect(sheet).toMatch(/const reference = verse \? verseReference\(/);
+    expect(sheet).not.toMatch(/\$\{bookName\(verse\.book\)\} \$\{verse\.chapter\}/);
+    expect(sheet).not.toMatch(/\{resource\.title\}\s*<\/Text>/);
   });
 
   it('the writing sheet asks before Close, the backdrop or Android Back loses a draft', () => {
@@ -1241,24 +1268,39 @@ describe('the first reading (interface-audit S16)', () => {
     expect(flow).toMatch(/onBack=\{back\}/);
   });
 
-  it('the title page shows the frontispiece and one action, with no excerpt of the origin', () => {
+  it('the title page shows the frontispiece, Choose a book and Try Psalm 23, with no excerpt of the origin', () => {
     const premise = read('src/onboarding/screens/PremiseScreen.tsx');
     expect(premise).toMatch(/<Frontispiece\b/);
     expect(premise).toMatch(/label="Choose a book"/);
+    expect(premise).toMatch(/label="Try Psalm 23"/);
+    expect(premise).toMatch(/Keep verses in memory\./);
     expect(premise).not.toMatch(/BrandOrigin/);
+    // The sample opens through the same one writer, at Psalm 23.
+    const flow = read('src/onboarding/OnboardingFlow.tsx');
+    expect(flow).toMatch(/book: 'psalms', chapter: 23/);
+    expect(flow).toMatch(/onSample=\{\(\) => open\(SAMPLE\)\}/);
   });
 
-  it('the book step confirms with the cover and a chapter grid, and asks for no second book', () => {
+  it('choosing a book is a reference field over ruled rows that lead straight on: no radios, no Next (edition-fidelity F3)', () => {
     const books = read('src/onboarding/screens/BooksScreen.tsx');
-    expect(books).toMatch(/<BookPicker\b/);
+    expect(books).toMatch(/label="Book or reference"/);
+    expect(books).toMatch(/placeholder="Try Mark 4:39"/);
+    expect(books).toMatch(/<RuledRow key=\{p\.key\} icon="read"/);
+    expect(books).toMatch(/onPress=\{\(\) => onPick\(p\.book, p\.chapter\)\}/);
+    expect(books).not.toMatch(/<BookPicker\b|<ChapterGrid\b|"Next"/);
+    expect(read('src/onboarding/startingPoints.ts')).toMatch(/findReferences\(query\)/);
+  });
+
+  it('the first reading confirms with the cover, a chapter select in a Sheet, and asks for no second book', () => {
+    const books = read('src/onboarding/screens/BooksScreen.tsx');
     expect(books).toMatch(/<BookCover\b/);
-    expect(books).toMatch(/<ChapterGrid\b/);
+    expect(books).toMatch(/<Sheet\b/);
+    expect(books).toMatch(/accessibilityLabel=\{`Starting chapter, \$\{label\}`\}/);
+    expect(books).toMatch(/accessibilityLabel=\{chapterLabel\(book, c\)\}/);
+    expect(books).toMatch(/accessibilityState=\{\{ selected: on \}\}/);
+    expect(books).toMatch(/Bible translation/);
     expect(books).not.toMatch(/And after that\?|nextBook/);
     expect(books).toMatch(/primaryDisabled=\{!chapter \|\| !available\}/);
-    const picker = read('src/ui/BookPicker.tsx');
-    expect(picker).toMatch(/export function ChapterGrid/);
-    expect(picker).toMatch(/accessibilityLabel=\{chapterLabel\(book, c\)\}/);
-    expect(picker).toMatch(/accessibilityState=\{\{ selected: on \}\}/);
   });
 
   it('every first-run screen shares the Page: Back, focus on the title, a footer above the keyboard', () => {

@@ -22,8 +22,8 @@ normalized; maps, pictures, charts, and supplemental textboxes were omitted.
 
 ## Bundled typefaces
 
-Three variable font families are bundled in `assets/fonts/` and rendered
-throughout the app (Schibsted Grotesk and Newsreader as roman and italic files), each under the [SIL Open Font License 1.1](https://openfontlicense.org/):
+Three font families are bundled and rendered throughout the app, each under
+the [SIL Open Font License 1.1](https://openfontlicense.org/):
 
 - **Schibsted Grotesk** — Copyright (C) The Schibsted Grotesk Project Authors
   (https://github.com/schibsted/schibsted-grotesk)
@@ -32,10 +32,14 @@ throughout the app (Schibsted Grotesk and Newsreader as roman and italic files),
 - **JetBrains Mono** — Copyright (C) The JetBrains Mono Project Authors
   (https://github.com/JetBrains/JetBrainsMono)
 
-The files are the unmodified upstream variable builds from Google Fonts; only
-the filenames were shortened. The OFL permits bundling and redistribution in
-this form, including inside the released APK, and requires that these copyright
-and licence notices travel with them.
+`assets/fonts/*.ttf` are the unmodified upstream variable builds from Google
+Fonts; only the filenames were shortened. The app ships static instances cut
+from them (`assets/fonts/static/`, made by `scripts/fonts/instance.py` with
+fontTools): fixed weights and optical sizes, with the name table rewritten to
+the app's family names and the copyright and licence records kept. None of
+these fonts declares a Reserved Font Name. The OFL permits bundling and
+redistributing them and their modified versions, including inside the released
+APK, and requires that these copyright and licence notices travel with them.
 
 ## Icons
 

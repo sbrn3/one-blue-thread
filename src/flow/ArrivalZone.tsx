@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import type { Cue } from '../cue';
-import { bookName } from '../text/canon';
+import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { Engraving } from '../ui/art/Engraving';
 import { IconButton } from '../ui/controls';
@@ -56,7 +56,7 @@ function formatDay(date: string): string {
 
 /** "Psalm 23", never "Psalms 23". */
 export function runningTitle(book: string): string {
-  return book === 'psalms' ? 'Psalm' : bookName(book);
+  return chapterBookName(book);
 }
 
 /** The verses actually in today's portion, across a merge if there is one. */
@@ -267,7 +267,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   echo: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 16,
     lineHeight: 22,
     marginTop: tokens.space[2],
@@ -284,7 +285,8 @@ const styles = StyleSheet.create({
     zIndex: 50,
   },
   runningText: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 17,
     lineHeight: 24,
   },

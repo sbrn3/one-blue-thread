@@ -4,8 +4,10 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import type { ReviewRating } from '../memory/scheduler';
 import { REVIEW_RATINGS } from '../memory/scheduler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RecallMark } from '../ui/art/Binding';
-import { ActionButton } from '../ui/controls';
+import { ActionButton, IconButton } from '../ui/controls';
+import { LineIcon } from '../ui/LineIcon';
 import { useMotion } from '../ui/motion';
 import { Page } from '../ui/Page';
 import { tokens } from '../ui/tokens';
@@ -64,8 +66,42 @@ export interface ReviewCardProps {
   /** Written out above the actions; the card keeps its face so the reader can retry. */
   error?: string | null;
   counts?: ReviewCounts;
-  /** Usually a review-tone PageHeader with an Exit target. */
+  /** Usually a ReviewHeader with an Exit target. */
   header?: ReactNode;
+}
+
+interface ReviewHeaderProps {
+  /** Set in small spaced capitals ("MEMORY REVIEW"); the accessible name keeps the words as written. */
+  title: string;
+  onClose: () => void;
+  closeLabel: string;
+  /** Trailing actions (undo, more), each its own 44 pt control. */
+  right?: ReactNode;
+}
+
+/**
+ * The review's top bar as the edition draws it (edition-fidelity F5): a close
+ * cross, then the title in small letter-spaced capitals ranged left, and the
+ * card's own actions at the right.
+ */
+export function ReviewHeader({ title, onClose, closeLabel, right }: ReviewHeaderProps) {
+  return (
+    <View style={styles.header}>
+      <IconButton accessibilityLabel={closeLabel} onPress={onClose}>
+        <LineIcon name="close" color={tokens.color.reversed} size={23} />
+      </IconButton>
+      <Text style={styles.headerTitle} accessibilityRole="header" accessibilityLabel={title}>
+        {title.toUpperCase()}
+      </Text>
+      {right ? <View style={styles.headerRight}>{right}</View> : null}
+    </View>
+  );
+}
+
+/** "Psalm 119:105" → ["Psalm", "119:105"]: the edition sets the book in italic and the numbers upright. */
+export function splitReference(reference: string): [string, string] {
+  const m = /^(.*\S)\s+(\d[\d:.,\u2013-]*)$/.exec(reference.trim());
+  return m ? [m[1], m[2]] : [reference, ''];
 }
 
 const GRADE_LABEL: Record<ReviewRating, string> = { again: 'Again', hard: 'Hard', good: 'Good', easy: 'Easy' };
@@ -154,6 +190,7 @@ function RevealControl({ onReveal, pending }: { onReveal: () => void; pending: b
           key="reveal"
           label="Show answer"
           variant="reversed"
+          arrow
           onPress={onReveal}
           disabled={pending}
           busy={pending}
@@ -284,6 +321,11 @@ export function ReviewCard({
     if (rating) grade(rating);
   };
 
+  const insets = useSafeAreaInsets();
+  // The band runs edge to edge of the page's column, through both gutters.
+  const bandWidth = Math.min(width - insets.left - insets.right, tokens.reading.measure + tokens.reading.gutter * 2);
+  const [book, numbers] = splitReference(reference);
+
   const length = face.side === 'front' ? promptLabel(face.prompt).length : face.answer.reduce((n, p) => n + p.text.length, 0);
   const long = length > LONG_ANSWER;
 
@@ -316,35 +358,69 @@ export function ReviewCard({
   );
 
   return (
-    <Page tone="review" header={header} footer={footer} contentStyle={[styles.body, long && styles.bodyLong]}>
-      <RecallMark style={long ? styles.markLong : styles.mark} />
-      <Text
-        style={styles.reference}
-        accessibilityRole="header"
-        accessibilityActions={pending ? [] : actions}
-        onAccessibilityAction={(e) => onAction(e.nativeEvent.actionName)}
-      >
-        {reference}
-      </Text>
-      {face.side === 'front' ? <FrontText prompt={face.prompt} long={long} /> : <BackText answer={face.answer} long={long} />}
-      <Text style={styles.credit}>{credit}</Text>
+    <Page tone="review" header={header} footer={footer} contentStyle={styles.body}>
+      <View style={[styles.band, { width: bandWidth }, long && styles.bandLong]}>
+        <RecallMark width={long ? 108 : bandWidth} />
+      </View>
+      <View style={[styles.card, long && styles.cardLong]}>
+        <Text
+          style={styles.reference}
+          accessibilityRole="header"
+          accessibilityLabel={reference}
+          accessibilityActions={pending ? [] : actions}
+          onAccessibilityAction={(e) => onAction(e.nativeEvent.actionName)}
+        >
+          {numbers ? (
+            <>
+              <Text style={styles.referenceBook}>{book}</Text> {numbers}
+            </>
+          ) : (
+            reference
+          )}
+        </Text>
+        {face.side === 'front' ? <FrontText prompt={face.prompt} long={long} /> : <BackText answer={face.answer} long={long} />}
+        <Text style={styles.credit}>{credit}</Text>
+      </View>
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { justifyContent: 'center', paddingVertical: tokens.space[6] },
-  bodyLong: { justifyContent: 'flex-start' },
-  // The rosette bleeds through the gutter, as the reader's engraving does.
-  mark: { width: 'auto', alignSelf: 'stretch', marginHorizontal: -tokens.reading.gutter, marginBottom: tokens.space[8] },
-  markLong: { width: 140, alignSelf: 'center', marginBottom: tokens.space[4] },
-  reference: {
-    fontFamily: tokens.font.scriptureItalic,
-    fontSize: 28,
-    lineHeight: 34,
-    color: tokens.color.foil,
-    marginBottom: tokens.space[4],
+  header: {
+    minHeight: 55,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.space[1],
+    paddingHorizontal: tokens.space[2],
   },
+  headerTitle: {
+    flex: 1,
+    fontFamily: tokens.font.display,
+    fontWeight: '500',
+    fontSize: 13,
+    lineHeight: 17,
+    letterSpacing: 1.3,
+    color: tokens.color.reversed,
+  },
+  headerRight: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  body: { paddingTop: 1 },
+  // The rosette band sits right under the header and bleeds through both
+  // gutters to the page's edges (its width, the column's, is set inline).
+  band: { marginHorizontal: -tokens.reading.gutter, alignItems: 'center' },
+  bandLong: { height: 48, justifyContent: 'center', overflow: 'hidden' },
+  // The words sit in the middle of what is left; a long answer starts at the top and scrolls.
+  card: { flexGrow: 1, justifyContent: 'center', paddingTop: 15, paddingBottom: 21 },
+  cardLong: { justifyContent: 'flex-start' },
+  reference: {
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: -0.6,
+    color: tokens.color.foil,
+    marginBottom: 22,
+  },
+  referenceBook: { fontFamily: tokens.font.scriptureDisplay, fontWeight: '400', fontStyle: 'italic' },
   quote: {
     fontFamily: tokens.font.scripture,
     fontSize: tokens.reading.recall.fontSize,
@@ -365,25 +441,25 @@ const styles = StyleSheet.create({
   },
   credit: {
     fontFamily: tokens.font.display,
-    fontWeight: '600',
     fontSize: 13,
+    letterSpacing: 0.45,
     color: tokens.color.reviewMuted,
-    marginTop: tokens.space[6],
+    marginTop: 19,
   },
   footer: {
     gap: tokens.space[3],
-    paddingHorizontal: tokens.space[4],
-    paddingTop: tokens.space[2],
-    paddingBottom: tokens.space[4],
+    paddingHorizontal: 22,
+    paddingTop: 13,
+    paddingBottom: tokens.space[6],
   },
-  counts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: tokens.space[4] },
-  count: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.reviewMuted },
+  counts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 21, rowGap: tokens.space[1], marginBottom: 5 },
+  count: { fontFamily: tokens.font.display, fontSize: 13, letterSpacing: -0.2, color: tokens.color.reviewMuted },
   countActive: {
     color: tokens.color.foil,
     textDecorationLine: 'underline',
     textDecorationColor: tokens.color.foil,
   },
-  countNumber: { fontWeight: '700', color: tokens.color.reversed },
+  countNumber: { fontFamily: tokens.font.mono, fontWeight: '500', color: tokens.color.reversed },
   error: {
     fontFamily: tokens.font.display,
     fontWeight: '600',
@@ -391,7 +467,7 @@ const styles = StyleSheet.create({
     color: tokens.color.reversed,
     textAlign: 'center',
   },
-  reveal: { minHeight: 64 },
+  reveal: { minHeight: 63 },
   grades: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], justifyContent: 'space-between' },
   grade: {
     minHeight: tokens.control.minTarget + tokens.space[4],

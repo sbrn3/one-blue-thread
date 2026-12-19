@@ -4,6 +4,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Engraving } from '../ui/art/Engraving';
 import type { ArtRef } from '../ui/art/registry';
 import { IconButton } from '../ui/controls';
+import { LineIcon } from '../ui/LineIcon';
 import { tokens, type Light } from '../ui/tokens';
 
 // The head of a chapter in the illustrated edition (docs/plans/interface-
@@ -40,8 +41,6 @@ export interface ChapterOpeningProps {
 
 const SUN = 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4';
 const MOON = 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z';
-const GEAR =
-  'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
 const DOWN = 'm6 9 6 6 6-6';
 
 function Glyph({ d, color, size = 22, sun = false }: { d: string; color: string; size?: number; sun?: boolean }) {
@@ -97,7 +96,7 @@ export function ChapterOpening({
             </Text>
           </IconButton>
           <IconButton accessibilityLabel="Text and light" onPress={onSettings}>
-            <Glyph d={GEAR} color={p.ink} />
+            <LineIcon name="gear" color={p.ink} />
           </IconButton>
         </View>
       </View>
@@ -148,7 +147,8 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: 'row', alignItems: 'center' },
   textSize: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 24,
     lineHeight: 28,
   },
@@ -165,13 +165,14 @@ const styles = StyleSheet.create({
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[2], flexShrink: 1 },
   title: {
     flexShrink: 1,
-    fontFamily: tokens.font.scripture,
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
     fontSize: 58,
     lineHeight: 64,
     letterSpacing: -1.5,
   },
   titleLong: { fontSize: 40, lineHeight: 46, letterSpacing: -1 },
-  titleName: { fontFamily: tokens.font.scriptureItalic },
+  titleName: { fontFamily: tokens.font.scriptureDisplay, fontWeight: '500', fontStyle: 'italic' },
   translationRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
   translation: {
     fontFamily: tokens.font.display,

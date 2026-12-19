@@ -5,20 +5,17 @@ import { ActionBar, Page, PageHeader, focusOn } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 
 interface OnboardingScreenProps {
-  /** A small label over the body ("1 of 6 · The anchor"); the retired setup screens use it. */
-  step?: string;
   title: string;
   sub?: string;
   children?: ReactNode;
-  primaryLabel: string;
-  onPrimary: () => void;
+  /** The footer action. A screen whose rows lead on by themselves (Choose a book) has none. */
+  primaryLabel?: string;
+  onPrimary?: () => void;
   primaryDisabled?: boolean;
   /** Shows Back in the header (and the flow takes the hardware back too). */
   onBack?: () => void;
   /** A line over the footer action: why it is unavailable, or what went wrong. */
   note?: string | null;
-  onSkip?: () => void;
-  skipLabel?: string;
 }
 
 /**
@@ -27,19 +24,7 @@ interface OnboardingScreenProps {
  * order, the body scrolls above the keyboard, and the footer action sits above
  * the keyboard and the bottom inset. Focus moves to the title when a screen opens.
  */
-export function OnboardingScreen({
-  step,
-  title,
-  sub,
-  children,
-  primaryLabel,
-  onPrimary,
-  primaryDisabled,
-  onBack,
-  note,
-  onSkip,
-  skipLabel,
-}: OnboardingScreenProps) {
+export function OnboardingScreen({ title, sub, children, primaryLabel, onPrimary, primaryDisabled, onBack, note }: OnboardingScreenProps) {
   const titleRef = useRef<Text>(null);
   // After layout and any transition, so the title exists to take focus.
   useEffect(() => {
@@ -50,13 +35,13 @@ export function OnboardingScreen({
     <Page
       header={<PageHeader title={title} onBack={onBack} titleRef={titleRef} />}
       footer={
-        <ActionBar note={note ?? undefined}>
-          <ActionButton label={primaryLabel} onPress={onPrimary} disabled={primaryDisabled} />
-          {onSkip ? <ActionButton label={skipLabel ?? 'Skip'} variant="link" onPress={onSkip} /> : null}
-        </ActionBar>
+        primaryLabel && onPrimary ? (
+          <ActionBar note={note ?? undefined}>
+            <ActionButton label={primaryLabel} onPress={onPrimary} disabled={primaryDisabled} />
+          </ActionBar>
+        ) : undefined
       }
     >
-      {step ? <Text style={styles.step}>{step}</Text> : null}
       {sub ? <Text style={styles.sub}>{sub}</Text> : null}
       {children}
     </Page>
@@ -64,15 +49,6 @@ export function OnboardingScreen({
 }
 
 const styles = StyleSheet.create({
-  step: {
-    fontFamily: tokens.font.display,
-    fontWeight: '700',
-    fontSize: 11,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-    color: tokens.color.thread,
-    marginBottom: tokens.space[3],
-  },
   sub: {
     fontFamily: tokens.font.display,
     fontSize: 15,

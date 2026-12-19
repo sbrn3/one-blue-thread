@@ -107,7 +107,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   revealed: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 17,
     lineHeight: 26,
   },

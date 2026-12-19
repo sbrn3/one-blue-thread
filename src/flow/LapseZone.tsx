@@ -190,7 +190,8 @@ const styles = StyleSheet.create({
     lineHeight: 26,
   },
   farewell: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 18,
     lineHeight: 28,
   },

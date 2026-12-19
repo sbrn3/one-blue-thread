@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useRef, type MutableRefObject } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { PassageRef } from '../memory/memory';
-import { bookName, type Book } from '../text/canon';
+import { bookName, chapterBookName, type Book } from '../text/canon';
 import { bundledChapterCount } from '../text';
 import type { TextProvider, Verse } from '../text/provider';
 import { ActionButton } from '../ui/controls';
@@ -251,7 +251,7 @@ export function PassagePicker({
             {message ? <Text style={styles.message}>{message}</Text> : null}
             {mode === 'edit' ? <Text style={styles.quiet}>Editing keeps its schedule; the ladder steps back one.</Text> : null}
             <View style={styles.footerRow}>
-              <Text style={styles.reference}>{rangeLabel(bookName(step.book), step.chapter, sel)}</Text>
+              <Text style={styles.reference}>{rangeLabel(chapterBookName(step.book), step.chapter, sel)}</Text>
               <ActionButton label={CONFIRM[mode]} onPress={confirm} disabled={!range} />
             </View>
             {mode === 'add' && onSaveForLater ? (

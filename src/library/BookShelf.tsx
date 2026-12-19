@@ -121,7 +121,7 @@ function Volume({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (
           accessibilityHint="Or pull the cover sideways"
           style={({ pressed }) => [styles.coverTarget, pressed && styles.pressed, open.focused && styles.focused]}
         >
-          <BookCover book={book.id} />
+          <BookCover book={book.id} pageEdge />
           <Text style={styles.title}>{book.name}</Text>
           {book.resume ? null : (
             <View style={styles.info}>
@@ -152,6 +152,7 @@ function Row({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (id:
   return (
     <View>
       <RuledRow
+        icon="read"
         title={book.name}
         detail={book.resume ?? (book.finished ? `${book.detail}, finished` : book.detail)}
         onPress={() => onOpenBook(book.id)}
@@ -191,9 +192,9 @@ export function BookShelf({ books, layout, onOpenBook, onResume, header, footer 
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { paddingBottom: tokens.space[6] },
-  // Compact enough that two rows, four covers, sit under the Library's title and tabs on a phone.
-  shelfRow: { gap: tokens.space[4], marginBottom: tokens.space[4] },
+  content: { paddingTop: tokens.space[4], paddingBottom: tokens.space[6] },
+  // The mockup's shelf: two columns with a 21 pt gutter and 24 pt between rows.
+  shelfRow: { columnGap: 21, marginBottom: tokens.space[6] },
   volume: { flex: 1, minWidth: 0 },
   coverTarget: { minHeight: tokens.control.minTarget, borderRadius: tokens.radius.input },
   pressed: { opacity: 0.8 },
@@ -204,13 +205,13 @@ const styles = StyleSheet.create({
     outlineOffset: 2,
   },
   title: {
-    fontFamily: tokens.font.scripture,
+    fontFamily: tokens.font.scriptureDisplay,
     fontWeight: '500',
     fontSize: 22,
-    lineHeight: 26,
-    letterSpacing: -0.5,
+    lineHeight: 24,
+    letterSpacing: -0.65,
     color: tokens.color.ink,
-    marginTop: tokens.space[2],
+    marginTop: 14,
     marginBottom: tokens.space[1],
   },
   info: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.space[1] },
@@ -222,7 +223,7 @@ const styles = StyleSheet.create({
     gap: tokens.space[1],
     alignSelf: 'flex-start',
   },
-  detail: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.ink60 },
-  current: { color: tokens.color.thread, fontWeight: '600' },
+  detail: { fontFamily: tokens.font.display, fontSize: 12, color: tokens.color.ink60 },
+  current: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '600' },
   resumeLink: { alignSelf: 'flex-start' },
 });

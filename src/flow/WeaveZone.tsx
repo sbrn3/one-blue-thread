@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
   journal: { gap: 4 },
   title: {
     fontFamily: tokens.font.display,
-    fontWeight: '900',
+    fontWeight: '800',
     fontSize: 24,
     lineHeight: 28,
     color: tokens.color.ink,

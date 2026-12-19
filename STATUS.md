@@ -102,8 +102,12 @@ In order. Each item says what blocks it and where the details live.
 
 ## Active plans
 
-Keep this list and `docs/plans/README.md` in sync.
+Keep this list and `docs/plans/README.md` in sync. The orchestrator session owns the build order (AGENTS.md → Orchestration).
 
+- **edition-fidelity**: stage A (F1–F5) ✅ shipped in `v0.13.2`. Stage B (F6–F9: Night everywhere, the reader, Memory, Settings) is 📋 queued after match-the-mockup. The gaps are in `docs/plans/edition-fidelity/differences.md`.
+- **match-the-mockup**: 📋 approved and queued, building next for `v0.14.0`. Plan on branch `docs/match-the-mockup` (d254b32).
+- **prayer-list**: 📋 approved and queued after edition-fidelity stage B. Plan on `docs/prayer-list-grill` (4db7ec6).
+- **interface-audit**: ✅ shipped `v0.13.0`, with the seal crash fixed in `v0.13.1`.
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.
 - **experiment-suite-review** — 📋 saved, not approved (C4), on branch `docs/experiment-suite-review`. Open: next action 4.
 - **bibleproject-book-videos** — ✅ shipped `v0.11.0`. Open: restore from file on a device (unit-tested).

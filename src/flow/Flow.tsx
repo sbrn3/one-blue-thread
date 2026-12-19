@@ -36,7 +36,7 @@ import { useSealRehearsal } from '../state/sealRehearsal';
 import { makeReading, previewReadingChange, readingLoggable, useSession } from '../state/session';
 import type { Passage } from '../log/types';
 import { bundledChapterCount } from '../text';
-import { bookName } from '../text/canon';
+import { bookName, chapterBookName, verseReference } from '../text/canon';
 import type { Verse } from '../text/provider';
 import { TranslationSection, translationName } from '../knot/TranslationSection';
 import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
@@ -79,6 +79,7 @@ import { Page, PageHeader } from '../ui/Page';
 import { RAIL_WIDTH } from '../ui/rail';
 import { Sheet } from '../ui/Sheet';
 import { tokens } from '../ui/tokens';
+import { sourceLine } from '../study/labels';
 import { VerseContextSheet, type VerseNote } from '../study/VerseContextSheet';
 import { visibleTermCues } from '../study/selection';
 
@@ -773,6 +774,17 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     }
     return { book: contextVerse.book, chapter: contextVerse.chapter, verseStart: contextVerse.verse, verseEnd: contextVerse.verse };
   }, [contextVerse, rangePreview]);
+  // edition-fidelity F4: the sheet quotes the verse, or the selected range, with its source line.
+  const contextText = useMemo(() => {
+    if (!contextRef) return null;
+    const words = sittingVerses
+      .filter((v) => v.chapter === contextRef.chapter && v.verse >= contextRef.verseStart && v.verse <= contextRef.verseEnd)
+      .map((v) => v.text.trim());
+    return words.length ? words.join(' ') : null;
+  }, [contextRef, sittingVerses]);
+  const contextSource = contextVerse
+    ? sourceLine(session.portionSources[session.portionChapters.indexOf(contextVerse.chapter)]?.source)
+    : null;
   const contextBookmarked = useMemo(
     () => (contextRef ? bookmarkFor(db, contextRef) !== null : false),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1269,6 +1281,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       />
       <VerseContextSheet
         verse={contextTarget}
+        verseText={contextText}
+        source={contextSource}
+        study={study}
         resources={contextResources}
         bookResources={contextBookResources}
         related={relatedArticles}
@@ -1340,7 +1355,7 @@ function writingProps(writing: DraftTarget | null, headnote: Headnote | null, db
     const saved = writing.id !== null ? getPassageNote(db, writing.id) : null;
     const range = ref.verseStart === ref.verseEnd ? `${ref.verseStart}` : `${ref.verseStart}–${ref.verseEnd}`;
     return {
-      heading: `${bookName(ref.book)} ${ref.chapter}:${range}`,
+      heading: verseReference(ref.book, ref.chapter, ref.verseStart, ref.verseEnd),
       passageLabel: `About: ${ref.chapter}:${range}`,
       initialText: saved?.text ?? '',
       narrowable: { book: ref.book, chapter: ref.chapter, start: ref.verseStart, end: ref.verseEnd },
@@ -1350,7 +1365,7 @@ function writingProps(writing: DraftTarget | null, headnote: Headnote | null, db
   const seal = writing.seal;
   const start = headnote?.verseStart ?? seal.verseFirst ?? 1;
   return {
-    heading: `${bookName(seal.book)} ${seal.chapter}`,
+    heading: `${chapterBookName(seal.book)} ${seal.chapter}`,
     passageLabel: `About: ${headnoteRange(
       headnote ?? { chapter: seal.chapter, chapterEnd: writing.chapterEnd ?? null, verseStart: seal.verseFirst, verseEnd: seal.verseLast },
     )}`,

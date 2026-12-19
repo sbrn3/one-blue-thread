@@ -34,6 +34,7 @@ export const tokens = {
     paper: '#F4F1E9', // linen ground
     ink: '#1A1A17', // text, seal core
     thread: '#2E3A8C', // the dyed weft: progress, cloth, sealed state
+    threadDeep: '#233072', // a pressed primary button: the weft a shade deeper
     warp: '#8F8779', // the undyed warp; bare warp is a gap
     madder: '#B5482F', // a mark *you* made: focus, destructive confirm, kept verse
     dyeSoft: '#E7E9F4', // the weft's tint — selected rows, soft fills
@@ -65,14 +66,15 @@ export const tokens = {
     '#8E2F4A', // cochineal
   ],
   font: {
-    display: 'Schibsted Grotesk', // the app's voice (400–900)
-    scripture: 'Newsreader', // the text's voice — a different register
-    mono: 'JetBrains Mono', // data, timestamps, reports
-    // The italics are separate files. On Android a custom family never gets an
-    // italic from the style prop, so those lines fell back to a system face.
-    // Use these families instead of an italic style (test/fonts.test.ts).
-    displayItalic: 'SchibstedGrotesk-Italic',
-    scriptureItalic: 'Newsreader-Italic',
+    // Static instances registered per weight and style by the expo-font
+    // plugin in app.json (cut by scripts/fonts/instance.py). Android picks the
+    // file from fontWeight / fontStyle, and anything not defined there falls
+    // back to Roboto, so pair each family only with these
+    // (test/fonts.test.ts checks every style in src):
+    display: 'Schibsted Grotesk', // the app's voice: 400 500 600 700 800; italic 400 700
+    scripture: 'Newsreader', // the text's voice, text optical size: 400 500 600; italic 400 500
+    scriptureDisplay: 'Newsreader Display', // large titles, display optical size: 400 500 600; italic 400 500
+    mono: 'JetBrains Mono', // data, timestamps, reports: 400 500 700
   },
   // Erasing everything is a hold too, but a longer one: the seal is a daily
   // gesture, and muscle memory from it must not carry into an irreversible
@@ -86,7 +88,10 @@ export const tokens = {
   // spacing/radius/target scale so common values stop being re-guessed at
   // each call site.
   space: { 1: 4, 2: 8, 3: 12, 4: 16, 6: 24, 8: 32, 12: 48 },
-  radius: { input: 10, panel: 12, sheet: 20, pill: 999 },
+  // `control` is the edition's button and chip corner (edition-fidelity F2):
+  // a small-radius rectangle, never a pill. `cta` is the cream call to action
+  // on the review ground, a shade squarer still.
+  radius: { cta: 3, control: 4, input: 10, panel: 12, sheet: 20, pill: 999 },
   control: { minTarget: 44 },
   // The reading column (plan.html#design): one gutter with hanging numerals,
   // a 560 pt measure, and the reader's text-size steps (multiplied into the

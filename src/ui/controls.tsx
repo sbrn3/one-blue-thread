@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useState } from 'react';
+import { type ReactElement, type ReactNode, type Ref, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { FlowArrow, LineIcon, type LineIconName } from './LineIcon';
 import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
@@ -31,20 +32,22 @@ const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 // overlay sits after the fixed style, and off the reader it is null.
 const readerTone = byPalette((p) => ({
   focus: { outlineColor: p.focus },
+  // The reading light's accent stands in for the weft: blue by day, gold at night.
   action: {
-    primary: { base: { backgroundColor: p.ink }, pressed: { backgroundColor: p.accent }, label: { color: p.paper } },
-    secondary: { base: { borderColor: p.ink }, pressed: { borderColor: p.accent }, label: { color: p.ink } },
-    quiet: { base: { backgroundColor: p.rule }, pressed: { backgroundColor: p.rule }, label: { color: p.ink } },
-    link: { base: {}, pressed: {}, label: { color: p.muted } },
+    primary: { base: { backgroundColor: p.accent }, pressed: { opacity: 0.85 }, label: { color: p.onAccent } },
+    secondary: { base: { borderColor: p.edge }, pressed: { backgroundColor: p.soft }, label: { color: p.accent } },
+    quiet: { base: {}, pressed: { backgroundColor: p.soft }, label: { color: p.accent } },
+    link: { base: {}, pressed: {}, label: { color: p.accent } },
   } as Partial<Record<ActionVariant, { base: ViewStyle; pressed: ViewStyle; label: TextStyle }>>,
-  // An unpicked chip and a quiet button sit on the rule tone, as they sat on ink15.
-  chip: { backgroundColor: p.rule },
-  chipSelected: { backgroundColor: p.accent },
-  chipLabel: { color: p.ink },
+  underline: { borderBottomColor: p.accent },
+  chip: { borderColor: p.edge },
+  chipSelected: { backgroundColor: p.accent, borderColor: p.accent },
+  chipLabel: { color: p.accent },
   onAccent: { color: p.onAccent },
   check: p.onAccent,
   iconSelected: { backgroundColor: p.soft, borderColor: p.accent },
   row: { borderBottomColor: p.rule },
+  rowIcon: p.accent,
   ink: { color: p.ink },
   mark: { color: p.mark },
   muted: { color: p.muted },
@@ -70,13 +73,12 @@ function Glyph({ d, color, size = 16 }: { d: string; color: string; size?: numbe
 }
 
 const CHECK = 'm4 12 5 5L20 6';
-const NEXT = 'm9 5 7 7-7 7';
 
 function Check({ color }: { color: string }) {
   return <Glyph d={CHECK} color={color} size={15} />;
 }
 
-type ActionVariant = 'primary' | 'secondary' | 'quiet' | 'link' | 'reversed';
+type ActionVariant = 'primary' | 'secondary' | 'quiet' | 'link' | 'reversed' | 'reversedLink';
 
 interface ActionButtonProps {
   label: string;
@@ -84,22 +86,39 @@ interface ActionButtonProps {
   variant?: ActionVariant;
   disabled?: boolean;
   busy?: boolean;
+  /** The accessible name, where it must say more than the label ("Add this verse to Memory"). Defaults to the label. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   /** Opt in only where the larger tap area can't overlap a neighbouring target. */
   hitSlop?: boolean;
+  /** A leading line icon, drawn in the label's colour ("Add to Memory", "→ Go to Memory"). */
+  icon?: LineIconName;
+  /**
+   * A call to action that leads on: the label sits left and a thin arrow
+   * closes the row ("Review now →", "Show answer →"). Mostly for `reversed`.
+   */
+  arrow?: boolean;
   style?: StyleProp<ViewStyle>;
   /** The opener ref a layer returns focus to (see useFocusReturn in ./Page). */
   ref?: Ref<View>;
 }
 
+/**
+ * The edition's button (edition-fidelity F2): a small-radius rectangle. The
+ * primary is the weft's blue with a hairline underline set just below it; the
+ * reversed is cream on the review ground; quiet and link are blue text.
+ */
 export function ActionButton({
   label,
   onPress,
   variant = 'primary',
   disabled = false,
   busy = false,
+  accessibilityLabel,
   accessibilityHint,
   hitSlop = false,
+  icon,
+  arrow = false,
   style,
   ref,
 }: ActionButtonProps) {
@@ -108,6 +127,7 @@ export function ActionButton({
   const v = variantStyles[variant];
   const t = readerTone(useReaderPalette());
   const tv = t?.action[variant];
+  const ink = (tv?.label.color ?? v.label.color) as string;
   return (
     <Pressable
       ref={ref}
@@ -117,21 +137,24 @@ export function ActionButton({
       disabled={isDisabled}
       hitSlop={hitSlop ? HIT_SLOP : undefined}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: isDisabled, busy }}
       style={({ pressed }) => [
         styles.actionBase,
+        arrow && styles.actionLead,
         v.base,
         tv?.base,
         pressed && !isDisabled && [v.pressed, tv?.pressed],
         isDisabled && styles.disabled,
-        ring.focused && (variant === 'reversed' ? styles.focusedOnReview : [styles.focused, t?.focus]),
+        ring.focused && (variant === 'reversed' || variant === 'reversedLink' ? styles.focusedOnReview : [styles.focused, t?.focus]),
         style,
       ]}
     >
-      {busy ? <ActivityIndicator size="small" color={(tv?.label.color ?? v.label.color) as string} /> : null}
-      <Text style={[styles.actionLabel, v.label, tv?.label]}>{label}</Text>
+      {busy ? <ActivityIndicator size="small" color={ink} /> : icon ? <LineIcon name={icon} color={ink} size={19} /> : null}
+      <Text style={[styles.actionLabel, arrow && styles.actionLabelLead, v.label, tv?.label]}>{label}</Text>
+      {arrow ? <FlowArrow color={ink} /> : null}
+      {variant === 'primary' ? <View pointerEvents="none" style={[styles.underline, t?.underline]} /> : null}
     </Pressable>
   );
 }
@@ -233,11 +256,16 @@ interface RuledRowProps {
   /** A second, quieter line. Wraps; never truncated. */
   detail?: string;
   onPress: () => void;
-  /** A leading glyph; decorative, so it is hidden from screen readers by the caller. */
-  icon?: ReactNode;
+  /**
+   * A leading line icon by name, drawn in the weft's blue as the mockup's rows
+   * are; or any decorative node, which the caller hides from screen readers.
+   */
+  icon?: LineIconName | ReactElement;
   /** Danger rows are coloured, so their title must also say what they do. */
   tone?: 'default' | 'danger';
   disabled?: boolean;
+  /** The accessible name, where it must say more than the title. Defaults to the title and detail. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
   /** The opener ref a layer returns focus to (see useFocusReturn in ./Page). */
@@ -245,7 +273,7 @@ interface RuledRowProps {
 }
 
 /** A full-width row on a hairline rule with a trailing chevron — Settings, lists, menus. */
-export function RuledRow({ title, detail, onPress, icon, tone = 'default', disabled = false, accessibilityHint, style, ref }: RuledRowProps) {
+export function RuledRow({ title, detail, onPress, icon, tone = 'default', disabled = false, accessibilityLabel, accessibilityHint, style, ref }: RuledRowProps) {
   const ring = useFocusRing();
   const danger = tone === 'danger';
   const t = readerTone(useReaderPalette());
@@ -257,7 +285,7 @@ export function RuledRow({ title, detail, onPress, icon, tone = 'default', disab
       onBlur={ring.onBlur}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={detail ? `${title}, ${detail}` : title}
+      accessibilityLabel={accessibilityLabel ?? (detail ? `${title}, ${detail}` : title)}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       style={({ pressed }) => [
@@ -269,12 +297,25 @@ export function RuledRow({ title, detail, onPress, icon, tone = 'default', disab
         style,
       ]}
     >
-      {icon}
+      {typeof icon === 'string' ? (
+        <LineIcon
+          name={icon}
+          size={21}
+          color={danger ? (t?.mark.color ?? tokens.color.madder) : (t?.rowIcon ?? tokens.color.thread)}
+        />
+      ) : (
+        icon
+      )}
       <View style={styles.rowCopy}>
         <Text style={[styles.rowTitle, t?.ink, danger && [styles.rowDanger, t?.mark]]}>{title}</Text>
         {detail ? <Text style={[styles.rowDetail, t?.muted]}>{detail}</Text> : null}
       </View>
-      <Glyph d={NEXT} color={danger ? (t?.glyphDanger ?? tokens.color.madder) : (t?.glyph ?? tokens.color.ink60)} />
+      <LineIcon
+        name="next"
+        size={17}
+        opacity={danger ? undefined : 0.68}
+        color={danger ? (t?.glyphDanger ?? tokens.color.madder) : (t?.glyph ?? tokens.color.ink60)}
+      />
     </Pressable>
   );
 }
@@ -330,22 +371,43 @@ const styles = StyleSheet.create({
   actionBase: {
     minHeight: tokens.control.minTarget,
     minWidth: tokens.control.minTarget,
-    paddingHorizontal: tokens.space[6],
-    paddingVertical: tokens.space[3],
+    paddingHorizontal: tokens.space[4] + 2,
+    paddingVertical: tokens.space[3] + 2,
     flexDirection: 'row',
-    gap: tokens.space[2],
+    gap: tokens.space[3],
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: tokens.radius.pill,
+    borderRadius: tokens.radius.control,
     flexShrink: 1,
+  },
+  // Label left, arrow right, as the mockup's review-go and reveal-now.
+  actionLead: {
+    justifyContent: 'space-between',
+    paddingHorizontal: tokens.space[6] - 1,
   },
   actionLabel: {
     fontFamily: tokens.font.display,
-    fontWeight: '700',
-    fontSize: 14,
+    fontWeight: '600',
+    fontSize: 16,
+    letterSpacing: -0.24,
+    lineHeight: 22,
     textAlign: 'center',
     flexShrink: 1,
     flexWrap: 'wrap',
+  },
+  actionLabelLead: {
+    flex: 1,
+    textAlign: 'left',
+  },
+  // The primary's underline: a hairline of paper, then one of the weft, under
+  // the fill and inset a point each side (the mockup's two offset shadows).
+  underline: {
+    position: 'absolute',
+    left: 1,
+    right: 1,
+    bottom: -2,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.color.thread,
   },
   disabled: {
     opacity: 0.4,
@@ -371,25 +433,29 @@ const styles = StyleSheet.create({
     gap: tokens.space[1],
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: tokens.radius.pill,
-    backgroundColor: tokens.color.ink15,
+    borderRadius: tokens.radius.control,
+    borderWidth: 1,
+    borderColor: tokens.color.edge,
+    backgroundColor: 'transparent',
   },
   chipSelected: {
     backgroundColor: tokens.color.thread,
+    borderColor: tokens.color.thread,
   },
   chipPressed: {
     opacity: 0.8,
   },
   chipLabel: {
     fontFamily: tokens.font.display,
-    fontWeight: '600',
-    fontSize: 13,
-    color: tokens.color.ink,
+    fontWeight: '500',
+    fontSize: 14,
+    color: tokens.color.thread,
     textAlign: 'center',
     flexShrink: 1,
     flexWrap: 'wrap',
   },
   chipLabelSelected: {
+    fontFamily: tokens.font.display,
     color: tokens.color.paper,
     fontWeight: '700',
   },
@@ -412,8 +478,9 @@ const styles = StyleSheet.create({
     minHeight: tokens.control.minTarget,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.space[3],
-    paddingVertical: tokens.space[4],
+    gap: tokens.space[3] + 1,
+    paddingTop: tokens.space[4],
+    paddingBottom: tokens.space[4] - 1,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: tokens.color.ink15,
   },
@@ -427,8 +494,10 @@ const styles = StyleSheet.create({
   },
   rowTitle: {
     fontFamily: tokens.font.display,
-    fontWeight: '600',
-    fontSize: 15,
+    fontWeight: '500',
+    fontSize: 16,
+    letterSpacing: -0.25,
+    lineHeight: 22,
     color: tokens.color.ink,
   },
   rowDanger: {
@@ -437,6 +506,7 @@ const styles = StyleSheet.create({
   rowDetail: {
     fontFamily: tokens.font.display,
     fontSize: 13,
+    lineHeight: 18,
     color: tokens.color.ink60,
   },
   field: {
@@ -482,29 +552,39 @@ const styles = StyleSheet.create({
 
 const variantStyles: Record<ActionVariant, { base: ViewStyle; pressed: ViewStyle; label: TextStyle }> = {
   primary: {
-    base: { backgroundColor: tokens.color.ink },
-    pressed: { backgroundColor: tokens.color.thread },
+    base: { backgroundColor: tokens.color.thread },
+    pressed: { backgroundColor: tokens.color.threadDeep },
     label: { color: tokens.color.paper },
   },
+  // The outline keeps the 3:1 `edge` line rather than the mockup's fainter
+  // blue, so the control's boundary still reads.
   secondary: {
-    base: { backgroundColor: 'transparent', borderWidth: 1, borderColor: tokens.color.ink },
-    pressed: { borderColor: tokens.color.thread },
-    label: { color: tokens.color.ink },
+    base: { backgroundColor: 'transparent', borderWidth: 1, borderColor: tokens.color.edge },
+    pressed: { backgroundColor: tokens.color.markSoft },
+    label: { color: tokens.color.thread },
   },
+  // Blue text with no fill: the mockup's .btn.quiet ("Cancel", "Next chapter").
   quiet: {
-    base: { backgroundColor: tokens.color.ink15 },
-    pressed: { backgroundColor: tokens.color.ink15, opacity: 0.8 },
-    label: { color: tokens.color.ink },
+    base: { backgroundColor: 'transparent' },
+    pressed: { backgroundColor: tokens.color.markSoft },
+    label: { color: tokens.color.thread },
   },
+  // A compact text action in the weft's blue ("→ Go to Memory").
   link: {
     base: { backgroundColor: 'transparent', paddingHorizontal: tokens.space[2] },
     pressed: { opacity: 0.7 },
-    label: { color: tokens.color.ink40, textDecorationLine: 'underline', fontWeight: '600' },
+    label: { color: tokens.color.thread },
   },
   // The memory review's call to action: a cream fill on the review ground.
   reversed: {
-    base: { backgroundColor: tokens.color.reversed, borderRadius: tokens.radius.panel },
+    base: { backgroundColor: tokens.color.reversed, borderRadius: tokens.radius.cta },
     pressed: { opacity: 0.85 },
     label: { color: tokens.color.reviewInk },
+  },
+  // Cream text with no fill on the review ground: the welcome's "Try Psalm 23".
+  reversedLink: {
+    base: { backgroundColor: 'transparent' },
+    pressed: { opacity: 0.7 },
+    label: { color: tokens.color.reversed },
   },
 };

@@ -1,15 +1,15 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { reviewFaces } from '../memory/memory';
 import { intervalLabel, type ReviewChoices } from '../memory/reviewPolicy';
 import type { EarlyReceipt, ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/reviewStore';
 import { REVIEW_RATINGS, type ReviewRating } from '../memory/scheduler';
-import { ReviewCard, type ReviewFace } from '../review/ReviewCard';
+import { ReviewCard, ReviewHeader, type ReviewFace } from '../review/ReviewCard';
 import { resolveRange, UNLABELLED_SOURCE, type TextProvider } from '../text';
-import { bookName } from '../text/canon';
+import { verseReference } from '../text/canon';
 import { ActionButton, IconButton } from '../ui/controls';
-import { Page, PageHeader } from '../ui/Page';
+import { LineIcon } from '../ui/LineIcon';
+import { Page } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 
 // interface-audit S09: the focused reviewer. One card at a time, driven only
@@ -27,7 +27,6 @@ interface RecallZoneProps {
 }
 
 const CREDIT: Record<string, string> = { WEB: 'World English Bible', NIV: 'New International Version', ESV: 'English Standard Version' };
-const UNDO = 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11';
 
 type Loaded =
   | { key: string; status: 'loading' }
@@ -35,8 +34,7 @@ type Loaded =
   | { key: string; status: 'failed'; message: string };
 
 function reference(c: NonNullable<ReviewSnapshot['current']>): string {
-  const range = c.verseStart === c.verseEnd ? `${c.verseStart}` : `${c.verseStart}–${c.verseEnd}`;
-  return `${bookName(c.book)} ${c.chapter}:${range}`;
+  return verseReference(c.book, c.chapter, c.verseStart, c.verseEnd);
 }
 
 /** Plain words for a refusal; null when the screen simply re-reads the queue. */
@@ -250,21 +248,18 @@ export function RecallZone({ store, text, onExit }: RecallZoneProps) {
 
   const header = (
     <View>
-      <PageHeader
+      <ReviewHeader
         title="Memory review"
-        onBack={exit}
-        backLabel="Exit review"
-        tone="review"
+        onClose={exit}
+        closeLabel="Exit review"
         right={
           <View style={styles.headerActions}>
             <IconButton accessibilityLabel="Undo last action" onPress={undo} disabled={!snap.undo || pending}>
-              <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-                <Path d={UNDO} stroke={tokens.color.reversed} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-              </Svg>
+              <LineIcon name="undo" color={tokens.color.reversed} />
             </IconButton>
             {current ? (
               <IconButton accessibilityLabel="More card actions" onPress={() => setMore((m) => !m)} selected={more}>
-                <Text style={styles.moreGlyph}>⋯</Text>
+                <LineIcon name="more" color={tokens.color.reversed} />
               </IconButton>
             ) : null}
           </View>
@@ -379,7 +374,6 @@ function IdleState({ snap, now }: { snap: ReviewSnapshot; now: number }) {
 
 const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center' },
-  moreGlyph: { fontFamily: tokens.font.display, fontSize: 22, color: tokens.color.reversed },
   moreRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -389,7 +383,8 @@ const styles = StyleSheet.create({
   },
   idle: { justifyContent: 'center', gap: tokens.space[3], paddingVertical: tokens.space[6] },
   idleTitle: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 28,
     lineHeight: 34,
     color: tokens.color.foil,
@@ -508,7 +503,7 @@ export function EarlyReview({
     [target, shown, store],
   );
 
-  const header = <PageHeader title="Early review" onBack={onDone} backLabel="Back to Memory" tone="review" />;
+  const header = <ReviewHeader title="Early review" onClose={onDone} closeLabel="Back to Memory" />;
   const idle = (title: string, note: string, footer: ReactNode = null) => (
     <Page
       tone="review"

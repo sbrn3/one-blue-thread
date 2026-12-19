@@ -1,6 +1,5 @@
-import { type MutableRefObject, type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
 import { ReadingHistory } from './ReadingHistory';
@@ -9,12 +8,13 @@ import { meta } from '../log/log';
 import type { Frame } from '../state/navigation';
 import type { StudyProvider } from '../study';
 import { BookIntroductions, DictionaryArticle, DictionarySearch, StudySources } from '../study/DictionaryLibrary';
-import { bundledChapterCount, bundledPassage } from '../text';
+import { bundledChapterCount, bundledPassage, UNLABELLED_SOURCE } from '../text';
 import { bookName } from '../text/canon';
 import type { TextProvider } from '../text/provider';
 import { BookCover } from '../ui/art/Binding';
 import { ActionButton, IconButton, LabelledField, RuledRow } from '../ui/controls';
 import { FeedbackState } from '../ui/FeedbackState';
+import { LineIcon } from '../ui/LineIcon';
 import { Page, PageHeader } from '../ui/Page';
 import { tokens } from '../ui/tokens';
 import { BookShelf, type ShelfBook } from './BookShelf';
@@ -138,7 +138,7 @@ interface PageProps extends LibraryProps {
 function LibraryPage(p: PageProps) {
   const { frame, top, titleRef } = p;
   const titled = top ? titleRef : undefined;
-  const header = (title: string) => <PageHeader title={title} onBack={p.onBack} titleRef={titled} />;
+  const header = (title: string, right?: ReactNode) => <PageHeader title={title} onBack={p.onBack} titleRef={titled} right={right} />;
   const openChapter = (target: Place & { verse?: number | null }, replace = false) => {
     const intent = chapterIntent(target, p.place);
     if (intent.kind === 'resume') return p.onResume();
@@ -192,7 +192,15 @@ function LibraryPage(p: PageProps) {
       );
     case 'article':
       return (
-        <Page header={header(p.study.article(frame.id ?? '')?.title ?? 'Bible dictionary')} scroll={false}>
+        <Page
+          header={header(
+            'Bible dictionary',
+            <IconButton accessibilityLabel="Search the dictionary" onPress={() => p.onPush({ key: 'dictionary' })}>
+              <LineIcon name="search" color={tokens.color.ink} />
+            </IconButton>,
+          )}
+          scroll={false}
+        >
           <DictionaryArticle study={p.study} id={frame.id ?? ''} onOpenArticle={openArticle} />
         </Page>
       );
@@ -221,21 +229,6 @@ function chapterTitle(id: string): string {
 
 // ── The Library's home: Books, Headnotes and Saved ───────────────────────
 
-const ICON = {
-  search: 'm20 20-4.5-4.5',
-  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
-  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-};
-
-function Glyph({ d, circle = false }: { d: string; circle?: boolean }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      {circle ? <Circle cx={10.5} cy={10.5} r={6.5} stroke={tokens.color.ink} strokeWidth={2} /> : null}
-      <Path d={d} stroke={tokens.color.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
 function LibraryHome(p: PageProps) {
   const { db, tab, setTab, top, titleRef } = p;
   // Lists mount on their first visit and then stay, each keeping its own offset.
@@ -256,11 +249,11 @@ function LibraryHome(p: PageProps) {
         </Text>
         <View style={styles.icons}>
           <IconButton accessibilityLabel="Search library" onPress={() => p.onPush({ key: 'search' })}>
-            <Glyph d={ICON.search} circle />
+            <LineIcon name="search" color={tokens.color.ink} />
           </IconButton>
           {tab === 0 ? (
             <IconButton accessibilityLabel={p.layout === 'covers' ? 'Show list' : 'Show covers'} onPress={p.toggleLayout}>
-              <Glyph d={p.layout === 'covers' ? ICON.list : ICON.grid} />
+              <LineIcon name={p.layout === 'covers' ? 'list' : 'grid'} color={tokens.color.ink} />
             </IconButton>
           ) : null}
         </View>
@@ -351,9 +344,9 @@ function Shelf(p: PageProps) {
         onResume={p.onResume}
         footer={
           <View style={styles.footer}>
-            <RuledRow title="Find a book or passage" detail="By name or a reference like Mark 4:39" onPress={() => p.onPush({ key: 'search' })} />
-            <RuledRow title="Reading history" detail="Every sealed reading" onPress={() => p.onPush({ key: 'history' })} />
-            <RuledRow title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
+            <RuledRow icon="search" title="Find a book or passage" detail="By name or a reference like Mark 4:39" onPress={() => p.onPush({ key: 'search' })} />
+            <RuledRow icon="calendar" title="Reading history" detail="Every sealed reading" onPress={() => p.onPush({ key: 'history' })} />
+            <RuledRow icon="read" title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
           </View>
         }
       />
@@ -466,32 +459,47 @@ function snippet(e: LibraryEntry): string {
 
 function EntryRow({ entry, onOpen }: { entry: LibraryEntry; onOpen: (e: LibraryEntry) => void }) {
   const label = entryLabel(entry);
-  if (entry.kind === 'bookmark') return <RuledRow title={label} detail={snippet(entry)} onPress={() => onOpen(entry)} />;
+  if (entry.kind === 'bookmark') return <RuledRow icon="save" title={label} detail={snippet(entry)} onPress={() => onOpen(entry)} />;
   const words = entry.text ?? '';
   const title = words.length > 89 ? `${words.slice(0, 89).trimEnd()}…` : words;
-  return <RuledRow title={title} detail={entry.kind === 'note' ? `${label} · note` : label} onPress={() => onOpen(entry)} />;
+  return <RuledRow icon="pen" title={title} detail={entry.kind === 'note' ? `${label} · note` : label} onPress={() => onOpen(entry)} />;
 }
 
 // ── A book ───────────────────────────────────────────────────────────────
+
+/** A chapter cell's least side, and the gap between cells (the mockup's grid). */
+const CELL = 48;
+const CELL_GAP = 9;
 
 function BookPage(p: PageProps & { book: string; openChapter: (target: Place) => void }) {
   const { book, place, db, refreshKey } = p;
   const n = bundledChapterCount(book);
   const here = place?.book === book ? place : null;
+  const source = p.text.sourceId && p.text.sourceId !== UNLABELLED_SOURCE ? p.text.sourceId : 'WEB';
+  // Square cells that fill the row, as many across as fit at 48 pt or more (six on a phone).
+  const { fontScale } = useWindowDimensions();
+  const [gridWidth, setGridWidth] = useState(0);
+  const minCell = CELL * Math.max(1, fontScale);
+  const columns = Math.max(1, Math.floor((gridWidth + CELL_GAP) / (minCell + CELL_GAP)));
+  const cellWidth = gridWidth > 0 ? Math.floor((gridWidth - CELL_GAP * (columns - 1)) / columns) : minCell;
   return (
     <View style={styles.bookPage}>
       <View style={styles.viewTop}>
-        <BookCover book={book} width={96} />
+        <View style={styles.viewCover}>
+          <BookCover book={book} pageEdge />
+        </View>
         <View style={styles.viewTitle}>
           <Text style={styles.bookName}>{bookName(book)}</Text>
-          <Text style={styles.muted}>
-            {n} {n === 1 ? 'chapter' : 'chapters'}
+          <Text style={styles.bookMeta}>
+            {n} {n === 1 ? 'chapter' : 'chapters'} · {source}
           </Text>
         </View>
       </View>
-      {here ? <ActionButton label={`Continue ${referenceLabel(here)}`} onPress={p.onResume} /> : null}
-      <Text style={styles.section}>Chapters</Text>
-      <View style={styles.grid}>
+      {here ? <ActionButton label={`Continue ${referenceLabel(here)}`} icon="read" onPress={p.onResume} /> : null}
+      <Text style={styles.chaptersHeading} accessibilityRole="header">
+        Chapters
+      </Text>
+      <View style={styles.grid} onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}>
         {Array.from({ length: n }, (_, i) => i + 1).map((c) => {
           const current = here?.chapter === c;
           return (
@@ -501,14 +509,14 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
               accessibilityRole="button"
               accessibilityLabel={current ? `${referenceLabel({ book, chapter: c })}, where you are reading` : referenceLabel({ book, chapter: c })}
               accessibilityState={{ selected: current }}
-              style={({ pressed }) => [styles.cell, current && styles.cellCurrent, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.cell, { width: cellWidth, height: Math.max(CELL, Math.min(cellWidth, CELL * 1.25)) }, current && styles.cellCurrent, pressed && styles.pressed]}
             >
               <Text style={[styles.cellText, current && styles.cellTextCurrent]}>{c}</Text>
             </Pressable>
           );
         })}
       </View>
-      <RuledRow title={`About ${bookName(book)}`} detail="Introductions from the Tyndale study notes" onPress={() => p.onPush({ key: 'intro', id: book })} />
+      <RuledRow icon="info" title={`About ${bookName(book)}`} detail="Introductions from the Tyndale study notes" onPress={() => p.onPush({ key: 'intro', id: book })} />
       <BookReadings
         db={db}
         book={book}
@@ -576,11 +584,12 @@ function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: num
         autoCorrect={false}
         returnKeyType="search"
       />
-      <RuledRow title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
+      <RuledRow icon="read" title="Bible dictionary" detail="Tyndale Open Bible Dictionary" onPress={() => p.onPush({ key: 'dictionary' })} />
       {refs.map((r) =>
         r.kind === 'book' ? (
           <RuledRow
             key={`book:${r.book}`}
+            icon="read"
             title={bookName(r.book)}
             detail={`${bundledChapterCount(r.book)} ${bundledChapterCount(r.book) === 1 ? 'chapter' : 'chapters'}`}
             onPress={() => p.onPush({ key: 'book', id: r.book })}
@@ -588,6 +597,7 @@ function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: num
         ) : (
           <RuledRow
             key={`ref:${r.book}:${r.chapter}:${r.verse ?? ''}`}
+            icon="read"
             title={referenceLabel(r)}
             detail={p.place && chapterIntent(r, p.place).kind === 'resume' ? 'Where you are reading' : 'Open the chapter'}
             onPress={() => p.openChapter(r)}
@@ -618,13 +628,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingLeft: tokens.reading.gutter,
     paddingRight: tokens.space[3],
-    paddingTop: tokens.space[3],
+    paddingTop: tokens.space[4],
   },
   pageTitle: {
     flexShrink: 1,
-    fontFamily: tokens.font.display,
-    fontSize: 30,
-    fontWeight: '700',
+    fontFamily: tokens.font.scriptureDisplay,
+    fontSize: 45,
+    lineHeight: 50,
+    letterSpacing: -2,
+    fontWeight: '500',
     color: tokens.color.ink,
   },
   icons: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
@@ -643,22 +655,33 @@ const styles = StyleSheet.create({
     color: tokens.color.ink60,
     paddingBottom: tokens.space[2],
   },
-  tabSelected: { color: tokens.color.thread, fontWeight: '700' },
+  tabSelected: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '700' },
   underline: { height: 2, backgroundColor: 'transparent' },
   underlineSelected: { backgroundColor: tokens.color.thread },
   footer: { marginTop: tokens.space[2] },
   listEnd: { paddingBottom: tokens.space[6] },
   bookPage: { gap: tokens.space[4], paddingBottom: tokens.space[8] },
-  viewTop: { flexDirection: 'row', gap: tokens.space[4], alignItems: 'center', paddingTop: tokens.space[2] },
-  viewTitle: { flex: 1, gap: tokens.space[1] },
+  viewTop: { flexDirection: 'row', gap: tokens.space[4], alignItems: 'center', paddingTop: 10, marginBottom: tokens.space[2] },
+  viewCover: { width: '30%', maxWidth: 140 },
+  viewTitle: { flex: 1, gap: tokens.space[2] },
   bookName: {
-    fontFamily: tokens.font.scripture,
+    fontFamily: tokens.font.scriptureDisplay,
     fontWeight: '500',
-    fontSize: 30,
-    lineHeight: 34,
+    fontSize: 33,
+    lineHeight: 36,
+    letterSpacing: -1.4,
     color: tokens.color.ink,
   },
-  muted: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.ink60 },
+  bookMeta: { fontFamily: tokens.font.display, fontSize: 14, color: tokens.color.ink60 },
+  chaptersHeading: {
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    fontSize: 25,
+    lineHeight: 28,
+    letterSpacing: -0.6,
+    color: tokens.color.ink,
+    marginTop: tokens.space[4],
+  },
   section: {
     fontFamily: tokens.font.mono,
     fontSize: 11,
@@ -667,18 +690,18 @@ const styles = StyleSheet.create({
     color: tokens.color.ink40,
     marginTop: tokens.space[2],
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2] },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: CELL_GAP, paddingTop: tokens.space[2], paddingBottom: tokens.space[4] },
   cell: {
     minWidth: tokens.control.minTarget,
     minHeight: tokens.control.minTarget,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: tokens.radius.input,
+    borderRadius: tokens.radius.control,
     borderWidth: 1,
-    borderColor: tokens.color.ink15,
+    borderColor: tokens.color.edge,
   },
   cellCurrent: { borderColor: tokens.color.thread, backgroundColor: tokens.color.thread },
-  cellText: { fontFamily: tokens.font.display, fontSize: 15, color: tokens.color.ink },
-  cellTextCurrent: { color: tokens.color.paper, fontWeight: '700' },
+  cellText: { fontFamily: tokens.font.display, fontSize: 15, fontVariant: ['tabular-nums'], color: tokens.color.ink },
+  cellTextCurrent: { fontFamily: tokens.font.display, color: tokens.color.paper, fontWeight: '700' },
   search: { gap: tokens.space[2], paddingBottom: tokens.space[8] },
 });

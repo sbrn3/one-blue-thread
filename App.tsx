@@ -1,4 +1,3 @@
-import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -26,18 +25,10 @@ installGlobalErrorHandler();
 mark('modulesLoaded');
 
 export default function App() {
-  // Bundled, so this resolves in milliseconds — but it is deliberately NOT a
-  // render gate. Blocking the tree on an async load is how the launch screen
-  // froze once already; a few frames in the system fallback is the cheaper
-  // failure. tokens.font.* names must match these keys exactly.
-  useFonts({
-    'Schibsted Grotesk': require('./assets/fonts/SchibstedGrotesk.ttf'),
-    Newsreader: require('./assets/fonts/Newsreader.ttf'),
-    'JetBrains Mono': require('./assets/fonts/JetBrainsMono.ttf'),
-    'SchibstedGrotesk-Italic': require('./assets/fonts/SchibstedGrotesk-Italic.ttf'),
-    'Newsreader-Italic': require('./assets/fonts/Newsreader-Italic.ttf'),
-  });
-
+  // No font loading here: the faces are built into the app by the expo-font
+  // config plugin (app.json), one static file per weight and style, and
+  // registered natively before the first render. Nothing to wait for, and
+  // fontWeight / fontStyle pick the right file (test/fonts.test.ts).
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: tokens.color.paper }}>
       {/* First, so a screen's own status bar (EditionRoot's, over the review) wins. */}

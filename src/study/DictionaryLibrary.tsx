@@ -4,8 +4,10 @@ import { Sheet } from '../ui/Sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { StudyProvider } from '.';
 import { bookName } from '../text/canon';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { ResourceText } from './ResourceText';
+import type { DictionaryArticle as Article } from './types';
 
 // The Tyndale dictionary, introductions and their licence (interface-audit
 // S13). Each part is a page body with no frame of its own: the Library hosts
@@ -13,6 +15,19 @@ import { ResourceText } from './ResourceText';
 // article and Back lands on the search as it was left. DictionaryLibrary
 // below keeps the same pages in one sheet for the settings sheet, until S15
 // retires that entry.
+//
+// edition-fidelity F4: the article is the mockup's page, a Newsreader display
+// title over Schibsted body. The search and the article also open from the
+// verse sheet on the reader, so they lay the reading light over their fixed
+// colours there (./readerPalette); in the Library they keep their paper.
+
+const readerTone = byPalette((p) => ({
+  ink: { color: p.ink },
+  muted: { color: p.muted },
+  rule: { borderColor: p.rule },
+  input: { borderColor: p.edge, color: p.ink },
+  placeholder: p.muted,
+}));
 
 interface DictionarySearchProps {
   study: StudyProvider;
@@ -31,37 +46,41 @@ export function DictionarySearch({ study, query, onQueryChange, onOpenArticle, o
     return () => clearTimeout(timer);
   }, [query]);
   const results = useMemo(() => study.search(debounced), [debounced, study]);
+  const t = readerTone(useReaderPalette());
   return (
     <View style={styles.flex}>
+      <Text style={[styles.fieldLabel, t?.muted]} importantForAccessibility="no" accessibilityElementsHidden>
+        Dictionary entry
+      </Text>
       <TextInput
         accessibilityLabel="Search the Tyndale Bible Dictionary"
         value={query}
         onChangeText={onQueryChange}
         placeholder="Try shepherd"
-        placeholderTextColor={tokens.color.ink40}
-        style={styles.input}
+        placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
+        style={[styles.input, t?.input]}
       />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.results}>
         {query.trim().length === 0 ? (
-          <Text style={styles.muted}>Try “shepherd”, “water” or “Jerusalem”.</Text>
+          <Text style={[styles.muted, t?.muted]}>Try “shepherd”, “water” or “Jerusalem”.</Text>
         ) : debounced === query && results.length === 0 ? (
-          <Text style={styles.muted}>No entries found. Try a shorter term.</Text>
+          <Text style={[styles.muted, t?.muted]}>No entries found. Try a shorter term.</Text>
         ) : (
           results.map((result) => (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Open dictionary article ${result.title}`}
               key={result.id}
-              style={styles.result}
+              style={[styles.result, t?.rule]}
               onPress={() => onOpenArticle(result.id)}
             >
-              <Text style={styles.resultTitle}>{result.title}</Text>
+              <Text style={[styles.resultTitle, t?.ink]}>{result.title}</Text>
             </Pressable>
           ))
         )}
         {onSources ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Show source and licence" style={styles.result} onPress={onSources}>
-            <Text style={styles.fine}>Adapted from Tyndale Open Study Notes and Tyndale Open Bible Dictionary. CC BY-SA 4.0.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Show source and licence" style={[styles.result, t?.rule]} onPress={onSources}>
+            <Text style={[styles.fine, t?.muted]}>Adapted from Tyndale Open Study Notes and Tyndale Open Bible Dictionary. CC BY-SA 4.0.</Text>
             <Text style={styles.link}>Sources and licence</Text>
           </Pressable>
         ) : null}
@@ -70,22 +89,27 @@ export function DictionarySearch({ study, query, onQueryChange, onOpenArticle, o
   );
 }
 
+/** An article's page body: its display title ("Shepherd"), then the entry. For a host that scrolls it. */
+export function ArticleBody({ article, onOpenArticle, attribution }: { article: Article | null; onOpenArticle: (articleId: string) => void; attribution?: string }) {
+  const palette = useReaderPalette();
+  const t = readerTone(palette);
+  if (!article) return <Text style={[styles.muted, t?.muted]}>This entry isn&apos;t in the bundled dictionary.</Text>;
+  return (
+    <View style={styles.article}>
+      <Text accessibilityRole="header" style={[styles.display, t?.ink]}>
+        {article.title}
+      </Text>
+      <ResourceText content={article.content} onOpenArticle={onOpenArticle} palette={palette ?? undefined} />
+      {attribution ? <Text style={[styles.attribution, t?.muted]}>{attribution}</Text> : null}
+    </View>
+  );
+}
+
 /** One article. A cross-reference inside it opens the next article on top. */
 export function DictionaryArticle({ study, id, onOpenArticle }: { study: StudyProvider; id: string; onOpenArticle: (articleId: string) => void }) {
-  const article = study.article(id);
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      {article ? (
-        <>
-          <Text accessibilityRole="header" style={styles.subhead}>
-            {article.title}
-          </Text>
-          <ResourceText content={article.content} onOpenArticle={onOpenArticle} />
-          <Text style={styles.attribution}>{study.attribution()}</Text>
-        </>
-      ) : (
-        <Text style={styles.muted}>This entry isn&apos;t in the bundled dictionary.</Text>
-      )}
+      <ArticleBody article={study.article(id)} onOpenArticle={onOpenArticle} attribution={study.attribution()} />
     </ScrollView>
   );
 }
@@ -255,15 +279,17 @@ const styles = StyleSheet.create({
   },
   control: { minWidth: 56, minHeight: 48, justifyContent: 'center' },
   link: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '700' },
-  title: { flex: 1, textAlign: 'center', fontFamily: tokens.font.display, fontWeight: '900', fontSize: 19, color: tokens.color.ink },
+  title: { flex: 1, textAlign: 'center', fontFamily: tokens.font.display, fontWeight: '800', fontSize: 19, color: tokens.color.ink },
   flex: { flex: 1 },
   sheetBody: { flex: 1, paddingHorizontal: 20 },
+  fieldLabel: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.ink60, marginTop: 8 },
   input: {
-    marginVertical: 16,
+    marginTop: 6,
+    marginBottom: 16,
     minHeight: 48,
     borderWidth: 1,
-    borderColor: tokens.color.ink15,
-    borderRadius: 12,
+    borderColor: tokens.color.edge,
+    borderRadius: tokens.radius.control,
     paddingHorizontal: 14,
     fontFamily: tokens.font.display,
     fontSize: 16,
@@ -274,7 +300,10 @@ const styles = StyleSheet.create({
   resultTitle: { fontFamily: tokens.font.display, fontSize: 16, color: tokens.color.ink },
   content: { paddingVertical: 24, gap: 16 },
   resource: { gap: 10, borderBottomWidth: 1, borderColor: tokens.color.ink15, paddingBottom: 18 },
-  subhead: { fontFamily: tokens.font.display, fontSize: 22, fontWeight: '900', color: tokens.color.ink },
+  article: { gap: 18 },
+  // The mockup's page title: Newsreader at its display size, set tight.
+  display: { fontFamily: tokens.font.scriptureDisplay, fontSize: 40, lineHeight: 44, fontWeight: '500', letterSpacing: -1.2, color: tokens.color.ink },
+  subhead: { fontFamily: tokens.font.scriptureDisplay, fontSize: 26, lineHeight: 30, fontWeight: '500', letterSpacing: -0.5, color: tokens.color.ink },
   body: { fontFamily: tokens.font.display, fontSize: 15, lineHeight: 23, color: tokens.color.ink },
   attribution: { fontFamily: tokens.font.mono, fontSize: 10, lineHeight: 16, color: tokens.color.ink40, marginTop: 16 },
 });

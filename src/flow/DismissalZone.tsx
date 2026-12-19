@@ -5,7 +5,7 @@ import type { PendingReport } from '../lab/analysis/report';
 import type { PhaseMetric } from '../lab/analysis/reversal';
 import type { Passage } from '../log/types';
 import { planAdmission, type AdmissionPlan } from '../memory/queue';
-import { bookName } from '../text/canon';
+import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
@@ -67,7 +67,7 @@ interface DismissalZoneProps {
 
 function reference(book: string, p: Passage): string {
   const range = p.verse_start === p.verse_end ? `${p.verse_start}` : `${p.verse_start}-${p.verse_end}`;
-  return `${bookName(book)} ${p.chapter}:${range}`;
+  return `${chapterBookName(book)} ${p.chapter}:${range}`;
 }
 
 // §04 zone 5 — deliberately terminal. Engagement is not the goal;
@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
   contentsBlock: { alignSelf: 'stretch', gap: tokens.space[2] },
   bookName: {
     fontFamily: tokens.font.display,
-    fontWeight: '900',
+    fontWeight: '800',
     fontSize: 34,
     lineHeight: 38,
   },
@@ -422,7 +422,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   close: {
-    fontFamily: tokens.font.scriptureItalic,
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
     fontSize: 20,
   },
 });

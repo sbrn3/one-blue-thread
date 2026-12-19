@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
   readings: { gap: tokens.space[2] },
   book: {
     fontFamily: tokens.font.display,
-    fontWeight: '900',
+    fontWeight: '800',
     fontSize: 34,
     lineHeight: 38,
     color: tokens.color.thread,
