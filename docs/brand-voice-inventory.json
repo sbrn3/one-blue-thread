@@ -2,7 +2,7 @@
   "docs/index.html": ["scripture", "marketing", "behavioural-fact", "attributed-human-commentary", "reader-owned"],
   "src/brand/BrandOrigin.tsx": ["scripture", "marketing"],
   "src/errors/ErrorBoundary.tsx": ["operation-consent-error"],
-  "src/flow/ArrivalZone.tsx": ["reader-owned", "behavioural-fact", "attributed-human-commentary"],
+  "src/flow/ArrivalZone.tsx": ["behavioural-fact", "attributed-human-commentary", "operation-consent-error"],
   "src/flow/ChapterOpening.tsx": ["scripture", "operation-consent-error"],
   "src/flow/DismissalZone.tsx": ["operation-consent-error", "behavioural-fact", "attributed-human-commentary", "reader-owned"],
   "src/flow/Flow.tsx": ["operation-consent-error"],

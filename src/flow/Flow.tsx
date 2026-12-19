@@ -3,7 +3,6 @@ import { isLoaded as fontLoaded } from 'expo-font';
 import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedRef, runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
-import { useCue } from '../cue/useCue';
 import { dayCountVisible, sittingCountVisible } from '../lab/arrivalVisibility';
 import { getPendingReport, markApplied, type PendingReport } from '../lab/analysis/report';
 import { phaseMetrics, type PhaseMetric } from '../lab/analysis/reversal';
@@ -25,7 +24,9 @@ import {
   type EntryRef,
 } from '../library/entries';
 import { computeStreak, meta } from '../log/log';
+import { addDays } from '../log/time';
 import type { Services } from '../services';
+import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { summarisePromotions } from '../memory/memory';
 import { useMemoryEpoch } from '../state/memoryEpoch';
@@ -47,6 +48,7 @@ import { DismissalZone } from './DismissalZone';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { ThreadRail } from './ThreadRail';
 import { deriveBolt, finishedBookWindow, type Bolt } from './bolt';
+import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
 import { scriptureFitsOnScreen } from './readingProgress';
 import {
@@ -93,6 +95,8 @@ interface FlowProps {
   onChapters?: (book: string) => void;
   /** A translation switch succeeded: the host rebuilds services so it takes effect. */
   onTranslationChanged?: () => void;
+  /** Opens Settings at a page (e.g. Reminder from the arrival return link). */
+  onOpenSettings: (page: SettingsPage) => void;
   /** The route reducer's hold on an unsaved headnote or note draft (interface-audit S12). */
   draftGuard?: DraftGuard;
 }
@@ -101,7 +105,7 @@ interface FlowProps {
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, draftGuard }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, draftGuard }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -216,9 +220,26 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     [db],
   );
 
-  // One source of truth for the cue: the arrival screen and the knot both
-  // edit it, so both read it from the service rather than keeping a copy (#32).
-  const cueState = useCue(services.cue);
+  const [reminderHour, setReminderHour] = useState<number | null>(() => services.reminder.hour());
+  useEffect(() => {
+    setReminderHour(services.reminder.hour());
+    return services.reminder.subscribe((state) => setReminderHour(state.hour));
+  }, [services.reminder]);
+
+  const yesterday = addDays(today, -1);
+  const earlierSealed = useMemo(
+    () => log.daysBetween('0000-01-01', yesterday).filter((d) => d.sealed === 1),
+    [log, yesterday, session.sealedToday],
+  );
+  const returnLink: 'set' | 'change' | null = showReturnLink({
+    sealedToday: session.sealedToday,
+    yesterdaySealed: earlierSealed.some((d) => d.local_date === yesterday),
+    anyEarlierSeal: earlierSealed.length > 0,
+  })
+    ? reminderHour === null
+      ? 'set'
+      : 'change'
+    : null;
 
   // Once per logical day: a translation switch reloads the session but never
   // re-plans notifications (interface-audit S10).
@@ -911,9 +932,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     );
   }
 
-  // §14, applied settings — read fresh each render (a plain SQLite
-  // read, same pattern as services.cue.current() below) so a report
-  // Applied moments ago takes effect on the very next render.
+  // §14, applied settings — read fresh each render so a report Applied moments
+  // ago takes effect on the very next render.
   const sealMode = getProfile(db, 'seal') === 'tap' ? 'tap' : 'hold';
   const floor = getProfile(db, 'floor') === 'one_verse' ? 'one_verse' : 'full_chapter';
   const canSeal = floor === 'one_verse' ? hasStartedReading : hasReachedEnd;
@@ -960,7 +980,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       >
         <ArrivalZone
           today={today}
-          cue={cueState}
+          returnLink={returnLink}
           book={session.book}
           chapter={session.chapter}
           verses={sittingVerses}
@@ -974,6 +994,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           onChapters={() => onChapters?.(session.book)}
           onSettings={() => appearance.openPicker('type', { book: session.book, chapter: session.chapter })}
           onTranslation={() => setTranslationOpen(true)}
+          onReminder={() => onOpenSettings('reminder')}
           onHeadingLayout={(bottom) => {
             headingBottom.value = bottom;
           }}

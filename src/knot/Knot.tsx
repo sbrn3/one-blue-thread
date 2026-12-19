@@ -15,8 +15,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Line, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Cue } from '../cue';
-import { useCue } from '../cue/useCue';
 import { WeaveZone } from '../flow/WeaveZone';
 import { deriveBolt, finishedBookWindow } from '../flow/bolt';
 import { bundledChapterCount } from '../text';
@@ -60,7 +58,7 @@ const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', d
  * same modal. Appearance hands off to the reader's own sheets once this closes.
  */
 export function Knot({ services, day: today, onTranslationChanged, onRestored, request }: KnotProps) {
-  const { db, log, cue } = services;
+  const { db, log } = services;
   const { reduced } = useMotion();
   const insets = useSafeAreaInsets();
   const appearance = useAppearance();
@@ -69,7 +67,6 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const open = settings.open;
-  const cueState = useCue(cue);
   const rehearsalPhase = useSealRehearsal((st) => st.phase);
   const [paused, setPaused] = useState(() => meta.get(db, 'paused') === '1');
 
@@ -102,13 +99,6 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
 
   // Re-read on every open — a Support-worthy error may have happened since.
   const supportSummary = useMemo(() => (open ? getSupportSummary(db) : null), [open, db]);
-
-  const handleCueSave = useCallback(
-    (next: Cue, opts?: { firstSet?: boolean }) => {
-      cue.set(next, opts?.firstSet ? { firstSet: true } : {});
-    },
-    [cue],
-  );
 
   // One knot_open per visit: moving between pages inside it logs nothing.
   const show = useCallback(
@@ -234,8 +224,6 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
                     db={db}
                     log={log}
                     today={today}
-                    cue={cueState}
-                    onSaveCue={handleCueSave}
                     supportSummary={supportSummary}
                     onTranslationChanged={translationChanged}
                     onScrollLock={(locked) => setScrollEnabled(!locked)}
@@ -266,7 +254,6 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
                     <SettingsIndex
                       services={services}
                       db={db}
-                      cue={cueState}
                       supportSummary={supportSummary}
                       focus={settings.focus}
                       go={go}

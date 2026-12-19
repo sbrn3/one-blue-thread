@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { BrandOrigin } from '../brand/BrandOrigin';
-import type { Cue } from '../cue';
 import type { SupportSummary } from '../lab/diagnostics';
 import { needsAttention } from '../lab/diagnostics';
 import { getProfile } from '../lab/profile';
@@ -48,7 +47,6 @@ export const SETTINGS_TITLE: Record<SettingsPage, string> = {
 interface SettingsIndexProps {
   services: Services;
   db: SqlDb;
-  cue?: Cue | null;
   supportSummary: SupportSummary | null;
   /** `settings:<page>` after Back from that page: its row takes focus again. */
   focus: string | null;
@@ -166,8 +164,6 @@ interface SettingsPageProps {
   db: SqlDb;
   log: Log;
   today: string;
-  cue?: Cue | null;
-  onSaveCue?: (cue: Cue, opts?: { firstSet?: boolean }) => void;
   supportSummary: SupportSummary | null;
   /** After a translation switch: the app rebuilds its services and Settings returns to the row (App.tsx). */
   onTranslationChanged: () => void;

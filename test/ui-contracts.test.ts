@@ -56,6 +56,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/MemoryModal.tsx',
   'src/knot/PartnerSection.tsx',
   'src/knot/PassagePicker.tsx',
+  'src/knot/ReminderSection.tsx', // Switch row sits at tokens.control.minTarget (match-the-mockup S03)
   'src/knot/TranslationSection.tsx',
   // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
   'src/library/BookShelf.tsx',
@@ -1165,18 +1166,12 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(knot()).toMatch(/request\?\.n/);
   });
 
-  it('the routine form starts empty, validates both fields and saves only on an explicit first save', () => {
-    const cue = read('src/knot/CueEditor.tsx');
-    expect(cue).not.toMatch(/my morning coffee|the armchair by the window/);
-    expect(cue).toMatch(/placeholder=/);
-    expect(cue).toMatch(/firstSet: true/);
-    expect(cue).toMatch(/<AnchorValidation/);
-    // The reminder is off until chosen, and permission is asked only after that choice.
-    expect(cue).toMatch(/nudgeHour: null/);
-    expect(cue).toMatch(/onReminderOn\?\.\(\)/);
-    expect(cue).not.toMatch(/requestPermissionsAsync|\.permission\(\)/);
-    // One subscription, in the parent (useCue); the editor keeps none of its own.
-    expect(cue).not.toMatch(/subscribe\(/);
+  it('the reminder page toggles on/off, adjusts by +/-1h, pauses and reports denial plainly', () => {
+    const rem = read('src/knot/ReminderSection.tsx');
+    expect(rem).toMatch(/Remind me if I haven/);
+    expect(rem).toMatch(/notifier\.permission\(\)/);
+    expect(rem).toMatch(/Reminders are off in your phone/);
+    expect(rem).toMatch(/setPaused\(/);
   });
 
   it('translation verifies before committing, drops a stale verification, and never echoes the key', () => {
@@ -1293,10 +1288,11 @@ describe('the first reading (interface-audit S16)', () => {
     expect(screen).toMatch(/<ActionBar\b/);
   });
 
-  it('a reminder turned on only asks permission; nudges are planned at the next day open', () => {
-    const more = read('src/knot/MoreSection.tsx');
-    expect(more).toMatch(/onReminderOn=\{\(\) => void services\.notifier\.permission\(\)\}/);
-    expect(more).not.toMatch(/syncWindow/);
+  it('turning the reminder on asks permission in ReminderSection and services resyncs on change', () => {
+    const rem = read('src/knot/ReminderSection.tsx');
+    expect(rem).toMatch(/await notifier\.permission\(\)/);
+    const svc = read('src/services/index.ts');
+    expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
   });
 
   it('the opening names the reading sheet it opens, so only one control is called Settings', () => {
@@ -1349,9 +1345,9 @@ describe('the edition is the only app (interface-audit S17)', () => {
     { gone: 'src/flow/WhatsNewCard.tsx', name: 'WhatsNewCard', home: 'src/knot/MoreSection.tsx', proof: /<WhatsNewHistory/ },
     { gone: 'src/knot/ChapterStrip.tsx', name: 'ChapterStrip', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
     { gone: 'src/knot/DisclosureSection.tsx', name: 'DisclosureSection', home: 'src/knot/MoreSection.tsx', proof: /case 'backup':/ },
-    { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/knot/MoreSection.tsx', proof: /<CueEditor/ },
-    { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/knot/MoreSection.tsx', proof: /<CueEditor/ },
-    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/CueEditor.tsx', proof: /Remind me at/ },
+    { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
+    { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
+    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/ReminderSection.tsx', proof: /Remind me if I haven/ },
     { gone: 'src/onboarding/screens/TranslationScreen.tsx', name: 'TranslationScreen', home: 'src/knot/MoreSection.tsx', proof: /<TranslationSection/ },
     { gone: 'src/onboarding/screens/SafekeepingScreen.tsx', name: 'SafekeepingScreen', home: 'src/knot/MoreSection.tsx', proof: /<BackupSection/ },
     { gone: 'src/onboarding/screens/DoneScreen.tsx', name: 'DoneScreen', home: 'src/onboarding/OnboardingFlow.tsx', proof: /initialiseReading\(/ },
@@ -1383,6 +1379,12 @@ describe('the edition is the only app (interface-audit S17)', () => {
       const path = toRepoPath(f);
       if (path.startsWith('src/memory/')) continue;
       expect(codeOf(f), path).not.toMatch(/memory\.grade\(|\.due\(\s*today|from ['"][./]*memory\/leitner['"][^\n]*reschedule/);
+    }
+  });
+
+  it('ArrivalZone and Flow do not import cue (match-the-mockup S04)', () => {
+    for (const path of ['src/flow/ArrivalZone.tsx', 'src/flow/Flow.tsx']) {
+      expect(read(path), path).not.toMatch(/from ['"][./]*cue(\/[^'"]*)?['"]/);
     }
   });
 });
