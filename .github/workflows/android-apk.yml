@@ -28,6 +28,11 @@ on:
       - '.agents/**'
       - '.claude/**'
   workflow_dispatch:
+    inputs:
+      abi:
+        description: 'Native ABI (x86_64 for the Windows emulator used for screen checks)'
+        required: false
+        default: arm64-v8a
 
 concurrency:
   group: apk-${{ github.ref }}
@@ -126,7 +131,7 @@ jobs:
         # phone runs it; 32-bit-only devices can no longer install the APK.
         # Release lint (lintVital) is skipped: it never gated anything here and
         # costs minutes. The suite + typecheck above are the gate.
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -x lintVitalAnalyzeRelease
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=${{ inputs.abi || 'arm64-v8a' }} -x lintVitalAnalyzeRelease
 
       - name: Rename APK
         if: steps.reuse.outputs.found != 'true'

@@ -5,6 +5,15 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-19 — v0.13.1: the seal no longer blanks the app; emulator screen checks
+
+The owner reported that v0.13.0 doesn't follow the mockup, and chose an Android emulator so Claude can check screens itself.
+
+- **Setup:** OpenJDK 17 (winget), the Android SDK at `%LOCALAPPDATA%\Android\Sdk`, and AVD `edition` (Pixel 7, Android 14 x86_64 google_apis, `adb root` works). The arm64 release APK can't run there, so `android-apk.yml` now takes a `workflow_dispatch` input `abi` (`x86_64` for the emulator). `edition/index.cjs --screens --hour=N` renders the mockup at a fixed clock.
+- **Found:** every seal blanked the app white. Cloth's completion callback called `easing()` on the UI thread. Fixed by making `easing()` a worklet, guarded by `test/workletCallbacks.test.ts`, and verified on the emulator. The seal was always saved.
+- **Fidelity:** `docs/plans/edition-fidelity/differences.md` lists every gap against the mockup. The root cause of most of them is that Android renders bold on the custom fonts as Roboto, and draws only the variable fonts' default instance. The visual pass ships later as v0.13.2.
+- **Coordination:** the match-the-mockup session (removing what the mockup lacks) rebases on v0.13.1 and merges before the reader, Memory and Settings are restyled.
+
 ## 2026-12-18 — illustrated edition built (interface-audit S01–S17)
 
 The owner approved running `docs/plans/interface-audit/exec.md` as an orchestrator. One fresh worker ran per session, and the orchestrator verified and committed each one. The rules are in `orchestration.md`, the ledger in `PROGRESS.md`, and the evidence in `OUTCOME.md`.
