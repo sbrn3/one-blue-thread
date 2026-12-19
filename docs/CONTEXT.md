@@ -68,12 +68,6 @@ chapter at once. It never shrinks on its own: a missed day doesn't change it.
 verses, and the cue. A weft draws under it as the page opens. Kept short so the
 first verse is on the first screen.
 
-**Before you read** — the one list between the arrival and Scripture holding
-what comes before the reading: a lapse check-in and yesterday's probe
-("Yesterday's reading"). Memory reviews live in the Memory tab and release notes
-in Settings, never here. A finished item folds to a quiet done row for the rest
-of the day. Nothing due, no list.
-
 ## Where things live
 
 **The tabs** — Read · Memory · Library, the app's three homes. Each keeps its own
@@ -160,9 +154,7 @@ phone; a card can be paused, buried until the next day, reviewed early, reset or
 removed.
 
 **Ratings** — Again · Hard · Good · Easy, worst first as in Anki, given after the
-answer is revealed. Undo takes back the last one on the same day. The next-day
-probe keeps its own three answers (Held it · Partly · Lost it); it is not a
-review.
+answer is revealed. Undo takes back the last one on the same day.
 
 **Learning step** — a short wait (minutes) before a new or lapsed card comes back
 the same day. While only steps remain, the queue is waiting, not done.
@@ -189,7 +181,3 @@ added, edited, reset, paused, reviewed early and deleted here.
 
 **The batch size** — how many passages Memory suggests starting at once (1–10,
 default 2; stored as the recall cap). Due reviews are never capped by it.
-
-**The probe span** — the few verses the next-day probe asks about: a short run
-chosen by the trial seed, always inside the verses you actually read. It never
-looks at your marks; memory work and the probe run separately.

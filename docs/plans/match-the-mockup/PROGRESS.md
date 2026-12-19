@@ -5,3 +5,4 @@ Append one line per completed or blocked slice:
 
 S00 done | files 3 | branch on main ebb37c0 (v0.13.2 + PR #85); JOURNAL kept both sides; plan/SKILL.md, skills README and complex-plans.md kept agent-neutral | suite 1312 passed, 1 todo | types clean | gap none; all 8 missing cited paths are NEW files | turns used: inline
 S01 done | files 14 | focused 125/125 | suite 1328 passed, 1 todo | types clean | orchestrator dropped dose.test.ts merge tests (file deleted in S08), rewrote the editionJourney merge test as no-merge, added the translationService current_verse test | gap no device run | turns used: 35 (approx) + inline
+S02 done | files 11 | focused 162/163 (1 todo) | suite 1300 passed, 1 todo | types clean | gap no device run | turns used: 16 (approx)

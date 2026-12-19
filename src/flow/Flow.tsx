@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isLoaded as fontLoaded } from 'expo-font';
-import { AppState, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedRef, runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
-import type { Cue } from '../cue';
 import { useCue } from '../cue/useCue';
 import { dayCountVisible, sittingCountVisible } from '../lab/arrivalVisibility';
 import { getPendingReport, markApplied, type PendingReport } from '../lab/analysis/report';
 import { phaseMetrics, type PhaseMetric } from '../lab/analysis/reversal';
-import { getPendingLadderResponse, markLadderResponded, type PendingLapseResponse } from '../lab/lapse';
-import { gradeProbe, resolveTodaysProbe, type DailyProbe, type ProbeGrade } from '../lab/probe';
 import { getProfile } from '../lab/profile';
 import { eyeballDates, isSrbaiDue, saveSrbai, type SrbaiAnswers } from '../lab/srbai';
 import { buildYearReview, isYearReviewDue, type YearReviewReport } from '../lab/analysis/yearReview';
@@ -33,16 +30,13 @@ import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { summarisePromotions } from '../memory/memory';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
-import { makeReading, previewReadingChange, readingLoggable, useSession } from '../state/session';
+import { readingLoggable, useSession } from '../state/session';
 import type { Passage } from '../log/types';
 import { bundledChapterCount } from '../text';
 import { bookName, chapterBookName, verseReference } from '../text/canon';
 import type { Verse } from '../text/provider';
 import { TranslationSection, translationName } from '../knot/TranslationSection';
 import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
-import { LapseZone } from './LapseZone';
-import { BeforeYouRead } from './BeforeYouRead';
-import { ProbeZone } from './ProbeZone';
 import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './ScriptureZone';
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
@@ -109,7 +103,7 @@ interface FlowProps {
 // today's seal.
 export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, draftGuard }: FlowProps) {
   mark('flowRender');
-  const { db, log, text, study, memory, notifier, partner } = services;
+  const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
   // The OS setting and the reader's own choice, together (interface-audit S11).
   const { reduced: reducedMotion } = useMotion();
@@ -222,76 +216,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     [db],
   );
 
-  // §11/§12 — the lapse ladder's user-facing tiers. Ungated by
-  // sealedToday, unlike a report: this exists precisely because today
-  // may not get sealed.
-  const [pendingLapse, setPendingLapse] = useState<PendingLapseResponse | null>(null);
-  const [partnerName, setPartnerName] = useState<string | null>(null);
   // One source of truth for the cue: the arrival screen and the knot both
   // edit it, so both read it from the service rather than keeping a copy (#32).
   const cueState = useCue(services.cue);
-
-  useEffect(() => {
-    if (session.status !== 'ready') return;
-    setPendingLapse(getPendingLadderResponse(db, today));
-  }, [session.status, db, today]);
-
-  useEffect(() => {
-    void partner.get().then((p) => setPartnerName(p?.name ?? null));
-  }, [partner]);
-
-  const handleSaveCue = useCallback(
-    (c: Cue) => {
-      // A reader with no cue yet (S16 saves none at first run) is setting one, not changing it.
-      services.cue.set(c, services.cue.current() ? {} : { firstSet: true });
-    },
-    [services.cue],
-  );
-
-  // The lapse ladder's "exit book" goes through the same validated command as
-  // "Make this my reading" (S14): before any reading it switches today, as it
-  // always did; once today has started it waits for the next day, and says so.
-  const [exitNotice, setExitNotice] = useState<string | null>(null);
-  useEffect(() => setExitNotice(null), [today]);
-  const handleExitBook = useCallback(
-    (bookId: string) => {
-      const target = { book: bookId, chapter: 1 };
-      const preview = previewReadingChange(target);
-      if (!preview.ok) {
-        setExitNotice(preview.message);
-        return;
-      }
-      void makeReading(target, preview.token)
-        .then((result) => {
-          if (!result.ok) {
-            setExitNotice(result.message);
-            return;
-          }
-          const more = preview.effects.slice(1).join(' ');
-          setExitNotice(result.when === 'next' ? preview.effects.join(' ') : more || null);
-          refreshBolt();
-        })
-        .catch(() => setExitNotice('Couldn’t change the book. Nothing was changed.'));
-    },
-    [refreshBolt],
-  );
-
-  const handlePause = useCallback(() => {
-    meta.set(db, 'paused', '1');
-  }, [db]);
-
-  const handleKeepNudging = useCallback(() => {
-    // No state change — nudging continues exactly as it was.
-  }, []);
-
-  const handleHandoff = useCallback(() => {
-    void partner.openConversation();
-  }, [partner]);
-
-  const handleDismissLapse = useCallback(() => {
-    markLadderResponded(db, today);
-    setPendingLapse(null);
-  }, [db, today]);
 
   // Once per logical day: a translation switch reloads the session but never
   // re-plans notifications (interface-audit S10).
@@ -917,49 +844,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   );
 
   // interface-audit S09/S11: review lives in Memory. Read neither grades nor
-  // lists due passages; ProbeZone below is a separate practice and is unchanged.
-
-  // §10/E9 — the next-day recall probe. Decided (and persisted) once
-  // per day; resolveTodaysProbe() is itself idempotent, so re-running
-  // this effect never re-rolls it.
-  const [probe, setProbe] = useState<DailyProbe | null>(null);
-  // The day `probe` was resolved for, so a new day never logs the old day's probe.
-  const [probeFor, setProbeFor] = useState<string | null>(null);
-  // The day probe_fired was last logged for: once per day, and only on screen.
-  const probeLoggedFor = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (session.status !== 'ready') return;
-    const trialSeed = meta.get(db, 'trial_seed') ?? 'thread-default-seed';
-    const probeRate = Number(getProfile(db, 'probeRate') ?? '0.6'); // §14 E9, applied
-    setProbe(resolveTodaysProbe(db, today, trialSeed, probeRate));
-    setProbeFor(today);
-  }, [session.status, db, today]);
-
-  useEffect(() => {
-    if (!active || !probe || probeFor !== today || session.status !== 'ready') return;
-    if (probeLoggedFor.current === today) return;
-    probeLoggedFor.current = today;
-    log.write({ type: 'probe_fired', book: probe.book, chapter: probe.chapter });
-  }, [active, probe, probeFor, session.status, today, log]);
-
-  const getProbeSpanText = useCallback(async () => {
-    if (!probe) return '';
-    const verses = await text.getChapter(probe.book, probe.chapter);
-    return verses
-      .filter((v) => v.verse >= probe.verseStart && v.verse <= probe.verseEnd)
-      .map((v) => v.text)
-      .join(' ');
-  }, [text, probe]);
-
-  const handleGradeProbe = useCallback(
-    (grade: ProbeGrade) => {
-      if (!probe) return;
-      gradeProbe(db, today, grade);
-      log.write({ type: 'probe_graded', book: probe.book, chapter: probe.chapter });
-    },
-    [db, today, log, probe],
-  );
+  // lists due passages.
 
   const handleRetryLoad = useCallback(() => {
     void session.load(db, log, text, today);
@@ -1047,9 +932,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       : session.sittings.length > 1
         ? `${bookName(session.book)} ${session.chapter} · sitting ${session.sittingIndex + 1} of ${session.sittings.length}`
         : `${bookName(session.book)} ${session.chapter}`;
-  const lapseAction = pendingLapse?.response.action;
-  const lapseKind =
-    lapseAction === 'one_question' || lapseAction === 'offramp' || lapseAction === 'dormant' ? lapseAction : null;
 
   return (
     <View
@@ -1101,56 +983,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
             headingBottom.value = bottom;
           }}
         />
-        {/* S06, Direction A, narrowed in interface-audit S11: the lapse and
-            yesterday's probe fold into one list. Each zone's logging, grading,
-            skip and dismiss are unchanged; probe_fired is still logged at load (above). */}
-        <BeforeYouRead
-          key={today}
-          input={{ lapse: lapseKind, probe }}
-          renderBody={(kind, finish) => {
-            switch (kind) {
-              case 'lapse':
-                return pendingLapse ? (
-                  <LapseZone
-                    embedded
-                    response={pendingLapse.response}
-                    partnerName={partnerName}
-                    cue={cueState}
-                    currentBookId={session.book}
-                    onSaveCue={handleSaveCue}
-                    onExitBook={handleExitBook}
-                    onPause={handlePause}
-                    onKeepNudging={handleKeepNudging}
-                    onHandoff={handleHandoff}
-                    onDismiss={() => {
-                      finish();
-                      handleDismissLapse();
-                    }}
-                  />
-                ) : null;
-              case 'probe':
-                return probe ? (
-                  <ProbeZone
-                    embedded
-                    book={probe.book}
-                    chapter={probe.chapter}
-                    verseStart={probe.verseStart}
-                    verseEnd={probe.verseEnd}
-                    getSpanText={getProbeSpanText}
-                    onGrade={(g) => {
-                      handleGradeProbe(g);
-                      finish();
-                    }}
-                  />
-                ) : null;
-            }
-          }}
-        />
-        {exitNotice ? (
-          <Text style={[styles.notice, { color: palette.muted }]} accessibilityLiveRegion="polite">
-            {exitNotice}
-          </Text>
-        ) : null}
         {/* About tapping verses, so it sits right above them. */}
         {sittingVerses.length > 0 && !studyHintSeen && (
           <StudyHint onDismiss={handleDismissStudyHint} />
@@ -1342,7 +1174,6 @@ const DEBUG_TIMING = __DEV__ || process.env.EXPO_PUBLIC_DEBUG_STARTUP === '1';
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { flex: 1, paddingLeft: RAIL_WIDTH },
-  notice: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20, paddingRight: 24, paddingVertical: 8 },
 });
 
 /**
