@@ -30,7 +30,7 @@ _Last updated: 2026-12-20, at match-the-mockup S09 (v0.14.0). Run `node scripts/
     - a three-step first run.
 
     The evidence is in `docs/plans/interface-audit/OUTCOME.md`. Its What's new entry (`v0.13.0`) is already in `src/whatsNew/index.ts`.
-- **Building S09 (`v0.14.0`):** **match-the-mockup** (C4, `feat/match-the-mockup`). S00–S08 and the C4 final audit are done: the experiments, cue, partner and hold/tap choice are removed, reminders fire at a time the reader sets, and Settings → Reading adds sitting length. Waiting on the S09 emulator reminder checklist, PR merge and tag `v0.14.0`. It supersedes the experiments opt-in plan.
+- **Shipped (`v0.14.0`):** **match-the-mockup** (C4, `main`). The experiments, check-ins, next-day probe, reading cue, partner hand-off and hold/tap choice are removed; reminders fire at a time the reader sets, and Settings → Reading adds sitting length. Evidence is in `docs/plans/match-the-mockup/OUTCOME.md`. It supersedes the experiments opt-in plan.
 - **Parked:** the **Pray tab** grill, on `docs/prayer-list-grill`. After this merge it is rebased onto `main` and its plan is written; it then waits for the owner's review.
 
 ## Next actions
@@ -96,7 +96,7 @@ Keep this list and `docs/plans/README.md` in sync. The live build order is the p
 
 - **agent-neutral-orchestration**: 🔨 building, first in the queue. The queue and the orchestration rules move out of Claude's memory into issue #84 and AGENTS.md, so Codex or Antigravity can take over. C2, docs and scripts only.
 - **edition-fidelity**: stage A (F1–F5) ✅ shipped in `v0.13.2`. Stage B (F6–F9: Night everywhere, the reader, Memory, Settings) is 📋 queued after match-the-mockup. The gaps are in `docs/plans/edition-fidelity/differences.md`.
-- **match-the-mockup**: 🔨 building S09 (`v0.14.0`). S00–S08 and the C4 final audit are done; running the reminder device checklist before PR merge and tag.
+- **match-the-mockup**: ✅ shipped `v0.14.0`. All 10 slices, C4 final audit (0 HIGH, 3 MEDIUM fixed), and 8/8 emulator reminder checks passed; see `docs/plans/match-the-mockup/OUTCOME.md`.
 - **prayer-list**: 📋 approved and queued after edition-fidelity stage B. Plan on `docs/prayer-list-grill` (4db7ec6).
 - **interface-audit**: ✅ shipped `v0.13.0`, with the seal crash fixed in `v0.13.1`.
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.

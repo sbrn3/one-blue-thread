@@ -328,7 +328,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'S00–S08 and C4 audit done; running S09 reminder device checklist before PR merge and v0.14.0 tag.';
+const NOW = 'Shipped in v0.14.0. All 10 slices, C4 final audit, and 8/8 emulator reminder checks passed.';
 const GROUPS = [
   { title: 'Your reading, your settings', goal: 'You set the length and the reminder; nothing shrinks or shifts on its own.', steps: [
     { no: '0', name: 'Branch and plan', state: 'done', does: 'Starts from v0.13.2 and commits the plan.', get: 'Nothing visible yet.' },
@@ -344,7 +344,7 @@ const GROUPS = [
     { no: '8', name: 'The lab is gone', state: 'done', does: 'Deletes the experiment, partner and cue code.', get: 'A simpler app to keep working on.' },
   ]},
   { title: 'Ship it', goal: 'Checked on the emulator and reviewed, then released.', steps: [
-    { no: '9', name: 'Verify and release', state: 'active', does: 'Device checks, final review, docs, What\'s new.', get: 'v0.14.0.' },
+    { no: '9', name: 'Verify and release', state: 'done', does: 'Device checks, final review, docs, What\'s new.', get: 'v0.14.0.' },
   ]},
 ];
 
