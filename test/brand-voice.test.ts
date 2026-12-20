@@ -49,7 +49,12 @@ describe('Scripture-first voice inventory', () => {
   it('rejects common generated-spiritual-prose patterns in product source', () => {
     const paths = COPY_ROOTS
       .flatMap((dir) => sourceFiles(join(ROOT, dir)))
-      .concat([join(ROOT, 'src/notify/notifier.ts')]);
+      .concat([join(ROOT, 'src/notify/notifier.ts')])
+      .concat(
+        readdirSync(join(ROOT, 'src/prayer'))
+          .filter((name) => name.endsWith('.ts'))
+          .map((name) => join(ROOT, 'src/prayer', name)),
+      );
     const forbidden = /\b(?:AI[- ]generated devotional|daily takeaway|what God is telling you|God wants you to know today)\b/i;
 
     for (const path of paths) expect(readFileSync(path, 'utf8'), repoPath(path)).not.toMatch(forbidden);
