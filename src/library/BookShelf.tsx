@@ -4,7 +4,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { BookCover } from '../ui/art/Binding';
-import { ActionButton, RuledRow } from '../ui/controls';
+import { RuledRow } from '../ui/controls';
 import { useMotion } from '../ui/motion';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
@@ -16,6 +16,7 @@ const readerTone = byPalette((p) => ({
   focused: { outlineColor: p.focus },
   check: p.muted,
   bookmark: p.accent,
+  rule: { borderBottomColor: p.rule },
 }));
 
 // The Library shelf (docs/plans/interface-audit S04): bound covers two to a
@@ -160,17 +161,27 @@ function Volume({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (
 }
 
 function Row({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (id: string) => void; onResume: () => void }) {
+  const t = readerTone(useReaderPalette());
+  const resume = useFocus();
+  const detail = book.finished ? `${book.detail}, finished` : book.detail;
+  if (!book.resume) return <RuledRow icon="read" title={book.name} detail={detail} onPress={() => onOpenBook(book.id)} />;
+  // edition-fidelity-complete S04: the book being read keeps its resume line
+  // inside its own ruled row, under the title, as its own blue target; the
+  // hairline closes the pair, so nothing floats between two books.
   return (
-    <View>
-      <RuledRow
-        icon="read"
-        title={book.name}
-        detail={book.resume ?? (book.finished ? `${book.detail}, finished` : book.detail)}
-        onPress={() => onOpenBook(book.id)}
-      />
-      {book.resume ? (
-        <ActionButton variant="link" label={`Resume ${book.resume}`} onPress={onResume} style={styles.resumeLink} />
-      ) : null}
+    <View style={[styles.rowGroup, t?.rule]}>
+      <RuledRow icon="read" title={book.name} detail={detail} onPress={() => onOpenBook(book.id)} style={styles.rowOpen} />
+      <Pressable
+        onPress={onResume}
+        onFocus={resume.onFocus}
+        onBlur={resume.onBlur}
+        accessibilityRole="button"
+        accessibilityLabel={`Resume ${book.resume}`}
+        style={({ pressed }) => [styles.resume, styles.rowResume, pressed && styles.pressed, resume.focused && [styles.focused, t?.focused]]}
+      >
+        <Mark d={BOOKMARK} color={t?.bookmark ?? tokens.color.thread} filled />
+        <Text style={[styles.resumeLabel, t?.current]}>{`Resume ${book.resume}`}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -236,5 +247,9 @@ const styles = StyleSheet.create({
   },
   detail: { fontFamily: tokens.font.display, fontSize: 12, color: tokens.color.ink60 },
   current: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '600' },
-  resumeLink: { alignSelf: 'flex-start' },
+  // The list's resume line sits under the row's title (past its 21 pt icon and gap) and takes the row's closing rule.
+  rowGroup: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tokens.color.ink15, paddingBottom: tokens.space[2] },
+  rowOpen: { borderBottomWidth: 0, paddingBottom: tokens.space[1] },
+  rowResume: { marginLeft: 21 + tokens.space[3] + 1 },
+  resumeLabel: { fontFamily: tokens.font.display, fontSize: 14, fontWeight: '600', color: tokens.color.thread },
 });

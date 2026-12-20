@@ -932,7 +932,7 @@ describe('the Library (interface-audit S13)', () => {
     expect(shelf).toMatch(/numColumns=\{layout === 'list' \? 1 : 2\}/);
     // The saved anchor is its own blue target in both layouts.
     expect(shelf).toMatch(/accessibilityLabel=\{`Resume \$\{book\.resume\}`\}/);
-    expect(shelf).toMatch(/label=\{`Resume \$\{book\.resume\}`\}/);
+    expect(shelf.match(/accessibilityLabel=\{`Resume \$\{book\.resume\}`\}/g)).toHaveLength(2);
   });
 
   it('a finished book needs a book_finish, and search never scans or fetches Bible text', () => {
@@ -1237,6 +1237,47 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(m).toMatch(/const HERO_ROSETTE = (\d+);/);
     expect(Number(m.match(/const HERO_ROSETTE = (\d+);/)![1])).toBeLessThanOrEqual(112);
     expect(m).toMatch(/heroRosette: \{\s*position: 'absolute',\s*right: -?\d+,\s*top: \d+,/);
+  });
+
+  it('audit bugfixes: modal status bars, Welcome, one-row chips, dictionary rows, the list resume and the rating strip (edition-fidelity-complete S04)', () => {
+    // 1. Every sheet and the verse study modal is its own Android window with its own status-bar style.
+    const sheet = read('src/ui/Sheet.tsx');
+    expect(sheet).toMatch(/import \{ StatusBar \} from 'expo-status-bar';/);
+    expect(sheet).toMatch(/statusBar \?\? \(reader === tokens\.light\.palette\.night \? 'light' : 'dark'\)/);
+    expect(sheet).toMatch(/<GestureHandlerRootView style=\{styles\.fill\}>\s*<StatusBar style=\{icons\} \/>/);
+    expect(sheet).not.toMatch(/from '\.\/Appearance'/); // no new require cycle
+    const app = read('src/ui/Appearance.tsx');
+    expect(app.match(/<Sheet visible=\{visible\} onRequestClose=\{onClose\} statusBar=\{statusBarFor\(a\.resolved\)\}>/g)).toHaveLength(2);
+    expect(app).toMatch(/const statusBarFor = \(light: Light\) => \(light === 'night' \? 'light' : 'dark'\);/);
+    const verse = read('src/study/VerseContextSheet.tsx');
+    expect(verse).toMatch(/<Modal visible=\{verse !== null\}[^\n]*>[\s\S]{0,200}<StatusBar style=\{resolved === 'night' \? 'light' : 'dark'\} \/>/);
+    // 2. Welcome is on the dark blue: light icons.
+    expect(read('src/onboarding/screens/PremiseScreen.tsx')).toMatch(/<StatusBar style="light" \/>\s*<Page\s+tone="review"/);
+    // 3. The five lights and the four sizes each hold one row.
+    expect(app.match(/<View style=\{\[styles\.chips, styles\.oneRow\]\}/g)).toHaveLength(2);
+    expect(app.match(/style=\{styles\.fit\} \/>/g)).toHaveLength(2);
+    expect(app).toMatch(/oneRow: \{ flexWrap: 'nowrap'/);
+    expect(app).toMatch(/fit: \{ flexGrow: 1, flexShrink: 1/);
+    // 4. Dictionary results are ruled rows with a chevron; the article drops the capitals line under its title.
+    const dictionary = read('src/study/DictionaryLibrary.tsx');
+    expect(dictionary).toMatch(/<RuledRow\s+key=\{result\.id\}\s+title=\{result\.title\}\s+accessibilityLabel=\{`Open dictionary article \$\{result\.title\}`\}/);
+    expect(dictionary).toMatch(/<ResourceText content=\{articleBody\(article\)\}/);
+    expect(dictionary).toMatch(/line === article\.title\.trim\(\)\.toLowerCase\(\) \? rest : article\.content/);
+    // 5. The list's resume line lives inside the reading book's ruled group, never a floating link.
+    const shelf = read('src/library/BookShelf.tsx');
+    expect(shelf).not.toMatch(/ActionButton/);
+    expect(shelf).toMatch(/<View style=\{\[styles\.rowGroup, t\?\.rule\]\}>\s*<RuledRow[^\n]*style=\{styles\.rowOpen\} \/>\s*<Pressable/);
+    expect(shelf).toMatch(/rowOpen: \{ borderBottomWidth: 0/);
+    // 6. The ratings are one hairline strip: dividers, peach Again, Good on the cream; behaviour unchanged.
+    const card = read('src/review/ReviewCard.tsx');
+    expect(card).toMatch(/grades: \{\s*flexDirection: 'row',\s*flexWrap: 'wrap',\s*borderTopWidth: 1,\s*borderBottomWidth: 1,/);
+    expect(card).toMatch(/gradeDivided: \{ borderRightWidth: 1/);
+    expect(card).toMatch(/const GRADE_AGAIN = '#FFBC90';/);
+    expect(card).toMatch(/gradeGood: \{ backgroundColor: tokens\.color\.reversed \}/);
+    expect(card).toMatch(/again && styles\.gradeTextAgain/);
+    const grade = card.slice(card.indexOf('  grade: {'), card.indexOf('  gradeOneRow'));
+    expect(grade).not.toMatch(/borderWidth|borderRadius/);
+    expect(card).toMatch(/onPress=\{\(\) => onGrade\(rating\)\}/);
   });
 
   it('a restore locks every route behind a clean reload; cancel, a bad file or a wrong passphrase leave live state', () => {

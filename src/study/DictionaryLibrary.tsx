@@ -4,6 +4,7 @@ import { Sheet } from '../ui/Sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { StudyProvider } from '.';
 import { bookName } from '../text/canon';
+import { RuledRow } from '../ui/controls';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { ResourceText } from './ResourceText';
@@ -67,15 +68,12 @@ export function DictionarySearch({ study, query, onQueryChange, onOpenArticle, o
           <Text style={[styles.muted, t?.muted]}>No entries found. Try a shorter term.</Text>
         ) : (
           results.map((result) => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Open dictionary article ${result.title}`}
+            <RuledRow
               key={result.id}
-              style={[styles.result, t?.rule]}
+              title={result.title}
+              accessibilityLabel={`Open dictionary article ${result.title}`}
               onPress={() => onOpenArticle(result.id)}
-            >
-              <Text style={[styles.resultTitle, t?.ink]}>{result.title}</Text>
-            </Pressable>
+            />
           ))
         )}
         {onSources ? (
@@ -89,6 +87,18 @@ export function DictionarySearch({ study, query, onQueryChange, onOpenArticle, o
   );
 }
 
+/**
+ * The entry without its opening line when that line only repeats the title in
+ * capitals ("SHEPHERD" under "Shepherd"): the display title already says it
+ * (edition-fidelity-complete S04).
+ */
+export function articleBody(article: Article): Article['content'] {
+  const [first, ...rest] = article.content;
+  if (!first || first.t === 'li' || first.c.some((part) => typeof part !== 'string')) return article.content;
+  const line = first.c.join('').trim().toLowerCase();
+  return line === article.title.trim().toLowerCase() ? rest : article.content;
+}
+
 /** An article's page body: its display title ("Shepherd"), then the entry. For a host that scrolls it. */
 export function ArticleBody({ article, onOpenArticle, attribution }: { article: Article | null; onOpenArticle: (articleId: string) => void; attribution?: string }) {
   const palette = useReaderPalette();
@@ -99,7 +109,7 @@ export function ArticleBody({ article, onOpenArticle, attribution }: { article: 
       <Text accessibilityRole="header" style={[styles.display, t?.ink]}>
         {article.title}
       </Text>
-      <ResourceText content={article.content} onOpenArticle={onOpenArticle} palette={palette ?? undefined} />
+      <ResourceText content={articleBody(article)} onOpenArticle={onOpenArticle} palette={palette ?? undefined} />
       {attribution ? <Text style={[styles.attribution, t?.muted]}>{attribution}</Text> : null}
     </View>
   );
@@ -297,7 +307,6 @@ const styles = StyleSheet.create({
   },
   results: { paddingBottom: 40 },
   result: { minHeight: 48, justifyContent: 'center', borderBottomWidth: 1, borderColor: tokens.color.ink15, paddingVertical: 8, gap: 4 },
-  resultTitle: { fontFamily: tokens.font.display, fontSize: 16, color: tokens.color.ink },
   content: { paddingVertical: 24, gap: 16 },
   resource: { gap: 10, borderBottomWidth: 1, borderColor: tokens.color.ink15, paddingBottom: 18 },
   article: { gap: 18 },
