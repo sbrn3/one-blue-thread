@@ -4,11 +4,7 @@ import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedRef, runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { dayCountVisible, sittingCountVisible } from '../lab/arrivalVisibility';
-import { getPendingReport, markApplied, type PendingReport } from '../lab/analysis/report';
-import { phaseMetrics, type PhaseMetric } from '../lab/analysis/reversal';
 import { getProfile } from '../lab/profile';
-import { eyeballDates, isSrbaiDue, saveSrbai, type SrbaiAnswers } from '../lab/srbai';
-import { buildYearReview, isYearReviewDue, type YearReviewReport } from '../lab/analysis/yearReview';
 import { contentsFor, getHeadnote, headnoteRange, latestSeal, removeHeadnote, type Headnote } from '../headnote';
 import {
   bookmarkFor,
@@ -41,9 +37,7 @@ import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
 import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './ScriptureZone';
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
-import { SrbaiZone } from './SrbaiZone';
 import { WeaveZone } from './WeaveZone';
-import { YearReviewZone } from './YearReviewZone';
 import { DismissalZone } from './DismissalZone';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { ThreadRail } from './ThreadRail';
@@ -163,62 +157,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   useEffect(() => {
     if (session.sealedToday) refreshBolt();
   }, [session.sealedToday, refreshBolt]);
-
-  // §15 — reports surface once, after a seal, never before or during
-  // reading.
-  const [pendingReport, setPendingReport] = useState<PendingReport | null>(null);
-  const [reportPhases, setReportPhases] = useState<PhaseMetric[]>([]);
-  useEffect(() => {
-    if (!session.sealedToday) return;
-    const report = getPendingReport(db);
-    setPendingReport(report);
-    setReportPhases(report ? phaseMetrics(db, report.expId) : []);
-  }, [session.sealedToday, db]);
-
-  // §09/§19 — SRBAI + the monthly eyeball, once a month, after a seal.
-  const [srbaiDue, setSrbaiDue] = useState(false);
-  useEffect(() => {
-    if (session.sealedToday) setSrbaiDue(isSrbaiDue(db, today));
-  }, [session.sealedToday, db, today]);
-
-  const handleSaveSrbai = useCallback(
-    (answers: SrbaiAnswers) => {
-      saveSrbai(db, today, answers);
-      setSrbaiDue(false); // §04 zone 5 — resolved, so the dismissal gate can clear
-    },
-    [db, today],
-  );
-
-  // §12 R6 "the year" — due exactly once, day 365+.
-  const [yearReview, setYearReview] = useState<YearReviewReport | null>(null);
-  useEffect(() => {
-    if (!session.sealedToday) return;
-    const trialStart = meta.get(db, 'trial_start');
-    if (!trialStart) return;
-    if (isYearReviewDue(db, today, trialStart, meta.get(db, 'year_review_shown') === '1')) {
-      setYearReview(buildYearReview(db, today, trialStart));
-    }
-  }, [session.sealedToday, db, today]);
-
-  const handleDismissYearReview = useCallback(() => {
-    meta.set(db, 'year_review_shown', '1');
-    setYearReview(null);
-  }, [db]);
-
-  const handleApplyReport = useCallback(
-    (expId: string) => {
-      markApplied(db, expId, true);
-      setPendingReport(null);
-    },
-    [db],
-  );
-  const handleKeepReport = useCallback(
-    (expId: string) => {
-      markApplied(db, expId, false);
-      setPendingReport(null);
-    },
-    [db],
-  );
 
   const [reminderHour, setReminderHour] = useState<number | null>(() => services.reminder.hour());
   useEffect(() => {
@@ -1084,10 +1022,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               onFinishPromotion={handleFinishPromotion}
               needsNextBookPick={session.nextBookNeeded}
               onPickNextBook={handlePickNextBook}
-              pendingReport={pendingReport}
-              reportPhases={reportPhases}
-              onApplyReport={handleApplyReport}
-              onKeepReport={handleKeepReport}
               terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
               canWriteHeadnote={headnoteSeal !== null}
               headnote={headnote}
@@ -1098,11 +1032,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               onLearn={handleLearn}
               onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}
               pendingReading={session.pendingReading ? `${bookName(session.pendingReading.book)} ${session.pendingReading.chapter}` : null}
-            >
-              {/* Offers, answered or dismissed only by the reader's own action (S14). */}
-              {srbaiDue && <SrbaiZone eyeballDates={eyeballDates(db, today)} onSave={handleSaveSrbai} />}
-              {yearReview && <YearReviewZone report={yearReview} onDismiss={handleDismissYearReview} />}
-            </DismissalZone>
+            />
           </>
         )}
       </Animated.ScrollView>

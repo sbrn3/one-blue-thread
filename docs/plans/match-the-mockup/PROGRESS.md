@@ -8,3 +8,5 @@ S01 done | files 14 | focused 125/125 | suite 1328 passed, 1 todo | types clean 
 S02 done | files 11 | focused 162/163 (1 todo) | suite 1300 passed, 1 todo | types clean | gap no device run | turns used: 16 (approx)
 S03 done | files 18 | focused 215/216 (1 todo) | suite 1305 passed, 1 todo | types clean | cached codeOf() in ui-contracts retired-surface check to eliminate 5s timeout | gap no device run | turns used: 22 (approx) + inline
 S04 done | files 9 | focused 111/112 (1 todo) | suite 1314 passed, 1 todo | types clean | restored the 4 S03 ui-contracts entries (ReminderSection allowlist, reminder assertions, RETIRED proofs) | gap no device run | turns used: 18 (approx) + inline
+
+S05 done | files 11 | focused 172/173 (1 todo) | suite 1306 passed, 1 todo | types clean | gap no device run | turns used: 12 (approx)

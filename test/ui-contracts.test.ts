@@ -47,7 +47,6 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/flow/HeadnoteSheet.tsx', // Close and Discard at tokens.control.minTarget; the backdrop tap fills the scrim (S12)
   'src/flow/ScriptureZone.tsx',
   'src/flow/SealZone.tsx',
-  'src/flow/SrbaiZone.tsx',
   'src/flow/StudyHint.tsx',
   'src/knot/BackupSection.tsx',
   'src/knot/BookContents.tsx', // Back sits at tokens.control.minTarget
@@ -695,13 +694,13 @@ describe('stable homes (interface-audit S10)', () => {
     expect(flow).toMatch(/if \(day !== today && !headnoteOpen\) setToday\(day\)/);
   });
 
-  it('App runs the existing reconcile and reports once per changed day, and logs app_open only at boot', () => {
+  it('App runs the existing reconcile once per changed day, and logs app_open only at boot', () => {
     const app = read('App.tsx');
     expect(app).toMatch(/createDayWatch\(/);
     expect(app.match(/type: 'app_open'/g)).toHaveLength(1);
     const watch = app.slice(app.indexOf('createDayWatch('));
     expect(watch).toMatch(/reconcile\(\{ db, log: [\w.]+ \}, RECONCILE_STEPS, day\)/);
-    expect(watch).toMatch(/maybeGenerateReports\(db\)/);
+    expect(app).not.toMatch(/maybeGenerateReports/);
     expect(app).toMatch(/state === 'active'\) dayWatch\.check\(\)/);
     expect(app).toMatch(/<EditionRoot/);
     expect(app).not.toMatch(/<Flow|<Knot/);
@@ -988,13 +987,8 @@ describe('finishing a reading (interface-audit S14)', () => {
   it('completion shows from the committed seal; offers sit beside it and only the reader resolves them', () => {
     const flow = read('src/flow/Flow.tsx');
     expect(flow).toMatch(/terminalReady=\{isDismissalReady\(\{ sealed: session\.sealedToday, mutating: session\.sealing \|\| session\.changing \}\)\}/);
-    expect(flow).not.toMatch(/srbaiDue,\s*yearReviewDue:/);
-    // The monthly questions and the year review render inside the end of the reading, as offers.
-    const dismissal = flow.slice(flow.indexOf('<DismissalZone'), flow.indexOf('</DismissalZone>'));
-    expect(dismissal).toMatch(/<SrbaiZone/);
-    expect(dismissal).toMatch(/<YearReviewZone/);
-    // Dismissed flags are set by the reader's own action, never on exit.
-    expect(flow.match(/meta\.set\(db, 'year_review_shown', '1'\)/g)).toHaveLength(1);
+    expect(flow).not.toMatch(/SrbaiZone|YearReviewZone|getPendingReport|isSrbaiDue|isYearReviewDue/);
+    expect(flow).not.toMatch(/meta\.set\(db, 'year_review_shown'/);
     expect(flow).not.toMatch(/AppState[\s\S]{0,200}(year_review_shown|markApplied|saveSrbai|markLadderResponded)/);
     // The journal's cloth is the finished book's on a finishing day, else the sealed reading's own.
     expect(flow).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? sealedWindow\)/);
@@ -1021,13 +1015,12 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(seal).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,120}\{error\}/);
   });
 
-  it('the end of a reading offers a note, learning, reading again, contents, the next book and Done, with labelled report links', () => {
+  it('the end of a reading offers a note, learning, reading again, contents, the next book and Done', () => {
     const zone = read('src/flow/DismissalZone.tsx');
-    for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of', 'Done', 'Read the experiment report']) {
+    for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of', 'Done']) {
       expect(zone, label).toContain(label);
     }
-    // A pending report opens from its link; nothing about it is resolved by scrolling past.
-    expect(zone).toMatch(/reportOpen && \(\s*<ReportPrompt/);
+    expect(zone).not.toMatch(/ReportPrompt|pendingReport|Read the experiment report/);
   });
 
   it('the cloth weaves a new row only on a fresh seal and prints the journal strand in gold', () => {

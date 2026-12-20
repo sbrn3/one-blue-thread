@@ -18,8 +18,6 @@ const READER_ONLY = [
   'src/flow/SealZone.tsx',
   'src/flow/DismissalZone.tsx',
   'src/flow/StudyHint.tsx',
-  'src/flow/SrbaiZone.tsx',
-  'src/flow/YearReviewZone.tsx',
   'src/study/VerseContextSheet.tsx',
 ];
 
@@ -105,7 +103,7 @@ describe('only the reader provides its tone', () => {
     expect(code).toMatch(/tone === 'reader' \? page : <ReaderPalette\.Provider value=\{null\}>\{page\}<\/ReaderPalette\.Provider>/);
   });
 
-  it.each(['src/flow/HeadnoteSheet.tsx', 'src/flow/ReportPrompt.tsx'])(
+  it.each(['src/flow/HeadnoteSheet.tsx'])(
     '%s keeps its fixed paper, so it resets the tone',
     (path) => {
       expect(read(path)).toMatch(/<ReaderPalette\.Provider value=\{null\}>/);

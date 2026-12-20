@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
-import type { PendingReport } from '../lab/analysis/report';
-import type { PhaseMetric } from '../lab/analysis/reversal';
 import type { Passage } from '../log/types';
 import { planAdmission, type AdmissionPlan } from '../memory/queue';
 import { bookName, chapterBookName } from '../text/canon';
@@ -13,7 +11,6 @@ import { ActionButton } from '../ui/controls';
 import { Ornament } from '../ui/Ornament';
 import { OverviewLink } from '../ui/OverviewLink';
 import { tokens } from '../ui/tokens';
-import { ReportPrompt } from './ReportPrompt';
 
 interface DismissalZoneProps {
   book: string;
@@ -36,12 +33,6 @@ interface DismissalZoneProps {
   /** True whenever the next-book queue is empty (§04) — persists across days until picked, not gated by justFinishedBook. */
   needsNextBookPick: boolean;
   onPickNextBook: (bookId: string) => void;
-  /** §15 — a completed experiment's report, not yet responded to. */
-  pendingReport: PendingReport | null;
-  /** §10 W10 — the phase-by-phase chart alongside the pending report, if any. */
-  reportPhases: PhaseMetric[];
-  onApplyReport: (expId: string) => void;
-  onKeepReport: (expId: string) => void;
   /** §04 zone 5 — see dismissalReadiness.ts. Only once true may "Now close the app" render. */
   terminalReady: boolean;
   /** Today's seal exists, so a headnote can be offered (docs/plans/bibleproject-book-videos). Optional: it never gates terminalReady. */
@@ -91,10 +82,6 @@ export function DismissalZone({
   onFinishPromotion,
   needsNextBookPick,
   onPickNextBook,
-  pendingReport,
-  reportPhases,
-  onApplyReport,
-  onKeepReport,
   terminalReady,
   canWriteHeadnote,
   headnote,
@@ -110,8 +97,6 @@ export function DismissalZone({
   const { palette } = useAppearance(); // the reading light (S11b)
   const label = [styles.promoteLabel, { color: palette.muted }];
   const [pending, setPending] = useState<string | null>(null);
-  // A pending report opens from its own labelled link; passing it by resolves nothing (S14).
-  const [reportOpen, setReportOpen] = useState(false);
   // interface-audit S09: pick any number, then start them. Over the suggested
   // batch size the reader chooses: start them all, or start the batch and
   // keep the rest waiting in Later. Nothing is started before that choice.
@@ -303,24 +288,6 @@ export function DismissalZone({
       )}
 
       {children ? <View style={styles.offers}>{children}</View> : null}
-
-      {pendingReport && !reportOpen && (
-        <ActionButton
-          label="Read the experiment report"
-          variant="link"
-          accessibilityHint="A finished experiment's result, with Apply or Keep"
-          onPress={() => setReportOpen(true)}
-        />
-      )}
-      {pendingReport && reportOpen && (
-        <ReportPrompt
-          recommendation={pendingReport.recommendation}
-          reportText={pendingReport.reportText}
-          phases={reportPhases}
-          onApply={() => onApplyReport(pendingReport.expId)}
-          onKeep={() => onKeepReport(pendingReport.expId)}
-        />
-      )}
 
       {terminalReady && <Text style={[styles.close, { color: palette.muted }]}>Now close the app.</Text>}
     </View>

@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { buildYearReview, computeRecoveryRate, isYearReviewDue } from '../src/lab/analysis/yearReview';
 import { saveSrbai } from '../src/lab/srbai';
 import { migrate } from '../src/log/schema';
@@ -171,15 +169,6 @@ describe('buildYearReview across the change of scheduler', () => {
     expect(r.memory).toEqual({ evidence: 'legacy', transitionDay: '2027-01-05', legacyAsOf: '2027-01-05' });
     expect(r.hollowness.held60).toBe(0); // 35 days at the transition; today's 81 would overstate it
     expect(r.totalDays).toBeGreaterThan(366);
-  });
-
-  it('YearReviewZone labels the metric and never shows a blank new-schedule year as failed recall', () => {
-    const src = readFileSync(join(__dirname, '..', 'src', 'flow', 'YearReviewZone.tsx'), 'utf8');
-    expect(src).toContain('memoryLines(report)');
-    expect(src).toMatch(/case 'fsrs':[\s\S]*?not shown/);
-    expect(src).not.toMatch(/case 'fsrs':[^}]*held60[^}]*case/);
-    expect(src).toMatch(/case 'mixed':[\s\S]*?not compared/);
-    expect(src).toContain('(Leitner boxes)');
   });
 });
 
