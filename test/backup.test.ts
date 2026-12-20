@@ -5,6 +5,7 @@ import { decryptPayload, deriveKey, encryptPayload } from '../src/backup/crypto'
 import {
   BACKUP_TABLES,
   LEGACY_BACKUP_TABLES,
+  PRAYER_BACKUP_TABLES,
   REVIEW_BACKUP_TABLES,
   buildDump,
   restoreDump,
@@ -20,6 +21,7 @@ import { SCHEDULER_CONFIG_VERSION } from '../src/memory/scheduler';
 import { Log } from '../src/log/log';
 import { Memory } from '../src/memory/memory';
 import { MIGRATIONS } from '../src/log/schema';
+import { savePoint, stopPoint } from '../src/prayer/store';
 import { openTestDb } from './util/testDb';
 
 // A deterministic stand-in for expo-crypto's AES-GCM: "encrypts" by
@@ -158,6 +160,7 @@ describe('dump/restore (§16.9)', () => {
 
     const dump = buildDump(db);
     expect(Object.keys(dump.tables).sort()).toEqual([...BACKUP_TABLES].sort());
+    expect(Object.keys(dump.tables)).toContain('prayer_points');
     expect(dump.tables.events).toHaveLength(1);
 
     const restoreDb = openTestDb();
@@ -693,7 +696,8 @@ describe('format 2 dumps (the edition)', () => {
     if (dump.formatVersion !== 2) throw new Error('unreachable');
     expect(dump.schemaVersion).toBe(schemaVersion(db));
     expect(dump.schedulerConfigVersion).toBe(SCHEDULER_CONFIG_VERSION);
-    expect([...BACKUP_TABLES]).toEqual([...LEGACY_BACKUP_TABLES, ...REVIEW_BACKUP_TABLES]);
+    expect([...BACKUP_TABLES]).toEqual([...LEGACY_BACKUP_TABLES, ...REVIEW_BACKUP_TABLES, ...PRAYER_BACKUP_TABLES]);
+    expect([...PRAYER_BACKUP_TABLES]).toEqual(['prayer_points']);
     expect(Object.keys(dump.tables)).toEqual([...BACKUP_TABLES]);
     expect(dump.tables.review_history).toHaveLength(3);
   });
@@ -1266,5 +1270,168 @@ describe('backups of an activated device (S08 follow-up)', () => {
     expect(JSON.parse(io.current!.content).payload.exportedAt).toBe(io.current!.exportedAt);
     await backup.writePreEditionSnapshot(ticking);
     expect(JSON.parse(io.preEdition!.content).payload.exportedAt).toBe(io.preEdition!.exportedAt);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Prayer points (schema v16): carried by format 2, never by format 1. A file
+// that cannot carry them never erases the reader's own. Synthetic lines only.
+// ---------------------------------------------------------------------------
+
+describe('prayer points in backups', () => {
+  const DAY = '2026-12-20';
+  const SOURCE_LINES = ["A friend's exam", "Sam's family", 'The new job', 'Rent each month'];
+  const MINE = 'Rest for the week';
+
+  function seedPrayer(db: SqlDb) {
+    savePoint(db, { text: SOURCE_LINES[0], timing: { kind: 'daily' } }, DAY, 1);
+    savePoint(db, { text: SOURCE_LINES[1], timing: { kind: 'length', length: 'fortnight' } }, DAY, 2);
+    savePoint(db, { text: SOURCE_LINES[2], timing: { kind: 'date', eventDay: '2027-01-10', lead: 7 } }, DAY, 3);
+    savePoint(db, { text: SOURCE_LINES[3], timing: { kind: 'monthly', day: 31 } }, DAY, 4);
+    stopPoint(db, 4, '2026-12-21');
+  }
+
+  /** A phone with its own point, to see what a restore does to it. */
+  function phone(): SqlDb {
+    const db = fresh();
+    seedEdition(db);
+    savePoint(db, { text: MINE, timing: { kind: 'length', length: 'week' } }, DAY, 9);
+    return db;
+  }
+
+  const points = (db: SqlDb) => db.all('SELECT * FROM prayer_points ORDER BY id');
+
+  function sourceDump(): BackupDumpV2Like {
+    const source = fresh();
+    seedEdition(source);
+    seedPrayer(source);
+    return clone(buildDump(source, at)) as unknown as BackupDumpV2Like;
+  }
+  type BackupDumpV2Like = { formatVersion: number; schemaVersion: number; tables: Record<string, Row[]> } & Record<string, unknown>;
+
+  it('round-trips a format-2 file, replacing the phone\'s points with the file\'s', () => {
+    const source = fresh();
+    seedEdition(source);
+    seedPrayer(source);
+    const target = phone();
+    restoreDump(target, buildDump(source, at), { now: at });
+    expect(points(target)).toEqual(points(source));
+    expect(contents(target)).toEqual(contents(source));
+    expect(target.get('SELECT stopped_day FROM prayer_points WHERE id = 4')).toEqual({ stopped_day: '2026-12-21' });
+  });
+
+  it('an encrypted export carries no line in the clear, and restores with the passphrase', async () => {
+    const source = fresh();
+    seedEdition(source);
+    seedPrayer(source);
+    const io = fakeIo();
+    const backup = new Backup(source, fakeCrypto(), io);
+    await backup.enableEncryption('pass');
+    await backup.exportNow(at);
+    const content = io.writtenShareFiles.get(io.shared[0])!;
+    expect(JSON.parse(content).encrypted).toBe(true);
+    for (const line of SOURCE_LINES) expect(content).not.toContain(line);
+
+    const uri = 'file:///picked/prayer.json';
+    io.files.set(uri, content);
+    const target = phone();
+    await new Backup(target, fakeCrypto(), io).restoreFrom(uri, 'pass', at);
+    expect(points(target)).toEqual(points(source));
+  });
+
+  it('a schema-15 format-2 file keeps the phone\'s points and replaces everything else', () => {
+    const dump = sourceDump();
+    delete dump.tables.prayer_points;
+    dump.schemaVersion = 15;
+    const target = phone();
+    const mine = points(target);
+    restoreDump(target, dump as unknown as BackupDump, { now: at });
+    expect(points(target)).toEqual(mine);
+    expect(target.all('SELECT id FROM events')).toHaveLength(3);
+  });
+
+  it('a format-1 file keeps the phone\'s points', () => {
+    const target = phone();
+    const mine = points(target);
+    restoreDump(target, v14FormatOne(), { now: at });
+    expect(points(target)).toEqual(mine);
+    expect(target.all('SELECT id FROM passages ORDER BY id')).toEqual([{ id: 4 }, { id: 7 }, { id: 9 }]);
+  });
+
+  it('a format-1 file carrying prayer points is refused, with nothing changed', () => {
+    const dump = clone(v14FormatOne()) as unknown as { tables: Record<string, Row[]> };
+    dump.tables.prayer_points = [];
+    const target = phone();
+    const before = contents(target);
+    expect(() => restoreDump(target, dump as unknown as BackupDump, { now: at })).toThrow(/format-1 file cannot carry prayer_points/);
+    expect(contents(target)).toEqual(before);
+  });
+
+  it('an empty list clears the phone\'s points', () => {
+    const dump = sourceDump();
+    dump.tables.prayer_points = [];
+    const target = phone();
+    restoreDump(target, dump as unknown as BackupDump, { now: at });
+    expect(points(target)).toEqual([]);
+  });
+
+  it('a db at schema 15 refuses a schema-16 file', () => {
+    const v15 = openTestDb();
+    for (const stmt of MIGRATIONS.slice(0, 15).flat()) v15.run(stmt);
+    v15.run('PRAGMA user_version = 15');
+    const dump = sourceDump();
+    expect(dump.schemaVersion).toBe(16);
+    expect(() => restoreDump(v15, dump as unknown as BackupDump, { now: at })).toThrow(/newer version/);
+  });
+
+  type PrayerMutation = [string, (d: BackupDumpV2Like) => void];
+  const row = (d: BackupDumpV2Like, i: number) => d.tables.prayer_points[i];
+  const set = (i: number, k: string, v: unknown) => (d: BackupDumpV2Like) => void (row(d, i)[k] = v);
+  const prayerMutations: PrayerMutation[] = [
+    ['null in place of the list', (d) => void ((d.tables as Record<string, unknown>).prayer_points = null)],
+    ['an object in place of the list', (d) => void ((d.tables as Record<string, unknown>).prayer_points = {})],
+    ['a daily point with an end day', set(0, 'end_day', '2026-12-30')],
+    ['a daily point with a length', set(0, 'length', 'week')],
+    ['a daily point with an event day', set(0, 'event_day', '2026-12-30')],
+    ['a daily point with a lead', set(0, 'lead_days', 3)],
+    ['a daily point with a month day', set(0, 'month_day', 3)],
+    ['a length point with an unknown length', set(1, 'length', 'year')],
+    ['a length point with no length', set(1, 'length', null)],
+    ['a length point ending before it starts', set(1, 'end_day', '2026-12-19')],
+    ['a length point with no end', set(1, 'end_day', null)],
+    ['a date point with an unknown lead', set(2, 'lead_days', 5)],
+    ['a date point with no event day', set(2, 'event_day', null)],
+    ['a date point ending off its event day', set(2, 'end_day', '2027-01-11')],
+    ['a monthly point on day 32', set(3, 'month_day', 32)],
+    ['a monthly point on day 0', set(3, 'month_day', 0)],
+    ['a monthly point with no month day', set(3, 'month_day', null)],
+    ['a monthly point with an end day', set(3, 'end_day', '2027-01-10')],
+    ['an unknown timing', set(0, 'timing', 'weekly')],
+    ['a blank line', set(1, 'text', '   ')],
+    ['a line over the limit', set(1, 'text', `${"Sam's family "}${'x'.repeat(200)}`)],
+    ['a line that is not text', set(1, 'text', 7)],
+    ['a bad start day', set(2, 'start_day', '2026-02-30')],
+    ['a bad stopped day', set(3, 'stopped_day', 'yesterday')],
+    ['a duplicate id', (d) => void (row(d, 1).id = row(d, 0).id)],
+    ['an id that is not positive', set(0, 'id', 0)],
+    ['an unknown column', set(0, 'colour', 'blue')],
+    ['a missing required column', (d) => void delete row(d, 0).created_at],
+  ];
+
+  it.each(prayerMutations)('refuses %s with nothing changed and no line quoted', (_name, mutate) => {
+    const dump = sourceDump();
+    mutate(dump);
+    const target = phone();
+    const before = contents(target);
+    let message = '';
+    try {
+      restoreDump(target, dump as unknown as BackupDump, { now: at });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/^Backup rejected/);
+    expect(contents(target)).toEqual(before);
+    const lines = [...SOURCE_LINES, MINE, ...(Array.isArray(dump.tables.prayer_points) ? dump.tables.prayer_points.map((p) => p?.text) : [])];
+    for (const line of lines) if (typeof line === 'string' && line.trim() !== '') expect(message).not.toContain(line.trim());
   });
 });

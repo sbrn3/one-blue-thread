@@ -31,6 +31,8 @@
   "src/onboarding/OnboardingScreen.tsx": ["operation-consent-error"],
   "src/onboarding/screens/BooksScreen.tsx": ["reader-owned", "operation-consent-error"],
   "src/onboarding/screens/PremiseScreen.tsx": ["marketing"],
+  "src/prayer/Pray.tsx": ["reader-owned", "operation-consent-error"],
+  "src/prayer/PrayerForm.tsx": ["reader-owned", "operation-consent-error"],
   "src/study/DictionaryLibrary.tsx": ["operation-consent-error", "attributed-human-commentary"],
   "src/study/ResourceText.tsx": ["attributed-human-commentary"],
   "src/study/VerseContextSheet.tsx": ["scripture", "operation-consent-error", "attributed-human-commentary"],

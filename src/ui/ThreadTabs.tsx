@@ -13,17 +13,19 @@ const readerTone = byPalette((p) => ({
   ribbon: p.mark,
 }));
 
-// The edition's three places (docs/plans/interface-audit S04): Read, Memory
-// and Library, along the foot of a page. The selected tab hangs a bookmark
+// The edition's four places (docs/plans/interface-audit S04; prayer-list S03):
+// Read, Memory, Pray and Library, along the foot of a page. The selected tab hangs a bookmark
 // ribbon from the rule and is set in the weft's blue and a heavier weight, so
 // selection is never colour alone. The Memory badge shows a real due count or
-// nothing. Focused recall draws no tab bar: its caller leaves this out.
+// nothing; Pray, Read and Library carry none. Focused recall draws no tab
+// bar: its caller leaves this out.
 
-export type ThreadTab = 'read' | 'memory' | 'library';
+export type ThreadTab = 'read' | 'memory' | 'pray' | 'library';
 
 const TABS: readonly { key: ThreadTab; label: string }[] = [
   { key: 'read', label: 'Read' },
   { key: 'memory', label: 'Memory' },
+  { key: 'pray', label: 'Pray' },
   { key: 'library', label: 'Library' },
 ];
 

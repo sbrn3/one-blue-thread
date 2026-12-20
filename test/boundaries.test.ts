@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -49,6 +49,27 @@ describe('import boundaries (§13.6)', () => {
         expect(imp, `${f} imports ${imp}`).not.toMatch(/\/notify(\/|$)|\/log\/log$|expo-notifications|fetch/);
       }
       expect(codeOf(f)).not.toMatch(/\.write\(|INSERT INTO events/);
+    }
+  });
+
+  it('/src/lab and /src/partner never import /src/prayer', () => {
+    // Both folders are retired; the guard still holds if either returns.
+    const readers = ['lab', 'partner'].map((d) => join(SRC, d)).filter((d) => existsSync(d));
+    for (const f of readers.flatMap(walk)) {
+      for (const imp of importsOf(f)) {
+        expect(imp, `${f} imports ${imp}`).not.toMatch(/(?:^|\/)prayer(?:\/|$)/);
+      }
+    }
+  });
+
+  it('/src/prayer logs nothing and reaches no lab, notification or network code', () => {
+    const files = walk(join(SRC, 'prayer'));
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) {
+      for (const imp of importsOf(f)) {
+        expect(imp, `${f} imports ${imp}`).not.toMatch(/(?:^|\/)lab(?:\/|$)|\/notify(\/|$)|\/log\/log$|expo-notifications|fetch/);
+      }
+      expect(codeOf(f)).not.toMatch(/\.write\(|INSERT INTO events|\bfetch\s*\(/);
     }
   });
 

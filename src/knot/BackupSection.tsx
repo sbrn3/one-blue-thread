@@ -35,9 +35,9 @@ const SLOT_LABEL: Record<RecoverySnapshotHandle['slot'], string> = {
 
 // What restoring the pre-edition (format-1) copy does: every table it holds is
 // replaced and Memory is rebuilt from the passages it held (src/backup/dump.ts).
-// It never held bookmarks or verse notes, so those stay.
+// It never held bookmarks, verse notes or prayer points, so those stay.
 const PRE_EDITION_WARNING =
-  'Restoring this returns your reading, Memory and settings to how they were before the illustrated edition. Reviews and headnotes since then are replaced. Your bookmarks and verse notes are kept.';
+  'Restoring this returns your reading, Memory and settings to how they were before the illustrated edition. Reviews and headnotes since then are replaced. Your bookmarks, verse notes and prayer points are kept.';
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -141,7 +141,7 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
   const confirmAndRestoreFile = (uri: string, passphrase?: string) => {
     Alert.alert(
       'Replace all data on this phone?',
-      'Restoring overwrites everything currently here with the contents of the backup file. This cannot be undone.',
+      "Restoring replaces your data on this phone with this backup's. A backup made before prayer points leaves yours in place. This cannot be undone.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -169,7 +169,7 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
       handle.slot === 'pre-edition' ? 'Return to before the illustrated edition?' : 'Replace all data on this phone?',
       handle.slot === 'pre-edition'
         ? `${PRE_EDITION_WARNING} This cannot be undone.`
-        : 'Restoring overwrites everything currently here with the contents of this recovery snapshot. This cannot be undone.',
+        : "Restoring replaces your data on this phone with this recovery snapshot's. A recovery snapshot made before prayer points leaves yours in place. This cannot be undone.",
       [
         { text: 'Cancel', style: 'cancel' },
         {

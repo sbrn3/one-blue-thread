@@ -34,4 +34,4 @@ Keep this table and `STATUS.md`'s Active Plans table in sync.
 | interface-audit | The illustrated edition: the whole interface redesigned to the mockup in 17 sessions | ✅ shipped | C4. `v0.13.0` (PR #80); the seal crash it shipped with was fixed in `v0.13.1` (PR #81). |
 | edition-fidelity | Make the installed app match the mockup, checked screen by screen on an Android emulator | ✅ shipped | Stage A (F1–F5) shipped in `v0.13.2` (PR #83); Stage B (F6–F9) shipped in `v0.14.1` (PR #87). See `OUTCOME.md`. |
 | edition-fidelity-complete | Close all remaining gaps across all 6 mockup scenes (full-screen Settings, clean Reading journal with BookCloth, subtle verse cues, Memory subpages, full audit) | ✅ shipped | S01–S05 shipped in `v0.14.2`. See `OUTCOME.md`. |
-| prayer-list | A Pray tab for prayer points, included in backups and the full reset | 📋 queued | C4, approved. Plan on branch `docs/prayer-list-grill`. Order in issue #84. |
+| prayer-list | A Pray tab for prayer points, included in backups and the full reset | ✅ shipped `v0.14.3` | C4. Outcome in `OUTCOME.md`. |

@@ -162,8 +162,8 @@ describe('schema + migration harness (W1)', () => {
 
       migrate(db);
       migrate(db);
-      expect(schemaVersion(db)).toBe(15);
-      expect(MIGRATIONS).toHaveLength(15);
+      expect(schemaVersion(db)).toBe(MIGRATIONS.length);
+      expect(MIGRATIONS).toHaveLength(MIGRATIONS.length);
       for (const t of V15_TABLES) expect(tablesOf(db)).toContain(t);
       expect(snapshotOldData(db)).toEqual(before); // seeds, dates, event bytes and the chapter cache
     });
@@ -226,6 +226,94 @@ describe('schema + migration harness (W1)', () => {
       db.run(`INSERT INTO review_history (card_id, action, clock_ms, day) VALUES (7, 'deleted', 2, '2026-10-09')`);
       db.run('DELETE FROM review_cards WHERE card_id = 7');
       expect(db.all('SELECT card_id FROM review_history')).toEqual([{ card_id: 7 }]);
+    });
+  });
+
+  describe('v16 — prayer points', () => {
+    // A real v15 database with rows in old tables, including the v15 ones.
+    function v15Db(): SqlDb {
+      const db = openTestDb();
+      for (const stmt of MIGRATIONS.slice(0, 15).flat()) db.run(stmt);
+      db.run('PRAGMA user_version = 15');
+      db.run(
+        `INSERT INTO events (id, ts, tz_offset, local_date, type, book, chapter, build_sha)
+         VALUES (1, 1700000000000, 60, '2026-12-18', 'seal', 'JHN', 3, 'sha-a')`,
+      );
+      db.run(
+        `INSERT INTO headnotes (local_date, seal_event_id, book, chapter, text, created_at, updated_at)
+         VALUES ('2026-12-18', 1, 'JHN', 3, 'Born again', 1, 1)`,
+      );
+      db.run(
+        `INSERT INTO bookmarks (book, chapter, verse_start, verse_end, created_at, updated_at) VALUES ('JHN', 3, 16, 17, 1, 1)`,
+      );
+      db.run(`INSERT INTO meta (key, value) VALUES ('trial_seed', '42')`);
+      return db;
+    }
+
+    function snapshot(db: SqlDb) {
+      const out: Record<string, unknown> = {};
+      const tables = db
+        .all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'prayer_points' ORDER BY name`)
+        .map((r) => r.name);
+      for (const t of tables) {
+        out[`${t}:rows`] = JSON.stringify(db.all(`SELECT * FROM ${t} ORDER BY rowid`));
+        out[`${t}:cols`] = JSON.stringify(db.all(`PRAGMA table_info(${t})`));
+      }
+      out.schema = JSON.stringify(
+        db.all(`SELECT type, name, sql FROM sqlite_master WHERE tbl_name != 'prayer_points' ORDER BY name`),
+      );
+      return out;
+    }
+
+    const hasPrayer = (db: SqlDb) =>
+      db.all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'prayer_points'`).length === 1;
+
+    it('survives an injected failure, then two retries, leaving every old byte alone', () => {
+      const db = v15Db();
+      const before = snapshot(db);
+      let failNext = true;
+      const flaky: SqlDb = {
+        ...db,
+        run(sql, params) {
+          if (failNext && /CREATE TABLE IF NOT EXISTS prayer_points/.test(sql)) {
+            failNext = false;
+            throw new Error('injected disk error');
+          }
+          db.run(sql, params);
+        },
+      };
+      expect(() => migrate(flaky)).toThrow('injected disk error');
+      expect(schemaVersion(db)).toBe(15);
+      expect(hasPrayer(db)).toBe(false);
+      expect(snapshot(db)).toEqual(before);
+
+      migrate(db);
+      migrate(db);
+      expect(schemaVersion(db)).toBe(16);
+      expect(hasPrayer(db)).toBe(true);
+      expect(snapshot(db)).toEqual(before);
+    });
+
+    it('checks timing, length, lead and month day', () => {
+      const db = v15Db();
+      migrate(db);
+      const insert = (timing: string, length: string | null, lead: number | null, monthDay: number | null) =>
+        db.run(
+          `INSERT INTO prayer_points (text, timing, length, start_day, lead_days, month_day, created_at, updated_at)
+           VALUES ('A friend''s exam', ?, ?, '2026-12-18', ?, ?, 1, 1)`,
+          [timing, length, lead, monthDay],
+        );
+      insert('daily', null, null, null);
+      insert('length', 'fortnight', null, null);
+      insert('date', null, 14, null);
+      insert('monthly', null, null, 31);
+      expect(() => insert('hourly', null, null, null)).toThrow();
+      expect(() => insert('length', 'year', null, null)).toThrow();
+      expect(() => insert('date', null, 5, null)).toThrow();
+      expect(() => insert('monthly', null, null, 32)).toThrow();
+      expect(() => insert('monthly', null, null, 0)).toThrow();
+      expect(db.all('SELECT id FROM prayer_points')).toHaveLength(4);
+      expect(db.all(`PRAGMA foreign_key_list(prayer_points)`)).toEqual([]);
     });
   });
 

@@ -393,8 +393,32 @@ const V15: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_passage_notes_range ON passage_notes(book, chapter, verse_start)`,
 ];
 
+// v16 — prayer-list: prayer points, short lines in the reader's own words,
+// each with a timing (daily, a set length, leading up to a date, or one day a
+// month). Deliberately NOT in the event log and deliberately mutable (edit,
+// stop, delete for good): they are the reader's words, not evidence. Past is
+// derived from stopped_day / end_day, never written at 4 AM. The `length`
+// kind is stored so the form can pre-fill it. Nothing in /src/lab reads them.
+// Additive; `events` and every older table are untouched.
+const V16: string[] = [
+  `CREATE TABLE IF NOT EXISTS prayer_points (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    timing TEXT NOT NULL CHECK (timing IN ('daily','length','date','monthly')),
+    length TEXT CHECK (length IS NULL OR length IN ('week','fortnight','month')),
+    start_day TEXT NOT NULL,
+    end_day TEXT,
+    event_day TEXT,
+    lead_days INTEGER CHECK (lead_days IS NULL OR lead_days IN (0,3,7,14)),
+    month_day INTEGER CHECK (month_day IS NULL OR month_day BETWEEN 1 AND 31),
+    stopped_day TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+];
+
 // Index = schema version - 1. New migrations append; nothing is edited.
-export const MIGRATIONS: string[][] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15];
+export const MIGRATIONS: string[][] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16];
 
 export function migrate(db: SqlDb): void {
   const row = db.get<{ user_version: number }>('PRAGMA user_version');

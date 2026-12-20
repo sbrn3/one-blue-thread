@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-20, at edition-fidelity-complete (v0.14.2). Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
+_Last updated: 2026-12-20, at prayer-list (v0.14.3). Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
 
 ## Where things stand
 
@@ -33,7 +33,7 @@ _Last updated: 2026-12-20, at edition-fidelity-complete (v0.14.2). Run `node scr
 - **Shipped (`v0.14.2`):** **edition-fidelity-complete** (`S01–S05`, `main`). Settings is a full-screen page with `<` back and row icons; after the seal, a clean Reading journal with the woven `BookCloth`, "Reading sealed" and three icon rows (the next-book picker only at a book's end); dictionary words are tinted instead of underlined; Memory's Browse cards, Card details and Saved for later match the mockup; status bars, chip rows, dictionary rows, the Library list and the review rating strip are fixed. Evidence is in `docs/plans/edition-fidelity-complete/OUTCOME.md`.
 - **Shipped (`v0.14.1`):** **edition-fidelity (stage B)** (`F6–F9`, `main`). Night light covers every tab, the tab bar, Library, Memory, Settings and sheets; chapter openings keep the drop cap; the left-edge thread rail and floating bottom-right gear are gone (Settings opens from each tab header); Memory has the full-bleed blue due band with rosette and `+`/gear header, and Suggested batch size moved to Settings; the Reading journal uses serif headings and ruled action rows. Evidence is in `docs/plans/edition-fidelity/OUTCOME.md`.
 - **Shipped (`v0.14.0`):** **match-the-mockup** (C4, `main`). The experiments, check-ins, next-day probe, reading cue, partner hand-off and hold/tap choice are removed; reminders fire at a time the reader sets, and Settings → Reading adds sitting length. Evidence is in `docs/plans/match-the-mockup/OUTCOME.md`. It supersedes the experiments opt-in plan.
-- **Parked:** the **Pray tab** grill, on `docs/prayer-list-grill`. After this merge it is rebased onto `main` and its plan is written; it then waits for the owner's review.
+- **Shipped (`v0.14.3`):** **prayer-list** (`S01–S05`, `main`). A Pray tab for one-line prayer points with four timings and All/Past lists, in backups and snapshots, erased by the full reset. Also fixes a pre-existing bug: encrypted restores (file and snapshot) failed on Android. Evidence is in `docs/plans/prayer-list/OUTCOME.md`.
 
 ## Next actions
 
@@ -100,7 +100,7 @@ Keep this list and `docs/plans/README.md` in sync. The live build order is the p
 - **edition-fidelity**: stage A (F1–F5) ✅ shipped in `v0.13.2`. Stage B (F6–F9: Night everywhere, the reader, Memory, Settings) is 📋 queued after match-the-mockup. The gaps are in `docs/plans/edition-fidelity/differences.md`.
 - **edition-fidelity-complete**: ✅ shipped `v0.14.2`. S01–S05, each checked Day and Night on AVD `edition`; see `docs/plans/edition-fidelity-complete/OUTCOME.md`.
 - **match-the-mockup**: ✅ shipped `v0.14.0`. All 10 slices, C4 final audit (0 HIGH, 3 MEDIUM fixed), and 8/8 emulator reminder checks passed; see `docs/plans/match-the-mockup/OUTCOME.md`.
-- **prayer-list**: 📋 approved and queued after edition-fidelity stage B. Plan on `docs/prayer-list-grill` (4db7ec6).
+- **prayer-list**: ✅ shipped in `v0.14.3`. Outcome in `docs/plans/prayer-list/OUTCOME.md`.
 - **interface-audit**: ✅ shipped `v0.13.0`, with the seal crash fixed in `v0.13.1`.
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.
 - **experiment-suite-review** — ❄️ superseded by match-the-mockup.

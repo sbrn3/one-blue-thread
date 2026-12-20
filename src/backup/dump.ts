@@ -3,6 +3,8 @@ import { schemaVersion } from '../log/schema';
 import { logicalDate } from '../log/time';
 import { CARD_ID_HIGH_KEY, IMPORT_MARKER_KEY, importLegacy, reviewsInitialised } from '../memory/importLegacy';
 import { SCHEDULER_CONFIG_VERSION } from '../memory/scheduler';
+import { MAX_PRAYER_POINT } from '../prayer/store';
+import { isDay, LEADS, LENGTHS } from '../prayer/timing';
 
 // §16.9 — the log is the irreplaceable asset; a cache isn't.
 // chapter_cache is deliberately excluded: it's re-fetchable from the
@@ -31,10 +33,16 @@ export const LEGACY_BACKUP_TABLES = [
 /** Added by format 2 (schema v15): the edition's review store and the reader's bookmarks and notes. */
 export const REVIEW_BACKUP_TABLES = ['review_cards', 'review_history', 'review_session', 'bookmarks', 'passage_notes'] as const;
 
-export const BACKUP_TABLES = [...LEGACY_BACKUP_TABLES, ...REVIEW_BACKUP_TABLES] as const;
+/** Added to format 2 by schema v16: the reader's prayer points. A schema-15 file has none. */
+export const PRAYER_BACKUP_TABLES = ['prayer_points'] as const;
+
+export const BACKUP_TABLES = [...LEGACY_BACKUP_TABLES, ...REVIEW_BACKUP_TABLES, ...PRAYER_BACKUP_TABLES] as const;
 
 /** Written by the reader, never derived: only a file that carries them may replace them. */
-const READER_OWNED_TABLES: ReadonlySet<string> = new Set(['bookmarks', 'passage_notes']);
+const READER_OWNED_TABLES: ReadonlySet<string> = new Set(['bookmarks', 'passage_notes', 'prayer_points']);
+
+// Format 2 tables a file may lack: a schema-15 file was written before prayer points.
+const FORMAT_2_OPTIONAL: ReadonlySet<string> = new Set(PRAYER_BACKUP_TABLES);
 
 // Tables every format-1 file has carried since the first backup. probes (v6),
 // profile (v7) and headnotes (v14) joined later, so an older file may lack them.
@@ -127,9 +135,10 @@ function positiveInt(v: unknown, what: string): number {
  * edition's tables reject them, since dropping one would lose review state.
  */
 function planTables(db: SqlDb, tables: Record<string, unknown>, names: readonly string[]): PlannedTable[] {
-  const strict = new Set<string>(REVIEW_BACKUP_TABLES);
-  return names.map((table) => {
-    const rows = tables[table] ?? [];
+  const strict = new Set<string>([...REVIEW_BACKUP_TABLES, ...PRAYER_BACKUP_TABLES]);
+  // A table the file lacks is skipped, never planned as empty; one it carries must be a list.
+  return names.filter((table) => tables[table] !== undefined).map((table) => {
+    const rows = tables[table];
     if (!Array.isArray(rows)) fail(`${table} is not a list of rows`);
     const info = db.all<{ name: string; notnull: number; dflt_value: unknown; pk: number }>(`PRAGMA table_info(${table})`);
     const live = new Set(info.map((c) => c.name));
@@ -236,6 +245,58 @@ function checkReviewStore(tables: Record<string, Row[]>): void {
   }
 }
 
+const PRAYER_KINDS = new Set(['daily', 'length', 'date', 'monthly']);
+
+function isSet(v: unknown): boolean {
+  return v !== null && v !== undefined;
+}
+
+/**
+ * Prayer points, checked row by row before anything is replaced. A message
+ * names the row number only: a point's words never reach an error.
+ */
+function checkPrayerPoints(rows: Row[]): void {
+  const ids = new Set<number>();
+  rows.forEach((p, i) => {
+    const row = `prayer point row ${i + 1}`;
+    const id = positiveInt(p.id, `the id of ${row}`);
+    if (ids.has(id)) fail(`${row} repeats an id`);
+    ids.add(id);
+    if (typeof p.text !== 'string' || p.text.trim() === '') fail(`${row} has no words`);
+    if (Array.from(p.text).length > MAX_PRAYER_POINT) fail(`${row} is too long`);
+    if (!isDay(p.start_day)) fail(`${row} has a bad start day`);
+    for (const k of ['end_day', 'event_day', 'stopped_day']) {
+      if (isSet(p[k]) && !isDay(p[k])) fail(`${row} has a bad ${k}`);
+    }
+    if (typeof p.timing !== 'string' || !PRAYER_KINDS.has(p.timing)) fail(`${row} has an unknown timing`);
+    const unset = (...keys: string[]) => {
+      for (const k of keys) if (isSet(p[k])) fail(`${row} carries ${k} it cannot have`);
+    };
+    switch (p.timing) {
+      case 'daily':
+        unset('end_day', 'length', 'event_day', 'lead_days', 'month_day');
+        break;
+      case 'monthly':
+        if (!Number.isInteger(p.month_day) || (p.month_day as number) < 1 || (p.month_day as number) > 31) {
+          fail(`${row} has a bad month day`);
+        }
+        unset('end_day', 'length', 'event_day', 'lead_days');
+        break;
+      case 'length':
+        if (!(LENGTHS as readonly unknown[]).includes(p.length)) fail(`${row} has a bad length`);
+        if (!isDay(p.end_day) || p.end_day < (p.start_day as string)) fail(`${row} ends before it starts`);
+        unset('event_day', 'lead_days', 'month_day');
+        break;
+      case 'date':
+        if (!isDay(p.event_day)) fail(`${row} has no event day`);
+        if (!(LEADS as readonly unknown[]).includes(p.lead_days)) fail(`${row} has a bad lead`);
+        if (p.end_day !== p.event_day) fail(`${row} does not end on its event day`);
+        unset('length', 'month_day');
+        break;
+    }
+  });
+}
+
 /**
  * Wipes and repopulates every included table from the dump, in one
  * transaction, after validating all of it first. Accepts format 1 (any
@@ -270,16 +331,18 @@ export function restoreDump(
     if (!Number.isInteger(v2.schemaVersion)) fail('no schema version');
     if (v2.schemaVersion > schemaVersion(db)) fail('it was written by a newer version of the app');
     if (v2.schedulerConfigVersion !== SCHEDULER_CONFIG_VERSION) fail('it was written under another scheduler configuration');
-    for (const t of BACKUP_TABLES) if (!(t in tables)) fail(`it is missing ${t}`);
+    for (const t of BACKUP_TABLES) if (!FORMAT_2_OPTIONAL.has(t) && !(t in tables)) fail(`it is missing ${t}`);
+    for (const t of FORMAT_2_OPTIONAL) if (t in tables && !Array.isArray(tables[t])) fail(`${t} is not a list of rows`);
     names = BACKUP_TABLES;
   } else {
     for (const t of FORMAT_1_REQUIRED) if (!(t in tables)) fail(`it is missing ${t}`);
-    for (const t of REVIEW_BACKUP_TABLES) if (t in tables) fail(`a format-1 file cannot carry ${t}`);
+    for (const t of [...REVIEW_BACKUP_TABLES, ...PRAYER_BACKUP_TABLES]) if (t in tables) fail(`a format-1 file cannot carry ${t}`);
     names = LEGACY_BACKUP_TABLES;
   }
 
   const plan = planTables(db, tables, names);
   if (format === 2) checkReviewStore(tables as Record<string, Row[]>);
+  if (format === 2 && Array.isArray(tables.prayer_points)) checkPrayerPoints(tables.prayer_points as Row[]);
 
   // After activation an old file is imported in the same transaction. Before
   // it, the edition's tables stay empty and the marker unset, so activation
@@ -289,8 +352,10 @@ export function restoreDump(
     ((tables.review_cards as Row[]).length === 0 &&
       !(tables.meta as Row[]).some((m) => m.key === IMPORT_MARKER_KEY));
   const importAfter = uninitialisedDump && reviewsInitialised(db);
-  // A format-1 file never held bookmarks or notes: restoring one keeps the reader's own.
-  const cleared = format === 1 ? BACKUP_TABLES.filter((t) => !READER_OWNED_TABLES.has(t)) : BACKUP_TABLES;
+  // The reader's own tables are replaced only by a file that carries them: a
+  // format-1 file (no bookmarks, notes or prayer points) or a schema-15 file
+  // (no prayer points) keeps the reader's own.
+  const cleared = BACKUP_TABLES.filter((t) => !READER_OWNED_TABLES.has(t) || t in tables);
   const now = (opts.now ?? Date.now)();
   const today = logicalDate(now, opts.timeZone);
 

@@ -15,6 +15,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.3',
+    lines: [
+      'A new Pray tab keeps your prayer points: one line each, every morning, for a while, up to a date or monthly.',
+      'Prayer points are in your backups and recovery snapshots, and Erase and start over removes them.',
+      'Encrypted backups and snapshots now restore on Android; before, they failed with an error.',
+    ],
+  },
+  {
     id: 'v0.14.2',
     lines: [
       'Settings opens as a full page with a back arrow and an icon on every row.',
