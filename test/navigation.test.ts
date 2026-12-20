@@ -68,7 +68,7 @@ describe('navigation — each practice keeps its own stack', () => {
   it('starts on Read at its root, with nothing open and nothing to return to', () => {
     const s = initialNav(DAY);
     expect(s.tab).toBe('read');
-    expect(s.stacks).toEqual({ read: [{ key: 'read' }], memory: [{ key: 'memory' }], library: [{ key: 'library' }] });
+    expect(s.stacks).toEqual({ read: [{ key: 'read' }], memory: [{ key: 'memory' }], pray: [{ key: 'pray' }], library: [{ key: 'library' }] });
     expect(s.sheet).toBeNull();
     expect(s.review).toBeNull();
     expect(s.dirty).toBe(false);
@@ -242,6 +242,70 @@ describe('navigation — protected drafts', () => {
   });
 });
 
+describe('navigation — Pray keeps its own stack (prayer-list S03)', () => {
+  function onForm(from: 'read' | 'library' = 'read'): NavState {
+    let s = run(initialNav(DAY), { type: 'tab', tab: from }, { type: 'tab', tab: 'pray' });
+    s = run(s, { type: 'push', frame: { key: 'prayers', id: 'all' }, generation: s.generation });
+    return run(s, { type: 'push', frame: { key: 'prayer', id: 'p1' }, generation: s.generation });
+  }
+
+  it('Pray keeps its pages while another tab shows', () => {
+    let s = onForm();
+    s = run(s, { type: 'tab', tab: 'library' }, { type: 'tab', tab: 'pray' });
+    expect(s.stacks.pray).toEqual([{ key: 'pray' }, { key: 'prayers', id: 'all' }, { key: 'prayer', id: 'p1' }]);
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+  });
+
+  it('selecting Pray again returns to its root', () => {
+    const s = run(onForm(), { type: 'tab', tab: 'pray' });
+    expect(s.stacks.pray).toEqual([{ key: 'pray' }]);
+    expect(s.focus).toBe('pane:pray');
+  });
+
+  it('Back pops to the row that opened the page, then at the root returns to the caller', () => {
+    let s = onForm('library');
+    s = onBack(s).state;
+    expect(s.focus).toBe('prayer:p1');
+    s = onBack(s).state;
+    expect(s.focus).toBe('prayers:all');
+    const r = onBack(s);
+    expect(r.handled).toBe(true);
+    expect(r.state.tab).toBe('library');
+    expect(r.state.focus).toBe('pane:library');
+  });
+
+  it('popping the new-point form returns focus to Add', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'pray' });
+    s = run(s, { type: 'push', frame: { key: 'prayer', id: 'new' }, generation: s.generation });
+    expect(onBack(s).state.focus).toBe('prayer:new');
+  });
+
+  it('a dirty prayer page holds Back and tabs until the reader chooses', () => {
+    const s = run(onForm(), { type: 'dirty', dirty: true });
+    const back = onBack(s);
+    expect(back.state.confirm).toBe('discard');
+    expect(back.state.stacks.pray).toHaveLength(3);
+    const held = run(s, { type: 'tab', tab: 'memory' });
+    expect(held.tab).toBe('pray');
+    expect(held.confirm).toBe('discard');
+    expect(held.held).toBe('memory');
+  });
+
+  it('Discard on a held tab pops the form, then switches', () => {
+    const s = run(onForm(), { type: 'dirty', dirty: true }, { type: 'tab', tab: 'memory' }, { type: 'discard' });
+    expect(s.tab).toBe('memory');
+    expect(s.dirty).toBe(false);
+    expect(s.stacks.pray).toEqual([{ key: 'pray' }, { key: 'prayers', id: 'all' }]);
+  });
+
+  it('a day change keeps the Pray stack and bumps the generation', () => {
+    const s = onForm();
+    const next = run(s, { type: 'day', day: '2026-07-15' });
+    expect(next.stacks.pray).toEqual(s.stacks.pray);
+    expect(next.generation).toBe(s.generation + 1);
+  });
+});
+
 describe('navigation — stale responses and the logical day', () => {
   it('a response from an older generation never routes', () => {
     const s = initialNav(DAY);
@@ -300,7 +364,7 @@ describe('navigation — stale responses and the logical day', () => {
     const s = initialNav(DAY);
     expect(s.tab).toBe('read');
     expect(s.sheet).toBeNull();
-    expect(s.callers).toEqual({ read: null, memory: null, library: null });
+    expect(s.callers).toEqual({ read: null, memory: null, pray: null, library: null });
   });
 });
 

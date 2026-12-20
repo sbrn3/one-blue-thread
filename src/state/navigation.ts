@@ -1,20 +1,33 @@
 import { logicalToday } from '../log/time';
 
 // interface-audit S10 — the edition's routes, as a pure reducer (mockup
-// `pane`/`push`/`home`/`back`/`sheet`/`changeTab`). Read, Memory and Library
-// each keep their own stack while another shows. Over them sit at most one
+// `pane`/`push`/`home`/`back`/`sheet`/`changeTab`). Read, Memory, Pray and
+// Library each keep their own stack while another shows. Over them sit at most one
 // contextual sheet and the focused review. Frames hold ids and keys only,
 // never snapshots: each render re-reads its source. EditionRoot owns the
 // state; Memory's own pages (Browse, a card, the picker) stay inside Memory
 // and get hardware Back before this reducer does.
 
-export type Tab = 'read' | 'memory' | 'library';
+export type Tab = 'read' | 'memory' | 'pray' | 'library';
 /**
  * The Library's pages (S13): a book, search, reading history, a chapter (a
  * sealed day or one browsed), the dictionary, an article, a book's
  * introductions and the study sources. They share the Library's one stack.
+ * Pray's pages: `prayers` (id 'all' | 'past') and `prayer` (id 'new' or a
+ * prayer point's id).
  */
-export type RouteKey = Tab | 'book' | 'search' | 'history' | 'chapter' | 'dictionary' | 'article' | 'intro' | 'sources';
+export type RouteKey =
+  | Tab
+  | 'book'
+  | 'search'
+  | 'history'
+  | 'chapter'
+  | 'dictionary'
+  | 'article'
+  | 'intro'
+  | 'sources'
+  | 'prayers'
+  | 'prayer';
 
 export interface Frame {
   key: RouteKey;
@@ -88,8 +101,8 @@ const root = (tab: Tab): Frame[] => [{ key: tab }];
 export function initialNav(day: string): NavState {
   return {
     tab: 'read',
-    stacks: { read: root('read'), memory: root('memory'), library: root('library') },
-    callers: { read: null, memory: null, library: null },
+    stacks: { read: root('read'), memory: root('memory'), pray: root('pray'), library: root('library') },
+    callers: { read: null, memory: null, pray: null, library: null },
     sheet: null,
     review: null,
     dirty: false,
@@ -192,7 +205,13 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
     }
     case 'discard': {
       const clean: NavState = { ...s, dirty: false, confirm: null, overlay: false, held: null };
-      if (s.held) return reduceRoute(clean, { type: 'tab', tab: s.held });
+      if (s.held) {
+        // A page's draft (Pray's form) goes with its page before the tab moves,
+        // so the tab is never left showing a form whose draft was thrown away.
+        const stack = s.stacks[s.tab];
+        const base = !s.overlay && stack.length > 1 ? withStack(clean, stack.slice(0, -1)) : clean;
+        return reduceRoute(base, { type: 'tab', tab: s.held });
+      }
       return s.overlay ? clean : pop(clean).state;
     }
     case 'stay':

@@ -456,10 +456,10 @@ describe('edition checkpoint (interface-audit S04)', () => {
     return end === -1 ? rest : rest.slice(0, end);
   };
 
-  it('ThreadTabs labels Read, Memory and Library as tabs with a passed handler and an accurate or absent badge', () => {
+  it('ThreadTabs labels Read, Memory, Pray and Library as tabs with a passed handler and an accurate or absent badge', () => {
     const tabs = read('src/ui/ThreadTabs.tsx');
     expect(tabs).toMatch(/export function ThreadTabs\b/);
-    for (const label of ["'Read'", "'Memory'", "'Library'"]) expect(tabs).toContain(label);
+    for (const label of ["'Read'", "'Memory'", "'Pray'", "'Library'"]) expect(tabs).toContain(label);
     expect(tabs).toMatch(/accessibilityRole="tablist"/);
     expect(tabs).toMatch(/accessibilityRole="tab"/);
     expect(tabs).toMatch(/accessibilityState=\{\{ selected/);
@@ -635,6 +635,49 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).toMatch(/<Flow services=\{services\} active=\{/);
     expect(root).toMatch(/visited\.memory &&/);
     expect(root).toMatch(/visited\.library &&/);
+  });
+
+  it('the ribbon reads Read · Memory · Pray · Library, with the badge for Memory only (prayer-list S03)', () => {
+    const tabs = read('src/ui/ThreadTabs.tsx');
+    const order = ["'Read'", "'Memory'", "'Pray'", "'Library'"].map((label) => tabs.indexOf(`label: ${label}`));
+    expect(order.every((i) => i > -1)).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
+    expect(tabs).toMatch(/badge=\{key === 'memory' && dueCount > 0 \? dueCount : null\}/);
+    expect(tabs).not.toMatch(/key === 'pray' &&/);
+  });
+
+  it('EditionRoot mounts Pray on first visit, between Memory and Library, in its own boundary (prayer-list S03)', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/visited\.pray &&/);
+    const prayPane = root.indexOf("themedPane('pray')");
+    expect(prayPane).toBeGreaterThan(root.indexOf("themedPane('memory')"));
+    expect(prayPane).toBeLessThan(root.indexOf("themedPane('library')"));
+    const boundary = root.lastIndexOf('<ErrorBoundary>', root.indexOf('<Pray'));
+    expect(boundary).toBeGreaterThan(prayPane);
+    const tag = root.slice(root.indexOf('<Pray'), root.indexOf('/>', root.indexOf('<Pray')));
+    for (const prop of ['stack={nav.stacks.pray}', 'focus={nav.focus}', 'onPush={routePush}', 'setDirty={setPageDirty}', 'titleRef={prayTitle}', 'onOpenSettings={openSettings}']) {
+      expect(tag, prop).toContain(prop);
+    }
+    // Pray's page dirt is not an overlay: Discard pops the form.
+    expect(root).toMatch(/dispatch\(\{ type: 'dirty', dirty \}\)/);
+  });
+
+  it("Pray's title focus runs only for 'heading' on Pray, so it never overrides a row's focus (prayer-list S03)", () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    const effect = root.slice(root.indexOf('const prayDepth'), root.indexOf('[nav.focus, nav.tab, prayDepth]'));
+    expect(effect).toMatch(/if \(nav\.focus !== 'heading' \|\| nav\.tab !== 'pray'\) return;/);
+    expect(effect).toMatch(/focusOn\(prayTitle\)/);
+  });
+
+  it('Pray stacks its pages without a modal, a sheet, a raw Pressable or a text field (prayer-list S03)', () => {
+    const pray = read('src/prayer/Pray.tsx');
+    expect(pray).not.toMatch(/<(?:Modal|Sheet)\b/);
+    expect(pray).not.toMatch(/<Pressable\b|<TextInput\b/);
+    expect(pray).toMatch(/stack\.map\(\(frame, i\) =>/);
+    expect(pray).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
+    expect(pray).toMatch(/useReaderPalette\(\)/);
+    expect(pray).toMatch(/label="Add a prayer point"/);
+    expect(pray).toMatch(/kind="error"[\s\S]*?label: 'Retry'/);
   });
 
   it('EditionRoot owns hardware Back: the Memory child first, then the reducer, then the system', () => {

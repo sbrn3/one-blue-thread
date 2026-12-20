@@ -9,6 +9,7 @@ import type { DraftGuard } from '../flow/HeadnoteSheet';
 import { Knot } from '../knot';
 import { MemoryTab } from '../knot/MemoryModal';
 import { Library } from '../library/Library';
+import { Pray } from '../prayer/Pray';
 import type { ReviewsGate, Services } from '../services';
 import { useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { useMemoryEpoch } from '../state/memoryEpoch';
@@ -33,8 +34,8 @@ interface EditionRootProps {
 
 /**
  * The edition's shell (interface-audit S10; mockup `nav`, `changeTab`, `back`).
- * Read, Memory and Library each keep a stable home along one ribbon. Read is
- * always mounted; Memory and Library mount on their first visit. A hidden pane
+ * Read, Memory, Pray and Library each keep a stable home along one ribbon. Read
+ * is always mounted; Memory, Pray and Library mount on their first visit. A hidden pane
  * stays mounted and laid out, so it keeps its place, but it sits offscreen,
  * takes no touch and is hidden from screen readers. Over the panes sits the
  * focused review (no ribbon). The Library's pages, a recorded chapter
@@ -58,8 +59,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     dispatch({ type: 'day', day });
   }, [day]);
 
-  // Memory and Library mount on their first visit and then stay.
-  const seen = useRef<Record<Tab, boolean>>({ read: true, memory: false, library: false });
+  // Memory, Pray and Library mount on their first visit and then stay.
+  const seen = useRef<Record<Tab, boolean>>({ read: true, memory: false, pray: false, library: false });
   seen.current[nav.tab] = true;
   const visited = seen.current;
 
@@ -137,10 +138,14 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     [nav.confirm, setDraftDirty],
   );
 
-  // Library pages arrive from the route generation they were started in.
-  const libraryPush = useCallback((frame: Frame) => dispatch({ type: 'push', frame, generation: navRef.current.generation }), []);
-  const libraryReplace = useCallback((frame: Frame) => dispatch({ type: 'replace', frame, generation: navRef.current.generation }), []);
-  const libraryAnchor = useCallback((anchor: string) => dispatch({ type: 'anchor', anchor }), []);
+  // Library and Pray pages arrive from the route generation they were started in.
+  const routePush = useCallback((frame: Frame) => dispatch({ type: 'push', frame, generation: navRef.current.generation }), []);
+  const routeReplace = useCallback((frame: Frame) => dispatch({ type: 'replace', frame, generation: navRef.current.generation }), []);
+  const routeAnchor = useCallback((anchor: string) => dispatch({ type: 'anchor', anchor }), []);
+  // A page's own draft (Pray's form): Discard pops that page.
+  const setPageDirty = useCallback((dirty: boolean) => dispatch({ type: 'dirty', dirty }), []);
+  const stay = useCallback(() => dispatch({ type: 'stay' }), []);
+  const discard = useCallback(() => dispatch({ type: 'discard' }), []);
   const resume = useCallback(() => select('read'), [select]);
 
   // Settings modal opens from any tab's header gear (edition-fidelity F7).
@@ -179,6 +184,13 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     if (!nav.focus || nav.focus.startsWith('pane:') || nav.tab !== 'library') return;
     focusOn(libraryTitle);
   }, [nav.focus, nav.tab, libraryDepth]);
+  // A Pray page takes it on its title; every other focus key (a row, Add) is Pray's own.
+  const prayTitle = useRef<Text>(null);
+  const prayDepth = nav.stacks.pray.length;
+  useEffect(() => {
+    if (nav.focus !== 'heading' || nav.tab !== 'pray') return;
+    focusOn(prayTitle);
+  }, [nav.focus, nav.tab, prayDepth]);
 
   // A headnote, note or bookmark committed anywhere refreshes the Library (S12).
   const headnoteEpoch = useHeadnoteEpoch((s) => s.epoch);
@@ -214,9 +226,13 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
           openBook={openBook}
           onFocusedChange={onFocusedChange}
           draftGuard={draftGuard}
-          libraryPush={libraryPush}
-          libraryReplace={libraryReplace}
-          libraryAnchor={libraryAnchor}
+          routePush={routePush}
+          routeReplace={routeReplace}
+          routeAnchor={routeAnchor}
+          setPageDirty={setPageDirty}
+          stay={stay}
+          discard={discard}
+          prayTitle={prayTitle}
           resume={resume}
           settingsRequest={settingsRequest}
           settingsAttention={settingsAttention}
@@ -258,9 +274,13 @@ function EditionShell({
   openBook,
   onFocusedChange,
   draftGuard,
-  libraryPush,
-  libraryReplace,
-  libraryAnchor,
+  routePush,
+  routeReplace,
+  routeAnchor,
+  setPageDirty,
+  stay,
+  discard,
+  prayTitle,
   resume,
   settingsRequest,
   settingsAttention,
@@ -293,9 +313,13 @@ function EditionShell({
   openBook: (book: string) => void;
   onFocusedChange: (focused: boolean) => void;
   draftGuard: DraftGuard;
-  libraryPush: (frame: Frame) => void;
-  libraryReplace: (frame: Frame) => void;
-  libraryAnchor: (anchor: string) => void;
+  routePush: (frame: Frame) => void;
+  routeReplace: (frame: Frame) => void;
+  routeAnchor: (anchor: string) => void;
+  setPageDirty: (dirty: boolean) => void;
+  stay: () => void;
+  discard: () => void;
+  prayTitle: React.RefObject<Text | null>;
   resume: () => void;
   settingsRequest: { page?: SettingsPage; n: number } | null;
   settingsAttention: boolean;
@@ -360,6 +384,34 @@ function EditionShell({
           </View>
         )}
 
+        {visited.pray && (
+          <View {...themedPane('pray')}>
+            <SafeAreaInsetsContext.Provider value={paneInsets}>
+              {/* A Pray fault stays in Pray: reading keeps working. */}
+              <ErrorBoundary>
+                <Pray
+                  db={db}
+                  day={day}
+                  stack={nav.stacks.pray}
+                  active={nav.tab === 'pray'}
+                  focus={nav.focus}
+                  onPush={routePush}
+                  onReplace={routeReplace}
+                  onBack={back}
+                  onAnchor={routeAnchor}
+                  setDirty={setPageDirty}
+                  confirming={nav.confirm === 'discard'}
+                  stay={stay}
+                  discard={discard}
+                  onOpenSettings={openSettings}
+                  settingsAttention={settingsAttention}
+                  titleRef={prayTitle}
+                />
+              </ErrorBoundary>
+            </SafeAreaInsetsContext.Provider>
+          </View>
+        )}
+
         {visited.library && (
           <View {...themedPane('library')}>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
@@ -371,11 +423,11 @@ function EditionShell({
                 active={nav.tab === 'library'}
                 place={place}
                 refreshKey={headnoteEpoch}
-                onPush={libraryPush}
-                onReplace={libraryReplace}
+                onPush={routePush}
+                onReplace={routeReplace}
                 onBack={back}
                 onResume={resume}
-                onAnchor={libraryAnchor}
+                onAnchor={routeAnchor}
                 onOpenSettings={openSettings}
                 settingsAttention={settingsAttention}
                 titleRef={libraryTitle}
