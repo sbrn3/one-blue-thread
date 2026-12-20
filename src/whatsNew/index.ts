@@ -15,6 +15,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.2',
+    lines: [
+      'Settings opens as a full page with a back arrow and an icon on every row.',
+      'After you seal, the Reading journal shows your woven sky; dictionary words are tinted, not underlined.',
+      'Memory card pages, the review rating bar and the dictionary now match the edition.',
+    ],
+  },
+  {
     id: 'v0.14.1',
     lines: [
       'Night light now colours every tab, the tab bar, Library, Memory, Settings and sheets.',
