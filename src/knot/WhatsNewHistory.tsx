@@ -1,7 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { unseenReleases, type Release } from '../whatsNew';
 import { ActionButton } from '../ui/controls';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  unread: { borderBottomColor: p.rule },
+  heading: { color: p.ink },
+  id: { color: p.muted },
+  line: { color: p.muted },
+}));
 
 interface WhatsNewHistoryProps {
   releases: readonly Release[];
@@ -17,20 +25,21 @@ interface WhatsNewHistoryProps {
  * release is never lost.
  */
 export function WhatsNewHistory({ releases, seenId, onAcknowledge }: WhatsNewHistoryProps) {
+  const t = readerTone(useReaderPalette());
   const unread = unseenReleases(releases, seenId);
   const unreadIds = new Set(unread.map((r) => r.id));
   return (
     <View style={styles.wrap}>
       {unread.length > 0 ? (
-        <View style={styles.unread}>
-          <Text style={styles.heading}>New since you last looked</Text>
+        <View style={[styles.unread, t?.unread]}>
+          <Text style={[styles.heading, t?.heading]}>New since you last looked</Text>
           {unread.map((release) => (
             <ReleaseNote key={release.id} release={release} />
           ))}
           <ActionButton label="Mark as read" variant="secondary" onPress={onAcknowledge} style={styles.ack} />
         </View>
       ) : (
-        <Text style={styles.line}>You&apos;re up to date.</Text>
+        <Text style={[styles.line, t?.line]}>You&apos;re up to date.</Text>
       )}
       {releases
         .filter((r) => !unreadIds.has(r.id))
@@ -42,11 +51,12 @@ export function WhatsNewHistory({ releases, seenId, onAcknowledge }: WhatsNewHis
 }
 
 function ReleaseNote({ release }: { release: Release }) {
+  const t = readerTone(useReaderPalette());
   return (
     <View style={styles.release}>
-      <Text style={styles.id}>{release.id}</Text>
+      <Text style={[styles.id, t?.id]}>{release.id}</Text>
       {release.lines.map((line, i) => (
-        <Text key={i} style={styles.line}>
+        <Text key={i} style={[styles.line, t?.line]}>
           · {line}
         </Text>
       ))}

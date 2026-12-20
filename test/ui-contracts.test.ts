@@ -375,9 +375,9 @@ describe('recall cloze ladder contracts', () => {
     expect(root).not.toMatch(/<(Modal|Sheet)[\s>]/);
     // S13: a recorded chapter is a Library page now, never a sheet over the routes.
     expect(root).not.toMatch(/<ChapterViewer[\s>]/);
-    const lastPane = root.lastIndexOf('{...pane(');
+    const lastPane = root.lastIndexOf('{...themedPane(');
     expect(lastPane).toBeGreaterThan(-1);
-    expect(root.indexOf("{...pane('library')}")).toBe(lastPane);
+    expect(root.indexOf("{...themedPane('library')}")).toBe(lastPane);
     expect(root.indexOf('<Library')).toBeGreaterThan(lastPane);
     expect(root.indexOf('<Library')).toBeLessThan(root.indexOf('<ThreadTabs'));
     expect(() => statSync(join(SRC, 'knot', 'MemoryStrip.tsx'))).toThrow();
@@ -651,9 +651,9 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).toMatch(/\{ribbon \? \(/);
     expect(root).toMatch(/const ribbon = nav\.review === null/);
     expect(root).toMatch(/SafeAreaInsetsContext\.Provider/);
-    // S11b: light icons for the review, and for the reader under Night (test/appearancePalette.test.ts).
+    // F6: light icons for the review, and across every tab under Night (test/appearancePalette.test.ts).
     expect(root).toMatch(/<ReaderStatusBar review=\{nav\.review !== null\}/);
-    expect(root).toMatch(/<StatusBar style=\{review \|\| \(reading && resolved === 'night'\) \? 'light' : 'dark'\} \/>/);
+    expect(root).toMatch(/<StatusBar style=\{review \|\| resolved === 'night' \? 'light' : 'dark'\} \/>/);
     // S13: the Library owns the shelf, ordered over the whole canon.
     expect(root).toMatch(/<Library\b/);
     const library = read('src/library/Library.tsx');
@@ -732,10 +732,15 @@ describe('the reader (interface-audit S11)', () => {
   it('EditionRoot gives every tab and overlay the appearance and the reduction', () => {
     const root = read('src/ui/EditionRoot.tsx');
     const open = root.indexOf('<Appearance');
+    const close = root.indexOf('</Appearance>');
     expect(open).toBeGreaterThan(-1);
-    expect(open).toBeLessThan(root.indexOf("{...pane('read')}"));
-    expect(root.lastIndexOf('</Appearance>')).toBeGreaterThan(root.indexOf('<ThreadTabs'));
-    expect(root.lastIndexOf('</Appearance>')).toBeGreaterThan(root.indexOf('<Library'));
+    expect(close).toBeGreaterThan(open);
+    const inside = root.slice(open, close);
+    expect(inside).toContain('<EditionShell');
+    const shell = root.slice(root.indexOf('function EditionShell'));
+    for (const part of ['<Flow', '<Knot', '<MemoryTab', '<Library', '<ThreadTabs']) {
+      expect(shell, part).toContain(part);
+    }
   });
 
   it('the date, the sky, the type size and the artwork each have a labelled control from the shared set', () => {
@@ -914,7 +919,7 @@ describe('the Library (interface-audit S13)', () => {
     for (const tab of ['Books', 'Headnotes', 'Saved']) expect(library).toContain(`'${tab}'`);
     expect(library).toMatch(/accessibilityRole="tab"/);
     expect(library).toMatch(/underlineSelected: \{ backgroundColor: tokens\.color\.thread \}/);
-    expect(library).not.toMatch(/ReaderTone|useReaderPalette/);
+    expect(library).toMatch(/useReaderPalette\(\)/);
   });
 
   it('a cover opens on a tap or a sideways pull, and a vertical move is left to the shelf', () => {
@@ -1103,11 +1108,11 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(more().match(/attention=/g)).toHaveLength(1);
   });
 
-  it('appearance hands off to the reader sheets after the gear closes, and Settings keeps fixed tokens', () => {
+  it('appearance hands off to the reader sheets after the gear closes, and Settings follows the reading light', () => {
     const k = knot();
     expect(k).toMatch(/openPicker\('type'\)/);
     expect(k).toMatch(/openPicker\('light'\)/);
-    for (const src of [k, more()]) expect(src).not.toMatch(/ReaderTone|useReaderPalette|ReaderPalette\.Provider/);
+    for (const src of [k, more()]) expect(src).toMatch(/useReaderPalette\(\)/);
   });
 
   it('a dirty page asks Keep editing or Discard inside the same modal', () => {
@@ -1121,7 +1126,9 @@ describe('Settings and private actions (interface-audit S15)', () => {
   it("the Knot's cloth is the finished book's on a finishing day, and the gear clears the chapter opening's row", () => {
     const k = knot();
     expect(k).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? undefined\)/);
-    const button = k.slice(k.indexOf('  button: {'), k.indexOf('  buttonBadge: {'));
+    const stylesStart = k.indexOf('const styles = StyleSheet.create({');
+    const btnStart = k.indexOf('  button: {', stylesStart);
+    const button = k.slice(btnStart, k.indexOf('  buttonBadge: {', btnStart));
     expect(button).toMatch(/bottom:/);
     expect(button).not.toMatch(/top:/);
   });

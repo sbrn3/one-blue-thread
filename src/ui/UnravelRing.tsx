@@ -2,7 +2,10 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedProps, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, G } from 'react-native-svg';
+import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
+
+const readerTone = byPalette((p) => ({ track: p.rule }));
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -29,6 +32,7 @@ interface UnravelRingProps {
  * still legible as "this book" even reduced to a ring.
  */
 export function UnravelRing({ size = 96, dye, progress }: UnravelRingProps) {
+  const t = readerTone(useReaderPalette());
   const { radius, circumference } = useMemo(() => {
     const r = (size - STROKE) / 2;
     return { radius: r, circumference: 2 * Math.PI * r };
@@ -46,7 +50,7 @@ export function UnravelRing({ size = 96, dye, progress }: UnravelRingProps) {
         {/* Starting the sweep at 12 o'clock reads more like a clock/progress
             control than starting at 3 o'clock, where an SVG circle begins by default. */}
         <G rotation={-90} origin={`${c}, ${c}`}>
-          <Circle cx={c} cy={c} r={radius} stroke={tokens.color.ink15} strokeWidth={STROKE} fill="none" />
+          <Circle cx={c} cy={c} r={radius} stroke={t?.track ?? tokens.color.ink15} strokeWidth={STROKE} fill="none" />
           <AnimatedCircle
             cx={c}
             cy={c}

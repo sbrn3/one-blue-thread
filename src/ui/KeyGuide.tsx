@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Provider } from '../text/translationService';
+import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
+
+const readerTone = byPalette((p) => ({
+  body: { color: p.muted },
+  linkText: { color: p.accent },
+}));
 
 // Signup pages and steps verified against api.bible (FAQ, API key guide) and
 // api.esv.org/docs (2026-10-07). Shared by onboarding and the knot so the two
@@ -33,6 +39,7 @@ interface KeyGuideProps {
 
 /** Why a key is needed, how to get one, and a link to the publisher's signup page. */
 export function KeyGuide({ provider }: KeyGuideProps) {
+  const t = readerTone(useReaderPalette());
   const [linkFailed, setLinkFailed] = useState(false);
   const guide = KEY_GUIDE[provider];
 
@@ -43,9 +50,9 @@ export function KeyGuide({ provider }: KeyGuideProps) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.body}>The publisher licenses this translation, so you&apos;ll need your own key — it&apos;s free.</Text>
+      <Text style={[styles.body, t?.body]}>The publisher licenses this translation, so you&apos;ll need your own key — it&apos;s free.</Text>
       {guide.steps.map((step, i) => (
-        <Text key={step} style={styles.body}>
+        <Text key={step} style={[styles.body, t?.body]}>
           {i + 1}. {step}
         </Text>
       ))}
@@ -55,9 +62,9 @@ export function KeyGuide({ provider }: KeyGuideProps) {
         onPress={open}
         style={styles.link}
       >
-        <Text style={styles.linkText}>Open {guide.host}</Text>
+        <Text style={[styles.linkText, t?.linkText]}>Open {guide.host}</Text>
       </Pressable>
-      {linkFailed && <Text style={styles.body}>Couldn&apos;t open a browser — visit {guide.url}</Text>}
+      {linkFailed && <Text style={[styles.body, t?.body]}>Couldn&apos;t open a browser — visit {guide.url}</Text>}
     </View>
   );
 }

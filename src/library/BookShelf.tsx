@@ -6,7 +6,17 @@ import Svg, { Path } from 'react-native-svg';
 import { BookCover } from '../ui/art/Binding';
 import { ActionButton, RuledRow } from '../ui/controls';
 import { useMotion } from '../ui/motion';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  title: { color: p.ink },
+  detail: { color: p.muted },
+  current: { color: p.accent },
+  focused: { outlineColor: p.focus },
+  check: p.muted,
+  bookmark: p.accent,
+}));
 
 // The Library shelf (docs/plans/interface-audit S04): bound covers two to a
 // row with their titles below, or a plain list. The shelf keeps the order it
@@ -104,6 +114,7 @@ function useFocus() {
 }
 
 function Volume({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (id: string) => void; onResume: () => void }) {
+  const t = readerTone(useReaderPalette());
   const open = useFocus();
   const resume = useFocus();
   const finished = book.finished ? ', finished' : '';
@@ -119,14 +130,14 @@ function Volume({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (
           accessibilityRole="button"
           accessibilityLabel={book.resume ? `Open ${book.name} chapters` : `Open ${book.name}, ${book.detail}${finished}`}
           accessibilityHint="Or pull the cover sideways"
-          style={({ pressed }) => [styles.coverTarget, pressed && styles.pressed, open.focused && styles.focused]}
+          style={({ pressed }) => [styles.coverTarget, pressed && styles.pressed, open.focused && [styles.focused, t?.focused]]}
         >
           <BookCover book={book.id} pageEdge />
-          <Text style={styles.title}>{book.name}</Text>
+          <Text style={[styles.title, t?.title]}>{book.name}</Text>
           {book.resume ? null : (
             <View style={styles.info}>
-              {book.finished ? <Mark d={CHECK} color={tokens.color.ink60} /> : null}
-              <Text style={styles.detail}>{book.detail}</Text>
+              {book.finished ? <Mark d={CHECK} color={t?.check ?? tokens.color.ink60} /> : null}
+              <Text style={[styles.detail, t?.detail]}>{book.detail}</Text>
             </View>
           )}
         </Pressable>
@@ -138,10 +149,10 @@ function Volume({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (
           onBlur={resume.onBlur}
           accessibilityRole="button"
           accessibilityLabel={`Resume ${book.resume}`}
-          style={({ pressed }) => [styles.resume, pressed && styles.pressed, resume.focused && styles.focused]}
+          style={({ pressed }) => [styles.resume, pressed && styles.pressed, resume.focused && [styles.focused, t?.focused]]}
         >
-          <Mark d={BOOKMARK} color={tokens.color.thread} filled />
-          <Text style={[styles.detail, styles.current]}>{book.resume}</Text>
+          <Mark d={BOOKMARK} color={t?.bookmark ?? tokens.color.thread} filled />
+          <Text style={[styles.detail, styles.current, t?.current]}>{book.resume}</Text>
         </Pressable>
       ) : null}
     </View>

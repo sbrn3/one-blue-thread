@@ -13,10 +13,39 @@ import { useMemoryEpoch } from '../state/memoryEpoch';
 import { dueTotal } from '../state/navigation';
 import { chapterBookName, verseReference } from '../text/canon';
 import type { TextProvider, Verse } from '../text/provider';
+import { useAppearance } from '../ui/Appearance';
 import { ActionButton, ChoiceChip, RuledRow } from '../ui/controls';
 import { focusOn } from '../ui/Page';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { PassagePicker, type PickerMode } from './PassagePicker';
+
+const readerTone = byPalette((p) => ({
+  wrap: { backgroundColor: p.paper },
+  bigTitle: { color: p.ink },
+  title: { color: p.ink },
+  headerBtnText: { color: p.muted },
+  section: { color: p.ink },
+  capText: { color: p.ink },
+  capNote: { color: p.muted },
+  stepper: { borderColor: p.edge },
+  stepGlyph: { color: p.accent },
+  dim: { color: p.rule },
+  stepValue: { color: p.ink },
+  empty: { color: p.muted },
+  eyebrow: { color: p.muted },
+  passageText: { color: p.ink },
+  filled: { color: p.accent, textDecorationColor: p.accent },
+  previewRef: { color: p.accent },
+  attribution: { color: p.muted },
+  fact: { color: p.muted },
+  danger: { borderColor: p.mark },
+  dangerText: { color: p.mark },
+  confirmTitle: { color: p.ink },
+  confirmText: { color: p.ink },
+  dangerCopy: { color: p.mark },
+  message: { color: p.mark },
+}));
 
 interface MemoryTabProps {
   /** The Memory tab is showing. It stays mounted while another tab shows, and keeps its place. */
@@ -153,6 +182,8 @@ export function MemoryHome({
   headingRef,
   reviewRef,
 }: MemoryHomeProps) {
+  const t = readerTone(useReaderPalette());
+  const { reviewGround } = useAppearance();
   const ready = status.kind === 'ready';
   const due = dueTotal(snapshot.counts);
   // Nothing is reviewed until setup finishes; say how much is waiting for it.
@@ -261,17 +292,17 @@ export function MemoryHome({
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <View style={styles.headerRow}>
-        <Text ref={headingRef} style={styles.bigTitle} accessibilityRole="header">
+        <Text ref={headingRef} style={[styles.bigTitle, t?.bigTitle]} accessibilityRole="header">
           Memory
         </Text>
         <Pressable style={styles.headerBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel="Back">
-          <Text style={styles.headerBtnText}>‹ Back</Text>
+          <Text style={[styles.headerBtnText, t?.headerBtnText]}>‹ Back</Text>
         </Pressable>
       </View>
 
-      <View style={styles.hero}>{hero}</View>
+      <View style={[styles.hero, { backgroundColor: reviewGround }]}>{hero}</View>
 
-      <Text style={styles.section} accessibilityRole="header">
+      <Text style={[styles.section, t?.section]} accessibilityRole="header">
         Your passages
       </Text>
       <RuledRow icon="memory" title="Browse cards" detail={`${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`} onPress={onBrowse} disabled={!ready} />
@@ -280,13 +311,13 @@ export function MemoryHome({
 
       <View style={styles.capRow}>
         <View style={styles.capCopy}>
-          <Text style={styles.capText}>Suggested batch size</Text>
-          <Text style={styles.capNote}>
+          <Text style={[styles.capText, t?.capText]}>Suggested batch size</Text>
+          <Text style={[styles.capNote, t?.capNote]}>
             How many new passages to start at once. Only a suggestion: due cards are never held back.
           </Text>
         </View>
         <View
-          style={styles.stepper}
+          style={[styles.stepper, t?.stepper]}
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel="Suggested batch size"
@@ -295,16 +326,16 @@ export function MemoryHome({
           onAccessibilityAction={(e) => onBatchSize(batchSize + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
         >
           <Pressable style={styles.stepBtn} onPress={() => onBatchSize(batchSize - 1)} disabled={batchSize <= 1} importantForAccessibility="no">
-            <Text style={[styles.stepGlyph, batchSize <= 1 && styles.dim]}>−</Text>
+            <Text style={[styles.stepGlyph, t?.stepGlyph, batchSize <= 1 && [styles.dim, t?.dim]]}>−</Text>
           </Pressable>
-          <Text style={styles.stepValue}>{batchSize}</Text>
+          <Text style={[styles.stepValue, t?.stepValue]}>{batchSize}</Text>
           <Pressable
             style={styles.stepBtn}
             onPress={() => onBatchSize(batchSize + 1)}
             disabled={batchSize >= MAX_RECALL_CAP}
             importantForAccessibility="no"
           >
-            <Text style={[styles.stepGlyph, batchSize >= MAX_RECALL_CAP && styles.dim]}>+</Text>
+            <Text style={[styles.stepGlyph, t?.stepGlyph, batchSize >= MAX_RECALL_CAP && [styles.dim, t?.dim]]}>+</Text>
           </Pressable>
         </View>
       </View>
@@ -321,6 +352,8 @@ export function MemoryHome({
  * nothing here grades, and every library change is announced once.
  */
 export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal, onOpenSafekeeping }: MemoryTabProps) {
+  const t = readerTone(useReaderPalette());
+  const { reviewGround } = useAppearance();
   const insets = useSafeAreaInsets();
   const epoch = useMemoryEpoch((s) => s.epoch);
   const bump = useMemoryEpoch((s) => s.bump);
@@ -523,11 +556,11 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
 
   const header = (title: string, action: string, onAction: () => void, label?: string) => (
     <View style={styles.headerRow}>
-      <Text ref={headingRef} style={styles.title} accessibilityRole="header">
+      <Text ref={headingRef} style={[styles.title, t?.title]} accessibilityRole="header">
         {title}
       </Text>
       <Pressable style={styles.headerBtn} onPress={onAction} accessibilityRole="button" accessibilityLabel={label ?? action}>
-        <Text style={styles.headerBtnText}>{action}</Text>
+        <Text style={[styles.headerBtnText, t?.headerBtnText]}>{action}</Text>
       </Pressable>
     </View>
   );
@@ -549,7 +582,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
     <View style={styles.fill}>
       {screen.kind === 'review' || screen.kind === 'early' ? (
         // The reviewer is a full Page, the one safe-area owner, so it skips the library's padding.
-        <View style={styles.full} accessibilityViewIsModal>
+        <View style={[styles.full, { backgroundColor: reviewGround }]} accessibilityViewIsModal>
           {screen.kind === 'review' ? (
             <RecallZone store={store} text={text} onExit={leaveReview} />
           ) : (
@@ -557,7 +590,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
           )}
         </View>
       ) : (
-      <View style={[styles.wrap, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
+      <View style={[styles.wrap, t?.wrap, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
         {screen.kind === 'home' && earlyFor !== null && (
           <EarlyConfirm onStart={() => go({ kind: 'early', cardId: earlyFor })} onCancel={() => setEarlyFor(null)} />
         )}
@@ -596,7 +629,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                 <ChoiceChip key={t.key} label={t.label} selected={browseTab === t.key} onPress={() => go({ kind: 'browse', tab: t.key })} />
               ))}
             </View>
-            {listed.length === 0 ? <Text style={styles.empty}>No cards here.</Text> : null}
+            {listed.length === 0 ? <Text style={[styles.empty, t?.empty]}>No cards here.</Text> : null}
             {listed.map((e) => (
               <RuledRow
                 key={e.passage.id}
@@ -612,7 +645,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
           <ScrollView contentContainerStyle={styles.scroll}>
             {header('Saved for later', '‹ Memory', () => go({ kind: 'home' }), 'Back to Memory')}
             {later.length === 0 ? (
-              <Text style={styles.empty}>Mark a verse while reading, or add a passage and choose Save for later.</Text>
+              <Text style={[styles.empty, t?.empty]}>Mark a verse while reading, or add a passage and choose Save for later.</Text>
             ) : null}
             {later.map((p) => (
               <RuledRow
@@ -634,20 +667,20 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
               screen.from === 'browse' ? 'Back to Browse cards' : 'Back to Saved for later',
             )}
             {!current ? (
-              <Text style={styles.empty}>This passage was removed.</Text>
+              <Text style={[styles.empty, t?.empty]}>This passage was removed.</Text>
             ) : (
               <>
-                {entry ? <Text style={styles.eyebrow}>{stateText(entry, now, today)}</Text> : null}
+                {entry ? <Text style={[styles.eyebrow, t?.eyebrow]}>{stateText(entry, now, today)}</Text> : null}
                 {pageText?.key === currentKey && pageText.failed ? (
-                  <Text style={styles.message}>Couldn&apos;t load the text. It shows again when it can be loaded.</Text>
+                  <Text style={[styles.message, t?.message]}>Couldn&apos;t load the text. It shows again when it can be loaded.</Text>
                 ) : (
-                  <Text style={styles.passageText}>{words || 'Loading…'}</Text>
+                  <Text style={[styles.passageText, t?.passageText]}>{words || 'Loading…'}</Text>
                 )}
-                {text.attribution() ? <Text style={styles.attribution}>{text.attribution()}</Text> : null}
-                <Text style={styles.fact}>
+                {text.attribution() ? <Text style={[styles.attribution, t?.attribution]}>{text.attribution()}</Text> : null}
+                <Text style={[styles.fact, t?.fact]}>
                   {current.source === 'added' ? 'Added from the picker' : `Marked while reading ${chapterBookName(current.book)} ${current.chapter}`}
                 </Text>
-                {message ? <Text style={styles.message} accessibilityRole="alert">{message}</Text> : null}
+                {message ? <Text style={[styles.message, t?.message]} accessibilityRole="alert">{message}</Text> : null}
 
                 {confirm === null && (
                   <View style={styles.stack}>
@@ -701,8 +734,8 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                     {current.promoted_at !== null && (
                       <ActionButton label="Start over" variant="secondary" disabled={!ready} onPress={() => setConfirm('reset')} />
                     )}
-                    <Pressable style={styles.danger} onPress={() => setConfirm('delete')} disabled={!ready} accessibilityRole="button" accessibilityLabel="Delete">
-                      <Text style={styles.dangerText}>Delete</Text>
+                    <Pressable style={[styles.danger, t?.danger]} onPress={() => setConfirm('delete')} disabled={!ready} accessibilityRole="button" accessibilityLabel="Delete">
+                      <Text style={[styles.dangerText, t?.dangerText]}>Delete</Text>
                     </Pressable>
                   </View>
                 )}
@@ -716,7 +749,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
 
                 {confirm === 'reset' && (
                   <View style={styles.confirm}>
-                    <Text style={styles.confirmText}>Start over? Its schedule goes back to the beginning, as a new card.</Text>
+                    <Text style={[styles.confirmText, t?.confirmText]}>Start over? Its schedule goes back to the beginning, as a new card.</Text>
                     <View style={styles.toolbar}>
                       <ActionButton
                         label="Start over"
@@ -733,12 +766,12 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
 
                 {confirm === 'delete' && (
                   <View style={styles.confirm}>
-                    <Text style={[styles.confirmText, styles.dangerCopy]}>
+                    <Text style={[styles.confirmText, styles.dangerCopy, t?.dangerCopy]}>
                       Delete {reference(current)}? Its card and schedule go too. This can&apos;t be undone.
                     </Text>
                     <View style={styles.toolbar}>
                       <Pressable
-                        style={styles.danger}
+                        style={[styles.danger, t?.danger]}
                         onPress={() => {
                           const from = screen.from;
                           memory.remove(current.id);
@@ -748,7 +781,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                         accessibilityRole="button"
                         accessibilityLabel={`Delete ${reference(current)}`}
                       >
-                        <Text style={styles.dangerText}>Delete</Text>
+                        <Text style={[styles.dangerText, t?.dangerText]}>Delete</Text>
                       </Pressable>
                       <ActionButton label="Cancel" variant="link" onPress={() => setConfirm(null)} />
                     </View>
@@ -762,11 +795,11 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
         {screen.kind === 'preview' && (
           <ScrollView contentContainerStyle={styles.scroll}>
             {header('Preview', '‹ Card', back, 'Back to the card')}
-            <Text style={styles.fact}>A look at the card. Nothing is graded or saved, and its schedule is unchanged.</Text>
+            <Text style={[styles.fact, t?.fact]}>A look at the card. Nothing is graded or saved, and its schedule is unchanged.</Text>
             {!current || !entry?.card ? (
-              <Text style={styles.empty}>This card was removed.</Text>
+              <Text style={[styles.empty, t?.empty]}>This card was removed.</Text>
             ) : !words ? (
-              <Text style={styles.empty}>{pageText?.key === currentKey && pageText.failed ? "Couldn't load the text." : 'Loading…'}</Text>
+              <Text style={[styles.empty, t?.empty]}>{pageText?.key === currentKey && pageText.failed ? "Couldn't load the text." : 'Loading…'}</Text>
             ) : (
               <PreviewFace
                 reference={reference(current)}
@@ -801,12 +834,13 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
 
 /** The consequence of reviewing early, said before it starts. */
 function EarlyConfirm({ onStart, onCancel }: { onStart: () => void; onCancel: () => void }) {
+  const t = readerTone(useReaderPalette());
   return (
     <View style={styles.confirm}>
-      <Text style={styles.confirmTitle} accessibilityRole="header">
+      <Text style={[styles.confirmTitle, t?.confirmTitle]} accessibilityRole="header">
         Review early?
       </Text>
-      <Text style={styles.confirmText}>{EARLY_CONSEQUENCE}</Text>
+      <Text style={[styles.confirmText, t?.confirmText]}>{EARLY_CONSEQUENCE}</Text>
       <View style={styles.toolbar}>
         <ActionButton label="Review early" onPress={onStart} />
         <ActionButton label="Cancel" variant="link" onPress={onCancel} />
@@ -827,20 +861,21 @@ function PreviewFace({
   revealed: boolean;
   onReveal: () => void;
 }) {
+  const t = readerTone(useReaderPalette());
   return (
     <View style={styles.preview}>
-      <Text style={styles.previewRef}>{ref}</Text>
+      <Text style={[styles.previewRef, t?.previewRef]}>{ref}</Text>
       {revealed ? (
-        <Text style={styles.passageText}>
+        <Text style={[styles.passageText, t?.passageText]}>
           {faces.answer.map((p, i) => (
-            <Text key={i} style={p.filled ? styles.filled : undefined}>
+            <Text key={i} style={p.filled ? [styles.filled, t?.filled] : undefined}>
               {p.text}
             </Text>
           ))}
         </Text>
       ) : (
         <Text
-          style={styles.passageText}
+          style={[styles.passageText, t?.passageText]}
           accessibilityLabel={faces.prompt
             .map((p) => ('blank' in p ? ' blank ' : 'stub' in p ? ` blank, starts with ${p.stub} ` : p.text))
             .join('')
@@ -849,11 +884,11 @@ function PreviewFace({
         >
           {faces.prompt.map((p, i) =>
             'blank' in p ? (
-              <Text key={i} style={styles.filled}>
+              <Text key={i} style={[styles.filled, t?.filled]}>
                 {'      '}
               </Text>
             ) : 'stub' in p ? (
-              <Text key={i} style={styles.filled}>
+              <Text key={i} style={[styles.filled, t?.filled]}>
                 {`${p.stub}    `}
               </Text>
             ) : (

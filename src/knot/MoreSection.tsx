@@ -12,7 +12,16 @@ import { ActionButton, RuledRow } from '../ui/controls';
 import { focusOn } from '../ui/Page';
 import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
 import { formatReminderHour } from '../reminder';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  groupLabel: { color: p.muted },
+  dot: { backgroundColor: p.mark },
+  subhead: { color: p.ink },
+  body: { color: p.muted },
+  error: { color: p.mark },
+}));
 import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY } from '../whatsNew';
 import { BackupSection } from './BackupSection';
 import { DiagnosticsSection } from './DiagnosticsSection';
@@ -107,9 +116,10 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
 }
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
+  const t = readerTone(useReaderPalette());
   return (
     <View style={styles.group}>
-      <Text style={styles.groupLabel} accessibilityRole="header">
+      <Text style={[styles.groupLabel, t?.groupLabel]} accessibilityRole="header">
         {label}
       </Text>
       {children}
@@ -133,13 +143,14 @@ function Row({
   go: (page: SettingsPage) => void;
   rowRef: (node: View | null) => void;
 }) {
+  const t = readerTone(useReaderPalette());
   return (
     <RuledRow
       ref={rowRef}
       title={SETTINGS_TITLE[page]}
       detail={detail}
       tone={tone}
-      icon={rest.attention ? <View style={styles.dot} accessibilityElementsHidden importantForAccessibility="no" /> : undefined}
+      icon={rest.attention ? <View style={[styles.dot, t?.dot]} accessibilityElementsHidden importantForAccessibility="no" /> : undefined}
       onPress={() => go(page)}
     />
   );
@@ -173,13 +184,14 @@ export function SettingsPageBody({
   onDirty,
   onRestored,
 }: SettingsPageProps) {
+  const t = readerTone(useReaderPalette());
   const [seen, setSeen] = useState(() => meta.get(db, WHATS_NEW_SEEN_KEY));
   const [linkFailed, setLinkFailed] = useState(false);
   const openLink = (url: string) => {
     setLinkFailed(false);
     Linking.openURL(url).catch(() => setLinkFailed(true));
   };
-  const linkFailure = linkFailed ? <Text style={styles.error}>Couldn&apos;t open the browser.</Text> : null;
+  const linkFailure = linkFailed ? <Text style={[styles.error, t?.error]}>Couldn&apos;t open the browser.</Text> : null;
 
   switch (page) {
     case 'reminder':
@@ -216,13 +228,13 @@ export function SettingsPageBody({
     case 'sources':
       return (
         <View style={styles.stack}>
-          <Text style={styles.subhead}>The Bible text</Text>
-          <Text style={styles.body}>
+          <Text style={[styles.subhead, t?.subhead]}>The Bible text</Text>
+          <Text style={[styles.body, t?.body]}>
             {services.text.attribution() ??
               'World English Bible. Public domain. It is bundled with the app, so it is always available offline.'}
           </Text>
-          <Text style={styles.subhead}>Study resources</Text>
-          <Text style={styles.body}>
+          <Text style={[styles.subhead, t?.subhead]}>Study resources</Text>
+          <Text style={[styles.body, t?.body]}>
             Adapted from the Tyndale Open Study Notes and Tyndale Open Bible Dictionary. Study Notes © 2022 and Bible
             Dictionary © 2023 by Tyndale House Publishers, available free at tyndaleopenresources.com. These adapted
             resources are under the Creative Commons Attribution-ShareAlike 4.0 licence. The original XML was converted
@@ -230,8 +242,8 @@ export function SettingsPageBody({
           </Text>
           <ActionButton label="Open the original resources" variant="quiet" onPress={() => openLink('https://tyndaleopenresources.com/')} style={styles.start} />
           <ActionButton label="Read the CC BY-SA 4.0 licence" variant="quiet" onPress={() => openLink('https://creativecommons.org/licenses/by-sa/4.0/')} style={styles.start} />
-          <Text style={styles.subhead}>Type</Text>
-          <Text style={styles.body}>
+          <Text style={[styles.subhead, t?.subhead]}>Type</Text>
+          <Text style={[styles.body, t?.body]}>
             Newsreader, Schibsted Grotesk and JetBrains Mono, © their respective project authors, under the SIL Open
             Font License 1.1.
           </Text>

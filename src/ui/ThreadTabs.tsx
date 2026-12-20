@@ -1,7 +1,17 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
+
+const readerTone = byPalette((p) => ({
+  bar: { borderTopColor: p.rule },
+  label: { color: p.muted },
+  labelSelected: { color: p.accent },
+  badge: { color: p.mark },
+  focused: { outlineColor: p.focus },
+  ribbon: p.mark,
+}));
 
 // The edition's three places (docs/plans/interface-audit S04): Read, Memory
 // and Library, along the foot of a page. The selected tab hangs a bookmark
@@ -26,8 +36,9 @@ export interface ThreadTabsProps {
 }
 
 export function ThreadTabs({ selected, onSelect, dueCount = 0 }: ThreadTabsProps) {
+  const t = readerTone(useReaderPalette());
   return (
-    <View style={styles.bar} accessibilityRole="tablist">
+    <View style={[styles.bar, t?.bar]} accessibilityRole="tablist">
       {TABS.map(({ key, label }) => (
         <Tab
           key={key}
@@ -50,6 +61,7 @@ interface TabProps {
 
 function Tab({ label, selected, badge, onPress }: TabProps) {
   const [focused, setFocused] = useState(false);
+  const t = readerTone(useReaderPalette());
   const spoken = badge === null ? label : badge === 1 ? `${label}, 1 card due` : `${label}, ${badge} cards due`;
   return (
     <Pressable
@@ -59,21 +71,21 @@ function Tab({ label, selected, badge, onPress }: TabProps) {
       accessibilityRole="tab"
       accessibilityLabel={spoken}
       accessibilityState={{ selected }}
-      style={({ pressed }) => [styles.tab, pressed && styles.pressed, focused && styles.focused]}
+      style={({ pressed }) => [styles.tab, pressed && styles.pressed, focused && [styles.focused, t?.focused]]}
     >
-      <View style={styles.ribbonSlot}>{selected ? <Ribbon /> : null}</View>
+      <View style={styles.ribbonSlot}>{selected ? <Ribbon color={t?.ribbon ?? tokens.color.madder} /> : null}</View>
       <View style={styles.labelRow}>
-        <Text style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
-        {badge !== null ? <Text style={styles.badge}>{badge}</Text> : null}
+        <Text style={[styles.label, t?.label, selected && [styles.labelSelected, t?.labelSelected]]}>{label}</Text>
+        {badge !== null ? <Text style={[styles.badge, t?.badge]}>{badge}</Text> : null}
       </View>
     </Pressable>
   );
 }
 
-function Ribbon() {
+function Ribbon({ color }: { color: string }) {
   return (
     <Svg width={12} height={16} viewBox="0 0 12 16" accessibilityElementsHidden importantForAccessibility="no">
-      <Path d="M0 0h12v16l-6-4.5L0 16z" fill={tokens.color.madder} />
+      <Path d="M0 0h12v16l-6-4.5L0 16z" fill={color} />
     </Svg>
   );
 }

@@ -6,8 +6,18 @@ import type { TextProvider } from '../text/provider';
 import { ActionButton } from '../ui/controls';
 import { HeadnoteEditor } from '../ui/HeadnoteEditor';
 import { useMotion } from '../ui/motion';
-import { ReaderPalette } from '../ui/readerPalette';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  sheet: { backgroundColor: p.paper, borderColor: p.rule },
+  head: { borderColor: p.rule },
+  title: { color: p.ink },
+  controlText: { color: p.accent },
+  ask: { color: p.ink },
+  danger: { borderColor: p.mark },
+  dangerText: { color: p.mark },
+}));
 
 export interface NarrowedRange {
   chapter: number;
@@ -67,6 +77,7 @@ interface HeadnoteSheetProps {
  * the sheet open with the words.
  */
 export function HeadnoteSheet({ visible, recordKey, noun = 'headnote', heading, passageLabel, initialText, text, narrowable, narrowedAtOpen, onSave, onDelete, onClose, guard }: HeadnoteSheetProps) {
+  const t = readerTone(useReaderPalette());
   const { reduced } = useMotion();
   const closeRef = useRef<View>(null);
   // undefined (in `narrowed`): keep the passage · a range: narrowed · null: back to the whole passage.
@@ -145,31 +156,28 @@ export function HeadnoteSheet({ visible, recordKey, noun = 'headnote', heading, 
       onShow={focusClose}
       onRequestClose={picking ? () => setPicking(false) : confirming ? keepEditing : leave}
     >
-      {/* S11b: the sheet, its editor and the passage picker stay on their fixed paper
-          in every reading light, so its controls take their fixed colours too. */}
-      <ReaderPalette.Provider value={null}>
-        <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          {/* The backdrop is a way out too, behind the same question. */}
-          <Pressable style={styles.scrimTap} onPress={leave} accessible={false} importantForAccessibility="no" />
-          <View style={[styles.sheet, picking && styles.sheetTall]} accessibilityViewIsModal>
-            <View style={styles.head}>
-              <Text accessibilityRole="header" style={styles.title}>
-                {heading}
-              </Text>
-              <Pressable ref={closeRef} accessibilityRole="button" accessibilityLabel="Close" style={styles.control} onPress={leave}>
-                <Text style={styles.controlText}>Close</Text>
-              </Pressable>
-            </View>
-            {confirming ? (
-              <View style={styles.content} accessibilityLiveRegion="polite">
-                <Text style={styles.ask}>Discard what you wrote? It hasn&apos;t been saved.</Text>
-                <View style={styles.askActions}>
-                  <ActionButton label="Keep editing" onPress={keepEditing} />
-                  <Pressable accessibilityRole="button" accessibilityLabel="Discard what you wrote" onPress={discard} style={styles.danger}>
-                    <Text style={styles.dangerText}>Discard</Text>
-                  </Pressable>
-                </View>
+      {/* edition-fidelity F6: follows the reading light with its editor and picker. */}
+      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <Pressable style={styles.scrimTap} onPress={leave} accessible={false} importantForAccessibility="no" />
+        <View style={[styles.sheet, t?.sheet, picking && styles.sheetTall]} accessibilityViewIsModal>
+          <View style={[styles.head, t?.head]}>
+            <Text accessibilityRole="header" style={[styles.title, t?.title]}>
+              {heading}
+            </Text>
+            <Pressable ref={closeRef} accessibilityRole="button" accessibilityLabel="Close" style={styles.control} onPress={leave}>
+              <Text style={[styles.controlText, t?.controlText]}>Close</Text>
+            </Pressable>
+          </View>
+          {confirming ? (
+            <View style={styles.content} accessibilityLiveRegion="polite">
+              <Text style={[styles.ask, t?.ask]}>Discard what you wrote? It hasn&apos;t been saved.</Text>
+              <View style={styles.askActions}>
+                <ActionButton label="Keep editing" onPress={keepEditing} />
+                <Pressable accessibilityRole="button" accessibilityLabel="Discard what you wrote" onPress={discard} style={[styles.danger, t?.danger]}>
+                  <Text style={[styles.dangerText, t?.dangerText]}>Discard</Text>
+                </Pressable>
               </View>
+            </View>
             ) : visible && picking && narrowable ? (
               <View style={styles.picker}>
                 <PassagePicker
@@ -203,7 +211,6 @@ export function HeadnoteSheet({ visible, recordKey, noun = 'headnote', heading, 
             )}
           </View>
         </KeyboardAvoidingView>
-      </ReaderPalette.Provider>
     </Modal>
   );
 }
