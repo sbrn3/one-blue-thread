@@ -20,7 +20,7 @@ File counts guide; risk overrides size. Record the grade and its triggers; re-gr
 | C3 Sliced | 10-24 files; 3+ layers; or 3-6 slices | C2 plus slices with a worker each. Read `references/complex-plans.md`. |
 | C4 Programme | 25+ files; 7+ slices; high uncertainty; or a protected mechanism | C3 plus Smart Review, final audit, `OUTCOME.md`. Read `references/complex-plans.md`. |
 
-Protected (C4 minimum): the event-log schema or a migration, PRNG / `trial_seed` determinism, notification scheduling, `reconcile()` replay, the backup crypto, the partner hand-off, a destructive reset, a dependency migration. C3 minimum: new cross-layer persistent state. UI needing direction mockups: C2 minimum.
+Protected (C4 minimum): the event-log schema or a migration, notification scheduling, the backup crypto, a destructive reset, a dependency migration. C3 minimum: new cross-layer persistent state. UI needing direction mockups: C2 minimum.
 
 Shared hotspots (count toward the slice budget): `src/flow/Flow.tsx`, `src/state/session.ts`, `src/knot/Knot.tsx`, `src/knot/MoreSection.tsx`, `src/services/index.ts`, `App.tsx`.
 
@@ -54,7 +54,7 @@ For C2+, copy `references/exec-template.md` to `docs/plans/<slug>/exec.md`. Per 
 
 Tag every check `auto`, `in_use` or `you` in `docs/plans/<slug>/checks.json`: `id`, `kind`, `ask`, `expect`; `auto` adds a named `test`; `in_use` adds what real use shows; `you` adds `why`, `pass` and `fail`. `auto`: proved by a named test in the gate (`npm test` and `npm run typecheck`; focused `npx vitest run test/<file>.test.ts`). `you`: only human judgement on the dev app or an emulator. Thread has no in-app owner-check strip, so `you` items appear in `plan.html`'s Try it tab. Default to the fewest `you` items, at most 3 for ordinary work. Never hand the user a checklist in chat.
 
-An itemised device checklist is mandatory only for the event-log schema or migrations, PRNG determinism, notification scheduling, the backup crypto or the partner hand-off (AGENTS.md verification policy): put it in the last slice of `exec.md` with every action and observable result, including failure and retry. Device checks run on the dev app (`com.sngugi.thread.dev`) or an emulator, never the release app, with synthetic or restored-backup data. Visual `[UI only]`: compare against the approved mockup at one narrow phone and one tablet width, reduce motion on. C4: independent post-build audit against `plan.html` + `exec.md`.
+An itemised device checklist is mandatory only for the event-log schema or migrations, notification scheduling, or the backup crypto (AGENTS.md verification policy): put it in the last slice of `exec.md` with every action and observable result, including failure and retry. Device checks run on the dev app (`com.sngugi.thread.dev`) or an emulator, never the release app, with synthetic or restored-backup data. Visual `[UI only]`: compare against the approved mockup at one narrow phone and one tablet width, reduce motion on. C4: independent post-build audit against `plan.html` + `exec.md`.
 
 ## Grade confirmation
 

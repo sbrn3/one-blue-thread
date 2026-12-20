@@ -2,7 +2,6 @@ import * as ExpoNotifications from 'expo-notifications';
 import { Backup } from '../backup';
 import { expoCrypto } from '../backup/expoAdapter';
 import { nativeBackupIo } from '../backup/nativeIo';
-import { CueService } from '../cue';
 import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
 import { openAppDb } from '../log/expoDb';
@@ -26,7 +25,6 @@ export interface Services {
   text: TextProvider;
   translation: TranslationService;
   study: StudyProvider;
-  cue: CueService;
   memory: Memory;
   /** The one writer of review cards. Its scheduler loads lazily, at the first preview or rating. */
   reviews: ReviewStore;
@@ -68,7 +66,6 @@ export function createServices(db: SqlDb): Services {
     apiKey: activeProvider ? translation.keyFor(activeProvider) : null,
   });
   const study = createStudyProvider();
-  const cue = new CueService(db, log);
   const memory = new Memory(db, log);
   const reminder = new ReminderService(db);
   const notifier = new Notifier(db, ExpoNotifications, reminder);
@@ -83,7 +80,6 @@ export function createServices(db: SqlDb): Services {
     text,
     translation,
     study,
-    cue,
     memory,
     reviews,
     reviewsActive: () => reviewsInitialised(db),

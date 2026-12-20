@@ -127,17 +127,15 @@ npm run typecheck  # tsc --noEmit, strict
   /knot      Settings (one index of pages) and the Memory tab
   /review    The review card: reveal, four ratings
   /library   The Library tab: shelf, book pages, search, entries
-  /cue       Cue model, cue_strength metric, anchor validation         (W1 ✓ / §05)
-  /notify    Rolling 30d window, cancel-on-seal + decision voiding     (W7 ✓)
+  /reminder  Optional daily reminder scheduling preference
+  /notify    Daily reminder sync and cancel-on-seal
   /text      TextProvider (WEB/NIV/ESV), sitting splitter              (W2 ✓ / §08)
   /study     Offline Tyndale notes, dictionary, context + search
-  /log       Event log: schema, driver, writer, time                   (W1 ✓)
-  /lab       PRNG, phase assignment, ladder, reconcile, experiments,
-             analysis (NAP/randomization/MRT/reports)                  (W1 ✓ / W8 ✓ / W9 (engine only) / W10 ✓)
+  /log       Event log: schema, driver, writer, time, reconcile        (W1 ✓)
   /memory    FSRS adapter, review store and queue, cloze ladder,
              legacy (Leitner) import                                   (W1 ✓ / W6a)
-  /partner   Hand-off only. No network, by construction                (W12 ✓)
   /backup    On-device recovery snapshots + external export/restore    (W11 ✓)
+  /support   Local diagnostics summary (zero telemetry)
   /reset     The unravel: erase everything, back to first run
   /whatsNew  Bundled release notes, keyed by tag
   /brand     Numbers 15:37–41 origin, shown in full
@@ -152,10 +150,9 @@ npm run typecheck  # tsc --noEmit, strict
 
 - `events` is append-only; migrations are additive-only.
 - `ts` / `local_date` (4 AM boundary) / `build_sha` are stamped by the writer.
-- No `Math.random()` anywhere — seeded PRNG only; the trial year is
-  reconstructible from `trial_seed`.
-- `/src/lab` never imports `/src/ui`; `/src/memory` never imports `/src/lab`;
-  `/src/partner` has no code path to a network.
+- No `Math.random()` anywhere.
+- No import of `/src/lab`, `/src/partner` or `/src/cue`; `/src/headnote` logs
+  nothing and reaches no notification or network code.
 
 ### Cutting a release
 

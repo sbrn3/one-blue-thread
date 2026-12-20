@@ -6,14 +6,14 @@ description: Add or update focused One Blue Thread tests for a module, algorithm
 # Write tests
 
 One Blue Thread's suite is pure-logic Vitest in a `node` environment — no component
-rendering. Tests exercise algorithms, the event log, the lab engine, schedulers,
+rendering. Tests exercise algorithms, the event log, schedulers,
 and the §13.6 invariants. `better-sqlite3` stands in for `expo-sqlite`.
 
 1. Read `AGENTS.md`, the implementation, the adjacent `test/*.test.ts` file for
    that area, any shared helpers under `test/util/`, and the relevant plan
    acceptance criteria. Identify the public seam and the failure behavior before
    editing.
-2. Reuse existing patterns: the seeded PRNG (`trial_seed`), the fake-clock /
+2. Reuse existing patterns: the fake-clock /
    `local_date` helpers, the in-memory `better-sqlite3` log driver, and
    reconcile-replay harnesses. Never put the user's real reading data in a
    fixture — synthesise it.
@@ -23,7 +23,7 @@ and the §13.6 invariants. `better-sqlite3` stands in for `expo-sqlite`.
    coherent coverage set.
 4. Prefer observable behavior and exported functions over internal state or
    snapshots. Cover the invariant boundaries when material: append-only-ness,
-   additive-only migrations, determinism from `trial_seed`, replay idempotency in
+   additive-only migrations, replay idempotency in
    `reconcile()`, and the import boundaries in `test/boundaries.test.ts`.
 5. Do the work locally. Delegate only if the user explicitly asks for sub-agents.
 6. Run the specific file (`npx vitest run test/<file>.test.ts`), then `npm test`

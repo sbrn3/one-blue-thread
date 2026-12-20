@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CueService } from '../src/cue';
-import { reconcile } from '../src/lab/reconcile';
-import { RECONCILE_STEPS } from '../src/lab/steps';
+import { RECONCILE_STEPS, reconcile } from '../src/log/reconcile';
 import type { SqlDb } from '../src/log/db';
 import { Log, meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
@@ -14,8 +12,8 @@ import { openTestDb } from './util/testDb';
 
 // interface-audit S16 — the first reading is a title page, a book and a
 // chapter. One transaction writes it, onboarded last; nothing optional (cue,
-// reminder, partner, translation) is invented, the trial seed is written once
-// and only once, and a reader who is already set up is never set up again.
+// reminder, partner, translation) is invented, trial_start is written once,
+// and a reader who is already set up is never set up again.
 
 const NOW = Date.parse('2026-07-14T12:00:00Z');
 const TODAY = logicalDate(NOW);
@@ -44,7 +42,7 @@ beforeEach(() => {
 });
 
 describe('initialiseReading (interface-audit S16)', () => {
-  it('writes the chosen chapter, start dates, watermark, seed and release marker, onboarded last', () => {
+  it('writes the chosen chapter, start dates, watermark and release marker (no trial_seed), onboarded last', () => {
     const { db, log, now } = setup();
     const result = initialiseReading({ db, log, now }, { book: 'mark', chapter: 4 });
     expect(result).toEqual({ ok: true, created: true, today: TODAY });
@@ -55,7 +53,7 @@ describe('initialiseReading (interface-audit S16)', () => {
     expect(meta.get(db, 'book_started_local_date')).toBe(TODAY);
     expect(meta.get(db, 'watermark')).toBe(TODAY);
     expect(meta.get(db, 'trial_start')).toBe(TODAY);
-    expect(meta.get(db, 'trial_seed')).toBe(String(NOW));
+    expect(meta.get(db, 'trial_seed')).toBeNull();
     expect(meta.get(db, WHATS_NEW_SEEN_KEY)).toBe(latestReleaseId(RELEASES));
     expect(meta.get(db, 'onboarded')).toBe('1');
     expect(meta.get(db, 'next_book')).toBeNull(); // no compulsory second book
@@ -73,7 +71,6 @@ describe('initialiseReading (interface-audit S16)', () => {
   it('saves no cue, no reminder, no partner and no translation: nothing invented', () => {
     const { db, log, now } = setup();
     initialiseReading({ db, log, now }, { book: 'ruth', chapter: 1 });
-    expect(new CueService(db, log).current()).toBeNull();
     expect(db.all('SELECT * FROM cue')).toEqual([]);
     expect(db.all('SELECT * FROM partner')).toEqual([]);
     expect(meta.get(db, 'text_provider')).toBeNull();
@@ -121,7 +118,7 @@ describe('initialiseReading (interface-audit S16)', () => {
     const failing: SqlDb = {
       ...db,
       run(sql, params) {
-        if (/INSERT INTO meta/.test(sql) && params?.[0] === 'trial_seed') throw new Error('disk full');
+        if (/INSERT INTO meta/.test(sql) && params?.[0] === 'trial_start') throw new Error('disk full');
         db.run(sql, params);
       },
     };
@@ -134,7 +131,7 @@ describe('initialiseReading (interface-audit S16)', () => {
     expect(meta.get(db, 'onboarded')).toBe('1');
   });
 
-  it('a duplicate submission changes nothing: one book_start, the first seed', () => {
+  it('a duplicate submission changes nothing: one book_start, the first trial_start', () => {
     const { db, log } = setup();
     let t = NOW;
     const now = () => t;
@@ -144,7 +141,8 @@ describe('initialiseReading (interface-audit S16)', () => {
     expect(initialiseReading({ db, log, now }, { book: 'john', chapter: 3 })).toEqual({ ok: true, created: false, today: TODAY });
     expect(metaRows(db)).toEqual(before.meta);
     expect(eventRows(db)).toEqual(before.events);
-    expect(meta.get(db, 'trial_seed')).toBe(String(NOW));
+    expect(meta.get(db, 'trial_start')).toBe(TODAY);
+    expect(meta.get(db, 'trial_seed')).toBeNull();
   });
 
   it('leaves an existing installation, or restored state, alone', () => {
@@ -161,13 +159,12 @@ describe('initialiseReading (interface-audit S16)', () => {
     expect(eventRows(db)).toEqual([]);
   });
 
-  it('never writes a second seed: one already present is kept with its trial start', () => {
+  it('never overwrites an existing trial_start or trial_seed from an earlier install', () => {
     const { db, log, now } = setup();
-    meta.set(db, 'trial_seed', '777');
     meta.set(db, 'trial_start', '2026-07-01');
     initialiseReading({ db, log, now }, { book: 'mark', chapter: 1 });
-    expect(meta.get(db, 'trial_seed')).toBe('777');
     expect(meta.get(db, 'trial_start')).toBe('2026-07-01');
+    expect(meta.get(db, 'trial_seed')).toBeNull();
     expect(meta.get(db, 'onboarded')).toBe('1');
   });
 

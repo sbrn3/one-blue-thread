@@ -34,53 +34,25 @@ function importsOf(file: string): string[] {
 }
 
 describe('import boundaries (§13.6)', () => {
-  it('nothing in /src/lab imports from /src/ui — the bandit cannot reach the settings store', () => {
-    for (const f of walk(join(SRC, 'lab'))) {
+  it('nothing in /src or App.tsx imports from lab/, partner/ or cue/', () => {
+    const retired = /(?:^|\/|\.\.?)(?:lab|partner|cue)(?:\/|$)/;
+    for (const f of [...walk(SRC), join(SRC, '..', 'App.tsx')]) {
       for (const imp of importsOf(f)) {
-        expect(imp, `${f} imports ${imp}`).not.toMatch(/\/ui(\/|$)/);
+        expect(imp, `${f} imports ${imp}`).not.toMatch(retired);
       }
     }
   });
 
-  it("nothing in /src/lab imports /src/headnote — the lab never reads the reader's own words", () => {
-    for (const f of walk(join(SRC, 'lab'))) {
-      for (const imp of importsOf(f)) {
-        expect(imp, `${f} imports ${imp}`).not.toMatch(/\/headnote(\/|$)/);
-      }
-    }
-  });
-
-  it('/src/headnote logs nothing and reaches neither the lab nor the network', () => {
+  it('/src/headnote logs nothing and reaches no notification or network code', () => {
     for (const f of walk(join(SRC, 'headnote'))) {
       for (const imp of importsOf(f)) {
-        expect(imp, `${f} imports ${imp}`).not.toMatch(/\/lab(\/|$)|\/notify(\/|$)|\/log\/log$|expo-notifications|fetch/);
+        expect(imp, `${f} imports ${imp}`).not.toMatch(/\/notify(\/|$)|\/log\/log$|expo-notifications|fetch/);
       }
       expect(codeOf(f)).not.toMatch(/\.write\(|INSERT INTO events/);
     }
   });
 
-  it('/src/memory imports nothing from /src/lab — a recall grade cannot affect the habit', () => {
-    for (const f of walk(join(SRC, 'memory'))) {
-      for (const imp of importsOf(f)) {
-        expect(imp, `${f} imports ${imp}`).not.toMatch(/\/lab(\/|$)/);
-      }
-    }
-  });
-
-  it('/src/partner imports nothing that can make a network call or schedule a notification', () => {
-    const forbidden = /expo-notifications|node-fetch|axios|\/lab(\/|$)|\/notify(\/|$)/;
-    for (const f of walk(join(SRC, 'partner'))) {
-      for (const imp of importsOf(f)) {
-        expect(imp, `${f} imports ${imp}`).not.toMatch(forbidden);
-      }
-      // and no method to do it: the contract itself must not name one
-      expect(codeOf(f)).not.toMatch(
-        /notifyPartner\s*\(|getPartnerState\s*\(|sharePartnerStreak\s*\(/,
-      );
-    }
-  });
-
-  it('no Math.random() anywhere in /src — seeded PRNG only (§16.7)', () => {
+  it('no Math.random() anywhere in /src', () => {
     for (const f of walk(SRC)) {
       expect(codeOf(f), f).not.toMatch(/Math\.random\s*\(/);
     }

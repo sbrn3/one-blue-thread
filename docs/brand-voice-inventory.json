@@ -25,7 +25,6 @@
   "src/knot/SittingLengthSection.tsx": ["operation-consent-error", "behavioural-fact"],
   "src/knot/TranslationSection.tsx": ["operation-consent-error"],
   "src/knot/WhatsNewHistory.tsx": ["operation-consent-error"],
-  "src/lab/analysis/report.ts": ["operation-consent-error", "behavioural-fact"],
   "src/library/BookShelf.tsx": ["operation-consent-error", "behavioural-fact"],
   "src/library/Library.tsx": ["scripture", "reader-owned", "operation-consent-error"],
   "src/library/ReadingHistory.tsx": ["operation-consent-error", "behavioural-fact"],
