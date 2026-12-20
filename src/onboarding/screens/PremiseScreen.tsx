@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View } from 'react-native';
 import { Frontispiece } from '../../ui/art/Binding';
 import { ActionButton } from '../../ui/controls';
@@ -16,36 +17,41 @@ interface PremiseScreenProps {
 // the name and one line on what the app is for, inside a double gold rule that
 // ends above the actions. "Choose a book" starts the first reading; "Try Psalm
 // 23" opens Psalm 23 straight away. The full origin of the name lives in
-// Settings (Origin story), never excerpted here.
+// Settings (Origin story), never excerpted here. The page is on the review's
+// dark blue, so the status-bar icons are light while it shows; App's dark
+// style returns once it goes (edition-fidelity-complete S04).
 export function PremiseScreen({ onNext, onSample, error }: PremiseScreenProps) {
   return (
-    <Page
-      tone="review"
-      footer={
-        <ActionBar tone="review" note={error ?? undefined}>
-          <ActionButton label="Choose a book" variant="reversed" onPress={onNext} />
-          <ActionButton
-            label="Try Psalm 23"
-            variant="reversedLink"
-            onPress={onSample}
-            accessibilityHint="Opens Psalm 23 now. You can choose another book later."
-          />
-        </ActionBar>
-      }
-    >
-      <View style={styles.frame}>
-        {/* The mockup's border and its outline 5 pt outside it, in half-strength gold. */}
-        <View pointerEvents="none" style={[styles.rule, styles.outer]} />
-        <View pointerEvents="none" style={[styles.rule, styles.inner]} />
-        <View style={styles.front}>
-          <Frontispiece ground={tokens.color.reviewInk} width={200} style={styles.plate} />
-          <Text style={styles.title} accessibilityRole="header">
-            One Blue{'\n'}Thread
-          </Text>
-          <Text style={styles.lead}>Read Scripture at your own pace.{'\n'}Keep verses in memory.</Text>
+    <>
+      <StatusBar style="light" />
+      <Page
+        tone="review"
+        footer={
+          <ActionBar tone="review" note={error ?? undefined}>
+            <ActionButton label="Choose a book" variant="reversed" onPress={onNext} />
+            <ActionButton
+              label="Try Psalm 23"
+              variant="reversedLink"
+              onPress={onSample}
+              accessibilityHint="Opens Psalm 23 now. You can choose another book later."
+            />
+          </ActionBar>
+        }
+      >
+        <View style={styles.frame}>
+          {/* The mockup's border and its outline 5 pt outside it, in half-strength gold. */}
+          <View pointerEvents="none" style={[styles.rule, styles.outer]} />
+          <View pointerEvents="none" style={[styles.rule, styles.inner]} />
+          <View style={styles.front}>
+            <Frontispiece ground={tokens.color.reviewInk} width={200} style={styles.plate} />
+            <Text style={styles.title} accessibilityRole="header">
+              One Blue{'\n'}Thread
+            </Text>
+            <Text style={styles.lead}>Read Scripture at your own pace.{'\n'}Keep verses in memory.</Text>
+          </View>
         </View>
-      </View>
-    </Page>
+      </Page>
+    </>
   );
 }
 

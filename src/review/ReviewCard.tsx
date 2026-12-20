@@ -104,6 +104,10 @@ export function splitReference(reference: string): [string, string] {
   return m ? [m[1], m[2]] : [reference, ''];
 }
 
+/** The mockup's divider between ratings (#fffaea75) and its peach Again (#ffbc90). */
+const GRADE_DIVIDER = 'rgba(255, 250, 234, 0.46)';
+const GRADE_AGAIN = '#FFBC90';
+
 const GRADE_LABEL: Record<ReviewRating, string> = { again: 'Again', hard: 'Hard', good: 'Good', easy: 'Easy' };
 
 /** Answers longer than this set smaller and ranged left, and the page scrolls. */
@@ -237,15 +241,22 @@ function GradeButton({
   pending,
   onGrade,
   twoRows,
+  index,
 }: {
   rating: ReviewRating;
   wait: string;
   pending: boolean;
   onGrade: (rating: ReviewRating) => void;
   twoRows: boolean;
+  /** Its place in the strip: the last in each row has no divider after it. */
+  index: number;
 }) {
   const [focused, setFocused] = useState(false);
   const good = rating === 'good';
+  const again = rating === 'again';
+  const perRow = twoRows ? 2 : REVIEW_RATINGS.length;
+  const endOfRow = index % perRow === perRow - 1;
+  const topRow = twoRows && index < perRow;
   return (
     <Pressable
       onPress={() => onGrade(rating)}
@@ -258,14 +269,16 @@ function GradeButton({
       style={({ pressed }) => [
         styles.grade,
         twoRows ? styles.gradeTwoRows : styles.gradeOneRow,
+        !endOfRow && styles.gradeDivided,
+        topRow && styles.gradeTopRow,
         good && styles.gradeGood,
         pressed && !pending && styles.gradePressed,
         pending && styles.gradePending,
         focused && styles.focused,
       ]}
     >
-      <Text style={[styles.gradeWait, good && styles.gradeTextGood]}>{wait}</Text>
-      <Text style={[styles.gradeLabel, good && styles.gradeTextGood]}>{GRADE_LABEL[rating]}</Text>
+      <Text style={[styles.gradeWait, again && styles.gradeTextAgain, good && styles.gradeTextGood]}>{wait}</Text>
+      <Text style={[styles.gradeLabel, again && styles.gradeTextAgain, good && styles.gradeTextGood]}>{GRADE_LABEL[rating]}</Text>
     </Pressable>
   );
 }
@@ -342,9 +355,10 @@ export function ReviewCard({
         <RevealControl onReveal={reveal} pending={pending} />
       ) : (
         <View style={styles.grades}>
-          {REVIEW_RATINGS.map((rating) => (
+          {REVIEW_RATINGS.map((rating, index) => (
             <GradeButton
               key={`grade-${rating}`}
+              index={index}
               rating={rating}
               wait={face.waits[rating]}
               pending={pending}
@@ -468,21 +482,30 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   reveal: { minHeight: 63 },
-  grades: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], justifyContent: 'space-between' },
+  // edition-fidelity-complete S04, the mockup's `.blue .grades`: one strip
+  // between two hairlines, the four ratings split by thin dividers, Again in
+  // peach and Good on the cream.
+  grades: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.6)',
+    borderRadius: 2,
+  },
   grade: {
-    minHeight: tokens.control.minTarget + tokens.space[4],
-    paddingVertical: tokens.space[2],
-    paddingHorizontal: tokens.space[1],
+    minHeight: 62,
+    paddingVertical: 7,
+    paddingHorizontal: 2,
     gap: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: tokens.radius.input,
-    borderWidth: 1,
-    borderColor: tokens.color.reviewMuted,
   },
-  gradeOneRow: { flexBasis: '22%', flexGrow: 1 },
-  gradeTwoRows: { flexBasis: '45%', flexGrow: 1 },
-  gradeGood: { backgroundColor: tokens.color.reversed, borderColor: tokens.color.reversed },
+  gradeOneRow: { flexBasis: '25%', flexGrow: 1 },
+  gradeTwoRows: { flexBasis: '50%', flexGrow: 1 },
+  gradeDivided: { borderRightWidth: 1, borderRightColor: GRADE_DIVIDER },
+  gradeTopRow: { borderBottomWidth: 1, borderBottomColor: GRADE_DIVIDER },
+  gradeGood: { backgroundColor: tokens.color.reversed },
   gradePressed: { opacity: 0.8 },
   gradePending: { opacity: 0.4 },
   focused: {
@@ -491,7 +514,7 @@ const styles = StyleSheet.create({
     outlineColor: tokens.color.foil,
     outlineOffset: 2,
   },
-  gradeWait: { fontFamily: tokens.font.display, fontSize: 12, color: tokens.color.reviewMuted, textAlign: 'center' },
+  gradeWait: { fontFamily: tokens.font.mono, fontSize: 12, color: tokens.color.reviewMuted, textAlign: 'center' },
   gradeLabel: {
     fontFamily: tokens.font.display,
     fontWeight: '700',
@@ -500,4 +523,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   gradeTextGood: { color: tokens.color.reviewInk },
+  gradeTextAgain: { color: GRADE_AGAIN },
 });

@@ -11,7 +11,6 @@
   "src/flow/ScriptureZone.tsx": ["scripture", "operation-consent-error"],
   "src/flow/SealZone.tsx": ["operation-consent-error"],
   "src/flow/StudyHint.tsx": ["operation-consent-error"],
-  "src/flow/WeaveZone.tsx": ["behavioural-fact"],
   "src/knot/BackupSection.tsx": ["operation-consent-error"],
   "src/knot/BookContents.tsx": ["reader-owned", "operation-consent-error", "attributed-human-commentary"],
   "src/knot/ChapterViewer.tsx": ["scripture", "operation-consent-error", "reader-owned"],

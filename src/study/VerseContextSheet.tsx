@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Passage } from '../log/types';
@@ -100,7 +101,7 @@ function toneFor(p: LightPalette) {
 
 export function VerseContextSheet(props: Props) {
   const { reduced } = useMotion();
-  const { palette } = useAppearance();
+  const { palette, resolved } = useAppearance();
   const t = useMemo(() => toneFor(palette), [palette]);
   const closeRef = useRef<View>(null);
   const { verse, verseText, source, resources, bookResources, related, remembered, preview, initialArticleId, notes, status } = props;
@@ -351,6 +352,8 @@ export function VerseContextSheet(props: Props) {
 
   return (
     <Modal visible={verse !== null} transparent animationType={reduced ? 'none' : 'slide'} onShow={focusClose} onRequestClose={back}>
+      {/* Its own Android window: the status-bar icons read on the reading light's ground (edition-fidelity-complete S04). */}
+      <StatusBar style={resolved === 'night' ? 'light' : 'dark'} />
       {onSheet ? (
         <View style={styles.backdrop}>
           <View style={[styles.sheet, t.sheet]} accessibilityViewIsModal>

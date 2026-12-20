@@ -27,18 +27,15 @@ import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { readingLoggable, useSession } from '../state/session';
 import type { Passage } from '../log/types';
-import { bundledChapterCount } from '../text';
-import { bookName, chapterBookName, verseReference } from '../text/canon';
+import { chapterBookName, verseReference } from '../text/canon';
 import type { Verse } from '../text/provider';
 import { TranslationSection, translationName } from '../knot/TranslationSection';
 import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
 import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './ScriptureZone';
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
-import { WeaveZone } from './WeaveZone';
 import { DismissalZone } from './DismissalZone';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
-import { deriveBolt, finishedBookWindow, type Bolt } from './bolt';
 import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
 import { scriptureFitsOnScreen } from './readingProgress';
@@ -61,6 +58,7 @@ import { mark, summary } from '../startup/timing';
 import { ErrorState } from '../ui/FeedbackState';
 import { LaunchWeave } from '../ui/LaunchWeave';
 import { useAppearance } from '../ui/Appearance';
+import { BookCloth } from '../ui/art/Binding';
 import { useMotion } from '../ui/motion';
 import { Page, PageHeader } from '../ui/Page';
 import { Sheet } from '../ui/Sheet';
@@ -91,13 +89,15 @@ interface FlowProps {
   settingsAttention?: boolean;
   /** The route reducer's hold on an unsaved headnote or note draft (interface-audit S12). */
   draftGuard?: DraftGuard;
+  /** The reading journal's "→ Go to Memory": the Memory tab. */
+  onMemory?: () => void;
 }
 
 // §04 — one flow, no navigation: Arrival → Recall (if due) →
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -127,7 +127,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     onScreen.value = active;
   }, [active, onScreen]);
 
-  const [bolt, setBolt] = useState<Bolt>({ book: '', sealed: [] });
   // Plain mirrors of the measured heights (see checkFitsOnScreen below).
   const viewportHeightRef = useRef(0);
   const scriptureBottomRef = useRef(0);
@@ -141,19 +140,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   useEffect(() => {
     void session.load(db, log, text, today);
   }, [db, log, text, today]);
-
-  // The journal's cloth (S14): on a finishing day, the finished book through
-  // its final row; otherwise the current book. Never the next book's empty cloth.
-  // Read live from the store: a seal that just committed has not re-rendered yet.
-  const refreshBolt = useCallback(() => {
-    const s = useSession.getState();
-    const sealedWindow = s.sealedToday && s.day === today ? { book: s.book, start: s.startedOn, end: today } : undefined;
-    setBolt(deriveBolt(db, log, today, finishedBookWindow(db, today) ?? sealedWindow));
-  }, [db, log, today]);
-
-  useEffect(() => {
-    if (session.sealedToday) refreshBolt();
-  }, [session.sealedToday, refreshBolt]);
 
   const [reminderHour, setReminderHour] = useState<number | null>(() => services.reminder.hour());
   useEffect(() => {
@@ -411,9 +397,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     // logical day, so the once-per-reading guards are not re-armed here.
     setJustSealedOn(today);
     void notifier.cancelToday(today);
-    refreshBolt();
     return true;
-  }, [session, db, log, text, today, refreshBolt, notifier]);
+  }, [session, db, log, text, today, notifier]);
 
   // Dev builds only — "Replay the seal" (knot). The seal and rail show their
   // unsealed look; a completed hold finishes the rehearsal instead of sealing,
@@ -863,13 +848,13 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   }
 
   const canSeal = hasReachedEnd;
-  // The sealed reading's title, for the journal and Read again.
+  // The sealed reading's title, for the journal and Read again: "Psalm 23", never "Psalms 23".
   const sealedLabel =
     session.portionChapters.length > 1
-      ? `${bookName(session.book)} ${session.portionChapters[0]}–${session.portionChapters[session.portionChapters.length - 1]}`
+      ? `${chapterBookName(session.book)} ${session.portionChapters[0]}–${session.portionChapters[session.portionChapters.length - 1]}`
       : session.sittings.length > 1
-        ? `${bookName(session.book)} ${session.chapter} · sitting ${session.sittingIndex + 1} of ${session.sittings.length}`
-        : `${bookName(session.book)} ${session.chapter}`;
+        ? `${chapterBookName(session.book)} ${session.chapter} · sitting ${session.sittingIndex + 1} of ${session.sittings.length}`
+        : `${chapterBookName(session.book)} ${session.chapter}`;
 
   return (
     <View
@@ -958,31 +943,21 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
             sealLineY.value = y;
           }}
         />
-        {/* Dev rehearsal: the real bolt with today woven, so the weave can be
-            watched without sealing. Nothing is logged or saved. */}
+        {/* Dev rehearsal: the journal's cloth with today's row stitched in, so the
+            seal can be watched without sealing. Nothing is logged or saved. */}
         {rehearsing && rehearsal === 'sealed' && !session.sealedToday && (
-          <WeaveZone
-            book={bolt.book}
-            chapterCount={bundledChapterCount(bolt.book)}
-            sealed={bolt.sealed.map((s, i) => s || i === bolt.sealed.length - 1)}
-            insetX={0}
-            animateTodayRow
-          />
+          <View style={styles.rehearsalCloth}>
+            <BookCloth book={session.book} chapter={session.chapter} animate />
+          </View>
         )}
         {session.sealedToday && (
-          <>
-            <WeaveZone
-              book={bolt.book}
-              chapterCount={bundledChapterCount(bolt.book)}
-              sealed={bolt.sealed}
-              insetX={0}
-              animateTodayRow={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
-              journal={{ title: sealedLabel }}
-            />
             <DismissalZone
               book={session.book}
               chapter={session.chapter}
-              chapterCount={bundledChapterCount(session.book)}
+              day={today}
+              readingLabel={sealedLabel}
+              animateCloth={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
+              onMemory={onMemory}
               justFinishedBook={session.justFinishedBook}
               candidates={candidates}
               onPromote={handlePromote}
@@ -998,13 +973,11 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               headnote={headnote}
               onWriteHeadnote={handleWriteHeadnote}
               finishedContents={finishedContents}
-              readingLabel={sealedLabel}
               onReadAgain={handleReadAgain}
               onLearn={handleLearn}
               onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}
-              pendingReading={session.pendingReading ? `${bookName(session.pendingReading.book)} ${session.pendingReading.chapter}` : null}
+              pendingReading={session.pendingReading ? `${chapterBookName(session.pendingReading.book)} ${session.pendingReading.chapter}` : null}
             />
-          </>
         )}
       </Animated.ScrollView>
       <RunningTitle
@@ -1089,6 +1062,7 @@ const DEBUG_TIMING = __DEV__ || process.env.EXPO_PUBLIC_DEBUG_STARTUP === '1';
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { flex: 1 },
+  rehearsalCloth: { paddingHorizontal: tokens.reading.gutter, paddingVertical: tokens.space[4] },
 });
 
 /**

@@ -191,11 +191,14 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
 const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
 const SIZE_LABEL = ['Small', 'Standard', 'Large', 'Largest'];
 
+/** The reader's sheets sit outside the reader's tone, so they say their own ground: light icons only under Night. */
+const statusBarFor = (light: Light) => (light === 'night' ? 'light' : 'dark');
+
 /** The reading light: the chapter's sky in each light, five choices and what Auto means. */
 function LightSheet({ visible, reference, onClose }: { visible: boolean; reference?: ArtRef; onClose: () => void }) {
   const a = useAppearance();
   return (
-    <Sheet visible={visible} onRequestClose={onClose}>
+    <Sheet visible={visible} onRequestClose={onClose} statusBar={statusBarFor(a.resolved)}>
       <ReaderTone>
         <Page
           tone="reader"
@@ -207,9 +210,9 @@ function LightSheet({ visible, reference, onClose }: { visible: boolean; referen
           }
         >
           {reference && a.artwork ? <Engraving reference={reference} light={a.resolved} style={styles.plate} /> : null}
-          <View style={styles.chips} accessibilityLabel="Reading light">
+          <View style={[styles.chips, styles.oneRow]} accessibilityLabel="Reading light">
             {LIGHT_NAMES.map((choice) => (
-              <ChoiceChip key={choice} label={LIGHT_LABEL[choice]} selected={a.light === choice} onPress={() => a.setLight(choice)} />
+              <ChoiceChip key={choice} label={LIGHT_LABEL[choice]} selected={a.light === choice} onPress={() => a.setLight(choice)} style={styles.fit} />
             ))}
           </View>
           <Text style={[styles.note, { color: a.palette.muted }]}>
@@ -229,7 +232,7 @@ function TypeSheet({ visible, onClose, onLight }: { visible: boolean; onClose: (
   const sample = tokens.reading.scripture;
   const label = [styles.label, { color: a.palette.muted }];
   return (
-    <Sheet visible={visible} onRequestClose={onClose}>
+    <Sheet visible={visible} onRequestClose={onClose} statusBar={statusBarFor(a.resolved)}>
       <ReaderTone>
         <Page
           tone="reader"
@@ -248,9 +251,9 @@ function TypeSheet({ visible, onClose, onLight }: { visible: boolean; onClose: (
           >
             Aa
           </Text>
-          <View style={styles.chips}>
+          <View style={[styles.chips, styles.oneRow]}>
             {tokens.reading.scale.map((_, i) => (
-              <ChoiceChip key={i} label={SIZE_LABEL[i] ?? String(i + 1)} selected={a.scaleIndex === i} onPress={() => a.setScale(i)} />
+              <ChoiceChip key={i} label={SIZE_LABEL[i] ?? String(i + 1)} selected={a.scaleIndex === i} onPress={() => a.setScale(i)} style={styles.fit} />
             ))}
           </View>
           <Text style={label}>Page</Text>
@@ -269,6 +272,10 @@ function TypeSheet({ visible, onClose, onLight }: { visible: boolean; onClose: (
 const styles = StyleSheet.create({
   plate: { marginBottom: tokens.space[4], borderRadius: tokens.radius.panel },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], marginBottom: tokens.space[3] },
+  // edition-fidelity-complete S04: the five lights and the four sizes share one row,
+  // never orphaning Night or Largest. Each chip grows from its label and may shrink.
+  oneRow: { flexWrap: 'nowrap', gap: tokens.space[1] + 2 },
+  fit: { flexGrow: 1, flexShrink: 1, paddingHorizontal: tokens.space[2] },
   label: {
     fontFamily: tokens.font.display,
     fontWeight: '700',

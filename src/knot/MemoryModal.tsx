@@ -14,9 +14,9 @@ import { chapterBookName, verseReference } from '../text/canon';
 import type { TextProvider, Verse } from '../text/provider';
 import { useAppearance } from '../ui/Appearance';
 import { RecallRosette } from '../ui/art/Binding';
-import { ActionButton, ChoiceChip, IconButton, RuledRow } from '../ui/controls';
-import { LineIcon } from '../ui/LineIcon';
-import { focusOn } from '../ui/Page';
+import { ActionButton, IconButton, RuledRow } from '../ui/controls';
+import { FlowArrow, LineIcon } from '../ui/LineIcon';
+import { focusOn, PageHeader } from '../ui/Page';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { PassagePicker, type PickerMode } from './PassagePicker';
@@ -24,8 +24,15 @@ import { PassagePicker, type PickerMode } from './PassagePicker';
 const readerTone = byPalette((p) => ({
   wrap: { backgroundColor: p.paper },
   bigTitle: { color: p.ink },
-  title: { color: p.ink },
-  headerBtnText: { color: p.muted },
+  tabs: { borderBottomColor: p.rule },
+  tabLabel: { color: p.muted },
+  tabSelected: { color: p.accent },
+  underlineSelected: { backgroundColor: p.accent },
+  slip: { borderBottomColor: p.rule },
+  slipRef: { color: p.ink },
+  slipState: { color: p.muted },
+  arrow: p.accent,
+  detailRef: { color: p.ink },
   section: { color: p.ink },
   empty: { color: p.muted },
   attentionDot: { backgroundColor: p.mark },
@@ -89,6 +96,9 @@ const TABS: { key: BrowseTab; label: string }[] = [
 ];
 
 const KIND_LABEL = { new: 'New', learning: 'Learning', review: 'Review' } as const;
+
+/** The hero rosette's width: it ends above the counts, so the cream button never runs under it. */
+const HERO_ROSETTE = 100;
 
 function reference(p: Pick<Passage, 'book' | 'chapter' | 'verse_start' | 'verse_end'>): string {
   return verseReference(p.book, p.chapter, p.verse_start, p.verse_end);
@@ -313,7 +323,7 @@ export function MemoryHome({
 
       <View style={styles.hero}>
         <View style={styles.heroRosette} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
-          <RecallRosette ground={tokens.color.reviewInk} width={168} />
+          <RecallRosette ground={tokens.color.reviewInk} width={HERO_ROSETTE} />
         </View>
         <View style={styles.heroContent}>{hero}</View>
       </View>
@@ -540,16 +550,15 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
     setTick((t) => t + 1);
   };
 
-  const header = (title: string, action: string, onAction: () => void, label?: string) => (
-    <View style={styles.headerRow}>
-      <Text ref={headingRef} style={[styles.title, t?.title]} accessibilityRole="header">
-        {title}
-      </Text>
-      <Pressable style={styles.headerBtn} onPress={onAction} accessibilityRole="button" accessibilityLabel={label ?? action}>
-        <Text style={[styles.headerBtnText, t?.headerBtnText]}>{action}</Text>
-      </Pressable>
+  // Every subpage's top bar: the shared `<` Back, a centred title and its own icon actions (S03, js/cards.js).
+  const header = (title: string, onBack: () => void, backLabel: string, right?: ReactNode) => (
+    <View style={styles.pageHeader}>
+      <PageHeader title={title} onBack={onBack} backLabel={backLabel} titleRef={headingRef} right={right} />
     </View>
   );
+  const icon = t?.icon ?? tokens.color.ink;
+  const editVerses = (p: Passage) =>
+    go({ kind: 'picker', mode: 'edit', id: p.id, initial: { book: p.book, chapter: p.chapter, start: p.verse_start, end: p.verse_end } });
 
   const browseTab = screen.kind === 'browse' ? screen.tab : 'all';
   const listed = entries.filter((e) =>
@@ -606,33 +615,67 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
 
         {screen.kind === 'browse' && (
           <ScrollView contentContainerStyle={styles.scroll}>
-            {header('Browse cards', '‹ Memory', () => go({ kind: 'home' }), 'Back to Memory')}
-            <View style={styles.tabs} accessibilityRole="tablist">
-              {TABS.map((t) => (
-                <ChoiceChip key={t.key} label={t.label} selected={browseTab === t.key} onPress={() => go({ kind: 'browse', tab: t.key })} />
-              ))}
+            {header(
+              'Browse cards',
+              () => go({ kind: 'home' }),
+              'Back to Memory',
+              <IconButton accessibilityLabel="Add a passage" onPress={() => go({ kind: 'picker', mode: 'add' })} disabled={!ready}>
+                <LineIcon name="plus" color={icon} />
+              </IconButton>,
+            )}
+            {/* Library's underlined tab bar, not boxed chips (S03). */}
+            <View style={[styles.tabs, t?.tabs]} accessibilityRole="tablist">
+              {TABS.map((tab) => {
+                const selected = browseTab === tab.key;
+                return (
+                  <Pressable
+                    key={tab.key}
+                    onPress={() => go({ kind: 'browse', tab: tab.key })}
+                    accessibilityRole="tab"
+                    accessibilityLabel={tab.label}
+                    accessibilityState={{ selected }}
+                    style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+                  >
+                    <Text style={[styles.tabLabel, t?.tabLabel, selected && [styles.tabSelected, t?.tabSelected]]}>{tab.label}</Text>
+                    <View style={[styles.underline, selected && [styles.underlineSelected, t?.underlineSelected]]} />
+                  </Pressable>
+                );
+              })}
             </View>
             {listed.length === 0 ? <Text style={[styles.empty, t?.empty]}>No cards here.</Text> : null}
-            {listed.map((e) => (
-              <RuledRow
-                key={e.passage.id}
-                title={reference(e.passage)}
-                detail={stateText(e, now, today)}
-                onPress={() => go({ kind: 'passage', id: e.passage.id, from: 'browse' })}
-              />
-            ))}
+            {listed.map((e) => {
+              const ref = reference(e.passage);
+              const state = stateText(e, now, today);
+              // The mockup's studySlip: a large serif reference, its state, and a trailing flow arrow.
+              return (
+                <Pressable
+                  key={e.passage.id}
+                  onPress={() => go({ kind: 'passage', id: e.passage.id, from: 'browse' })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${ref}, ${state}`}
+                  style={({ pressed }) => [styles.slip, t?.slip, pressed && styles.pressed]}
+                >
+                  <View style={styles.slipCopy}>
+                    <Text style={[styles.slipRef, t?.slipRef]}>{ref}</Text>
+                    <Text style={[styles.slipState, t?.slipState]}>{state}</Text>
+                  </View>
+                  <FlowArrow color={t?.arrow ?? tokens.color.thread} />
+                </Pressable>
+              );
+            })}
           </ScrollView>
         )}
 
         {screen.kind === 'later' && (
           <ScrollView contentContainerStyle={styles.scroll}>
-            {header('Saved for later', '‹ Memory', () => go({ kind: 'home' }), 'Back to Memory')}
+            {header('Saved for later', () => go({ kind: 'home' }), 'Back to Memory')}
             {later.length === 0 ? (
               <Text style={[styles.empty, t?.empty]}>Mark a verse while reading, or add a passage and choose Save for later.</Text>
             ) : null}
             {later.map((p) => (
               <RuledRow
                 key={p.id}
+                icon="memory"
                 title={reference(p)}
                 detail={p.source === 'added' ? 'Saved from the picker' : `Marked while reading ${chapterBookName(p.book)} ${p.chapter}`}
                 onPress={() => go({ kind: 'passage', id: p.id, from: 'later' })}
@@ -644,32 +687,46 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
         {screen.kind === 'passage' && (
           <ScrollView contentContainerStyle={styles.scroll}>
             {header(
-              current ? reference(current) : 'Card details',
-              screen.from === 'browse' ? '‹ Browse' : '‹ Later',
+              screen.from === 'browse' ? 'Card details' : 'Saved passage',
               back,
               screen.from === 'browse' ? 'Back to Browse cards' : 'Back to Saved for later',
+              current ? (
+                <IconButton accessibilityLabel="Edit card" onPress={() => editVerses(current)} disabled={!ready}>
+                  <LineIcon name="pen" color={icon} />
+                </IconButton>
+              ) : undefined,
             )}
             {!current ? (
               <Text style={[styles.empty, t?.empty]}>This passage was removed.</Text>
             ) : (
               <>
-                {entry ? <Text style={[styles.eyebrow, t?.eyebrow]}>{stateText(entry, now, today)}</Text> : null}
-                {pageText?.key === currentKey && pageText.failed ? (
-                  <Text style={[styles.message, t?.message]}>Couldn&apos;t load the text. It shows again when it can be loaded.</Text>
-                ) : (
-                  <Text style={[styles.passageText, t?.passageText]}>{words || 'Loading…'}</Text>
-                )}
-                {text.attribution() ? <Text style={[styles.attribution, t?.attribution]}>{text.attribution()}</Text> : null}
-                <Text style={[styles.fact, t?.fact]}>
-                  {current.source === 'added' ? 'Added from the picker' : `Marked while reading ${chapterBookName(current.book)} ${current.chapter}`}
-                </Text>
+                {/* The mockup's detail: state eyebrow, serif reference, the quotation, its credit and the recall mode. */}
+                <View style={styles.detail}>
+                  {entry ? <Text style={[styles.eyebrow, t?.eyebrow]}>{stateText(entry, now, today).toUpperCase()}</Text> : null}
+                  <Text style={[styles.detailRef, t?.detailRef]}>{reference(current)}</Text>
+                  {pageText?.key === currentKey && pageText.failed ? (
+                    <Text style={[styles.message, t?.message]}>Couldn&apos;t load the text. It shows again when it can be loaded.</Text>
+                  ) : (
+                    <Text style={[styles.quotation, t?.passageText]}>{words || 'Loading…'}</Text>
+                  )}
+                  {text.attribution() ? <Text style={[styles.attribution, t?.attribution]}>{text.attribution()}</Text> : null}
+                  {entry?.card ? (
+                    <Text style={[styles.mode, t?.fact]}>{presentation(entry.card).fullRecall ? 'Recite from reference' : 'Fill in the gaps'}</Text>
+                  ) : null}
+                  <Text style={[styles.mode, t?.fact]}>
+                    {current.source === 'added' ? 'Added from the picker' : `Marked while reading ${chapterBookName(current.book)} ${current.chapter}`}
+                  </Text>
+                </View>
                 {message ? <Text style={[styles.message, t?.message]} accessibilityRole="alert">{message}</Text> : null}
 
+                {/* Every card action is an icon RuledRow (S03, js/cards.js). Preview, Review early and Start over are the app's own. */}
                 {confirm === null && (
-                  <View style={styles.stack}>
+                  <View>
                     {current.promoted_at === null ? (
-                      <ActionButton
-                        label="Start learning"
+                      <RuledRow
+                        icon="memory"
+                        title="Start learning"
+                        detail="Choose the verses to learn"
                         disabled={!ready}
                         onPress={() =>
                           go({
@@ -681,45 +738,38 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                         }
                       />
                     ) : (
-                      <ActionButton
-                        label="Preview"
-                        variant="secondary"
+                      <RuledRow
+                        icon="read"
+                        title="Preview"
+                        detail="Nothing is graded or saved"
                         accessibilityHint="Shows the card without grading it. Nothing is saved."
                         onPress={() => go({ kind: 'preview', id: current.id })}
                       />
                     )}
-                    <ActionButton
-                      label="Edit verses"
-                      variant="secondary"
-                      disabled={!ready}
-                      onPress={() =>
-                        go({
-                          kind: 'picker',
-                          mode: 'edit',
-                          id: current.id,
-                          initial: { book: current.book, chapter: current.chapter, start: current.verse_start, end: current.verse_end },
-                        })
-                      }
-                    />
+                    <RuledRow icon="pen" title="Edit card" detail="Change its verses" disabled={!ready} onPress={() => editVerses(current)} />
                     {entry?.card && (entry.eligibility === 'scheduled' || entry.eligibility === 'waiting') ? (
-                      <ActionButton label="Review early" variant="secondary" onPress={() => setConfirm('early')} />
-                    ) : null}
-                    {entry?.card && entry.eligibility === 'buried' ? (
-                      <ActionButton label="Unbury now" variant="secondary" onPress={() => cardAction('unbury')} />
+                      <RuledRow icon="calendar" title="Review early" onPress={() => setConfirm('early')} />
                     ) : null}
                     {entry?.card ? (
                       entry.eligibility === 'paused' ? (
-                        <ActionButton label="Resume card" variant="secondary" onPress={() => cardAction('resume')} />
+                        <RuledRow icon="play" title="Resume card" onPress={() => cardAction('resume')} />
                       ) : (
-                        <ActionButton label="Pause card" variant="secondary" onPress={() => cardAction('pause')} />
+                        <RuledRow icon="pause" title="Pause card" onPress={() => cardAction('pause')} />
                       )
                     ) : null}
+                    {entry?.card && entry.eligibility === 'buried' ? (
+                      <RuledRow icon="time" title="Unbury now" onPress={() => cardAction('unbury')} />
+                    ) : null}
                     {current.promoted_at !== null && (
-                      <ActionButton label="Start over" variant="secondary" disabled={!ready} onPress={() => setConfirm('reset')} />
+                      <RuledRow icon="reset" title="Start over" detail="Its schedule begins again" disabled={!ready} onPress={() => setConfirm('reset')} />
                     )}
-                    <Pressable style={[styles.danger, t?.danger]} onPress={() => setConfirm('delete')} disabled={!ready} accessibilityRole="button" accessibilityLabel="Delete">
-                      <Text style={[styles.dangerText, t?.dangerText]}>Delete</Text>
-                    </Pressable>
+                    <RuledRow
+                      icon="trash"
+                      tone="danger"
+                      title={current.promoted_at === null ? 'Delete passage' : 'Delete card'}
+                      disabled={!ready}
+                      onPress={() => setConfirm('delete')}
+                    />
                   </View>
                 )}
 
@@ -777,7 +827,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
 
         {screen.kind === 'preview' && (
           <ScrollView contentContainerStyle={styles.scroll}>
-            {header('Preview', '‹ Card', back, 'Back to the card')}
+            {header('Preview', back, 'Back to the card')}
             <Text style={[styles.fact, t?.fact]}>A look at the card. Nothing is graded or saved, and its schedule is unchanged.</Text>
             {!current || !entry?.card ? (
               <Text style={[styles.empty, t?.empty]}>This card was removed.</Text>
@@ -904,13 +954,8 @@ const styles = StyleSheet.create({
   pickerWrap: {
     flex: 1,
   },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 12,
-    paddingBottom: 8,
-  },
+  // The shared PageHeader keeps its own gutter; pull it out to the page edge's 24.
+  pageHeader: { marginHorizontal: -tokens.space[3] },
   homeHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -941,37 +986,20 @@ const styles = StyleSheet.create({
     lineHeight: 50,
     color: tokens.color.ink,
   },
-  title: {
-    flex: 1,
-    fontFamily: tokens.font.scriptureDisplay,
-    fontWeight: '500',
-    fontSize: 22,
-    color: tokens.color.ink,
-  },
-  headerBtn: {
-    minHeight: tokens.control.minTarget,
-    minWidth: tokens.control.minTarget,
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-  },
-  headerBtnText: {
-    fontFamily: tokens.font.mono,
-    fontSize: 13,
-    color: tokens.color.ink40,
-  },
   hero: {
     backgroundColor: tokens.color.reviewInk,
     marginTop: tokens.space[2],
     paddingHorizontal: 24,
-    paddingTop: 28,
+    paddingTop: 36,
     paddingBottom: 26,
     overflow: 'hidden',
     position: 'relative',
   },
+  // Upper right, beside the headline and clear of the counts and the cream button below (S03).
   heroRosette: {
     position: 'absolute',
-    right: -48,
-    top: -12,
+    right: -14,
+    top: 12,
   },
   heroContent: {
     gap: tokens.space[3],
@@ -1005,7 +1033,64 @@ const styles = StyleSheet.create({
     paddingTop: tokens.space[6],
     paddingBottom: tokens.space[2],
   },
-  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], paddingBottom: tokens.space[2] },
+  // Library's tab bar (src/library/Library.tsx): muted labels, the selected one bold over a 2 pt rule.
+  tabs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: tokens.space[6],
+    marginBottom: tokens.space[1],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.color.ink15,
+  },
+  tab: { minHeight: tokens.control.minTarget, minWidth: tokens.control.minTarget, justifyContent: 'flex-end' },
+  tabLabel: {
+    fontFamily: tokens.font.display,
+    fontSize: 15,
+    color: tokens.color.ink60,
+    paddingBottom: tokens.space[2],
+  },
+  tabSelected: { fontFamily: tokens.font.display, color: tokens.color.thread, fontWeight: '700' },
+  underline: { height: 2, backgroundColor: 'transparent' },
+  underlineSelected: { backgroundColor: tokens.color.thread },
+  pressed: { opacity: 0.7 },
+  // The mockup's studySlip (styles.css .slip).
+  slip: {
+    minHeight: tokens.control.minTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.color.ink15,
+  },
+  slipCopy: { flex: 1, gap: 6 },
+  slipRef: {
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    fontSize: 27,
+    lineHeight: 31,
+    letterSpacing: -0.6,
+    color: tokens.color.ink,
+  },
+  slipState: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18, color: tokens.color.ink60 },
+  detail: { gap: 6, paddingTop: tokens.space[3], paddingBottom: tokens.space[4] },
+  detailRef: {
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    fontSize: 38,
+    lineHeight: 44,
+    letterSpacing: -0.6,
+    color: tokens.color.ink,
+  },
+  quotation: {
+    fontFamily: tokens.font.scripture,
+    fontSize: 22,
+    lineHeight: 31,
+    color: tokens.color.ink,
+    paddingTop: tokens.space[2],
+  },
+  mode: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 20, color: tokens.color.ink60 },
   toolbar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1021,7 +1106,9 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontFamily: tokens.font.display,
-    fontSize: 13,
+    fontWeight: '600',
+    fontSize: 11,
+    letterSpacing: 1.3,
     color: tokens.color.ink60,
   },
   passageText: {
@@ -1049,9 +1136,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: tokens.color.ink40,
     paddingVertical: 6,
-  },
-  stack: {
-    gap: 8,
   },
   danger: {
     minHeight: tokens.control.minTarget,

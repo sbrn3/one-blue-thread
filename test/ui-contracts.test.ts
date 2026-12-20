@@ -932,7 +932,7 @@ describe('the Library (interface-audit S13)', () => {
     expect(shelf).toMatch(/numColumns=\{layout === 'list' \? 1 : 2\}/);
     // The saved anchor is its own blue target in both layouts.
     expect(shelf).toMatch(/accessibilityLabel=\{`Resume \$\{book\.resume\}`\}/);
-    expect(shelf).toMatch(/label=\{`Resume \$\{book\.resume\}`\}/);
+    expect(shelf.match(/accessibilityLabel=\{`Resume \$\{book\.resume\}`\}/g)).toHaveLength(2);
   });
 
   it('a finished book needs a book_finish, and search never scans or fetches Bible text', () => {
@@ -995,9 +995,9 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(flow).not.toMatch(/SrbaiZone|YearReviewZone|getPendingReport|isSrbaiDue|isYearReviewDue/);
     expect(flow).not.toMatch(/meta\.set\(db, 'year_review_shown'/);
     expect(flow).not.toMatch(/AppState[\s\S]{0,200}(year_review_shown|markApplied|saveSrbai|markLadderResponded)/);
-    // The journal's cloth is the finished book's on a finishing day, else the sealed reading's own.
-    expect(flow).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? sealedWindow\)/);
-    expect(flow).toMatch(/sealedWindow = s\.sealedToday && s\.day === today \? \{ book: s\.book, start: s\.startedOn, end: today \}/);
+    // The journal's cloth is the sealed chapter's own (on a finishing day, the finished book's).
+    expect(flow).toMatch(/<DismissalZone\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}/);
+    expect(flow).not.toMatch(/deriveBolt|WeaveZone/);
   });
 
   it('the seal has a visible floor, hold feedback, a cancellation note, two taps, an accessible target and a press guard', () => {
@@ -1027,13 +1027,55 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(zone).not.toMatch(/ReportPrompt|pendingReport|Read the experiment report/);
   });
 
-  it('the cloth weaves a new row only on a fresh seal and prints the journal strand in gold', () => {
-    const weave = read('src/flow/WeaveZone.tsx');
-    expect(weave).toMatch(/weaveLastRow=\{animateTodayRow\}/);
-    expect(weave).toMatch(/tokens\.color\.foil/);
-    expect(weave).toMatch(/Reading journal/);
+  // edition-fidelity-complete S02 — the mockup's clean Reading journal (js/finish.js).
+  it('the reading journal is date, the singular chapter title, the cloth, three rows and Go to Memory', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const order = [
+      '{journalDate(day)}',
+      '{readingLabel}',
+      '<BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />',
+      'Reading sealed',
+      'title="Write a headnote" detail="A thought to return to"',
+      'title="Learn a passage" detail="Choose the verses to remember"',
+      'title="Read again" detail={readingLabel}',
+      'label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory}',
+    ];
+    let at = -1;
+    for (const part of order) {
+      const next = zone.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    expect(zone).toMatch(/const \{ palette, artwork \} = useAppearance\(\)/);
+    // The clutter the mockup has none of.
+    expect(zone).not.toMatch(/% through|Now close the app|chapterCount/);
+    // The next book and the book-end offer only when a book was finished.
+    expect(zone).toMatch(/\{justFinishedBook !== null && needsNextBookPick && \(/);
+    expect(zone).toMatch(/const bookEndOffer = justFinishedBook !== null && candidates\.length > 0 && !promotionResolved;/);
+    // Psalm, never Psalms, in the journal and Read again.
     const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/animateTodayRow=\{justSealedOn === today \|\| \(rehearsing && rehearsal === 'sealed'\)\}/);
+    const label = flow.slice(flow.indexOf('const sealedLabel ='), flow.indexOf('return (', flow.indexOf('const sealedLabel =')));
+    expect(label).not.toMatch(/\bbookName\(/);
+    expect(label).toMatch(/chapterBookName\(session\.book\)/);
+    // Go to Memory is the Memory tab, through the same select as the tab bar.
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{\(\) => select\('memory'\)\}/);
+  });
+
+  it('the cloth stitches its closing row only on a fresh seal and prints the seal strand in gold', () => {
+    const binding = read('src/ui/art/Binding.tsx');
+    expect(binding).toMatch(/export function BookCloth\b/);
+    expect(binding).toMatch(/<Engraving reference=\{reference\} cloth=\{dye\}/);
+    expect(binding).toMatch(/if \(played\.current \|\| !animate \|\| reduced\)/);
+    expect(binding).not.toMatch(/Math\.random/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/animateCloth=\{justSealedOn === today \|\| \(rehearsing && rehearsal === 'sealed'\)\}/);
+  });
+
+  it('dictionary words in Scripture are tinted, never underlined (S02)', () => {
+    const scripture = read('src/flow/ScriptureZone.tsx');
+    expect(scripture).not.toMatch(/textDecoration/);
+    expect(scripture).toMatch(/accessibilityRole="link"[\s\S]{0,400}style=\{\{ color: palette\.accent \}\}/);
+    expect(scripture).toMatch(/onOpenTerm\?\.\(term\.articleId, verse\)/);
   });
 
   it('Make this my reading goes through the validated command, says when, and has cancel, failure and success', () => {
@@ -1124,9 +1166,8 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(more()).toMatch(/onDirty/);
   });
 
-  it("the Knot's cloth is the finished book's on a finishing day, and Settings opens from each tab header (edition-fidelity F7)", () => {
+  it('Settings opens from each tab header (edition-fidelity F7)', () => {
     const k = knot();
-    expect(k).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? undefined\)/);
     expect(k).not.toMatch(/styles\.button\b/);
     const root = read('src/ui/EditionRoot.tsx');
     for (const tag of ['<Flow', '<MemoryTab', '<Library']) {
@@ -1134,6 +1175,109 @@ describe('Settings and private actions (interface-audit S15)', () => {
       expect(start, tag).toBeGreaterThan(-1);
       expect(root.slice(start, root.indexOf('/>', start)), tag).toContain('onOpenSettings={openSettings}');
     }
+  });
+
+  it('Settings is a full-screen page with Back and leading row icons, not a sheet (edition-fidelity-complete S01)', () => {
+    const k = knot();
+    const m = more();
+    // A <Page> inside the one modal, which owns the insets and follows the reading light.
+    expect(k).toMatch(/<Page[\s>]/);
+    expect(k.indexOf('<Page')).toBeGreaterThan(k.indexOf('<GestureHandlerRootView'));
+    expect(k).toMatch(/accessibilityViewIsModal/);
+    expect(k).toMatch(/scrollEnabled=\{scrollEnabled\}/);
+    // The sheet, its selvedge, heading weft, mini cloth and mono Close are retired.
+    expect(k).not.toMatch(/Selvedge|HeadingWeft|WeaveZone|deriveBolt|maxHeight|borderTopLeftRadius|scrim/);
+    expect(k).not.toMatch(/label="Close"|>Close</);
+    expect(k).not.toMatch(/useSafeAreaInsets/);
+    // One Back: it closes Settings from the index and returns to the index from a page.
+    expect(k.match(/<PageHeader[\s>]/g)).toHaveLength(1);
+    expect(k).toMatch(/onBack=\{back\}/);
+    expect(k).toMatch(/backLabel=\{settings\.page \? 'Back' : 'Close settings'\}/);
+    // Every index row leads with a line icon, the reading light's following the light.
+    expect(m).toMatch(/icon="sliders"/);
+    expect(m).toMatch(/icon=\{LIGHT_ICON\[light\]\}/);
+    const iconTable = m.slice(m.indexOf('SETTINGS_ICON: Record<SettingsPage, LineIconName> = {'), m.indexOf('};', m.indexOf('SETTINGS_ICON:')));
+    for (const page of SETTINGS_PAGES) expect(iconTable, page).toMatch(new RegExp(`\\b${page}: '\\w+'`));
+    expect(m).toMatch(/SETTINGS_ICON\[page\]/);
+    const icons = read('src/ui/LineIcon.tsx');
+    for (const name of ['sliders', 'skyAuto', 'skyDawn', 'skyDay', 'skyDusk', 'skyNight']) expect(icons, name).toContain(`${name}:`);
+  });
+
+  it('Memory subpages match js/cards.js: Back headers, underlined tabs, study slips and icon action rows (edition-fidelity-complete S03)', () => {
+    const m = read('src/knot/MemoryModal.tsx');
+    // Every subpage uses the shared PageHeader's `<` Back; the mono "‹ Memory" text buttons are gone.
+    expect(m).toMatch(/<PageHeader title=\{title\} onBack=\{onBack\} backLabel=\{backLabel\} titleRef=\{headingRef\}/);
+    expect(m).not.toMatch(/‹ (Memory|Browse|Later|Card)/);
+    expect(m).toMatch(/header\(\s*'Browse cards',/);
+    expect(m).toMatch(/header\('Saved for later',/);
+    expect(m).toMatch(/'Card details'/);
+    expect(m).toMatch(/header\('Preview', back, 'Back to the card'\)/);
+    // Browse: the + header action and Library's underlined tab bar, never boxed chips.
+    expect(m).not.toMatch(/ChoiceChip/);
+    expect(m).toMatch(/accessibilityRole="tab"\s/);
+    expect(m).toMatch(/styles\.underline, selected && \[styles\.underlineSelected/);
+    expect(m).toMatch(/<IconButton accessibilityLabel="Add a passage" onPress=\{\(\) => go\(\{ kind: 'picker', mode: 'add' \}\)\}/);
+    // Study slips: a serif reference, its state, and a trailing flow arrow.
+    expect(m).toMatch(/styles\.slipRef[\s\S]*styles\.slipState[\s\S]*<FlowArrow/);
+    expect(m).toMatch(/slipRef: \{\s*fontFamily: tokens\.font\.scriptureDisplay/);
+    // Card details: the pen edit icon, serif reference, quotation, credit, recall mode, then icon rows.
+    expect(m).toMatch(/<IconButton accessibilityLabel="Edit card"[\s\S]*name="pen"/);
+    expect(m).toMatch(/'Recite from reference' : 'Fill in the gaps'/);
+    for (const row of ['icon="read"', 'icon="pen" title="Edit card"', 'icon="pause" title="Pause card"', 'icon="play" title="Resume card"', 'icon="time" title="Unbury now"', 'icon="reset" title="Start over"', 'icon="calendar" title="Review early"']) {
+      expect(m, row).toContain(row);
+    }
+    expect(m).toMatch(/icon="trash"\s+tone="danger"/);
+    // Every card action still goes through its store or confirmation.
+    expect(m).toMatch(/onPress=\{\(\) => setConfirm\('delete'\)\}/);
+    expect(m).toMatch(/onPress=\{\(\) => setConfirm\('reset'\)\}/);
+    expect(m).toMatch(/cardAction\('pause'\)[\s\S]*cardAction\('unbury'\)/);
+    expect(m).toMatch(/memory\.remove\(current\.id\)/);
+    expect(m).not.toMatch(/<ActionButton label="(Preview|Edit verses|Pause card|Resume card|Unbury now|Start over|Review early)" variant="secondary"/);
+    // The hero rosette sits upper right, small enough to end above the counts and the cream button.
+    expect(m).toMatch(/const HERO_ROSETTE = (\d+);/);
+    expect(Number(m.match(/const HERO_ROSETTE = (\d+);/)![1])).toBeLessThanOrEqual(112);
+    expect(m).toMatch(/heroRosette: \{\s*position: 'absolute',\s*right: -?\d+,\s*top: \d+,/);
+  });
+
+  it('audit bugfixes: modal status bars, Welcome, one-row chips, dictionary rows, the list resume and the rating strip (edition-fidelity-complete S04)', () => {
+    // 1. Every sheet and the verse study modal is its own Android window with its own status-bar style.
+    const sheet = read('src/ui/Sheet.tsx');
+    expect(sheet).toMatch(/import \{ StatusBar \} from 'expo-status-bar';/);
+    expect(sheet).toMatch(/statusBar \?\? \(reader === tokens\.light\.palette\.night \? 'light' : 'dark'\)/);
+    expect(sheet).toMatch(/<GestureHandlerRootView style=\{styles\.fill\}>\s*<StatusBar style=\{icons\} \/>/);
+    expect(sheet).not.toMatch(/from '\.\/Appearance'/); // no new require cycle
+    const app = read('src/ui/Appearance.tsx');
+    expect(app.match(/<Sheet visible=\{visible\} onRequestClose=\{onClose\} statusBar=\{statusBarFor\(a\.resolved\)\}>/g)).toHaveLength(2);
+    expect(app).toMatch(/const statusBarFor = \(light: Light\) => \(light === 'night' \? 'light' : 'dark'\);/);
+    const verse = read('src/study/VerseContextSheet.tsx');
+    expect(verse).toMatch(/<Modal visible=\{verse !== null\}[^\n]*>[\s\S]{0,200}<StatusBar style=\{resolved === 'night' \? 'light' : 'dark'\} \/>/);
+    // 2. Welcome is on the dark blue: light icons.
+    expect(read('src/onboarding/screens/PremiseScreen.tsx')).toMatch(/<StatusBar style="light" \/>\s*<Page\s+tone="review"/);
+    // 3. The five lights and the four sizes each hold one row.
+    expect(app.match(/<View style=\{\[styles\.chips, styles\.oneRow\]\}/g)).toHaveLength(2);
+    expect(app.match(/style=\{styles\.fit\} \/>/g)).toHaveLength(2);
+    expect(app).toMatch(/oneRow: \{ flexWrap: 'nowrap'/);
+    expect(app).toMatch(/fit: \{ flexGrow: 1, flexShrink: 1/);
+    // 4. Dictionary results are ruled rows with a chevron; the article drops the capitals line under its title.
+    const dictionary = read('src/study/DictionaryLibrary.tsx');
+    expect(dictionary).toMatch(/<RuledRow\s+key=\{result\.id\}\s+title=\{result\.title\}\s+accessibilityLabel=\{`Open dictionary article \$\{result\.title\}`\}/);
+    expect(dictionary).toMatch(/<ResourceText content=\{articleBody\(article\)\}/);
+    expect(dictionary).toMatch(/line === article\.title\.trim\(\)\.toLowerCase\(\) \? rest : article\.content/);
+    // 5. The list's resume line lives inside the reading book's ruled group, never a floating link.
+    const shelf = read('src/library/BookShelf.tsx');
+    expect(shelf).not.toMatch(/ActionButton/);
+    expect(shelf).toMatch(/<View style=\{\[styles\.rowGroup, t\?\.rule\]\}>\s*<RuledRow[^\n]*style=\{styles\.rowOpen\} \/>\s*<Pressable/);
+    expect(shelf).toMatch(/rowOpen: \{ borderBottomWidth: 0/);
+    // 6. The ratings are one hairline strip: dividers, peach Again, Good on the cream; behaviour unchanged.
+    const card = read('src/review/ReviewCard.tsx');
+    expect(card).toMatch(/grades: \{\s*flexDirection: 'row',\s*flexWrap: 'wrap',\s*borderTopWidth: 1,\s*borderBottomWidth: 1,/);
+    expect(card).toMatch(/gradeDivided: \{ borderRightWidth: 1/);
+    expect(card).toMatch(/const GRADE_AGAIN = '#FFBC90';/);
+    expect(card).toMatch(/gradeGood: \{ backgroundColor: tokens\.color\.reversed \}/);
+    expect(card).toMatch(/again && styles\.gradeTextAgain/);
+    const grade = card.slice(card.indexOf('  grade: {'), card.indexOf('  gradeOneRow'));
+    expect(grade).not.toMatch(/borderWidth|borderRadius/);
+    expect(card).toMatch(/onPress=\{\(\) => onGrade\(rating\)\}/);
   });
 
   it('a restore locks every route behind a clean reload; cancel, a bad file or a wrong passphrase leave live state', () => {
@@ -1349,6 +1493,7 @@ describe('the edition is the only app (interface-audit S17)', () => {
     { gone: 'src/onboarding/screens/DoneScreen.tsx', name: 'DoneScreen', home: 'src/onboarding/OnboardingFlow.tsx', proof: /initialiseReading\(/ },
     { gone: 'src/knot/HistoryModal.tsx', name: 'HistoryModal', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
     { gone: 'src/dev/EditionProof.tsx', name: 'EditionProof', home: 'App.tsx', proof: /<AppRuntime \/>/ },
+    { gone: 'src/flow/WeaveZone.tsx', name: 'WeaveZone', home: 'src/flow/DismissalZone.tsx', proof: /<BookCloth\b/ },
   ];
 
   it('every retired surface is deleted, imported or rendered by no source file, and replaced by a live, tested home', () => {

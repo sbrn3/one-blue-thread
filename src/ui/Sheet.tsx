@@ -1,9 +1,12 @@
+import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, useWindowDimensions, type Text, type View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { easing, useMotion } from './motion';
 import { focusOn } from './Page';
+import { useReaderPalette } from './readerPalette';
+import { tokens } from './tokens';
 
 interface SheetProps {
   visible: boolean;
@@ -15,6 +18,11 @@ interface SheetProps {
   initialFocusRef?: RefObject<View | Text | null>;
   /** And back here once it has gone (usually the control that opened it). */
   returnFocusRef?: RefObject<View | Text | null>;
+  /**
+   * The status-bar icons over the sheet's ground. Left out: light icons only
+   * where the sheet sits on the reader under Night light, dark everywhere else.
+   */
+  statusBar?: 'light' | 'dark';
 }
 
 /**
@@ -38,9 +46,13 @@ interface SheetProps {
  * owner; while the sheet is falling away it is already closed, and Back is
  * ignored rather than closing whatever it was on top of twice. The Modal hides
  * the page behind it from touch and from screen readers. It is a separate
- * Android window, so it carries its own gesture root (as the knot does).
+ * Android window, so it carries its own gesture root (as the knot does), and
+ * its own status-bar style: without one Android draws white icons on the
+ * cream paper (edition-fidelity-complete S04).
  */
-export function Sheet({ visible, onRequestClose, onShow, children, initialFocusRef, returnFocusRef }: SheetProps) {
+export function Sheet({ visible, onRequestClose, onShow, children, initialFocusRef, returnFocusRef, statusBar }: SheetProps) {
+  const reader = useReaderPalette();
+  const icons = statusBar ?? (reader === tokens.light.palette.night ? 'light' : 'dark');
   const { reduced, ms } = useMotion();
   const { height } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
@@ -88,6 +100,7 @@ export function Sheet({ visible, onRequestClose, onShow, children, initialFocusR
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={requestClose} onShow={show}>
       <GestureHandlerRootView style={styles.fill}>
+        <StatusBar style={icons} />
         <Animated.View style={[styles.fill, style]} accessibilityViewIsModal>
           {shown.current}
         </Animated.View>

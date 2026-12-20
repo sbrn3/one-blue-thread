@@ -5,6 +5,16 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-20 — v0.14.2: edition fidelity complete
+
+Orchestrator `claude-20261220-1625` took over from `antigravity-20261220-0930` and built S01–S05 on `feat/edition-fidelity-complete` from the approved plan `53c3014`, one fresh worker per slice, each checked Day and Night on AVD `edition` over the x86_64 dev client and local Metro.
+
+- **S01 (`bbd28af`):** full-screen Settings with `<` back and row icons. The emulator showed white status-bar icons on cream inside the new modal; fixed with a modal-level `StatusBar`, the pattern S04 then reused for sheets.
+- **S02 (`f637923`):** tinted dictionary words; clean Reading journal with `BookCloth`; next-book picker only at a book's end; `WeaveZone`, `Cloth` and `weaveLayout` retired.
+- **S03 (`40f891b`):** Memory rosette clearance; Browse cards, Card details and Saved for later match `js/cards.js`, every existing card action kept.
+- **S04 (`ca3dc5e`):** status bars, one-row chips, dictionary chevrons and title, Library list Resume, review rating strip.
+- **S05:** x86_64 release APK (run `50594551227`) passed all six scenes Day and Night. Open nits are in `docs/plans/edition-fidelity-complete/OUTCOME.md`.
+
 ## 2026-12-20 — v0.14.1: edition fidelity, stage B (F6–F9)
 
 Built F6–F9 on `feat/edition-fidelity-b` from `f6618f1` (`v0.14.0`). Each stage was verified on AVD `edition` (`emulator-5554`) against the mockup renders (`scene*-h12.png` / `-h22.png`).
