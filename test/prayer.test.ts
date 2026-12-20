@@ -255,3 +255,109 @@ describe('prayer store', () => {
     expect(db.all('SELECT id FROM events')).toEqual([]);
   });
 });
+
+// prayer-list S04 — the form's draft.
+import {
+  dayDisabled,
+  daysIn,
+  draftFrom,
+  isComplete,
+  monthLabel,
+  monthsFrom,
+  oneLine,
+  previewLine,
+  sameDraft,
+  toTiming,
+  type Draft,
+} from '../src/prayer/draft';
+
+const BLANK: Draft = { text: '', kind: null, length: null, month: null, day: null, lead: null, monthDay: null };
+
+function stored(timing: Timing, startDay: string, stoppedDay: string | null = null) {
+  return { id: 7, text: EXAM, createdAt: 1, updatedAt: 1, ...point(timing, startDay, stoppedDay) };
+}
+
+describe('prayer draft (S04)', () => {
+  const TODAY = '2026-12-20';
+
+  it('refuses incomplete drafts', () => {
+    expect(toTiming(BLANK, TODAY)).toEqual({ error: 'Choose when.' });
+    expect(toTiming({ ...BLANK, kind: 'length' }, TODAY)).toHaveProperty('error');
+    expect(toTiming({ ...BLANK, kind: 'date', month: '2027-03' }, TODAY)).toHaveProperty('error');
+    expect(toTiming({ ...BLANK, kind: 'date', month: '2027-03', day: 15 }, TODAY)).toHaveProperty('error');
+    expect(toTiming({ ...BLANK, kind: 'date', month: '2026-12', day: 19, lead: 0 }, TODAY)).toHaveProperty('error');
+    expect(toTiming({ ...BLANK, kind: 'date', month: '2027-02', day: 29, lead: 0 }, TODAY)).toHaveProperty('error');
+    expect(toTiming({ ...BLANK, kind: 'monthly' }, TODAY)).toHaveProperty('error');
+    expect(isComplete({ ...BLANK, text: '   ', kind: 'daily' }, TODAY)).toBe(false);
+    expect(isComplete({ ...BLANK, text: EXAM }, TODAY)).toBe(false);
+  });
+
+  it('turns a whole draft into its timing', () => {
+    expect(toTiming({ ...BLANK, kind: 'daily' }, TODAY)).toEqual({ kind: 'daily' });
+    expect(toTiming({ ...BLANK, kind: 'length', length: 'month' }, TODAY)).toEqual({ kind: 'length', length: 'month' });
+    expect(toTiming({ ...BLANK, kind: 'date', month: '2026-12', day: 20, lead: 3 }, TODAY)).toEqual({
+      kind: 'date',
+      eventDay: '2026-12-20',
+      lead: 3,
+    });
+    expect(toTiming({ ...BLANK, kind: 'monthly', monthDay: 31 }, TODAY)).toEqual({ kind: 'monthly', day: 31 });
+    expect(isComplete({ ...BLANK, text: FAMILY, kind: 'daily' }, TODAY)).toBe(true);
+  });
+
+  it('offers months from today on, and days that respect today and leap years', () => {
+    const months = monthsFrom(TODAY, 13);
+    expect(months).toHaveLength(13);
+    expect(months[0]).toBe('2026-12');
+    expect(months[1]).toBe('2027-01');
+    expect(months[12]).toBe('2027-12');
+    expect(daysIn('2027-02')).toBe(28);
+    expect(daysIn('2028-02')).toBe(29);
+    expect(daysIn('2026-12')).toBe(31);
+    expect(dayDisabled('2026-12', 19, TODAY)).toBe(true);
+    expect(dayDisabled('2026-12', 20, TODAY)).toBe(false);
+    expect(dayDisabled('2027-01', 1, TODAY)).toBe(false);
+  });
+
+  it('names a month aloud', () => {
+    expect(monthLabel('2027-03')).toBe('March 2027');
+    expect(monthLabel('2026-12')).toBe('December 2026');
+  });
+
+  it('previews each timing in one line', () => {
+    const d = { ...BLANK, text: EXAM };
+    expect(previewLine(BLANK, TODAY)).toBeNull();
+    expect(previewLine({ ...d, kind: 'daily' }, TODAY)).toBe('Every morning, until you move it to Past.');
+    expect(previewLine({ ...d, kind: 'length', length: 'week' }, TODAY)).toBe('Every morning until Sat 26 Dec.');
+    expect(previewLine({ ...d, kind: 'date', month: '2027-03', day: 15, lead: 0 }, TODAY)).toBe('On Mon 15 Mar only.');
+    expect(previewLine({ ...d, kind: 'date', month: '2027-03', day: 15, lead: 7 }, TODAY)).toBe('Every morning from Mon 8 Mar to Mon 15 Mar.');
+    expect(previewLine({ ...d, kind: 'date', month: '2026-12', day: 22, lead: 14 }, TODAY)).toBe('Every morning from Sun 20 Dec to Tue 22 Dec.');
+    expect(previewLine({ ...d, kind: 'monthly', monthDay: 31 }, TODAY)).toBe('On the 31st of each month.');
+    // An unchanged timing keeps the point's own dates.
+    const p = stored({ kind: 'length', length: 'fortnight' }, '2026-12-15');
+    expect(previewLine(draftFrom(p, TODAY), TODAY, p)).toBe('Every morning until Mon 28 Dec.');
+  });
+
+  it('pre-fills every kind, length included, and clears a Past point\'s timing', () => {
+    expect(draftFrom(null, TODAY)).toEqual(BLANK);
+    expect(draftFrom(stored({ kind: 'daily' }, TODAY), TODAY)).toEqual({ ...BLANK, text: EXAM, kind: 'daily' });
+    expect(draftFrom(stored({ kind: 'length', length: 'fortnight' }, TODAY), TODAY)).toEqual({ ...BLANK, text: EXAM, kind: 'length', length: 'fortnight' });
+    expect(draftFrom(stored({ kind: 'date', eventDay: '2027-03-15', lead: 7 }, TODAY), TODAY)).toEqual({
+      ...BLANK,
+      text: EXAM,
+      kind: 'date',
+      month: '2027-03',
+      day: 15,
+      lead: 7,
+    });
+    expect(draftFrom(stored({ kind: 'monthly', day: 9 }, TODAY), TODAY)).toEqual({ ...BLANK, text: EXAM, kind: 'monthly', monthDay: 9 });
+    expect(draftFrom(stored({ kind: 'daily' }, '2026-12-01', '2026-12-10'), TODAY)).toEqual({ ...BLANK, text: EXAM });
+    expect(draftFrom(stored({ kind: 'length', length: 'week' }, '2026-11-01'), TODAY)).toEqual({ ...BLANK, text: EXAM });
+  });
+
+  it('keeps a draft to one line and knows when it changed', () => {
+    expect(oneLine(`${EXAM}\nand\r\nmore`)).toBe(`${EXAM} and more`);
+    const p = stored({ kind: 'daily' }, TODAY);
+    expect(sameDraft(draftFrom(p, TODAY), draftFrom(p, TODAY))).toBe(true);
+    expect(sameDraft(draftFrom(p, TODAY), { ...draftFrom(p, TODAY), text: FAMILY })).toBe(false);
+  });
+});

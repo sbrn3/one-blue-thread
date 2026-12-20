@@ -680,6 +680,29 @@ describe('stable homes (interface-audit S10)', () => {
     expect(pray).toMatch(/kind="error"[\s\S]*?label: 'Retry'/);
   });
 
+  it('PrayerForm is built from LabelledField, ChoiceChip and ActionBar, with no raw input or Modal (prayer-list S04)', () => {
+    const form = read('src/prayer/PrayerForm.tsx');
+    for (const part of ['<LabelledField', '<ChoiceChip', '<ActionBar', '<Page', '<PageHeader']) expect(form, part).toContain(part);
+    expect(form).not.toMatch(/<(?:Modal|Sheet|TextInput|Pressable)\b/);
+    expect(form).toMatch(/maxLength=\{MAX_PRAYER_POINT\}/);
+    expect(read('src/prayer/Pray.tsx')).toMatch(/<PrayerForm\b/);
+  });
+
+  it('PrayerForm confirms Delete and Discard in its footer, and says copies stay in recovery snapshots (prayer-list S04)', () => {
+    const form = read('src/prayer/PrayerForm.tsx');
+    expect(form).toMatch(/<RuledRow tone="danger" title="Delete this prayer point" onPress=\{\(\) => setAsking\(true\)\}/);
+    expect(form).toMatch(/note=\{DELETE_NOTE\}>[\s\S]*?label="Delete" onPress=\{remove\}[\s\S]*?label="Keep"/);
+    expect(form).toMatch(/Copies stay in your recovery snapshots and any backups you exported/);
+    expect(form).toMatch(/note="Discard your changes\?">[\s\S]*?label="Keep editing"[\s\S]*?label="Discard" onPress=\{p\.discard\}/);
+    expect(form).toMatch(/setDirty\(false\);\s*onBack\(\);/);
+  });
+
+  it('PrayerForm day chips speak the full date (prayer-list S04)', () => {
+    const form = read('src/prayer/PrayerForm.tsx');
+    expect(form).toMatch(/accessibilityLabel=\{`\$\{d\} \$\{monthLabel\(draft\.month as string\)\}`\}/);
+    expect(read('src/ui/controls.tsx')).toMatch(/accessibilityLabel=\{accessibilityLabel \?\? label\}/);
+  });
+
   it('EditionRoot owns hardware Back: the Memory child first, then the reducer, then the system', () => {
     const root = read('src/ui/EditionRoot.tsx');
     expect(root).toMatch(/BackHandler\.addEventListener\('hardwareBackPress'/);

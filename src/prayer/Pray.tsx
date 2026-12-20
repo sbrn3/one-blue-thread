@@ -9,6 +9,7 @@ import { Ornament } from '../ui/Ornament';
 import { focusOn, Page, PageHeader } from '../ui/Page';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+import { PrayerForm } from './PrayerForm';
 import { currentPoints, pastPoints, todayPoints } from './store';
 import { describe, shortDay, type PrayerPoint } from './timing';
 
@@ -43,7 +44,7 @@ export interface PrayProps {
   onReplace: (frame: Frame) => void;
   onBack: () => void;
   onAnchor: (anchor: string) => void;
-  /** The form holds a draft a route change would lose (S04). */
+  /** The form holds a draft a route change would lose (S04 PrayerForm). */
   setDirty: (dirty: boolean) => void;
   /** A dirty exit is waiting on Keep editing or Discard. */
   confirming: boolean;
@@ -147,11 +148,19 @@ function PrayPage(p: PageProps) {
       );
     }
     case 'prayer':
-      // The form arrives in S04.
       return (
-        <Page header={<PageHeader title={frame.id === 'new' ? 'New prayer point' : 'Prayer point'} onBack={p.onBack} titleRef={titled} />}>
-          <FeedbackState kind="empty" title="This page isn’t ready yet." />
-        </Page>
+        <PrayerForm
+          db={p.db}
+          id={frame.id ?? 'new'}
+          day={p.day}
+          top={top}
+          titleRef={titled}
+          onBack={p.onBack}
+          setDirty={p.setDirty}
+          confirming={p.confirming}
+          stay={p.stay}
+          discard={p.discard}
+        />
       );
     default:
       return <PrayHome {...p} />;

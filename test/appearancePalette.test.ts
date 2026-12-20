@@ -60,6 +60,7 @@ const SHARED = [
   'src/knot/TranslationSection.tsx',
   'src/knot/WhatsNewHistory.tsx',
   'src/prayer/Pray.tsx', // prayer-list S03: the Pray tab follows the reading light
+  'src/prayer/PrayerForm.tsx', // prayer-list S04: the prayer point form
   'src/study/DictionaryLibrary.tsx', // edition-fidelity F4: the search and the article open from the verse sheet too
 ];
 

@@ -164,12 +164,14 @@ interface ChoiceChipProps {
   onPress: () => void;
   selected?: boolean;
   disabled?: boolean;
+  /** The accessible name, where it must say more than the label ("15 March 2027"). Defaults to the label. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
 }
 
 /** A single choice in a row of mutually exclusive options — grade/Likert/weekday rows. */
-export function ChoiceChip({ label, onPress, selected = false, disabled = false, accessibilityHint, style }: ChoiceChipProps) {
+export function ChoiceChip({ label, onPress, selected = false, disabled = false, accessibilityLabel, accessibilityHint, style }: ChoiceChipProps) {
   const ring = useFocusRing();
   const t = readerTone(useReaderPalette());
   return (
@@ -179,7 +181,7 @@ export function ChoiceChip({ label, onPress, selected = false, disabled = false,
       onBlur={ring.onBlur}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ selected, disabled }}
       style={({ pressed }) => [
