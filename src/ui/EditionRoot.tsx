@@ -147,7 +147,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const [settingsAttention, setSettingsAttention] = useState(false);
   const [settingsRequest, setSettingsRequest] = useState<{ page?: SettingsPage; n: number } | null>(null);
   const openSettings = useCallback((page?: SettingsPage) => {
-    setSettingsRequest((r) => ({ page, n: (r?.n ?? 0) + 1 }));
+    setSettingsRequest((r) => ({ page: typeof page === 'string' ? page : undefined, n: (r?.n ?? 0) + 1 }));
   }, []);
   const openSafekeeping = useCallback(() => {
     openSettings('backup');

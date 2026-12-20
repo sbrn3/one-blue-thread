@@ -302,7 +302,7 @@ export function MemoryHome({
           {onOpenSettings ? (
             <IconButton
               accessibilityLabel={settingsAttention ? 'Open settings — needs attention' : 'Open settings'}
-              onPress={onOpenSettings}
+              onPress={() => onOpenSettings()}
             >
               <LineIcon name="gear" color={t?.icon ?? tokens.color.ink} />
               {settingsAttention ? <View style={[styles.attentionDot, t?.attentionDot]} /> : null}
@@ -313,7 +313,7 @@ export function MemoryHome({
 
       <View style={styles.hero}>
         <View style={styles.heroRosette} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
-          <RecallRosette ground={tokens.color.reviewInk} width={176} />
+          <RecallRosette ground={tokens.color.reviewInk} width={168} />
         </View>
         <View style={styles.heroContent}>{hero}</View>
       </View>
@@ -971,7 +971,7 @@ const styles = StyleSheet.create({
   heroRosette: {
     position: 'absolute',
     right: -48,
-    top: 10,
+    top: -12,
   },
   heroContent: {
     gap: tokens.space[3],

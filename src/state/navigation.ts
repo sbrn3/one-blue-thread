@@ -256,7 +256,7 @@ export const closedSettings: SettingsNav = { open: false, page: null, dirty: fal
 export function reduceSettings(s: SettingsNav, a: SettingsAction): SettingsNav {
   switch (a.type) {
     case 'show':
-      return { open: true, page: a.page ?? null, dirty: false, confirm: null, focus: 'heading' };
+      return { open: true, page: typeof a.page === 'string' ? a.page : null, dirty: false, confirm: null, focus: 'heading' };
     case 'open':
       if (!s.open || s.dirty) return s;
       return { ...s, page: a.page, focus: 'heading' };

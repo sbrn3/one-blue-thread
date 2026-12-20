@@ -138,10 +138,11 @@ const styles = StyleSheet.create({
   },
   journal: { gap: 4 },
   title: {
-    fontFamily: tokens.font.display,
-    fontWeight: '800',
-    fontSize: 24,
-    lineHeight: 28,
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: -0.8,
     color: tokens.color.ink,
   },
   closingRow: {

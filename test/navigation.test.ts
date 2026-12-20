@@ -369,6 +369,11 @@ describe('navigation — Settings (interface-audit S15)', () => {
     expect(settings(s, { type: 'back' })).toMatchObject({ open: true, page: null, focus: 'settings:backup' });
   });
 
+  it('ignores non-string page values on show so an event passed to onPress opens the index', () => {
+    const s = settings(closedSettings, { type: 'show', page: {} as never });
+    expect(s).toMatchObject({ open: true, page: null, focus: 'heading' });
+  });
+
   it('names every destination once', () => {
     expect(new Set(SETTINGS_PAGES).size).toBe(SETTINGS_PAGES.length);
     for (const page of ['reminder', 'translation', 'length', 'memory', 'backup', 'reset', 'updates', 'sources', 'origin', 'support']) {

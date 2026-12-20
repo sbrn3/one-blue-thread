@@ -7,7 +7,7 @@ import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
-import { ActionButton } from '../ui/controls';
+import { ActionButton, RuledRow } from '../ui/controls';
 import { Ornament } from '../ui/Ornament';
 import { OverviewLink } from '../ui/OverviewLink';
 import { tokens } from '../ui/tokens';
@@ -169,10 +169,7 @@ export function DismissalZone({
       )}
 
       {canWriteHeadnote && !headnote && (
-        <View style={styles.promoteBlock}>
-          <Text style={label}>A line for today?</Text>
-          <ActionButton label="Write a headnote" variant="secondary" onPress={onWriteHeadnote} />
-        </View>
+        <RuledRow icon="pen" title="Write a headnote" detail="A thought to return to" onPress={onWriteHeadnote} />
       )}
       {canWriteHeadnote && headnote && (
         <View style={[styles.headnoteBlock, { borderLeftColor: palette.mark }]}>
@@ -185,7 +182,7 @@ export function DismissalZone({
       )}
 
       {!bookEndOffer && (
-        <ActionButton label="Learn a passage" variant="link" accessibilityHint="Choose the verses to remember" onPress={onLearn} />
+        <RuledRow icon="memory" title="Learn a passage" detail="Choose the verses to remember" onPress={onLearn} />
       )}
       {bookEndOffer && justFinishedBook && (
         <View style={styles.promoteBlock}>
@@ -265,9 +262,9 @@ export function DismissalZone({
         </Text>
       ) : null}
 
-      <ActionButton label={`Read again · ${readingLabel}`} variant="link" onPress={onReadAgain} />
+      <RuledRow icon="read" title="Read again" detail={readingLabel} onPress={onReadAgain} />
       {!finishedContents && onContents ? (
-        <ActionButton label={`Contents of ${bookName(justFinishedBook ?? book)}`} variant="link" onPress={onContents} />
+        <ActionButton label={`Contents of ${bookName(justFinishedBook ?? book)}`} variant="link" onPress={onContents} style={styles.centerLink} />
       ) : null}
       {pendingReading ? (
         <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
@@ -298,28 +295,33 @@ const styles = StyleSheet.create({
   zone: {
     minHeight: 300,
     justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 32,
-    paddingVertical: 48,
-    gap: 16,
+    alignItems: 'stretch',
+    paddingHorizontal: tokens.reading.gutter,
+    paddingVertical: 40,
+    gap: 12,
   },
-  completion: { alignSelf: 'stretch', gap: tokens.space[1] },
+  completion: { alignSelf: 'stretch', gap: tokens.space[1], marginBottom: tokens.space[2] },
   sealedHeading: {
-    fontFamily: tokens.font.display,
-    fontWeight: '700',
-    fontSize: 20,
-    textAlign: 'center',
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    fontSize: 26,
+    lineHeight: 32,
+    textAlign: 'left',
   },
   sealedNote: {
     fontFamily: tokens.font.display,
     fontSize: 14,
     lineHeight: 20,
-    textAlign: 'center',
+    textAlign: 'left',
   },
   offers: { alignSelf: 'stretch', gap: tokens.space[4] },
   progress: {
     fontFamily: tokens.font.mono,
     fontSize: 13,
+    textAlign: 'center',
+  },
+  centerLink: {
+    alignSelf: 'center',
   },
   finished: {
     fontFamily: tokens.font.display,
@@ -392,5 +394,6 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.scripture,
     fontStyle: 'italic',
     fontSize: 20,
+    textAlign: 'center',
   },
 });

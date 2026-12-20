@@ -285,7 +285,7 @@ function LibraryHome(p: PageProps) {
           {p.onOpenSettings ? (
             <IconButton
               accessibilityLabel={p.settingsAttention ? 'Open settings — needs attention' : 'Open settings'}
-              onPress={p.onOpenSettings}
+              onPress={() => p.onOpenSettings?.()}
             >
               <LineIcon name="gear" color={t?.icon ?? tokens.color.ink} />
               {p.settingsAttention ? <View style={[styles.attentionDot, t?.attentionDot]} /> : null}

@@ -143,8 +143,7 @@ export function TranslationSection({ translation, onChanged, onDirty }: Translat
   return (
     <View style={styles.wrap}>
       <Text style={[styles.body, t?.body]}>
-        Changing translation restarts today&apos;s reading at the first sitting, and counts as a change to your
-        routine for the experiments.
+        Changing translation restarts today&apos;s reading at the first sitting.
       </Text>
 
       {cards.map((card) => {
