@@ -1616,3 +1616,13 @@ describe('the edition is the only app (interface-audit S17)', () => {
     }
   });
 });
+
+describe('encrypted restore on Android (prayer-list S05 device check)', () => {
+  it('decodes the base64 ciphertext to bytes before AESSealedData.fromCombined', () => {
+    // expo-crypto's Android fromCombined accepts a ByteArray only; a base64
+    // string fails there with "Cannot convert", so every encrypted restore broke.
+    const code = codeOf(join(SRC, "backup", "expoAdapter.ts"));
+    expect(code).toMatch(/fromCombined\(\s*toByteArray\(/);
+    expect(code).toMatch(/from ['"]base64-js['"]/);
+  });
+});

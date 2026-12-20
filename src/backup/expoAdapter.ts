@@ -2,6 +2,7 @@
 // only here and constructed in services/index.ts, so crypto.ts and
 // everything built on it stays loadable — and testable — under vitest.
 import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync, CryptoDigestAlgorithm, digestStringAsync, getRandomBytesAsync } from 'expo-crypto';
+import { toByteArray } from 'base64-js';
 import type { CryptoLike } from './crypto';
 
 function toHex(bytes: Uint8Array): string {
@@ -30,7 +31,9 @@ export const expoCrypto: CryptoLike = {
   },
 
   async decryptUtf8(combinedBase64, key) {
-    const sealed = AESSealedData.fromCombined(combinedBase64);
+    // Android's native fromCombined takes bytes only: a base64 string
+    // reaches it unconverted and fails, so decode here (every platform).
+    const sealed = AESSealedData.fromCombined(toByteArray(combinedBase64));
     const bytes = await aesDecryptAsync(sealed, key as AESEncryptionKey, { output: 'bytes' });
     return new TextDecoder().decode(bytes as Uint8Array);
   },
