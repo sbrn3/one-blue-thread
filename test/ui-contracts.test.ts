@@ -995,9 +995,9 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(flow).not.toMatch(/SrbaiZone|YearReviewZone|getPendingReport|isSrbaiDue|isYearReviewDue/);
     expect(flow).not.toMatch(/meta\.set\(db, 'year_review_shown'/);
     expect(flow).not.toMatch(/AppState[\s\S]{0,200}(year_review_shown|markApplied|saveSrbai|markLadderResponded)/);
-    // The journal's cloth is the finished book's on a finishing day, else the sealed reading's own.
-    expect(flow).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? sealedWindow\)/);
-    expect(flow).toMatch(/sealedWindow = s\.sealedToday && s\.day === today \? \{ book: s\.book, start: s\.startedOn, end: today \}/);
+    // The journal's cloth is the sealed chapter's own (on a finishing day, the finished book's).
+    expect(flow).toMatch(/<DismissalZone\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}/);
+    expect(flow).not.toMatch(/deriveBolt|WeaveZone/);
   });
 
   it('the seal has a visible floor, hold feedback, a cancellation note, two taps, an accessible target and a press guard', () => {
@@ -1027,13 +1027,55 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(zone).not.toMatch(/ReportPrompt|pendingReport|Read the experiment report/);
   });
 
-  it('the cloth weaves a new row only on a fresh seal and prints the journal strand in gold', () => {
-    const weave = read('src/flow/WeaveZone.tsx');
-    expect(weave).toMatch(/weaveLastRow=\{animateTodayRow\}/);
-    expect(weave).toMatch(/tokens\.color\.foil/);
-    expect(weave).toMatch(/Reading journal/);
+  // edition-fidelity-complete S02 — the mockup's clean Reading journal (js/finish.js).
+  it('the reading journal is date, the singular chapter title, the cloth, three rows and Go to Memory', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const order = [
+      '{journalDate(day)}',
+      '{readingLabel}',
+      '<BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />',
+      'Reading sealed',
+      'title="Write a headnote" detail="A thought to return to"',
+      'title="Learn a passage" detail="Choose the verses to remember"',
+      'title="Read again" detail={readingLabel}',
+      'label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory}',
+    ];
+    let at = -1;
+    for (const part of order) {
+      const next = zone.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    expect(zone).toMatch(/const \{ palette, artwork \} = useAppearance\(\)/);
+    // The clutter the mockup has none of.
+    expect(zone).not.toMatch(/% through|Now close the app|chapterCount/);
+    // The next book and the book-end offer only when a book was finished.
+    expect(zone).toMatch(/\{justFinishedBook !== null && needsNextBookPick && \(/);
+    expect(zone).toMatch(/const bookEndOffer = justFinishedBook !== null && candidates\.length > 0 && !promotionResolved;/);
+    // Psalm, never Psalms, in the journal and Read again.
     const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/animateTodayRow=\{justSealedOn === today \|\| \(rehearsing && rehearsal === 'sealed'\)\}/);
+    const label = flow.slice(flow.indexOf('const sealedLabel ='), flow.indexOf('return (', flow.indexOf('const sealedLabel =')));
+    expect(label).not.toMatch(/\bbookName\(/);
+    expect(label).toMatch(/chapterBookName\(session\.book\)/);
+    // Go to Memory is the Memory tab, through the same select as the tab bar.
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{\(\) => select\('memory'\)\}/);
+  });
+
+  it('the cloth stitches its closing row only on a fresh seal and prints the seal strand in gold', () => {
+    const binding = read('src/ui/art/Binding.tsx');
+    expect(binding).toMatch(/export function BookCloth\b/);
+    expect(binding).toMatch(/<Engraving reference=\{reference\} cloth=\{dye\}/);
+    expect(binding).toMatch(/if \(played\.current \|\| !animate \|\| reduced\)/);
+    expect(binding).not.toMatch(/Math\.random/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/animateCloth=\{justSealedOn === today \|\| \(rehearsing && rehearsal === 'sealed'\)\}/);
+  });
+
+  it('dictionary words in Scripture are tinted, never underlined (S02)', () => {
+    const scripture = read('src/flow/ScriptureZone.tsx');
+    expect(scripture).not.toMatch(/textDecoration/);
+    expect(scripture).toMatch(/accessibilityRole="link"[\s\S]{0,400}style=\{\{ color: palette\.accent \}\}/);
+    expect(scripture).toMatch(/onOpenTerm\?\.\(term\.articleId, verse\)/);
   });
 
   it('Make this my reading goes through the validated command, says when, and has cancel, failure and success', () => {
@@ -1374,6 +1416,7 @@ describe('the edition is the only app (interface-audit S17)', () => {
     { gone: 'src/onboarding/screens/DoneScreen.tsx', name: 'DoneScreen', home: 'src/onboarding/OnboardingFlow.tsx', proof: /initialiseReading\(/ },
     { gone: 'src/knot/HistoryModal.tsx', name: 'HistoryModal', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
     { gone: 'src/dev/EditionProof.tsx', name: 'EditionProof', home: 'App.tsx', proof: /<AppRuntime \/>/ },
+    { gone: 'src/flow/WeaveZone.tsx', name: 'WeaveZone', home: 'src/flow/DismissalZone.tsx', proof: /<BookCloth\b/ },
   ];
 
   it('every retired surface is deleted, imported or rendered by no source file, and replaced by a live, tested home', () => {

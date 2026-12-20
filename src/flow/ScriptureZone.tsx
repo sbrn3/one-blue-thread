@@ -105,7 +105,9 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
             key={`${term.articleId}-${index}`}
             accessibilityRole="link"
             accessibilityHint="Opens a Tyndale Bible Dictionary article"
-            style={[styles.term, { textDecorationColor: palette.accent }]}
+            // Told by the light's accent alone (edition-fidelity-complete S02):
+            // Android draws a dotted underline on a nested span as a hard rule.
+            style={{ color: palette.accent }}
             onPress={(event: GestureResponderEvent) => {
               event.stopPropagation();
               onOpenTerm?.(term.articleId, verse);
@@ -232,10 +234,6 @@ const styles = StyleSheet.create({
   },
   words: { flex: 1, fontFamily: tokens.font.scripture },
   anchor: { borderBottomWidth: 1 },
-  term: {
-    textDecorationLine: 'underline',
-    textDecorationStyle: 'dotted',
-  },
   selectionBanner: {
     borderWidth: 1,
     borderRadius: 12,

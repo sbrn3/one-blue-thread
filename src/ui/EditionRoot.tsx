@@ -331,6 +331,7 @@ function EditionShell({
               onOpenSettings={openSettings}
               settingsAttention={settingsAttention}
               draftGuard={draftGuard}
+              onMemory={() => select('memory')}
             />
           </SafeAreaInsetsContext.Provider>
         </View>

@@ -5,6 +5,7 @@ import type { Passage } from '../log/types';
 import { planAdmission, type AdmissionPlan } from '../memory/queue';
 import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
+import { BookCloth } from '../ui/art/Binding';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, RuledRow } from '../ui/controls';
@@ -15,7 +16,14 @@ import { tokens } from '../ui/tokens';
 interface DismissalZoneProps {
   book: string;
   chapter: number;
-  chapterCount: number;
+  /** The logical day the reading was sealed on, for the journal's date line. */
+  day: string;
+  /** The sealed reading's title ("Psalm 23", "Genesis 1–20"): the journal's heading and Read again's detail. */
+  readingLabel: string;
+  /** Weave the closing row in: only for a seal made just now. */
+  animateCloth?: boolean;
+  /** "→ Go to Memory": the Memory tab. */
+  onMemory?: () => void;
   justFinishedBook: string | null;
   /** Unpromoted candidates from the just-finished book (§21) — offered once, at book end. */
   candidates: Passage[];
@@ -30,10 +38,10 @@ interface DismissalZoneProps {
   /** True once the reader tapped Done — hides the prompt. */
   promotionResolved: boolean;
   onFinishPromotion: () => void;
-  /** True whenever the next-book queue is empty (§04) — persists across days until picked, not gated by justFinishedBook. */
+  /** The next-book queue is empty (§04). Offered only at a book's end (justFinishedBook), never mid-book. */
   needsNextBookPick: boolean;
   onPickNextBook: (bookId: string) => void;
-  /** §04 zone 5 — see dismissalReadiness.ts. Only once true may "Now close the app" render. */
+  /** §04 zone 5 — see dismissalReadiness.ts. Only once true does the journal lead on to Memory. */
   terminalReady: boolean;
   /** Today's seal exists, so a headnote can be offered (docs/plans/bibleproject-book-videos). Optional: it never gates terminalReady. */
   canWriteHeadnote: boolean;
@@ -42,8 +50,6 @@ interface DismissalZoneProps {
   onWriteHeadnote: () => void;
   /** The just-finished reading's contents, when it has any headnotes; null shows none (no empty list, no nudge). */
   finishedContents: ContentsRow[] | null;
-  /** The sealed reading's title ("John 3", "Genesis 1–20"), for Read again. */
-  readingLabel: string;
   /** Back to the top of the sealed reading. */
   onReadAgain: () => void;
   /** Learn a passage: the verse sheet on the sealed reading, whose Add to Memory and Later are the S09 picks. */
@@ -56,12 +62,27 @@ interface DismissalZoneProps {
   children?: ReactNode;
 }
 
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The journal's date line, as the mockup's: "Thursday · 17 December". */
+export function journalDate(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return `${WEEKDAYS[date.getUTCDay()]} · ${d} ${MONTHS[m - 1]}`;
+}
+
 function reference(book: string, p: Passage): string {
   const range = p.verse_start === p.verse_end ? `${p.verse_start}` : `${p.verse_start}-${p.verse_end}`;
   return `${chapterBookName(book)} ${p.chapter}:${range}`;
 }
 
-// §04 zone 5 — deliberately terminal. Engagement is not the goal;
+// §04 zone 5 — deliberately terminal. The reading journal (edition-fidelity-
+// complete S02, the mockup's finish): date, the sealed chapter, its cloth,
+// "Reading sealed", three ruled rows and the way on to Memory. The book-end
+// offers (learning what you marked, the next book) appear only on the day a
+// book is finished. Engagement is not the goal;
 // the reading is, and it happens off-screen. Book-end promotion
 // (§21, W5): of everything marked while reading this book, choose
 // exactly one to carry forward into the Leitner schedule. The
@@ -71,7 +92,10 @@ function reference(book: string, p: Passage): string {
 export function DismissalZone({
   book,
   chapter,
-  chapterCount,
+  day,
+  readingLabel,
+  animateCloth = false,
+  onMemory,
   justFinishedBook,
   candidates,
   onPromote,
@@ -87,14 +111,13 @@ export function DismissalZone({
   headnote,
   onWriteHeadnote,
   finishedContents,
-  readingLabel,
   onReadAgain,
   onLearn,
   onContents,
   pendingReading,
   children,
 }: DismissalZoneProps) {
-  const { palette } = useAppearance(); // the reading light (S11b)
+  const { palette, artwork } = useAppearance(); // the reading light (S11b)
   const label = [styles.promoteLabel, { color: palette.muted }];
   const [pending, setPending] = useState<string | null>(null);
   // interface-audit S09: pick any number, then start them. Over the suggested
@@ -131,13 +154,19 @@ export function DismissalZone({
     if (pickedNow.length > 0) setAsking(true);
     else onFinishPromotion();
   };
-  const pct = chapterCount > 0 ? Math.round((chapter / chapterCount) * 100) : 0;
   const bookEndOffer = justFinishedBook !== null && candidates.length > 0 && !promotionResolved;
 
   return (
     <View style={styles.zone}>
       {/* interface-audit S14: completion first, the moment the seal commits. */}
       <View style={styles.completion}>
+        <Text style={[styles.eyebrow, { color: palette.muted }]}>{journalDate(day)}</Text>
+        <Text style={[styles.title, { color: palette.ink }]} accessibilityRole="header">
+          {readingLabel}
+        </Text>
+        <View style={styles.cloth}>
+          {artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
+        </View>
         <Text style={[styles.sealedHeading, { color: palette.ink }]} accessibilityRole="header">
           Reading sealed
         </Text>
@@ -162,11 +191,7 @@ export function DismissalZone({
           )}
           <OverviewLink book={justFinishedBook} lead="And now," />
         </>
-      ) : (
-        <Text style={[styles.progress, { color: palette.muted }]}>
-          {bookName(book)} · {pct}% through
-        </Text>
-      )}
+      ) : null}
 
       {canWriteHeadnote && !headnote && (
         <RuledRow icon="pen" title="Write a headnote" detail="A thought to return to" onPress={onWriteHeadnote} />
@@ -263,17 +288,17 @@ export function DismissalZone({
       ) : null}
 
       <RuledRow icon="read" title="Read again" detail={readingLabel} onPress={onReadAgain} />
-      {!finishedContents && onContents ? (
-        <ActionButton label={`Contents of ${bookName(justFinishedBook ?? book)}`} variant="link" onPress={onContents} style={styles.centerLink} />
+      {justFinishedBook && !finishedContents && onContents ? (
+        <ActionButton label={`Contents of ${bookName(justFinishedBook)}`} variant="link" onPress={onContents} style={styles.centerLink} />
       ) : null}
       {pendingReading ? (
         <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
       ) : null}
 
-      {needsNextBookPick && (
+      {justFinishedBook !== null && needsNextBookPick && (
         <View style={styles.queueBlock}>
-          <Text style={label}>What&apos;s next, after {bookName(book)}?</Text>
-          <BookPicker excludeId={book} selected={pending} onSelect={setPending} />
+          <Text style={label}>What&apos;s next, after {bookName(justFinishedBook)}?</Text>
+          <BookPicker excludeId={justFinishedBook} selected={pending} onSelect={setPending} />
           {pending && (
             <ActionButton
               label={`Queue ${bookName(pending)}`}
@@ -286,7 +311,9 @@ export function DismissalZone({
 
       {children ? <View style={styles.offers}>{children}</View> : null}
 
-      {terminalReady && <Text style={[styles.close, { color: palette.muted }]}>Now close the app.</Text>}
+      {terminalReady && onMemory ? (
+        <ActionButton label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory} style={styles.memoryLink} />
+      ) : null}
     </View>
   );
 }
@@ -300,7 +327,25 @@ const styles = StyleSheet.create({
     paddingVertical: 40,
     gap: 12,
   },
+  // The mockup's .detail: eyebrow, serif title, the cloth, then "Reading sealed".
   completion: { alignSelf: 'stretch', gap: tokens.space[1], marginBottom: tokens.space[2] },
+  eyebrow: {
+    fontFamily: tokens.font.display,
+    fontWeight: '600',
+    fontSize: 11,
+    lineHeight: 16,
+    letterSpacing: 1.3,
+    textTransform: 'uppercase',
+  },
+  title: {
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    fontSize: 34,
+    lineHeight: 40,
+    marginTop: tokens.space[1],
+  },
+  cloth: { alignSelf: 'stretch', alignItems: 'center', marginTop: tokens.space[3], marginBottom: tokens.space[4] },
+  memoryLink: { alignSelf: 'flex-start' },
   sealedHeading: {
     fontFamily: tokens.font.scriptureDisplay,
     fontWeight: '500',
@@ -389,11 +434,5 @@ const styles = StyleSheet.create({
   queueBtn: {
     marginTop: 8,
     alignSelf: 'center',
-  },
-  close: {
-    fontFamily: tokens.font.scripture,
-    fontStyle: 'italic',
-    fontSize: 20,
-    textAlign: 'center',
   },
 });

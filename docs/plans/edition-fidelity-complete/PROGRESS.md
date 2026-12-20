@@ -5,3 +5,4 @@ Ledger for `docs/plans/edition-fidelity-complete/exec.md` (`v0.14.2`).
 Format: `SNN status | files N | focused result | suite result | types result | emulator | commit`
 
 - S01 built | files 5 (Knot, MoreSection, LineIcon, Page +scrollEnabled, ui-contracts) | ui-contracts 102 pass | 1135 pass | tsc green | emulator Day+Night pass (Read/Memory/Library, Reading light subpage; orchestrator added modal StatusBar) | this commit (gap: icons for reminder/length/memory/backup/updates/origin/support picked from glyph set, not mockup; turns used: ~20)
+- S02 built | files 12 (DismissalZone, Flow, ScriptureZone, Binding +BookCloth, EditionRoot, 2 tests, inventory; deleted WeaveZone, Cloth, weaveLayout+test) | ui-contracts/appearancePalette pass | 1124 pass (weaveLayout tests retired) | tsc green | emulator Day+Night pass (tinted terms, journal art on/off, Go to Memory) | this commit (gap: Contents link now book-end only; turns used: ~30)
