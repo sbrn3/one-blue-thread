@@ -1289,7 +1289,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     // S17: worded from what restoreDump does with a format-1 file (test/editionJourney.test.ts):
     // reading, Memory and settings go back, and the reader's own bookmarks and verse notes stay.
     expect(backup).toMatch(/returns your reading, Memory and settings to how they were before the illustrated edition/);
-    expect(backup).toMatch(/Your bookmarks and verse notes are kept\./);
+    expect(backup).toMatch(/Your bookmarks, verse notes and prayer points are kept\./);
     expect(backup).not.toMatch(/Everything since then/);
     // Its confirmation does not claim to overwrite everything.
     expect(backup).toMatch(/handle\.slot === 'pre-edition'\s*\?\s*`\$\{PRE_EDITION_WARNING\} This cannot be undone\.`/);

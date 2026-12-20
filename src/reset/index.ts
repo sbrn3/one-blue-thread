@@ -25,6 +25,7 @@ export const RESET_TABLES = [
   'review_session',
   'bookmarks',
   'passage_notes',
+  'prayer_points',
   'chapter_cache',
   'error_log',
 ] as const;

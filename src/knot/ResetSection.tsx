@@ -183,7 +183,7 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
         <>
           <Text style={[styles.body, t?.body]}>
             This erases everything — your reading history, what you&apos;re remembering, your cue and
-            partner, and any backup passphrase. It cannot be undone. The app restarts at the
+            partner, your prayer points, and any backup passphrase. It cannot be undone. The app restarts at the
             beginning.
           </Text>
 

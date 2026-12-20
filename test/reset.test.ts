@@ -3,6 +3,7 @@ import { BACKUP_TABLES } from '../src/backup/dump';
 import { Log, meta } from '../src/log/log';
 import { migrate, schemaVersion } from '../src/log/schema';
 import { nextReviewCardId } from '../src/memory/importLegacy';
+import { savePoint } from '../src/prayer/store';
 import type { ResetEnv } from '../src/reset/perform';
 import { performReset } from '../src/reset/perform';
 import { RESET_TABLES, resetToFirstRun } from '../src/reset/index';
@@ -110,6 +111,26 @@ describe('resetToFirstRun', () => {
     for (const t of BACKUP_TABLES) expect(RESET_TABLES).toContain(t);
     expect(RESET_TABLES).toContain('chapter_cache');
     expect(RESET_TABLES).toContain('error_log');
+  });
+
+  it('erases prayer points', () => {
+    const db = openTestDb();
+    migrate(db);
+    savePoint(db, { text: "A friend's exam", timing: { kind: 'daily' } }, '2026-12-20', 1);
+    expect(db.all('SELECT * FROM prayer_points')).toHaveLength(1);
+
+    resetToFirstRun(db);
+    expect(db.all('SELECT * FROM prayer_points')).toHaveLength(0);
+  });
+
+  it('names every table the schema has, so a new table cannot survive the unravel', () => {
+    const db = openTestDb();
+    migrate(db);
+    const tables = db
+      .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")
+      .map((r) => r.name);
+    expect(tables.length).toBeGreaterThan(0);
+    for (const t of tables) expect(RESET_TABLES as readonly string[], t).toContain(t);
   });
 });
 
