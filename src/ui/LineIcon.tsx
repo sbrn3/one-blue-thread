@@ -35,6 +35,15 @@ export const LINE_ICONS = {
   info: 'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M12 11v6M12 7v.6',
   calendar: 'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18M8 14h2m4 0h2m-8 3h2',
   range: 'M8 3H4v18h4M16 3h4v18h-4M8 12h8',
+  sliders:
+    'M3 6h7m4 0h7M3 12h12m4 0h2M3 18h3m4 0h11M14 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM19 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM10 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
+  phone: 'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2ZM10 19h4',
+  // The reading lights (the mockup's `lightIcons`, its `sky0`–`sky4`): Auto, Dawn, Day, Dusk, Night.
+  skyAuto: 'M3 12A9 9 0 1 0 21 12 9 9 0 1 0 3 12M12 6v6l4 2',
+  skyDawn: 'M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 8V3m-7 9-3-3m17 3 3-3',
+  skyDay: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.6 1.6M17.4 17.4 19 19M5 19l1.6-1.6M17.4 6.6 19 5',
+  skyDusk: 'M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 2v6M9 5l3 3 3-3M2 12l2 1m18-1-2 1',
+  skyNight: 'M21 14A9 9 0 0 1 10 3a9.4 9.4 0 1 0 11 11ZM18 2v6m-3-3h6',
 } as const;
 
 export type LineIconName = keyof typeof LINE_ICONS;

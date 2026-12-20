@@ -125,12 +125,14 @@ interface PageProps {
   /** False for a body that lays itself out, such as a review card. */
   scroll?: boolean;
   scrollRef?: Ref<ScrollView>;
+  /** False while a press-and-hold in the body needs the touch (Settings' reset hold). */
+  scrollEnabled?: boolean;
   /** The body's own padding; the column width and gutter are the Page's. */
   contentStyle?: StyleProp<ViewStyle>;
 }
 
 /** A full page: the one owner of safe-area insets for whatever it holds. */
-export function Page({ children, header, footer, tone = 'paper', scroll = true, scrollRef, contentStyle }: PageProps) {
+export function Page({ children, header, footer, tone = 'paper', scroll = true, scrollRef, scrollEnabled, contentStyle }: PageProps) {
   const insets = useSafeAreaInsets();
   const palette = useReaderPalette();
   const { reviewGround } = useAppearance();
@@ -151,6 +153,7 @@ export function Page({ children, header, footer, tone = 'paper', scroll = true, 
           style={styles.fill}
           contentContainerStyle={[styles.scrollContent, footer ? null : { paddingBottom: insets.bottom }]}
           keyboardShouldPersistTaps="handled"
+          scrollEnabled={scrollEnabled}
         >
           {body}
         </ScrollView>

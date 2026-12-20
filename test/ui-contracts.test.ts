@@ -1124,9 +1124,8 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(more()).toMatch(/onDirty/);
   });
 
-  it("the Knot's cloth is the finished book's on a finishing day, and Settings opens from each tab header (edition-fidelity F7)", () => {
+  it('Settings opens from each tab header (edition-fidelity F7)', () => {
     const k = knot();
-    expect(k).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? undefined\)/);
     expect(k).not.toMatch(/styles\.button\b/);
     const root = read('src/ui/EditionRoot.tsx');
     for (const tag of ['<Flow', '<MemoryTab', '<Library']) {
@@ -1134,6 +1133,32 @@ describe('Settings and private actions (interface-audit S15)', () => {
       expect(start, tag).toBeGreaterThan(-1);
       expect(root.slice(start, root.indexOf('/>', start)), tag).toContain('onOpenSettings={openSettings}');
     }
+  });
+
+  it('Settings is a full-screen page with Back and leading row icons, not a sheet (edition-fidelity-complete S01)', () => {
+    const k = knot();
+    const m = more();
+    // A <Page> inside the one modal, which owns the insets and follows the reading light.
+    expect(k).toMatch(/<Page[\s>]/);
+    expect(k.indexOf('<Page')).toBeGreaterThan(k.indexOf('<GestureHandlerRootView'));
+    expect(k).toMatch(/accessibilityViewIsModal/);
+    expect(k).toMatch(/scrollEnabled=\{scrollEnabled\}/);
+    // The sheet, its selvedge, heading weft, mini cloth and mono Close are retired.
+    expect(k).not.toMatch(/Selvedge|HeadingWeft|WeaveZone|deriveBolt|maxHeight|borderTopLeftRadius|scrim/);
+    expect(k).not.toMatch(/label="Close"|>Close</);
+    expect(k).not.toMatch(/useSafeAreaInsets/);
+    // One Back: it closes Settings from the index and returns to the index from a page.
+    expect(k.match(/<PageHeader[\s>]/g)).toHaveLength(1);
+    expect(k).toMatch(/onBack=\{back\}/);
+    expect(k).toMatch(/backLabel=\{settings\.page \? 'Back' : 'Close settings'\}/);
+    // Every index row leads with a line icon, the reading light's following the light.
+    expect(m).toMatch(/icon="sliders"/);
+    expect(m).toMatch(/icon=\{LIGHT_ICON\[light\]\}/);
+    const iconTable = m.slice(m.indexOf('SETTINGS_ICON: Record<SettingsPage, LineIconName> = {'), m.indexOf('};', m.indexOf('SETTINGS_ICON:')));
+    for (const page of SETTINGS_PAGES) expect(iconTable, page).toMatch(new RegExp(`\\b${page}: '\\w+'`));
+    expect(m).toMatch(/SETTINGS_ICON\[page\]/);
+    const icons = read('src/ui/LineIcon.tsx');
+    for (const name of ['sliders', 'skyAuto', 'skyDawn', 'skyDay', 'skyDusk', 'skyNight']) expect(icons, name).toContain(`${name}:`);
   });
 
   it('a restore locks every route behind a clean reload; cancel, a bad file or a wrong passphrase leave live state', () => {

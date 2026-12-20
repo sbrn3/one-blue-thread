@@ -11,15 +11,17 @@ import type { Services } from '../services';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import type { SettingsPage } from '../state/navigation';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
+import { LineIcon, type LineIconName } from '../ui/LineIcon';
 import { focusOn } from '../ui/Page';
 import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
 import { formatReminderHour } from '../reminder';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
-import { tokens } from '../ui/tokens';
+import { tokens, type LightChoice } from '../ui/tokens';
 
 const readerTone = byPalette((p) => ({
   groupLabel: { color: p.muted },
-  dot: { backgroundColor: p.mark },
+  dot: { backgroundColor: p.mark, borderColor: p.paper },
+  rowIcon: p.accent,
   subhead: { color: p.ink },
   body: { color: p.muted },
   error: { color: p.mark },
@@ -52,6 +54,34 @@ export const SETTINGS_TITLE: Record<SettingsPage, string> = {
   support: 'Support',
 };
 
+/**
+ * Each row's leading line icon (edition-fidelity-complete S01), from the mockup's
+ * `preferences` rows where it has one (appearance `sliders`, light `sky`,
+ * translation `read`, sources `info`, reset `reset`) and the nearest glyph of
+ * its set for the rest.
+ */
+export const SETTINGS_ICON: Record<SettingsPage, LineIconName> = {
+  reminder: 'time',
+  translation: 'read',
+  length: 'range',
+  memory: 'memory',
+  backup: 'save',
+  reset: 'reset',
+  updates: 'calendar',
+  sources: 'info',
+  origin: 'library',
+  support: 'phone',
+};
+
+/** The Reading light row's icon follows the light, as the mockup's `'sky' + light()`. */
+export const LIGHT_ICON: Record<LightChoice, LineIconName> = {
+  auto: 'skyAuto',
+  dawn: 'skyDawn',
+  day: 'skyDay',
+  dusk: 'skyDusk',
+  night: 'skyNight',
+};
+
 interface SettingsIndexProps {
   services: Services;
   db: SqlDb;
@@ -62,6 +92,7 @@ interface SettingsIndexProps {
   /** The reader's appearance sheets (src/ui/Appearance.tsx), opened once the gear has closed. */
   onAppearance: () => void;
   onLight: () => void;
+  light: LightChoice;
   lightLabel: string;
 }
 
@@ -72,7 +103,7 @@ interface SettingsIndexProps {
  * backup state never does (the owner does not treat backup as a priority).
  * History, memory and study live in their own destinations, not here.
  */
-export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, lightLabel }: SettingsIndexProps) {
+export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, light, lightLabel }: SettingsIndexProps) {
   const rows = useRef<Partial<Record<SettingsPage, View | null>>>({});
   useEffect(() => {
     if (!focus?.startsWith('settings:')) return;
@@ -91,8 +122,8 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
   return (
     <>
       <Group label="Reading">
-        <RuledRow title="Reading appearance" detail="Text size, artwork and motion" onPress={onAppearance} />
-        <RuledRow title="Reading light" detail={lightLabel} onPress={onLight} />
+        <RuledRow title="Reading appearance" detail="Text size, artwork and motion" icon="sliders" onPress={onAppearance} />
+        <RuledRow title="Reading light" detail={lightLabel} icon={LIGHT_ICON[light]} onPress={onLight} />
         <Row page="translation" detail={translationName(services.translation.current())} go={go} rowRef={row('translation')} />
         <Row
           page="length"
@@ -160,7 +191,17 @@ function Row({
       title={SETTINGS_TITLE[page]}
       detail={detail}
       tone={tone}
-      icon={rest.attention ? <View style={[styles.dot, t?.dot]} accessibilityElementsHidden importantForAccessibility="no" /> : undefined}
+      icon={
+        rest.attention ? (
+          // The row's own icon, with a restrained dot on its corner.
+          <View style={styles.iconWithDot} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <LineIcon name={SETTINGS_ICON[page]} size={21} color={t?.rowIcon ?? tokens.color.thread} />
+            <View style={[styles.dot, t?.dot]} />
+          </View>
+        ) : (
+          SETTINGS_ICON[page]
+        )
+      }
       onPress={() => go(page)}
     />
   );
@@ -334,10 +375,16 @@ const styles = StyleSheet.create({
     color: tokens.color.ink40,
     marginBottom: 4,
   },
+  iconWithDot: { width: 21, height: 21 },
   dot: {
+    position: 'absolute',
+    top: -2,
+    right: -3,
     width: 9,
     height: 9,
     borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: tokens.color.paper,
     backgroundColor: tokens.color.madder,
   },
   stack: { gap: tokens.space[3] },

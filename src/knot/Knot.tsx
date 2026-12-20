@@ -1,51 +1,32 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  findNodeHandle,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import Svg, { Line, Path } from 'react-native-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WeaveZone } from '../flow/WeaveZone';
-import { deriveBolt, finishedBookWindow } from '../flow/bolt';
-import { bundledChapterCount } from '../text';
 import { getSupportSummary, hasSupportAttention } from '../support/diagnostics';
 import type { Services } from '../services';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { closedSettings, reduceSettings, type SettingsPage } from '../state/navigation';
 import { useAppearance } from '../ui/Appearance';
-import { ActionBar, focusOn, PageHeader } from '../ui/Page';
+import { ActionBar, focusOn, Page, PageHeader } from '../ui/Page';
 import { ActionButton } from '../ui/controls';
-import { fellLinePath, fellLinePoints } from '../ui/fellLine';
-import { easing, useMotion } from '../ui/motion';
+import { useMotion } from '../ui/motion';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens, type LightChoice } from '../ui/tokens';
 
 const readerTone = byPalette((p) => ({
   devRow: { borderTopColor: p.rule },
-  sheet: { backgroundColor: p.paper },
-  close: { color: p.muted },
   pausedBanner: { backgroundColor: p.soft },
   pausedText: { color: p.muted },
   resumeLabel: { color: p.accent },
-  icon: p.ink,
-  warp: p.rule,
-  accent: p.accent,
 }));
 import { SETTINGS_TITLE, SettingsIndex, SettingsPageBody } from './MoreSection';
 
 interface KnotProps {
   services: Services;
-  /** The logical day (4 AM boundary), from the host: it moves on at a live day change. */
+  /**
+   * The logical day (4 AM boundary), from the host: it moves on at a live day change.
+   * Settings no longer draws the day's cloth (edition-fidelity-complete S01), so it is unread here.
+   */
   day: string;
   /** The reader switched translation — App.tsx rebuilds services so it takes effect. */
   onTranslationChanged: () => void;
@@ -60,20 +41,19 @@ interface KnotProps {
 const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
 
 /**
- * §04 — the gear: Settings, reachable from Read. interface-audit S15 flattened
- * it: one modal holding a short grouped index (src/knot/MoreSection.tsx) and
+ * §04 — the gear: Settings, reachable from every tab header. interface-audit S15 flattened
+ * it: one full-screen modal page (edition-fidelity-complete S01) holding a short grouped index (src/knot/MoreSection.tsx) and
  * one page at a time with Back (src/state/navigation.ts reduceSettings). The
- * sheet looks and orders itself the same every time: nothing is promoted or
+ * page looks and orders itself the same every time: nothing is promoted or
  * opened for the reader; only Support carries attention and lights the gear's
  * dot. Backup state never does. History, memory and study have their own
  * destinations. A dirty page asks before Back or Close loses it, inside this
  * same modal. Appearance hands off to the reader's own sheets once this closes.
  */
-export function Knot({ services, day: today, onTranslationChanged, onRestored, request, onAttentionChange }: KnotProps) {
+export function Knot({ services, onTranslationChanged, onRestored, request, onAttentionChange }: KnotProps) {
   const t = readerTone(useReaderPalette());
   const { db, log } = services;
   const { reduced } = useMotion();
-  const insets = useSafeAreaInsets();
   const appearance = useAppearance();
 
   const [settings, dispatch] = useReducer(reduceSettings, closedSettings);
@@ -87,13 +67,12 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
     return services.reminder.subscribe((state) => setPaused(state.paused));
   }, [services.reminder]);
 
-  // The unravel hold (the reset page) needs the sheet's own ScrollView to get
+  // The unravel hold (the reset page) needs the page's own ScrollView to get
   // out of the way for its duration, exactly like the seal's hold needs
   // Flow's — see SealZone.tsx's onScrollLock. Without this the ScrollView's
   // native responder can steal the touch mid-hold on a real device.
   const [scrollEnabled, setScrollEnabled] = useState(true);
 
-  const closeRef = useRef<View>(null);
   const titleRef = useRef<Text>(null);
 
   // Support attention probe — reported up to the tab header gear icons.
@@ -104,13 +83,6 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
     onAttentionChange?.(hasSupportAttention(db));
   }, [db, onAttentionChange]);
   useEffect(refreshOpenerAttention, [refreshOpenerAttention]);
-
-  // Same derivation the flow uses, on an unsealed day too. On a finishing day
-  // the cloth is the finished book's (S14), never an empty one for the next.
-  const bolt = useMemo(
-    () => (open ? deriveBolt(db, log, today, finishedBookWindow(db, today) ?? undefined) : { book: '', sealed: [] }),
-    [open, db, log, today],
-  );
 
   // Re-read on every open — a Support-worthy error may have happened since.
   const supportSummary = useMemo(() => (open ? getSupportSummary(db) : null), [open, db]);
@@ -171,272 +143,120 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
     if (open && settings.page && settings.focus === 'heading') focusOn(titleRef);
   }, [open, settings.page, settings.focus]);
 
-  const focusCloseControl = useCallback(() => {
-    const handle = findNodeHandle(closeRef.current);
-    if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
-  }, []);
+  // On show, focus goes to the page title (the Back control sits just before it).
+  const focusTitle = useCallback(() => focusOn(titleRef), []);
 
   const handleResume = () => {
     services.reminder.setPaused(false);
   };
 
-  const closeButton = (
-    <Pressable ref={closeRef} style={styles.closeRow} onPress={close} accessibilityRole="button" accessibilityLabel="Close">
-      <Text style={[styles.close, t?.close]}>Close</Text>
-    </Pressable>
-  );
-
   return (
-    <Modal
-      visible={open}
-        animationType={reduced ? 'none' : 'slide'}
-        transparent
-        onRequestClose={back}
-        onShow={focusCloseControl}
-      >
-        <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          {/* An Android <Modal> is a separate native window, so the app's root
-              GestureHandlerRootView does not reach it: without its own here,
-              ResetSection's long-press never fires. */}
-          <GestureHandlerRootView style={styles.gestureRoot}>
-            <View
-              style={[styles.sheet, t?.sheet, settings.page ? styles.sheetPage : null, { paddingBottom: insets.bottom }]}
-              accessibilityViewIsModal
-            >
-              <Selvedge />
-              {settings.page ? (
-                <PageHeader title={SETTINGS_TITLE[settings.page]} onBack={back} titleRef={titleRef} right={closeButton} />
-              ) : (
-                <PageHeader title="Settings" titleRef={titleRef} right={closeButton} />
-              )}
-              <ScrollView
-                contentContainerStyle={styles.sheetContent}
-                keyboardShouldPersistTaps="handled"
-                scrollEnabled={scrollEnabled}
-              >
-                {settings.page ? (
-                  <SettingsPageBody
-                    page={settings.page}
-                    services={services}
-                    db={db}
-                    log={log}
-                    supportSummary={supportSummary}
-                    onTranslationChanged={translationChanged}
-                    onScrollLock={(locked) => setScrollEnabled(!locked)}
-                    onDirty={setDirty}
-                    onRestored={onRestored}
-                  />
-                ) : (
-                  <>
-                    {paused && (
-                      <View style={[styles.pausedBanner, t?.pausedBanner]}>
-                        <Text style={[styles.pausedText, t?.pausedText]}>Notifications are paused.</Text>
-                        <Pressable onPress={handleResume} style={styles.resume} accessibilityRole="button">
-                          <Text style={[styles.resumeLabel, t?.resumeLabel]}>Resume</Text>
-                        </Pressable>
-                      </View>
-                    )}
-
-                    <WeaveZone
-                      book={bolt.book}
-                      chapterCount={bundledChapterCount(bolt.book)}
-                      sealed={bolt.sealed}
-                      compact
-                      insetX={KNOT_PAD_X * 2}
-                    />
-                    <HeadingWeft index={0} />
-
-                    <SettingsIndex
-                      services={services}
-                      db={db}
-                      supportSummary={supportSummary}
-                      focus={settings.focus}
-                      go={go}
-                      onAppearance={toAppearance}
-                      onLight={toLight}
-                      lightLabel={LIGHT_LABEL[appearance.light]}
-                    />
-
-                    {/* Dev builds only: re-watch the seal's hold, animation and art
-                        without sealing anything (src/state/sealRehearsal.ts). */}
-                    {__DEV__ && (
-                      <View style={[styles.devRow, t?.devRow]}>
-                        <ActionButton
-                          label={rehearsalPhase === 'off' ? 'Replay the seal (dev)' : 'Stop replaying the seal (dev)'}
-                          variant="quiet"
-                          accessibilityHint="Shows today's seal unsealed so the hold can be watched again. Nothing is saved."
-                          onPress={() => {
-                            if (rehearsalPhase === 'off') {
-                              useSealRehearsal.getState().start();
-                              close();
-                            } else {
-                              useSealRehearsal.getState().stop();
-                            }
-                          }}
-                        />
-                      </View>
-                    )}
-                  </>
-                )}
-              </ScrollView>
-
-              {/* A dirty page asks here, in this same modal: never a second one. */}
-              {settings.confirm ? (
+    <Modal visible={open} animationType={reduced ? 'none' : 'slide'} transparent onRequestClose={back} onShow={focusTitle}>
+      {/* An Android <Modal> is a separate native window, so the app's root
+          GestureHandlerRootView does not reach it: without its own here,
+          ResetSection's long-press never fires. */}
+      <GestureHandlerRootView style={styles.fill}>
+        {/* The modal is its own Android window: set its status-bar icons to read on the page's ground. */}
+        <StatusBar style={appearance.resolved === 'night' ? 'light' : 'dark'} />
+        {/* edition-fidelity-complete S01: a full-screen page (mockup `preferences`),
+            not a sheet. The Page owns the safe-area insets and follows the reading light. */}
+        <View style={styles.fill} accessibilityViewIsModal>
+          <Page
+            scrollEnabled={scrollEnabled}
+            contentStyle={styles.content}
+            header={
+              <PageHeader
+                title={settings.page ? SETTINGS_TITLE[settings.page] : 'Settings'}
+                onBack={back}
+                backLabel={settings.page ? 'Back' : 'Close settings'}
+                titleRef={titleRef}
+              />
+            }
+            footer={
+              // A dirty page asks here, in this same modal: never a second one.
+              settings.confirm ? (
                 <ActionBar note="Discard your changes on this page?">
                   <ActionButton label="Keep editing" variant="secondary" onPress={() => dispatch({ type: 'stay' })} />
                   <ActionButton label="Discard" onPress={() => dispatch({ type: 'discard' })} />
                 </ActionBar>
-              ) : null}
-            </View>
-          </GestureHandlerRootView>
-        </KeyboardAvoidingView>
-      </Modal>
+              ) : undefined
+            }
+          >
+            {settings.page ? (
+              <SettingsPageBody
+                page={settings.page}
+                services={services}
+                db={db}
+                log={log}
+                supportSummary={supportSummary}
+                onTranslationChanged={translationChanged}
+                onScrollLock={(locked) => setScrollEnabled(!locked)}
+                onDirty={setDirty}
+                onRestored={onRestored}
+              />
+            ) : (
+              <>
+                {paused && (
+                  <View style={[styles.pausedBanner, t?.pausedBanner]}>
+                    <Text style={[styles.pausedText, t?.pausedText]}>Notifications are paused.</Text>
+                    <Pressable onPress={handleResume} style={styles.resume} accessibilityRole="button">
+                      <Text style={[styles.resumeLabel, t?.resumeLabel]}>Resume</Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                <SettingsIndex
+                  services={services}
+                  db={db}
+                  supportSummary={supportSummary}
+                  focus={settings.focus}
+                  go={go}
+                  onAppearance={toAppearance}
+                  onLight={toLight}
+                  light={appearance.light}
+                  lightLabel={LIGHT_LABEL[appearance.light]}
+                />
+
+                {/* Dev builds only: re-watch the seal's hold, animation and art
+                    without sealing anything (src/state/sealRehearsal.ts). */}
+                {__DEV__ && (
+                  <View style={[styles.devRow, t?.devRow]}>
+                    <ActionButton
+                      label={rehearsalPhase === 'off' ? 'Replay the seal (dev)' : 'Stop replaying the seal (dev)'}
+                      variant="quiet"
+                      accessibilityHint="Shows today's seal unsealed so the hold can be watched again. Nothing is saved."
+                      onPress={() => {
+                        if (rehearsalPhase === 'off') {
+                          useSealRehearsal.getState().start();
+                          close();
+                        } else {
+                          useSealRehearsal.getState().stop();
+                        }
+                      }}
+                    />
+                  </View>
+                )}
+              </>
+            )}
+          </Page>
+        </View>
+      </GestureHandlerRootView>
+    </Modal>
   );
 }
 
-const KNOT_PAD_X = 24;
-
-// S09 (docs/plans/reading-screen-and-motion): the knot comes off the beam.
-// The sheet's top edge is a selvedge (warp ticks over one dyed thread), and as
-// it opens a light weft draws under each everyday-tier row, 45 ms apart. The
-// rows themselves never fade. Reduce motion: drawn still.
-const SELVEDGE_H = 12;
-const SELVEDGE_TICK = 8;
-const HEADING_WEFT_H = 6;
-const HEADING_WEFT_STAGGER_MS = 45;
-// fellLine stops 16 px short of the width it is given.
-const FELL_END_INSET = 16;
-
-function Selvedge() {
-  const t = readerTone(useReaderPalette());
-  const [width, setWidth] = useState(0);
-  const ticks = Math.max(0, Math.floor(width / SELVEDGE_TICK));
-  return (
-    <View
-      style={styles.selvedge}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-    >
-      {width > 0 && (
-        <Svg width={width} height={SELVEDGE_H}>
-          {Array.from({ length: ticks }, (_, i) => (
-            <Line
-              key={i}
-              x1={i * SELVEDGE_TICK + SELVEDGE_TICK / 2}
-              y1={0}
-              x2={i * SELVEDGE_TICK + SELVEDGE_TICK / 2}
-              y2={SELVEDGE_H - 4}
-              stroke={t?.warp ?? tokens.color.warp}
-              strokeWidth={1}
-              strokeOpacity={0.55}
-            />
-          ))}
-          <Line x1={0} y1={SELVEDGE_H - 2.5} x2={width} y2={SELVEDGE_H - 2.5} stroke={t?.accent ?? tokens.color.thread} strokeWidth={3} />
-        </Svg>
-      )}
-    </View>
-  );
-}
-
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-function HeadingWeft({ index }: { index: number }) {
-  const t = readerTone(useReaderPalette());
-  const { reduced, ms } = useMotion();
-  const [width, setWidth] = useState(0);
-  const d = useMemo(() => fellLinePath(width + FELL_END_INSET, 0, 0.9, HEADING_WEFT_H / 2), [width]);
-  const length = useMemo(() => {
-    const pts = fellLinePoints(width + FELL_END_INSET, 0, 0.9, HEADING_WEFT_H / 2);
-    let len = 0;
-    for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-    return Math.ceil(len) + 1;
-  }, [width]);
-  const drawn = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => {
-    if (width <= 0 || reduced) return;
-    drawn.value = withDelay(
-      index * HEADING_WEFT_STAGGER_MS,
-      withTiming(1, { duration: ms('stitchMs'), easing: easing('outCubic') }),
-    );
-    // Once per open: the sheet's contents mount each time it opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width > 0]);
-  const props = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - drawn.value) }));
-  return (
-    <View
-      style={styles.headingWeft}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-    >
-      {width > 0 && (
-        <Svg width={width} height={HEADING_WEFT_H}>
-          <AnimatedPath
-            d={d}
-            stroke={t?.accent ?? tokens.color.thread}
-            strokeWidth={1.5}
-            strokeOpacity={0.5}
-            strokeLinecap="round"
-            fill="none"
-            strokeDasharray={length}
-            animatedProps={props}
-          />
-        </Svg>
-      )}
-    </View>
-  );
-}
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  content: {
+    paddingBottom: 40,
+    gap: 4,
+  },
   devRow: {
     borderTopWidth: 1,
     borderTopColor: tokens.color.ink15,
     paddingTop: 12,
     marginTop: 12,
     alignItems: 'flex-start',
-  },
-  gestureRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: tokens.color.scrim,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: tokens.color.paper,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '85%',
-    paddingTop: 12,
-  },
-  // A page keeps one height while its content changes, so the sheet never jumps.
-  sheetPage: { height: '85%' },
-  selvedge: {
-    height: SELVEDGE_H,
-    marginHorizontal: 20, // clear of the sheet's rounded corners
-  },
-  headingWeft: {
-    height: HEADING_WEFT_H,
-    marginVertical: 2,
-  },
-  sheetContent: {
-    paddingHorizontal: KNOT_PAD_X,
-    paddingBottom: 40,
-    gap: 4,
-  },
-  closeRow: {
-    minHeight: tokens.control.minTarget,
-    minWidth: tokens.control.minTarget,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-  },
-  close: {
-    fontFamily: tokens.font.mono,
-    fontSize: 13,
-    color: tokens.color.ink40,
   },
   pausedBanner: {
     flexDirection: 'row',
@@ -446,7 +266,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 4,
     paddingHorizontal: 16,
-    marginBottom: 12,
+    marginTop: tokens.space[2],
+    marginBottom: 4,
   },
   pausedText: {
     fontFamily: tokens.font.mono,
