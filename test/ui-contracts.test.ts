@@ -1203,6 +1203,42 @@ describe('Settings and private actions (interface-audit S15)', () => {
     for (const name of ['sliders', 'skyAuto', 'skyDawn', 'skyDay', 'skyDusk', 'skyNight']) expect(icons, name).toContain(`${name}:`);
   });
 
+  it('Memory subpages match js/cards.js: Back headers, underlined tabs, study slips and icon action rows (edition-fidelity-complete S03)', () => {
+    const m = read('src/knot/MemoryModal.tsx');
+    // Every subpage uses the shared PageHeader's `<` Back; the mono "‹ Memory" text buttons are gone.
+    expect(m).toMatch(/<PageHeader title=\{title\} onBack=\{onBack\} backLabel=\{backLabel\} titleRef=\{headingRef\}/);
+    expect(m).not.toMatch(/‹ (Memory|Browse|Later|Card)/);
+    expect(m).toMatch(/header\(\s*'Browse cards',/);
+    expect(m).toMatch(/header\('Saved for later',/);
+    expect(m).toMatch(/'Card details'/);
+    expect(m).toMatch(/header\('Preview', back, 'Back to the card'\)/);
+    // Browse: the + header action and Library's underlined tab bar, never boxed chips.
+    expect(m).not.toMatch(/ChoiceChip/);
+    expect(m).toMatch(/accessibilityRole="tab"\s/);
+    expect(m).toMatch(/styles\.underline, selected && \[styles\.underlineSelected/);
+    expect(m).toMatch(/<IconButton accessibilityLabel="Add a passage" onPress=\{\(\) => go\(\{ kind: 'picker', mode: 'add' \}\)\}/);
+    // Study slips: a serif reference, its state, and a trailing flow arrow.
+    expect(m).toMatch(/styles\.slipRef[\s\S]*styles\.slipState[\s\S]*<FlowArrow/);
+    expect(m).toMatch(/slipRef: \{\s*fontFamily: tokens\.font\.scriptureDisplay/);
+    // Card details: the pen edit icon, serif reference, quotation, credit, recall mode, then icon rows.
+    expect(m).toMatch(/<IconButton accessibilityLabel="Edit card"[\s\S]*name="pen"/);
+    expect(m).toMatch(/'Recite from reference' : 'Fill in the gaps'/);
+    for (const row of ['icon="read"', 'icon="pen" title="Edit card"', 'icon="pause" title="Pause card"', 'icon="play" title="Resume card"', 'icon="time" title="Unbury now"', 'icon="reset" title="Start over"', 'icon="calendar" title="Review early"']) {
+      expect(m, row).toContain(row);
+    }
+    expect(m).toMatch(/icon="trash"\s+tone="danger"/);
+    // Every card action still goes through its store or confirmation.
+    expect(m).toMatch(/onPress=\{\(\) => setConfirm\('delete'\)\}/);
+    expect(m).toMatch(/onPress=\{\(\) => setConfirm\('reset'\)\}/);
+    expect(m).toMatch(/cardAction\('pause'\)[\s\S]*cardAction\('unbury'\)/);
+    expect(m).toMatch(/memory\.remove\(current\.id\)/);
+    expect(m).not.toMatch(/<ActionButton label="(Preview|Edit verses|Pause card|Resume card|Unbury now|Start over|Review early)" variant="secondary"/);
+    // The hero rosette sits upper right, small enough to end above the counts and the cream button.
+    expect(m).toMatch(/const HERO_ROSETTE = (\d+);/);
+    expect(Number(m.match(/const HERO_ROSETTE = (\d+);/)![1])).toBeLessThanOrEqual(112);
+    expect(m).toMatch(/heroRosette: \{\s*position: 'absolute',\s*right: -?\d+,\s*top: \d+,/);
+  });
+
   it('a restore locks every route behind a clean reload; cancel, a bad file or a wrong passphrase leave live state', () => {
     const backup = read('src/knot/BackupSection.tsx');
     expect(backup).not.toMatch(/Close and reopen/);
