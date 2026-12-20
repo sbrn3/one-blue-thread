@@ -232,7 +232,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How a day's reading works after this change</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built: matches v0.14.0</span>
 <p class="lead">The question it answers: <strong>what do I read today, and will I be nudged if I forget?</strong> After this change, both depend only on settings you chose: your book, your sitting length and your reminder hour.</p>
 
 <div class="who-legend">
@@ -328,23 +328,23 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'Approved 20 Dec and handed to the orchestrator. It builds after v0.13.2, slice by slice.';
+const NOW = 'S00–S08 and C4 audit done; running S09 reminder device checklist before PR merge and v0.14.0 tag.';
 const GROUPS = [
   { title: 'Your reading, your settings', goal: 'You set the length and the reminder; nothing shrinks or shifts on its own.', steps: [
-    { no: '0', name: 'Branch and plan', state: 'planned', does: 'Starts from v0.13.2 and commits the plan.', get: 'Nothing visible yet.' },
-    { no: '1', name: 'Sitting length', state: 'planned', does: 'Four sizes in Settings → Reading; your place is stored as a verse.', get: 'Long chapters sized your way, changed any time, never skipping a verse.' },
-    { no: '3', name: 'Reminder at your hour', state: 'planned', does: 'A Reminder page replaces the routine page and adaptive timing.', get: 'One reminder at your hour, only if you haven\'t read.' },
+    { no: '0', name: 'Branch and plan', state: 'done', does: 'Starts from v0.13.2 and commits the plan.', get: 'Nothing visible yet.' },
+    { no: '1', name: 'Sitting length', state: 'done', does: 'Four sizes in Settings → Reading; your place is stored as a verse.', get: 'Long chapters sized your way, changed any time, never skipping a verse.' },
+    { no: '3', name: 'Reminder at your hour', state: 'done', does: 'A Reminder page replaces the routine page and adaptive timing.', get: 'One reminder at your hour, only if you haven\'t read.' },
   ]},
   { title: 'Only what the mockup has', goal: 'Every screen and setting the design never had is removed.', steps: [
-    { no: '2', name: 'Nothing before the reading', state: 'planned', does: 'Removes "Before you read", the probe and lapse coaching.', get: 'Open the app and read.' },
-    { no: '4', name: 'Arrival without the cue', state: 'planned', does: 'Drops the cue line; adds one quiet link after a missed day.', get: 'A cleaner arrival, and an easy way back.' },
-    { no: '5', name: 'A sitting ends with the weave', state: 'planned', does: 'Removes check-ins, the year review and reports.', get: 'Stopping is simple.' },
-    { no: '6', name: 'Same seal and counts for all', state: 'planned', does: 'Hold to seal (tap for TalkBack); counts always shown.', get: 'No hidden variations.' },
-    { no: '7', name: 'Settings as designed', state: 'planned', does: 'Removes Routine, Sealing, Partner and Adaptive.', get: 'Reading, Your data, About.' },
-    { no: '8', name: 'The lab is gone', state: 'planned', does: 'Deletes the experiment, partner and cue code.', get: 'A simpler app to keep working on.' },
+    { no: '2', name: 'Nothing before the reading', state: 'done', does: 'Removes "Before you read", the probe and lapse coaching.', get: 'Open the app and read.' },
+    { no: '4', name: 'Arrival without the cue', state: 'done', does: 'Drops the cue line; adds one quiet link after a missed day.', get: 'A cleaner arrival, and an easy way back.' },
+    { no: '5', name: 'A sitting ends with the weave', state: 'done', does: 'Removes check-ins, the year review and reports.', get: 'Stopping is simple.' },
+    { no: '6', name: 'Same seal and counts for all', state: 'done', does: 'Hold to seal (tap for TalkBack); counts always shown.', get: 'No hidden variations.' },
+    { no: '7', name: 'Settings as designed', state: 'done', does: 'Removes Routine, Sealing, Partner and Adaptive.', get: 'Reading, Your data, About.' },
+    { no: '8', name: 'The lab is gone', state: 'done', does: 'Deletes the experiment, partner and cue code.', get: 'A simpler app to keep working on.' },
   ]},
   { title: 'Ship it', goal: 'Checked on the emulator and reviewed, then released.', steps: [
-    { no: '9', name: 'Verify and release', state: 'planned', does: 'Device checks, final review, docs, What\'s new.', get: 'v0.14.0.' },
+    { no: '9', name: 'Verify and release', state: 'active', does: 'Device checks, final review, docs, What\'s new.', get: 'v0.14.0.' },
   ]},
 ];
 

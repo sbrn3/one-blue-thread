@@ -15,6 +15,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.0',
+    lines: [
+      'Choose your sitting length in Settings → Reading: short, standard, long or the whole chapter.',
+      "Your reminder is now a time you set, and it fires only if you haven't read.",
+      'The research experiments, check-ins and the next-day probe are gone.',
+    ],
+  },
+  {
     id: 'v0.13.2',
     lines: [
       'Titles, buttons and labels now use the illustrated edition’s own fonts and shapes.',

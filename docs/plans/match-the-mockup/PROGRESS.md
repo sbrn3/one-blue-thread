@@ -15,3 +15,4 @@ S06 done | files 8 | focused 105/106 (1 todo) | suite 1295 passed, 1 todo | type
 S07 done | files 14 | focused 201/202 (1 todo) | suite 1288 passed, 1 todo | types clean | gap no device run | turns used: 11 (approx)
 
 S08 done | files 66 | focused 225/226 (1 todo) | suite 1099 passed, 1 todo | types clean | gap 2 Math.random comment lines in src/ui/{loom,art/geometry}.ts (0 code uses); no device run | turns used: 19 (approx)
+C4-audit done | 0 HIGH, 3 MEDIUM fixed (non-prompting permissionStatus in Notifier.runSync; Knot paused banner via ReminderService; ReminderSection checks permissionStatus on mount + reads reminder.hour() after await) | 5 LOW noted (comments/ordering/key label) | turns used: research subagent + inline

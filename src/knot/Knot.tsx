@@ -19,7 +19,6 @@ import { WeaveZone } from '../flow/WeaveZone';
 import { deriveBolt, finishedBookWindow } from '../flow/bolt';
 import { bundledChapterCount } from '../text';
 import { getSupportSummary, hasSupportAttention } from '../support/diagnostics';
-import { meta } from '../log/log';
 import type { Services } from '../services';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { closedSettings, reduceSettings, type SettingsPage } from '../state/navigation';
@@ -67,7 +66,11 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
   settingsRef.current = settings;
   const open = settings.open;
   const rehearsalPhase = useSealRehearsal((st) => st.phase);
-  const [paused, setPaused] = useState(() => meta.get(db, 'paused') === '1');
+  const [paused, setPaused] = useState(() => services.reminder.paused());
+  useEffect(() => {
+    setPaused(services.reminder.paused());
+    return services.reminder.subscribe((state) => setPaused(state.paused));
+  }, [services.reminder]);
 
   // The unravel hold (the reset page) needs the sheet's own ScrollView to get
   // out of the way for its duration, exactly like the seal's hold needs
@@ -163,8 +166,7 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
   }, []);
 
   const handleResume = () => {
-    meta.set(db, 'paused', '0');
-    setPaused(false);
+    services.reminder.setPaused(false);
   };
 
   const closeButton = (

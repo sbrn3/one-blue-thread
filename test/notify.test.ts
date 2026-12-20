@@ -378,6 +378,24 @@ describe('Notifier', () => {
     expect(db.all('SELECT * FROM decisions')).toHaveLength(0);
   });
 
+  it('sync() checks permission without prompting when undetermined or denied', async () => {
+    const { fake, reminder, notifier } = setup(localMs(2026, 7, 14, 10, 0), {
+      permission: { status: 'undetermined', canAskAgain: true },
+    });
+    const requestSpy = vi.spyOn(fake, 'requestPermissionsAsync');
+    reminder.setHour(20);
+    await notifier.sync('2026-07-14');
+    expect(requestSpy).not.toHaveBeenCalled();
+    expect(fake.scheduled.size).toBe(0);
+
+    fake.setPermission('denied', true);
+    reminder.setHour(19);
+    await notifier.sync('2026-07-14');
+    expect(requestSpy).not.toHaveBeenCalled();
+    expect(fake.scheduled.size).toBe(0);
+    expect(await notifier.permissionStatus()).toBe('denied');
+  });
+
   it('permission() requests only when askable, and reports denied without asking otherwise', async () => {
     const { fake, notifier } = setup(localMs(2026, 7, 14, 10, 0), {
       permission: { status: 'denied', canAskAgain: false },

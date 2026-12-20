@@ -5,6 +5,16 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-20 — v0.14.0: match the mockup
+
+Built S00–S08 and the S09 audit on `feat/match-the-mockup` from `ebb37c0` (`v0.13.2` + PR #85).
+
+- **S01 sitting length:** Settings → Reading adds Short (~20), Standard (~40), Long (~60) and Whole chapter. Position is anchored to `meta.current_verse`, re-splitting the unread rest immediately without skipping or repeating Scripture; short chapters never merge forward.
+- **S02, S04–S07 surface removal:** removed Before you read, lapse coaching, the next-day probe, the arrival cue echo (replaced by a quiet reminder return link after a missed day), SRBAI, year review, reports, seal mode/floor/streak variations, and the Practice Settings group (Seal, Partner, Adaptive). Support diagnostics moved to `src/support/diagnostics.ts` without amendments, keeping `trialStart` as the install date for the external backup grace.
+- **S03 reminder:** `ReminderService` (one-time seed from the active `cue` row) and `ReminderSection` (on/off, ±1h, Pause/Resume). `Notifier` schedules today (when unsealed and ahead) plus 30 days on a serialized chain with a one-time `reminder_v2` sweep and 4 AM boundary handling.
+- **S08 cleanup:** moved `reconcile()` (day closing + 4 structural invariants) into `src/log/reconcile.ts`, stopped writing `trial_seed`, deleted `src/lab/**`, `src/partner/**`, `src/cue/**` and 19 retired test files, and updated `AGENTS.md`, `README.md`, skills and boundaries. No SQLite migration (`schema.ts`, `dump.ts`, `reset/index.ts` untouched).
+- **S09 audit:** 0 HIGH, 3 MEDIUM fixed (`Notifier.permissionStatus()` non-prompting check in `runSync`, `Knot` paused banner wired through `ReminderService`, `ReminderSection` checking OS permission on mount and reading `reminder.hour()` after `await`).
+
 ## 2026-12-20 — v0.13.2: edition fidelity, stage A (F1–F5)
 
 The visual pass from `docs/plans/edition-fidelity/`, built from the orchestrator session. Each session was checked on the emulator against the mockup renders.

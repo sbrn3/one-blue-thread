@@ -37,11 +37,16 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
       setHour(state.hour);
       setPaused(state.paused);
     });
+    if (reminder.hour() !== null) {
+      void notifier.permissionStatus().then((status) => {
+        if (mounted.current && status === 'denied') setDenied(true);
+      });
+    }
     return () => {
       mounted.current = false;
       unsub();
     };
-  }, [reminder]);
+  }, [reminder, notifier]);
 
   const toggle = async (next: boolean) => {
     const seq = ++toggleSeq.current;
@@ -52,7 +57,7 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
     }
     const status = await notifier.permission();
     if (toggleSeq.current !== seq) return;
-    reminder.setHour(hour ?? DEFAULT_REMINDER_HOUR);
+    reminder.setHour(reminder.hour() ?? DEFAULT_REMINDER_HOUR);
     if (mounted.current) setDenied(status === 'denied');
   };
 

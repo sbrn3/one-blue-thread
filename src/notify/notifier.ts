@@ -67,6 +67,13 @@ export class Notifier {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** Non-prompting OS permission check for automatic syncs and UI display. */
+  async permissionStatus(): Promise<'granted' | 'denied' | 'undetermined'> {
+    const current = await this.notifications.getPermissionsAsync();
+    if (current.status === 'granted') return 'granted';
+    return current.status === 'denied' ? 'denied' : 'undetermined';
+  }
+
   async permission(): Promise<'granted' | 'denied' | 'undetermined'> {
     const current = await this.notifications.getPermissionsAsync();
     if (current.status === 'granted') return 'granted';
@@ -146,7 +153,7 @@ export class Notifier {
     }
 
     // 4. Off, paused, or no permission: cancel everything and stop.
-    if (hour === null || paused || (await this.permission()) !== 'granted') {
+    if (hour === null || paused || (await this.permissionStatus()) !== 'granted') {
       await this.cancelAllNudges();
       meta.set(this.db, REMINDER_SCHEDULED_HOUR_KEY, '');
       return;
