@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — What's new popup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Synthetic data only. Colours are the app's Day and Night palettes (src/ui/tokens.ts). */
+body { margin: 0; padding: 2rem 1rem 4rem; background: #e9e6df; font-family: 'Schibsted Grotesk', system-ui, sans-serif; color: #171C27; }
+h1 { font-family: 'Newsreader', Georgia, serif; font-weight: 400; margin: 0 0 .3rem; }
+.lead { max-width: 760px; margin: 0 0 1.6rem; color: #575347; }
+.row { display: flex; flex-wrap: wrap; gap: 2rem; align-items: flex-start; }
+figure { margin: 0; }
+figcaption { font-size: .85rem; color: #575347; margin-top: .6rem; max-width: 360px; }
+.phone { width: 360px; height: 740px; border-radius: 28px; overflow: hidden; position: relative; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+.day   { --paper:#FAF5E8; --ink:#171C27; --muted:#575347; --rule:#CDC5B1; --accent:#203989; --onAccent:#FAF5E8; }
+.night { --paper:#141F3A; --ink:#F5EFD9; --muted:#C1C8D9; --rule:#414B63; --accent:#F3D391; --onAccent:#142345; }
+.reading { position: absolute; inset: 0; background: var(--paper); padding: 56px 28px 0; }
+.reading .eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.reading h2 { font-family: 'Newsreader', serif; font-weight: 400; font-size: 34px; margin: 6px 0 18px; color: var(--ink); }
+.reading p { font-family: 'Newsreader', serif; font-size: 21px; line-height: 31px; color: var(--ink); margin: 0 0 12px; }
+.tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; border-top: 1px solid var(--rule); background: var(--paper); display: flex; justify-content: space-around; align-items: center; font-size: 12px; color: var(--muted); }
+.scrim { position: absolute; inset: 0; background: rgba(26,26,23,.45); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.card { width: 100%; max-height: 72%; overflow: auto; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; padding: 24px 22px 18px; box-shadow: 0 8px 28px rgba(0,0,0,.25); }
+.card h3 { font-family: 'Newsreader', serif; font-weight: 400; font-size: 26px; margin: 0 0 4px; color: var(--ink); }
+.card .rule { height: 1px; background: var(--rule); margin: 12px 0 14px; }
+.rel + .rel { margin-top: 16px; }
+.rel .id { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.rel ul { margin: 0; padding-left: 1.1em; }
+.rel li { font-size: 15px; line-height: 22px; color: var(--ink); margin-bottom: 6px; }
+.close { display: block; width: 100%; margin-top: 18px; padding: 12px; border: none; border-radius: 3px; background: var(--accent); color: var(--onAccent); font: 600 15px 'Schibsted Grotesk', sans-serif; }
+.big .rel li { font-size: 21px; line-height: 30px; }
+.big .card h3 { font-size: 34px; }
+</style>
+</head>
+<body>
+<h1>What's new popup</h1>
+<p class="lead">The direction you chose: a centred card over a dimmed reading screen. It shows once, the first time you open the app after an update, once today's reading has loaded. Every release you haven't seen is listed, newest first. Close, the Back button or a tap outside the card all count as seen. Sample notes only.</p>
+
+<div class="row">
+  <figure>
+    <div class="phone day">
+      <div class="reading">
+        <div class="eyebrow">Monday · Day 4 of James</div>
+        <h2>James 4</h2>
+        <p>Where do wars and fightings among you come from? Don't they come from your pleasures that war in your members?</p>
+        <p>You lust, and don't have. You murder and covet, and can't obtain.</p>
+      </div>
+      <div class="tabs"><span>Read</span><span>Memory</span><span>Pray</span><span>Library</span></div>
+      <div class="scrim">
+        <div class="card" role="dialog" aria-labelledby="t1">
+          <h3 id="t1">What's new</h3>
+          <div class="rule"></div>
+          <div class="rel">
+            <div class="id">v0.15.0</div>
+            <ul>
+              <li>After an update, what changed now appears here once, when you open the app.</li>
+              <li>Library chapters are easier to read in Night light.</li>
+            </ul>
+          </div>
+          <button class="close">Close</button>
+        </div>
+      </div>
+    </div>
+    <figcaption><strong>Day, one release.</strong> The usual case: one release with one to three short lines.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone night">
+      <div class="reading">
+        <div class="eyebrow">Monday · Day 4 of James</div>
+        <h2>James 4</h2>
+        <p>Where do wars and fightings among you come from? Don't they come from your pleasures that war in your members?</p>
+      </div>
+      <div class="tabs"><span>Read</span><span>Memory</span><span>Pray</span><span>Library</span></div>
+      <div class="scrim">
+        <div class="card" role="dialog" aria-labelledby="t2">
+          <h3 id="t2">What's new</h3>
+          <div class="rule"></div>
+          <div class="rel">
+            <div class="id">v0.15.0</div>
+            <ul><li>After an update, what changed now appears here once, when you open the app.</li></ul>
+          </div>
+          <div class="rel">
+            <div class="id">v0.14.3</div>
+            <ul>
+              <li>A new Pray tab keeps your prayer points: one line each, every morning, for a while, up to a date or monthly.</li>
+              <li>Prayer points are in your backups and recovery snapshots.</li>
+            </ul>
+          </div>
+          <div class="rel">
+            <div class="id">v0.14.2</div>
+            <ul><li>Settings opens as a full page with a back arrow and an icon on every row.</li></ul>
+          </div>
+          <button class="close">Close</button>
+        </div>
+      </div>
+    </div>
+    <figcaption><strong>Night, three releases skipped.</strong> All three are listed, newest first. When the card is taller than about three-quarters of the screen, it scrolls and Close stays at the bottom of the list.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone day big">
+      <div class="reading"><div class="eyebrow">Monday · Day 4 of James</div><h2>James 4</h2></div>
+      <div class="tabs"><span>Read</span><span>Memory</span><span>Pray</span><span>Library</span></div>
+      <div class="scrim">
+        <div class="card" role="dialog" aria-labelledby="t3">
+          <h3 id="t3">What's new</h3>
+          <div class="rule"></div>
+          <div class="rel">
+            <div class="id">v0.15.0</div>
+            <ul>
+              <li>After an update, what changed now appears here once, when you open the app.</li>
+              <li>Library chapters are easier to read in Night light.</li>
+            </ul>
+          </div>
+          <button class="close">Close</button>
+        </div>
+      </div>
+    </div>
+    <figcaption><strong>Large text.</strong> At a large system font size the lines wrap and the card scrolls. Nothing is cut off.</figcaption>
+  </figure>
+</div>
+</body>
+</html>
