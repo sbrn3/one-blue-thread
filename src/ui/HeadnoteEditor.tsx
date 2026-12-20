@@ -2,7 +2,19 @@ import { useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MAX_HEADNOTE } from '../headnote';
 import { ActionButton } from './controls';
+import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
+
+const readerTone = byPalette((p) => ({
+  label: { color: p.muted },
+  fieldWrap: { borderColor: p.edge, backgroundColor: p.soft },
+  rule: { backgroundColor: p.mark },
+  field: { color: p.ink },
+  placeholder: p.muted,
+  danger: { borderColor: p.mark },
+  dangerText: { color: p.mark },
+  confirmText: { color: p.mark },
+}));
 
 interface HeadnoteEditorProps {
   /** The heading the headnote sits under, e.g. "Philippians 4" — used in the field's label. */
@@ -35,6 +47,7 @@ interface HeadnoteEditorProps {
  * the Scripture face.
  */
 export function HeadnoteEditor({ heading, passageLabel, initialText, onSave, onDelete, onChooseVerses, onWholePassage, onTextChange, noun = 'headnote' }: HeadnoteEditorProps) {
+  const t = readerTone(useReaderPalette());
   const [text, setText] = useState(initialText);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -49,63 +62,63 @@ export function HeadnoteEditor({ heading, passageLabel, initialText, onSave, onD
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label} nativeID="headnoteLabel">
+      <Text style={[styles.label, t?.label]} nativeID="headnoteLabel">
         {noun === 'note' ? 'Your note on these verses' : 'As it will sit above the chapter'}
       </Text>
       {/* The madder rule is its own bar: Android paints a single-side border
           colour onto every side when the side widths differ. */}
-      <View style={styles.fieldWrap}>
-        <View style={styles.rule} />
+      <View style={[styles.fieldWrap, t?.fieldWrap]}>
+        <View style={[styles.rule, t?.rule]} />
         <TextInput
           value={text}
-          onChangeText={(t) => {
-            setText(t);
+          onChangeText={(tVal) => {
+            setText(tVal);
             setFailed(false);
-            onTextChange?.(t);
+            onTextChange?.(tVal);
           }}
           maxLength={MAX_HEADNOTE}
           multiline
           autoFocus={initialText.length === 0}
           placeholder="One line, in your own words"
-          placeholderTextColor={tokens.color.ink40}
+          placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
           accessibilityLabel={`${noun === 'note' ? 'Note' : 'Headnote'} for ${heading}`}
           accessibilityLabelledBy="headnoteLabel"
-          style={styles.field}
+          style={[styles.field, t?.field]}
         />
       </View>
-      <Text style={styles.count} accessibilityLabel={`${text.length} of ${MAX_HEADNOTE} characters`}>
+      <Text style={[styles.count, t?.label]} accessibilityLabel={`${text.length} of ${MAX_HEADNOTE} characters`}>
         {text.length} / {MAX_HEADNOTE}
       </Text>
       <View style={styles.aboutRow}>
-        <Text style={styles.about}>{passageLabel}</Text>
+        <Text style={[styles.about, t?.label]}>{passageLabel}</Text>
         {onChooseVerses && (
           <Pressable accessibilityRole="button" accessibilityLabel="Choose verses" onPress={onChooseVerses} style={styles.inlineLink}>
-            <Text style={styles.inlineLinkText}>choose verses</Text>
+            <Text style={[styles.inlineLinkText, t?.label]}>choose verses</Text>
           </Pressable>
         )}
         {onWholePassage && (
           <Pressable accessibilityRole="button" accessibilityLabel="Use the whole passage" onPress={onWholePassage} style={styles.inlineLink}>
-            <Text style={styles.inlineLinkText}>whole passage</Text>
+            <Text style={[styles.inlineLinkText, t?.label]}>whole passage</Text>
           </Pressable>
         )}
       </View>
       {failed && (
-        <Text style={styles.confirmText} accessibilityLiveRegion="polite">
+        <Text style={[styles.confirmText, t?.confirmText]} accessibilityLiveRegion="polite">
           Not saved. Your words are still here; try again.
         </Text>
       )}
-      {blank && onDelete && <Text style={styles.about}>To remove it, use Delete.</Text>}
+      {blank && onDelete && <Text style={[styles.about, t?.label]}>To remove it, use Delete.</Text>}
       <ActionButton label="Keep it" onPress={save} disabled={blank} />
       {onDelete && !confirmDelete && (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Delete this ${noun}`} onPress={() => setConfirmDelete(true)} style={styles.danger}>
-          <Text style={styles.dangerText}>Delete</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Delete this ${noun}`} onPress={() => setConfirmDelete(true)} style={[styles.danger, t?.danger]}>
+          <Text style={[styles.dangerText, t?.dangerText]}>Delete</Text>
         </Pressable>
       )}
       {onDelete && confirmDelete && (
         <View style={styles.confirm} accessibilityLiveRegion="polite">
-          <Text style={styles.confirmText}>Delete this {noun}? This can&apos;t be undone.</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Delete the ${noun}`} onPress={onDelete} style={styles.danger}>
-            <Text style={styles.dangerText}>Delete</Text>
+          <Text style={[styles.confirmText, t?.confirmText]}>Delete this {noun}? This can&apos;t be undone.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Delete the ${noun}`} onPress={onDelete} style={[styles.danger, t?.danger]}>
+            <Text style={[styles.dangerText, t?.dangerText]}>Delete</Text>
           </Pressable>
           <ActionButton label="Cancel" variant="link" onPress={() => setConfirmDelete(false)} />
         </View>

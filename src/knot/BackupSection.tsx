@@ -3,7 +3,19 @@ import { Alert, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { Backup, BackupStatus } from '../backup';
 import type { RecoverySnapshotHandle, RecoverySnapshotInfo } from '../backup/io';
 import { ActionButton } from '../ui/controls';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  label: { color: p.ink },
+  hint: { color: p.muted },
+  form: { borderTopColor: p.rule },
+  input: { color: p.ink, borderBottomColor: p.accent, backgroundColor: p.soft },
+  placeholder: p.muted,
+  divider: { backgroundColor: p.rule },
+  sectionTitle: { color: p.ink },
+  attentionDot: { backgroundColor: p.mark },
+}));
 
 interface BackupSectionProps {
   backup: Backup;
@@ -43,6 +55,7 @@ function formatWhen(ts: number | null): string {
  * (expo-secure-store), never in the app's own database.
  */
 export function BackupSection({ backup, onRestored }: BackupSectionProps) {
+  const t = readerTone(useReaderPalette());
   const [encryptionEnabled, setEncryptionEnabled] = useState(backup.isEncryptionEnabled());
   const [status, setStatus] = useState<BackupStatus>(() => backup.status());
   const [snapshots, setSnapshots] = useState<RecoverySnapshotInfo[]>([]);
@@ -210,22 +223,22 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
   return (
     <View style={styles.wrap}>
       <View style={styles.row}>
-        <Text style={styles.label}>Encrypt backups</Text>
+        <Text style={[styles.label, t?.label]}>Encrypt backups</Text>
         <Switch value={encryptionEnabled} onValueChange={handleToggleEncryption} disabled={busy} />
       </View>
 
       {newPassphrase !== null && (
-        <View style={styles.form}>
-          <Text style={styles.hint}>
+        <View style={[styles.form, t?.form]}>
+          <Text style={[styles.hint, t?.hint]}>
             Choose a passphrase. You&apos;ll need it to restore an encrypted backup — One Blue Thread cannot recover it if you
             lose it.
           </Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, t?.input]}
             value={newPassphrase}
             onChangeText={setNewPassphrase}
             placeholder="Passphrase"
-            placeholderTextColor={tokens.color.ink40}
+            placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
             secureTextEntry
             autoCapitalize="none"
             autoFocus
@@ -237,13 +250,13 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
         </View>
       )}
 
-      <View style={styles.divider} />
+      <View style={[styles.divider, t?.divider]} />
 
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>Recovery on this phone</Text>
-        {status.snapshotAttentionNeeded && <View style={styles.attentionDot} accessibilityLabel="Needs attention" />}
+        <Text style={[styles.sectionTitle, t?.sectionTitle]}>Recovery on this phone</Text>
+        {status.snapshotAttentionNeeded && <View style={[styles.attentionDot, t?.attentionDot]} accessibilityLabel="Needs attention" />}
       </View>
-      <Text style={styles.hint}>
+      <Text style={[styles.hint, t?.hint]}>
         {status.snapshotLastOk
           ? `Last successful snapshot: ${formatWhen(status.snapshotLastOk)}`
           : 'No successful snapshot yet.'}
@@ -260,21 +273,21 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
                 onPress={() => handleSelectSnapshot(snap)}
                 disabled={busy}
               />
-              {snap.handle.slot === 'pre-edition' ? <Text style={styles.hint}>{PRE_EDITION_WARNING}</Text> : null}
+              {snap.handle.slot === 'pre-edition' ? <Text style={[styles.hint, t?.hint]}>{PRE_EDITION_WARNING}</Text> : null}
             </View>
           ))}
         </View>
       )}
 
       {restoreSnapshot !== null && (
-        <View style={styles.form}>
-          <Text style={styles.hint}>This snapshot is encrypted. Enter its passphrase to restore.</Text>
+        <View style={[styles.form, t?.form]}>
+          <Text style={[styles.hint, t?.hint]}>This snapshot is encrypted. Enter its passphrase to restore.</Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, t?.input]}
             value={snapshotPassphrase}
             onChangeText={setSnapshotPassphrase}
             placeholder="Passphrase"
-            placeholderTextColor={tokens.color.ink40}
+            placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
             secureTextEntry
             autoCapitalize="none"
             autoFocus
@@ -295,21 +308,21 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
         <ActionButton label="Retry snapshot" variant="secondary" onPress={handleRetrySnapshot} busy={busy} />
       </View>
 
-      <View style={styles.divider} />
+      <View style={[styles.divider, t?.divider]} />
 
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>Backup outside this phone</Text>
-        {status.externalAttentionNeeded && <View style={styles.attentionDot} accessibilityLabel="Needs attention" />}
+        <Text style={[styles.sectionTitle, t?.sectionTitle]}>Backup outside this phone</Text>
+        {status.externalAttentionNeeded && <View style={[styles.attentionDot, t?.attentionDot]} accessibilityLabel="Needs attention" />}
       </View>
-      <Text style={styles.hint}>
+      <Text style={[styles.hint, t?.hint]}>
         {status.externalConfirmedAt
           ? `Last confirmed: ${formatWhen(status.externalConfirmedAt)}`
           : 'Not confirmed saved outside this phone yet.'}
       </Text>
 
       {confirmingExternal && (
-        <View style={styles.form}>
-          <Text style={styles.hint}>Did you save it outside this phone?</Text>
+        <View style={[styles.form, t?.form]}>
+          <Text style={[styles.hint, t?.hint]}>Did you save it outside this phone?</Text>
           <View style={styles.formRow}>
             <ActionButton label="Not yet" variant="secondary" onPress={() => handleConfirmExternal(false)} />
             <ActionButton label="Yes, saved" onPress={() => handleConfirmExternal(true)} />
@@ -318,14 +331,14 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
       )}
 
       {restoreTarget !== null && (
-        <View style={styles.form}>
-          <Text style={styles.hint}>This backup is encrypted. Enter its passphrase to restore.</Text>
+        <View style={[styles.form, t?.form]}>
+          <Text style={[styles.hint, t?.hint]}>This backup is encrypted. Enter its passphrase to restore.</Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, t?.input]}
             value={restorePassphrase}
             onChangeText={setRestorePassphrase}
             placeholder="Passphrase"
-            placeholderTextColor={tokens.color.ink40}
+            placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
             secureTextEntry
             autoCapitalize="none"
             autoFocus

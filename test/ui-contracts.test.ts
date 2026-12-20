@@ -207,7 +207,7 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
     expect(knot).not.toMatch(promotion);
     expect(more).not.toMatch(promotion);
     expect(knot).not.toMatch(/>\s*Knot\s*</);
-    expect(codeOf(join(SRC, 'knot', 'KnotIcon.tsx'))).toMatch(/react-native-svg/);
+    expect(codeOf(join(SRC, 'ui', 'LineIcon.tsx'))).toMatch(/react-native-svg/);
   });
 
   it('backup state never drives the knot attention signals', () => {
@@ -375,9 +375,9 @@ describe('recall cloze ladder contracts', () => {
     expect(root).not.toMatch(/<(Modal|Sheet)[\s>]/);
     // S13: a recorded chapter is a Library page now, never a sheet over the routes.
     expect(root).not.toMatch(/<ChapterViewer[\s>]/);
-    const lastPane = root.lastIndexOf('{...pane(');
+    const lastPane = root.lastIndexOf('{...themedPane(');
     expect(lastPane).toBeGreaterThan(-1);
-    expect(root.indexOf("{...pane('library')}")).toBe(lastPane);
+    expect(root.indexOf("{...themedPane('library')}")).toBe(lastPane);
     expect(root.indexOf('<Library')).toBeGreaterThan(lastPane);
     expect(root.indexOf('<Library')).toBeLessThan(root.indexOf('<ThreadTabs'));
     expect(() => statSync(join(SRC, 'knot', 'MemoryStrip.tsx'))).toThrow();
@@ -651,9 +651,9 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).toMatch(/\{ribbon \? \(/);
     expect(root).toMatch(/const ribbon = nav\.review === null/);
     expect(root).toMatch(/SafeAreaInsetsContext\.Provider/);
-    // S11b: light icons for the review, and for the reader under Night (test/appearancePalette.test.ts).
+    // F6: light icons for the review, and across every tab under Night (test/appearancePalette.test.ts).
     expect(root).toMatch(/<ReaderStatusBar review=\{nav\.review !== null\}/);
-    expect(root).toMatch(/<StatusBar style=\{review \|\| \(reading && resolved === 'night'\) \? 'light' : 'dark'\} \/>/);
+    expect(root).toMatch(/<StatusBar style=\{review \|\| resolved === 'night' \? 'light' : 'dark'\} \/>/);
     // S13: the Library owns the shelf, ordered over the whole canon.
     expect(root).toMatch(/<Library\b/);
     const library = read('src/library/Library.tsx');
@@ -732,10 +732,15 @@ describe('the reader (interface-audit S11)', () => {
   it('EditionRoot gives every tab and overlay the appearance and the reduction', () => {
     const root = read('src/ui/EditionRoot.tsx');
     const open = root.indexOf('<Appearance');
+    const close = root.indexOf('</Appearance>');
     expect(open).toBeGreaterThan(-1);
-    expect(open).toBeLessThan(root.indexOf("{...pane('read')}"));
-    expect(root.lastIndexOf('</Appearance>')).toBeGreaterThan(root.indexOf('<ThreadTabs'));
-    expect(root.lastIndexOf('</Appearance>')).toBeGreaterThan(root.indexOf('<Library'));
+    expect(close).toBeGreaterThan(open);
+    const inside = root.slice(open, close);
+    expect(inside).toContain('<EditionShell');
+    const shell = root.slice(root.indexOf('function EditionShell'));
+    for (const part of ['<Flow', '<Knot', '<MemoryTab', '<Library', '<ThreadTabs']) {
+      expect(shell, part).toContain(part);
+    }
   });
 
   it('the date, the sky, the type size and the artwork each have a labelled control from the shared set', () => {
@@ -820,11 +825,12 @@ describe('the reader (interface-audit S11)', () => {
     expect(launch).not.toMatch(RAW_INTERACTIVE);
   });
 
-  it('the rail follows the local reduction and reserves no gutter of its own', () => {
-    const rail = read('src/flow/ThreadRail.tsx');
-    expect(rail).toMatch(/useMotion\(\)/);
-    expect(rail).not.toMatch(/reducedMotion: boolean/);
-    expect(rail).toMatch(/railFell\(/);
+  it('the left-edge thread rail is removed and the seal line stays across the page (edition-fidelity F7)', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/<ThreadRail/);
+    expect(flow).toMatch(/<SealZone/);
+    const seal = read('src/flow/SealZone.tsx');
+    expect(seal).not.toMatch(/SCROLL_PAD_LEFT/);
   });
 });
 
@@ -914,7 +920,7 @@ describe('the Library (interface-audit S13)', () => {
     for (const tab of ['Books', 'Headnotes', 'Saved']) expect(library).toContain(`'${tab}'`);
     expect(library).toMatch(/accessibilityRole="tab"/);
     expect(library).toMatch(/underlineSelected: \{ backgroundColor: tokens\.color\.thread \}/);
-    expect(library).not.toMatch(/ReaderTone|useReaderPalette/);
+    expect(library).toMatch(/useReaderPalette\(\)/);
   });
 
   it('a cover opens on a tap or a sideways pull, and a vertical move is left to the shelf', () => {
@@ -1103,11 +1109,11 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(more().match(/attention=/g)).toHaveLength(1);
   });
 
-  it('appearance hands off to the reader sheets after the gear closes, and Settings keeps fixed tokens', () => {
+  it('appearance hands off to the reader sheets after the gear closes, and Settings follows the reading light', () => {
     const k = knot();
     expect(k).toMatch(/openPicker\('type'\)/);
     expect(k).toMatch(/openPicker\('light'\)/);
-    for (const src of [k, more()]) expect(src).not.toMatch(/ReaderTone|useReaderPalette|ReaderPalette\.Provider/);
+    for (const src of [k, more()]) expect(src).toMatch(/useReaderPalette\(\)/);
   });
 
   it('a dirty page asks Keep editing or Discard inside the same modal', () => {
@@ -1118,12 +1124,16 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(more()).toMatch(/onDirty/);
   });
 
-  it("the Knot's cloth is the finished book's on a finishing day, and the gear clears the chapter opening's row", () => {
+  it("the Knot's cloth is the finished book's on a finishing day, and Settings opens from each tab header (edition-fidelity F7)", () => {
     const k = knot();
     expect(k).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? undefined\)/);
-    const button = k.slice(k.indexOf('  button: {'), k.indexOf('  buttonBadge: {'));
-    expect(button).toMatch(/bottom:/);
-    expect(button).not.toMatch(/top:/);
+    expect(k).not.toMatch(/styles\.button\b/);
+    const root = read('src/ui/EditionRoot.tsx');
+    for (const tag of ['<Flow', '<MemoryTab', '<Library']) {
+      const start = root.indexOf(tag);
+      expect(start, tag).toBeGreaterThan(-1);
+      expect(root.slice(start, root.indexOf('/>', start)), tag).toContain('onOpenSettings={openSettings}');
+    }
   });
 
   it('a restore locks every route behind a clean reload; cancel, a bad file or a wrong passphrase leave live state', () => {
@@ -1156,7 +1166,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(memory).not.toMatch(/unencrypted|without encryption/i);
     const root = read('src/ui/EditionRoot.tsx');
     expect(root).toMatch(/onOpenSafekeeping=\{openSafekeeping\}/);
-    expect(root).toMatch(/page: 'backup'/);
+    expect(root).toMatch(/openSettings\('backup'\)/);
     expect(knot()).toMatch(/request\?\.n/);
   });
 
@@ -1281,10 +1291,10 @@ describe('the first reading (interface-audit S16)', () => {
     expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
   });
 
-  it('the opening names the reading sheet it opens, so only one control is called Settings', () => {
+  it('the opening header gear opens Settings directly (edition-fidelity F7)', () => {
     const opening = read('src/flow/ChapterOpening.tsx');
-    expect(opening).toMatch(/accessibilityLabel="Text and light" onPress=\{onSettings\}/);
-    expect(opening).not.toMatch(/accessibilityLabel="Settings"/);
+    expect(opening).toMatch(/accessibilityLabel=\{settingsAttention \? 'Open settings — needs attention' : 'Open settings'\}/);
+    expect(opening).toMatch(/onPress=\{onSettings\}/);
   });
 });
 

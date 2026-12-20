@@ -27,8 +27,20 @@ import { ActionBar, focusOn, PageHeader } from '../ui/Page';
 import { ActionButton } from '../ui/controls';
 import { fellLinePath, fellLinePoints } from '../ui/fellLine';
 import { easing, useMotion } from '../ui/motion';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens, type LightChoice } from '../ui/tokens';
-import { KnotIcon } from './KnotIcon';
+
+const readerTone = byPalette((p) => ({
+  devRow: { borderTopColor: p.rule },
+  sheet: { backgroundColor: p.paper },
+  close: { color: p.muted },
+  pausedBanner: { backgroundColor: p.soft },
+  pausedText: { color: p.muted },
+  resumeLabel: { color: p.accent },
+  icon: p.ink,
+  warp: p.rule,
+  accent: p.accent,
+}));
 import { SETTINGS_TITLE, SettingsIndex, SettingsPageBody } from './MoreSection';
 
 interface KnotProps {
@@ -39,8 +51,10 @@ interface KnotProps {
   onTranslationChanged: () => void;
   /** A restore replaced the data: the host locks every route until a clean reload (S15). */
   onRestored: () => void;
-  /** Opens Settings at a page from elsewhere (Memory's passphrase guidance opens Safekeeping); bump `n` to ask again. */
-  request?: { page: SettingsPage; n: number } | null;
+  /** Opens Settings from a tab header gear or elsewhere (omit `page` for the index); bump `n` to ask again. */
+  request?: { page?: SettingsPage; n: number } | null;
+  /** Reports whether Support needs attention (lights the header gear dots). */
+  onAttentionChange?: (attention: boolean) => void;
 }
 
 const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
@@ -55,7 +69,8 @@ const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', d
  * destinations. A dirty page asks before Back or Close loses it, inside this
  * same modal. Appearance hands off to the reader's own sheets once this closes.
  */
-export function Knot({ services, day: today, onTranslationChanged, onRestored, request }: KnotProps) {
+export function Knot({ services, day: today, onTranslationChanged, onRestored, request, onAttentionChange }: KnotProps) {
+  const t = readerTone(useReaderPalette());
   const { db, log } = services;
   const { reduced } = useMotion();
   const insets = useSafeAreaInsets();
@@ -78,18 +93,16 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
   // native responder can steal the touch mid-hold on a real device.
   const [scrollEnabled, setScrollEnabled] = useState(true);
 
-  const openerRef = useRef<View>(null);
   const closeRef = useRef<View>(null);
   const titleRef = useRef<Text>(null);
 
-  // The gear's dot, readable on the reading screen with Settings closed.
+  // Support attention probe — reported up to the tab header gear icons.
   // Support problems only — backup state never raises it. Deliberately the
   // cheap hasSupportAttention() probe, reading only three meta keys and the
   // newest error row rather than building the full summary on every mount.
-  const [openerAttention, setOpenerAttention] = useState(false);
   const refreshOpenerAttention = useCallback(() => {
-    setOpenerAttention(hasSupportAttention(db));
-  }, [db]);
+    onAttentionChange?.(hasSupportAttention(db));
+  }, [db, onAttentionChange]);
   useEffect(refreshOpenerAttention, [refreshOpenerAttention]);
 
   // Same derivation the flow uses, on an unsealed day too. On a finishing day
@@ -147,8 +160,6 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
     if (!wasOpen.current) return;
     wasOpen.current = false;
     setScrollEnabled(true);
-    const handle = findNodeHandle(openerRef.current);
-    if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
     refreshOpenerAttention();
     const next = handOff.current;
     handOff.current = null;
@@ -171,28 +182,13 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
 
   const closeButton = (
     <Pressable ref={closeRef} style={styles.closeRow} onPress={close} accessibilityRole="button" accessibilityLabel="Close">
-      <Text style={styles.close}>Close</Text>
+      <Text style={[styles.close, t?.close]}>Close</Text>
     </Pressable>
   );
 
   return (
-    <>
-      <Pressable
-        ref={openerRef}
-        style={[styles.button, { right: tokens.space[4] + insets.right }]}
-        onPress={() => show()}
-        accessibilityRole="button"
-        accessibilityLabel={openerAttention ? 'Open settings — needs attention' : 'Open settings'}
-      >
-        <KnotIcon />
-        {/* The badge appears only when something needs attention — the
-            accessible name above always carries the same information in
-            words, so the dot is never the sole carrier of meaning. */}
-        {openerAttention && <View style={styles.buttonBadge} />}
-      </Pressable>
-
-      <Modal
-        visible={open}
+    <Modal
+      visible={open}
         animationType={reduced ? 'none' : 'slide'}
         transparent
         onRequestClose={back}
@@ -204,7 +200,7 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
               ResetSection's long-press never fires. */}
           <GestureHandlerRootView style={styles.gestureRoot}>
             <View
-              style={[styles.sheet, settings.page ? styles.sheetPage : null, { paddingBottom: insets.bottom }]}
+              style={[styles.sheet, t?.sheet, settings.page ? styles.sheetPage : null, { paddingBottom: insets.bottom }]}
               accessibilityViewIsModal
             >
               <Selvedge />
@@ -233,10 +229,10 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
                 ) : (
                   <>
                     {paused && (
-                      <View style={styles.pausedBanner}>
-                        <Text style={styles.pausedText}>Notifications are paused.</Text>
+                      <View style={[styles.pausedBanner, t?.pausedBanner]}>
+                        <Text style={[styles.pausedText, t?.pausedText]}>Notifications are paused.</Text>
                         <Pressable onPress={handleResume} style={styles.resume} accessibilityRole="button">
-                          <Text style={styles.resumeLabel}>Resume</Text>
+                          <Text style={[styles.resumeLabel, t?.resumeLabel]}>Resume</Text>
                         </Pressable>
                       </View>
                     )}
@@ -264,7 +260,7 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
                     {/* Dev builds only: re-watch the seal's hold, animation and art
                         without sealing anything (src/state/sealRehearsal.ts). */}
                     {__DEV__ && (
-                      <View style={styles.devRow}>
+                      <View style={[styles.devRow, t?.devRow]}>
                         <ActionButton
                           label={rehearsalPhase === 'off' ? 'Replay the seal (dev)' : 'Stop replaying the seal (dev)'}
                           variant="quiet"
@@ -295,7 +291,6 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
           </GestureHandlerRootView>
         </KeyboardAvoidingView>
       </Modal>
-    </>
   );
 }
 
@@ -313,6 +308,7 @@ const HEADING_WEFT_STAGGER_MS = 45;
 const FELL_END_INSET = 16;
 
 function Selvedge() {
+  const t = readerTone(useReaderPalette());
   const [width, setWidth] = useState(0);
   const ticks = Math.max(0, Math.floor(width / SELVEDGE_TICK));
   return (
@@ -331,12 +327,12 @@ function Selvedge() {
               y1={0}
               x2={i * SELVEDGE_TICK + SELVEDGE_TICK / 2}
               y2={SELVEDGE_H - 4}
-              stroke={tokens.color.warp}
+              stroke={t?.warp ?? tokens.color.warp}
               strokeWidth={1}
               strokeOpacity={0.55}
             />
           ))}
-          <Line x1={0} y1={SELVEDGE_H - 2.5} x2={width} y2={SELVEDGE_H - 2.5} stroke={tokens.color.thread} strokeWidth={3} />
+          <Line x1={0} y1={SELVEDGE_H - 2.5} x2={width} y2={SELVEDGE_H - 2.5} stroke={t?.accent ?? tokens.color.thread} strokeWidth={3} />
         </Svg>
       )}
     </View>
@@ -346,6 +342,7 @@ function Selvedge() {
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 function HeadingWeft({ index }: { index: number }) {
+  const t = readerTone(useReaderPalette());
   const { reduced, ms } = useMotion();
   const [width, setWidth] = useState(0);
   const d = useMemo(() => fellLinePath(width + FELL_END_INSET, 0, 0.9, HEADING_WEFT_H / 2), [width]);
@@ -377,7 +374,7 @@ function HeadingWeft({ index }: { index: number }) {
         <Svg width={width} height={HEADING_WEFT_H}>
           <AnimatedPath
             d={d}
-            stroke={tokens.color.thread}
+            stroke={t?.accent ?? tokens.color.thread}
             strokeWidth={1.5}
             strokeOpacity={0.5}
             strokeLinecap="round"
@@ -397,35 +394,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     marginTop: 12,
     alignItems: 'flex-start',
-  },
-  button: {
-    position: 'absolute',
-    // interface-audit S15: the bottom corner of the Read pane, above the
-    // ribbon, so the gear never covers the chapter opening's light, Aa and
-    // settings row. `right` adds insets.right inline: a display cutout or
-    // curved-edge screen can otherwise clip it (issue #30).
-    bottom: tokens.space[4],
-    right: tokens.space[4],
-    width: tokens.control.minTarget,
-    height: tokens.control.minTarget,
-    borderRadius: tokens.radius.pill,
-    borderWidth: 1,
-    borderColor: tokens.color.ink15,
-    // Translucent, not opaque paper, so the gear still holds its shape
-    // over scripture without becoming a solid card on the reading screen.
-    backgroundColor: 'rgba(244, 241, 233, 0.72)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 200,
-  },
-  buttonBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: tokens.color.madder,
   },
   gestureRoot: {
     flex: 1,

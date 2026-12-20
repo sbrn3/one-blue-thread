@@ -194,12 +194,12 @@ describe('the opening initial never changes words', () => {
     expect(split.initial + split.rest).toBe(text);
   });
 
-  it('declines quotes, numerals, a lone letter or a term that starts the verse', () => {
+  it('declines quotes, numerals or a lone letter, and keeps a drop initial even when a term starts the verse', () => {
     expect(openingInitial('“In the beginning', [])).toBeNull();
     expect(openingInitial('1 thing', [])).toBeNull();
     expect(openingInitial('O', [])).toBeNull();
     expect(openingInitial('', [])).toBeNull();
-    expect(openingInitial('Jerusalem is built', [{ start: 0 }])).toBeNull();
+    expect(openingInitial('Jerusalem is built', [{ start: 0 }])).toEqual({ initial: 'J', rest: 'erusalem is built' });
     expect(openingInitial('Jerusalem is built', [{ start: 13 }])).not.toBeNull();
   });
 });

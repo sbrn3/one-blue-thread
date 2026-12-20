@@ -3,7 +3,20 @@ import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import type { Provider, TranslationService } from '../text/translationService';
 import { ActionButton } from '../ui/controls';
 import { KeyGuide } from '../ui/KeyGuide';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  body: { color: p.muted },
+  strong: { color: p.ink },
+  btn: { borderColor: p.edge },
+  card: { borderColor: p.edge },
+  cardSelected: { borderColor: p.accent, backgroundColor: p.soft },
+  cardTitle: { color: p.ink },
+  cardNote: { color: p.muted },
+  input: { borderColor: p.edge, backgroundColor: p.soft, color: p.ink },
+  placeholder: p.muted,
+}));
 
 interface TranslationSectionProps {
   translation: TranslationService;
@@ -34,6 +47,7 @@ function errorMessage(e: unknown): string {
  * the reader is never silently put back on the WEB while believing otherwise.
  */
 export function TranslationSection({ translation, onChanged, onDirty }: TranslationSectionProps) {
+  const t = readerTone(useReaderPalette());
   const [current, setCurrent] = useState(() => translation.current());
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<Provider | null>(null);
@@ -111,11 +125,11 @@ export function TranslationSection({ translation, onChanged, onDirty }: Translat
   if (!editing) {
     return (
       <View style={styles.wrap}>
-        <Text style={styles.body}>
-          Reading in <Text style={styles.strong}>{translationName(current)}</Text>.
+        <Text style={[styles.body, t?.body]}>
+          Reading in <Text style={[styles.strong, t?.strong]}>{translationName(current)}</Text>.
           {current ? '' : ' Public domain, always available offline.'}
         </Text>
-        <ActionButton label="Change translation" variant="secondary" onPress={startEdit} style={styles.btn} />
+        <ActionButton label="Change translation" variant="secondary" onPress={startEdit} style={[styles.btn, t?.btn]} />
       </View>
     );
   }
@@ -128,9 +142,8 @@ export function TranslationSection({ translation, onChanged, onDirty }: Translat
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.body}>
-        Changing translation restarts today&apos;s reading at the first sitting, and counts as a change to your
-        routine for the experiments.
+      <Text style={[styles.body, t?.body]}>
+        Changing translation restarts today&apos;s reading at the first sitting.
       </Text>
 
       {cards.map((card) => {
@@ -138,14 +151,14 @@ export function TranslationSection({ translation, onChanged, onDirty }: Translat
         return (
           <Pressable
             key={card.title}
-            style={[styles.card, selected && styles.cardSelected]}
+            style={[styles.card, t?.card, selected && [styles.cardSelected, t?.cardSelected]]}
             onPress={() => pick(card.id)}
             accessibilityRole="radio"
             accessibilityState={{ selected }}
             accessibilityLabel={`${card.title}, ${card.note}`}
           >
-            <Text style={styles.cardTitle}>{card.title}</Text>
-            <Text style={styles.cardNote}>{card.note}</Text>
+            <Text style={[styles.cardTitle, t?.cardTitle]}>{card.title}</Text>
+            <Text style={[styles.cardNote, t?.cardNote]}>{card.note}</Text>
           </Pressable>
         );
       })}
@@ -154,11 +167,11 @@ export function TranslationSection({ translation, onChanged, onDirty }: Translat
 
       {picked !== null && (
         <TextInput
-          style={styles.input}
+          style={[styles.input, t?.input]}
           value={apiKey}
           onChangeText={setApiKey}
           placeholder="Paste your API key"
-          placeholderTextColor={tokens.color.ink40}
+          placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={`${LABEL[picked]} API key`}

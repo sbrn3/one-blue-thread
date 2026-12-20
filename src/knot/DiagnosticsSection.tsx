@@ -3,7 +3,16 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatDiagnosticsForSharing, type SupportSummary } from '../support/diagnostics';
 import { ActionButton } from '../ui/controls';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  lead: { color: p.ink },
+  previewBox: { borderColor: p.rule, backgroundColor: p.soft },
+  preview: { color: p.muted },
+  liveStatus: { color: p.accent },
+  errorText: { color: p.mark },
+}));
 
 interface DiagnosticsSectionProps {
   summary: SupportSummary;
@@ -17,6 +26,7 @@ interface DiagnosticsSectionProps {
  * shown and what is actually shared.
  */
 export function DiagnosticsSection({ summary }: DiagnosticsSectionProps) {
+  const t = readerTone(useReaderPalette());
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const payload = formatDiagnosticsForSharing(summary);
@@ -33,10 +43,10 @@ export function DiagnosticsSection({ summary }: DiagnosticsSectionProps) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.lead}>Nothing is sent automatically.</Text>
+      <Text style={[styles.lead, t?.lead]}>Nothing is sent automatically.</Text>
 
-      <ScrollView style={styles.previewBox} nestedScrollEnabled>
-        <Text style={styles.preview}>{payload}</Text>
+      <ScrollView style={[styles.previewBox, t?.previewBox]} nestedScrollEnabled>
+        <Text style={[styles.preview, t?.preview]}>{payload}</Text>
       </ScrollView>
 
       <ActionButton
@@ -46,13 +56,13 @@ export function DiagnosticsSection({ summary }: DiagnosticsSectionProps) {
         style={styles.copyBtn}
       />
       {copied && (
-        <Text style={styles.liveStatus} accessibilityLiveRegion="polite" accessibilityRole="text">
+        <Text style={[styles.liveStatus, t?.liveStatus]} accessibilityLiveRegion="polite" accessibilityRole="text">
           Copied to clipboard.
         </Text>
       )}
       {copyFailed && (
         <View style={styles.errorRow}>
-          <Text style={styles.errorText}>Couldn&apos;t copy diagnostics.</Text>
+          <Text style={[styles.errorText, t?.errorText]}>Couldn&apos;t copy diagnostics.</Text>
           <ActionButton label="Retry" variant="link" onPress={handleCopy} />
         </View>
       )}

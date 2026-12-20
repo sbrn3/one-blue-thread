@@ -5,7 +5,21 @@ import { listHistoryPage, matchingBookIds, type HistoryEntry } from '../knot/his
 import type { SqlDb } from '../log/db';
 import { bookName } from '../text/canon';
 import { ActionButton } from '../ui/controls';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  search: { borderColor: p.edge, backgroundColor: p.soft, color: p.ink },
+  placeholder: p.muted,
+  sectionHeaderRow: { backgroundColor: p.paper },
+  sectionHeader: { color: p.muted },
+  sectionHeaderAction: { color: p.accent },
+  row: { borderBottomColor: p.rule },
+  rowTitle: { color: p.ink },
+  rowDate: { color: p.muted },
+  emptyText: { color: p.muted },
+  errorText: { color: p.muted },
+}));
 
 // Reading history, a page in the Library's one stack (interface-audit S13).
 // Moved here in S17, when the Settings history sheet that also hosted it retired.
@@ -56,6 +70,7 @@ interface ReadingHistoryProps {
  * return.
  */
 export function ReadingHistory({ db, active, onOpenEntry, onOpenBook }: ReadingHistoryProps) {
+  const t = readerTone(useReaderPalette());
   const [query, setQuery] = useState('');
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
@@ -102,9 +117,9 @@ export function ReadingHistory({ db, active, onOpenEntry, onOpenBook }: ReadingH
   return (
     <View style={styles.fill}>
       <TextInput
-        style={styles.search}
+        style={[styles.search, t?.search]}
         placeholder="Search by book…"
-        placeholderTextColor={tokens.color.ink40}
+        placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
         value={query}
         onChangeText={setQuery}
         autoCapitalize="none"
@@ -113,16 +128,16 @@ export function ReadingHistory({ db, active, onOpenEntry, onOpenBook }: ReadingH
 
       {error ? (
         <View style={styles.center}>
-          <Text style={styles.errorText}>Couldn&apos;t load reading history.</Text>
+          <Text style={[styles.errorText, t?.errorText]}>Couldn&apos;t load reading history.</Text>
           <ActionButton label="Retry" onPress={() => fetchPage(true)} />
         </View>
       ) : showEmpty ? (
         <View style={styles.center}>
-          <Text style={styles.emptyText}>Nothing sealed yet.</Text>
+          <Text style={[styles.emptyText, t?.emptyText]}>Nothing sealed yet.</Text>
         </View>
       ) : showNoResult ? (
         <View style={styles.center}>
-          <Text style={styles.emptyText}>No book matches &quot;{trimmedQuery}&quot;.</Text>
+          <Text style={[styles.emptyText, t?.emptyText]}>No book matches &quot;{trimmedQuery}&quot;.</Text>
         </View>
       ) : (
         <SectionList
@@ -130,27 +145,27 @@ export function ReadingHistory({ db, active, onOpenEntry, onOpenBook }: ReadingH
           keyExtractor={(item) => item.local_date}
           renderSectionHeader={({ section }) => (
             <Pressable
-              style={styles.sectionHeaderRow}
+              style={[styles.sectionHeaderRow, t?.sectionHeaderRow]}
               onPress={() => onOpenBook(section.title)}
               accessibilityRole="button"
               accessibilityLabel={`${bookName(section.title)}, open its contents and overview`}
             >
-              <Text style={styles.sectionHeader}>{bookName(section.title)}</Text>
-              <Text style={styles.sectionHeaderAction}>Contents ›</Text>
+              <Text style={[styles.sectionHeader, t?.sectionHeader]}>{bookName(section.title)}</Text>
+              <Text style={[styles.sectionHeaderAction, t?.sectionHeaderAction]}>Contents ›</Text>
             </Pressable>
           )}
           renderItem={({ item }) => (
             <Pressable
-              style={styles.row}
+              style={[styles.row, t?.row]}
               onPress={() => onOpenEntry(item)}
               accessibilityRole="button"
               accessibilityLabel={`${bookName(item.book)} ${item.chapter}, sealed ${item.local_date}`}
             >
-              <Text style={styles.rowTitle}>
+              <Text style={[styles.rowTitle, t?.rowTitle]}>
                 {bookName(item.book)} {item.chapter}
                 {item.sitting != null && item.sitting > 0 ? ` · sitting ${item.sitting + 1}` : ''}
               </Text>
-              <Text style={styles.rowDate}>{item.local_date}</Text>
+              <Text style={[styles.rowDate, t?.rowDate]}>{item.local_date}</Text>
             </Pressable>
           )}
           ListFooterComponent={

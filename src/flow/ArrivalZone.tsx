@@ -7,7 +7,6 @@ import { useAppearance } from '../ui/Appearance';
 import { Engraving } from '../ui/art/Engraving';
 import { ActionButton, IconButton } from '../ui/controls';
 import { OverviewLink } from '../ui/OverviewLink';
-import { RAIL_WIDTH } from '../ui/rail';
 import { LIGHT_NAMES, tokens, type LightPalette } from '../ui/tokens';
 import { ChapterOpening } from './ChapterOpening';
 import type { VerseId } from './readingPlace';
@@ -36,6 +35,7 @@ interface ArrivalZoneProps {
   translationName: string;
   onChapters: () => void;
   onSettings: () => void;
+  settingsAttention?: boolean;
   onTranslation: () => void;
   onReminder: () => void;
   /** Where the heading ends, in the zone's parent (the scroll content). */
@@ -78,6 +78,7 @@ export function ArrivalZone({
   translationName,
   onChapters,
   onSettings,
+  settingsAttention = false,
   onTranslation,
   onReminder,
   onHeadingLayout,
@@ -125,6 +126,7 @@ export function ArrivalZone({
           onLight={() => openPicker('light', reference)}
           onTextSize={() => openPicker('type', reference)}
           onSettings={onSettings}
+          settingsAttention={settingsAttention}
           onChapters={onChapters}
           onTranslation={onTranslation}
         >
@@ -250,16 +252,15 @@ export function RunningTitle({
 }
 
 const styles = StyleSheet.create({
-  // The rail is the one left inset; the gutter closes the right.
+  // Symmetric reading gutters across the top header and sky.
   zone: {
-    paddingRight: tokens.reading.gutter,
+    paddingHorizontal: tokens.reading.gutter,
     paddingTop: tokens.space[4],
     paddingBottom: tokens.space[4],
   },
-  // Full bleed: through the rail lane and the gutter to both edges.
+  // Full bleed: through both reading gutters to both edges.
   skyBleed: {
-    marginLeft: -RAIL_WIDTH,
-    marginRight: -tokens.reading.gutter,
+    marginHorizontal: -tokens.reading.gutter,
     marginBottom: tokens.space[4],
   },
   sky: { alignSelf: 'stretch', borderRadius: 0, padding: 0 },
@@ -278,8 +279,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     top: 0,
-    paddingLeft: RAIL_WIDTH,
-    paddingRight: tokens.reading.gutter,
+    paddingHorizontal: tokens.reading.gutter,
     paddingVertical: tokens.space[2],
     borderBottomWidth: StyleSheet.hairlineWidth,
     zIndex: 50,

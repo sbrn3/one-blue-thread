@@ -5,7 +5,10 @@ import { meta } from '../log/log';
 import { setSittingLength } from '../state/session';
 import { parseSittingLength, SITTING_LENGTH_LABELS, type SittingLength } from '../text/sittings';
 import { ChoiceChip } from '../ui/controls';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({ hint: { color: p.muted } }));
 
 const ORDER: SittingLength[] = ['short', 'standard', 'long', 'whole'];
 
@@ -17,6 +20,7 @@ interface SittingLengthSectionProps {
 
 /** Settings → Reading → Sitting length (match-the-mockup S01). */
 export function SittingLengthSection({ db, onChanged }: SittingLengthSectionProps) {
+  const t = readerTone(useReaderPalette());
   const [length, setLength] = useState<SittingLength>(() => parseSittingLength(meta.get(db, 'sitting_length')));
 
   const choose = (next: SittingLength) => {
@@ -28,7 +32,7 @@ export function SittingLengthSection({ db, onChanged }: SittingLengthSectionProp
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.hint}>
+      <Text style={[styles.hint, t?.hint]}>
         Long chapters split into sittings of about this many verses. Short chapters are read whole. A change applies to
         the rest of today&apos;s chapter.
       </Text>
@@ -43,7 +47,7 @@ export function SittingLengthSection({ db, onChanged }: SittingLengthSectionProp
           />
         ))}
       </View>
-      <Text style={styles.hint}>{SITTING_LENGTH_LABELS[length].detail}</Text>
+      <Text style={[styles.hint, t?.hint]}>{SITTING_LENGTH_LABELS[length].detail}</Text>
     </View>
   );
 }

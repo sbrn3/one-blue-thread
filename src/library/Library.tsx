@@ -16,7 +16,27 @@ import { ActionButton, IconButton, LabelledField, RuledRow } from '../ui/control
 import { FeedbackState } from '../ui/FeedbackState';
 import { LineIcon } from '../ui/LineIcon';
 import { Page, PageHeader } from '../ui/Page';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  layer: { backgroundColor: p.paper },
+  pageTitle: { color: p.ink },
+  icon: p.ink,
+  attentionDot: { backgroundColor: p.mark },
+  tabs: { borderBottomColor: p.rule },
+  tabLabel: { color: p.muted },
+  tabSelected: { color: p.accent },
+  underlineSelected: { backgroundColor: p.accent },
+  bookName: { color: p.ink },
+  bookMeta: { color: p.muted },
+  chaptersHeading: { color: p.ink },
+  section: { color: p.muted },
+  cell: { borderColor: p.edge },
+  cellCurrent: { borderColor: p.accent, backgroundColor: p.accent },
+  cellText: { color: p.ink },
+  cellTextCurrent: { color: p.onAccent },
+}));
 import { BookShelf, type ShelfBook } from './BookShelf';
 import { listEntries, type EntryCursor, type EntryKind, type LibraryEntry } from './entries';
 import {
@@ -41,9 +61,8 @@ import {
 // history, a chapter, the dictionary and its articles, a book's introductions
 // and the study sources. Frames below the top stay mounted under it, so a
 // return finds each one as it was left: its scroll, its search and its
-// loaded pages. The Library stands on the fixed paper ground, never the
-// reading light, and opening the saved anchor always goes to Read: a chapter
-// opened here only browses.
+// loaded pages. The Library follows the reading light (edition-fidelity F6),
+// and opening the saved anchor always goes to Read: a chapter opened here only browses.
 
 const LAYOUT_KEY = 'library_layout';
 const TABS = ['Books', 'Headnotes', 'Saved'] as const;
@@ -68,6 +87,10 @@ export interface LibraryProps {
   onResume: () => void;
   /** Records the row the top page was left at, restored on return. */
   onAnchor: (anchor: string) => void;
+  /** Opens the Settings modal (edition-fidelity F7). */
+  onOpenSettings?: () => void;
+  /** Support needs attention (lights the Settings gear dot). */
+  settingsAttention?: boolean;
   /** The top page's title, for focus after a route change. */
   titleRef: RefObject<Text | null>;
   /** Set by the top page to step out of its own inner screen (a chapter's editor); false when there is none. */
@@ -76,6 +99,7 @@ export interface LibraryProps {
 
 export function Library(props: LibraryProps) {
   const { db, stack } = props;
+  const t = readerTone(useReaderPalette());
   // In-session state the pages keep across visits: the tab, the search
   // queries and the shelf layout (persisted, covers by default).
   const [tab, setTab] = useState<TabIndex>(0);
@@ -97,7 +121,7 @@ export function Library(props: LibraryProps) {
         return (
           <View
             key={`${i}:${frame.key}:${frame.id ?? ''}`}
-            style={styles.layer}
+            style={[styles.layer, t?.layer]}
             pointerEvents={top ? 'auto' : 'none'}
             accessibilityElementsHidden={!top}
             importantForAccessibility={top ? 'auto' : 'no-hide-descendants'}
@@ -136,6 +160,7 @@ interface PageProps extends LibraryProps {
 }
 
 function LibraryPage(p: PageProps) {
+  const t = readerTone(useReaderPalette());
   const { frame, top, titleRef } = p;
   const titled = top ? titleRef : undefined;
   const header = (title: string, right?: ReactNode) => <PageHeader title={title} onBack={p.onBack} titleRef={titled} right={right} />;
@@ -196,7 +221,7 @@ function LibraryPage(p: PageProps) {
           header={header(
             'Bible dictionary',
             <IconButton accessibilityLabel="Search the dictionary" onPress={() => p.onPush({ key: 'dictionary' })}>
-              <LineIcon name="search" color={tokens.color.ink} />
+              <LineIcon name="search" color={t?.icon ?? tokens.color.ink} />
             </IconButton>,
           )}
           scroll={false}
@@ -230,6 +255,7 @@ function chapterTitle(id: string): string {
 // ── The Library's home: Books, Headnotes and Saved ───────────────────────
 
 function LibraryHome(p: PageProps) {
+  const t = readerTone(useReaderPalette());
   const { db, tab, setTab, top, titleRef } = p;
   // Lists mount on their first visit and then stay, each keeping its own offset.
   const [seen, setSeen] = useState<Record<TabIndex, boolean>>({ 0: true, 1: false, 2: false });
@@ -244,21 +270,30 @@ function LibraryHome(p: PageProps) {
   return (
     <Page scroll={false} contentStyle={styles.flush}>
       <View style={styles.homeHead}>
-        <Text ref={top ? titleRef : undefined} style={styles.pageTitle} accessibilityRole="header">
+        <Text ref={top ? titleRef : undefined} style={[styles.pageTitle, t?.pageTitle]} accessibilityRole="header">
           Library
         </Text>
         <View style={styles.icons}>
           <IconButton accessibilityLabel="Search library" onPress={() => p.onPush({ key: 'search' })}>
-            <LineIcon name="search" color={tokens.color.ink} />
+            <LineIcon name="search" color={t?.icon ?? tokens.color.ink} />
           </IconButton>
           {tab === 0 ? (
             <IconButton accessibilityLabel={p.layout === 'covers' ? 'Show list' : 'Show covers'} onPress={p.toggleLayout}>
-              <LineIcon name={p.layout === 'covers' ? 'list' : 'grid'} color={tokens.color.ink} />
+              <LineIcon name={p.layout === 'covers' ? 'list' : 'grid'} color={t?.icon ?? tokens.color.ink} />
+            </IconButton>
+          ) : null}
+          {p.onOpenSettings ? (
+            <IconButton
+              accessibilityLabel={p.settingsAttention ? 'Open settings — needs attention' : 'Open settings'}
+              onPress={() => p.onOpenSettings?.()}
+            >
+              <LineIcon name="gear" color={t?.icon ?? tokens.color.ink} />
+              {p.settingsAttention ? <View style={[styles.attentionDot, t?.attentionDot]} /> : null}
             </IconButton>
           ) : null}
         </View>
       </View>
-      <View style={styles.tabs} accessibilityRole="tablist">
+      <View style={[styles.tabs, t?.tabs]} accessibilityRole="tablist">
         {TABS.map((label, i) => {
           const selected = tab === i;
           return (
@@ -270,8 +305,8 @@ function LibraryHome(p: PageProps) {
               accessibilityState={{ selected }}
               style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
             >
-              <Text style={[styles.tabLabel, selected && styles.tabSelected]}>{label}</Text>
-              <View style={[styles.underline, selected && styles.underlineSelected]} />
+              <Text style={[styles.tabLabel, t?.tabLabel, selected && [styles.tabSelected, t?.tabSelected]]}>{label}</Text>
+              <View style={[styles.underline, selected && [styles.underlineSelected, t?.underlineSelected]]} />
             </Pressable>
           );
         })}
@@ -472,6 +507,7 @@ const CELL = 48;
 const CELL_GAP = 9;
 
 function BookPage(p: PageProps & { book: string; openChapter: (target: Place) => void }) {
+  const t = readerTone(useReaderPalette());
   const { book, place, db, refreshKey } = p;
   const n = bundledChapterCount(book);
   const here = place?.book === book ? place : null;
@@ -489,14 +525,14 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
           <BookCover book={book} pageEdge />
         </View>
         <View style={styles.viewTitle}>
-          <Text style={styles.bookName}>{bookName(book)}</Text>
-          <Text style={styles.bookMeta}>
+          <Text style={[styles.bookName, t?.bookName]}>{bookName(book)}</Text>
+          <Text style={[styles.bookMeta, t?.bookMeta]}>
             {n} {n === 1 ? 'chapter' : 'chapters'} · {source}
           </Text>
         </View>
       </View>
       {here ? <ActionButton label={`Continue ${referenceLabel(here)}`} icon="read" onPress={p.onResume} /> : null}
-      <Text style={styles.chaptersHeading} accessibilityRole="header">
+      <Text style={[styles.chaptersHeading, t?.chaptersHeading]} accessibilityRole="header">
         Chapters
       </Text>
       <View style={styles.grid} onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}>
@@ -509,9 +545,9 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
               accessibilityRole="button"
               accessibilityLabel={current ? `${referenceLabel({ book, chapter: c })}, where you are reading` : referenceLabel({ book, chapter: c })}
               accessibilityState={{ selected: current }}
-              style={({ pressed }) => [styles.cell, { width: cellWidth, height: Math.max(CELL, Math.min(cellWidth, CELL * 1.25)) }, current && styles.cellCurrent, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.cell, t?.cell, { width: cellWidth, height: Math.max(CELL, Math.min(cellWidth, CELL * 1.25)) }, current && [styles.cellCurrent, t?.cellCurrent], pressed && styles.pressed]}
             >
-              <Text style={[styles.cellText, current && styles.cellTextCurrent]}>{c}</Text>
+              <Text style={[styles.cellText, t?.cellText, current && [styles.cellTextCurrent, t?.cellTextCurrent]]}>{c}</Text>
             </Pressable>
           );
         })}
@@ -568,6 +604,7 @@ function ChapterFramePage(
 // ── Search ───────────────────────────────────────────────────────────────
 
 function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: number | null }) => void }) {
+  const t = readerTone(useReaderPalette());
   const { query, db, refreshKey } = p;
   const refs = useMemo(() => findReferences(query).slice(0, 40), [query]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -604,7 +641,7 @@ function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: num
           />
         ),
       )}
-      {mine.length > 0 ? <Text style={styles.section}>Your headnotes, notes and bookmarks</Text> : null}
+      {mine.length > 0 ? <Text style={[styles.section, t?.section]}>Your headnotes, notes and bookmarks</Text> : null}
       {mine.map((e) => (
         <EntryRow key={`${e.kind}:${e.id}`} entry={e} onOpen={(x) => openEntry(p, x)} />
       ))}
@@ -640,6 +677,15 @@ const styles = StyleSheet.create({
     color: tokens.color.ink,
   },
   icons: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
+  attentionDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: tokens.color.madder,
+  },
   tabs: {
     flexDirection: 'row',
     gap: tokens.space[6],

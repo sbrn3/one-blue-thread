@@ -12,8 +12,20 @@ import { ActionButton } from '../ui/controls';
 import { dyeFor } from '../ui/dye';
 import { useHoldGesture } from '../ui/holdGesture';
 import { useMotion } from '../ui/motion';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { UnravelRing } from '../ui/UnravelRing';
+
+const readerTone = byPalette((p) => ({
+  zone: { borderColor: p.edge },
+  zoneStranded: { borderColor: p.mark },
+  zoneLabel: { color: p.ink },
+  body: { color: p.muted },
+  failure: { color: p.mark },
+  holdLabel: { color: p.ink },
+  btn: { borderColor: p.edge },
+  spinner: p.muted,
+}));
 
 // Matches the seal's tap-mode fallback ring (SealZone.tsx's `ringFallback`) —
 // reader feedback (issue #31) wanted this to read as "a normal circular
@@ -58,6 +70,7 @@ interface ResetSectionProps {
  * keeps the same deliberation as the default one.
  */
 export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false }: ResetSectionProps) {
+  const t = readerTone(useReaderPalette());
   const [rehearsed, setRehearsed] = useState(false);
   // The OS setting and the reader's own reduce-motion choice alike (S15).
   const { reduced: reducedMotion } = useMotion();
@@ -128,9 +141,9 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
 
   if (stranded) {
     return (
-      <View style={[styles.zone, styles.zoneStranded]}>
-        <Text style={styles.zoneLabel}>Erased</Text>
-        <Text style={styles.body}>
+      <View style={[styles.zone, t?.zone, styles.zoneStranded, t?.zoneStranded]}>
+        <Text style={[styles.zoneLabel, t?.zoneLabel]}>Erased</Text>
+        <Text style={[styles.body, t?.body]}>
           Everything has been erased, but the app could not restart itself. Close it completely and
           open it again to begin.
         </Text>
@@ -139,21 +152,21 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
   }
 
   return (
-    <View style={styles.zone}>
-      <Text style={styles.zoneLabel}>{rehearsal ? 'Rehearse the unravel (dev)' : 'Starting over'}</Text>
+    <View style={[styles.zone, t?.zone]}>
+      <Text style={[styles.zoneLabel, t?.zoneLabel]}>{rehearsal ? 'Rehearse the unravel (dev)' : 'Starting over'}</Text>
       {rehearsal && (
-        <Text style={styles.body}>
+        <Text style={[styles.body, t?.body]}>
           {rehearsed ? 'Unravelled. Nothing was erased.' : 'The same hold as Start over. Nothing is erased.'}
         </Text>
       )}
 
       {busy ? (
-        <ActivityIndicator color={tokens.color.ink40} />
+        <ActivityIndicator color={t?.spinner ?? tokens.color.ink40} />
       ) : !confirming ? (
         <>
-          <Text style={styles.body}>Erase everything and return to the beginning.</Text>
+          <Text style={[styles.body, t?.body]}>Erase everything and return to the beginning.</Text>
           {failure && (
-            <Text style={styles.failure}>Couldn&apos;t start over — nothing was erased. {failure}</Text>
+            <Text style={[styles.failure, t?.failure]}>Couldn&apos;t start over — nothing was erased. {failure}</Text>
           )}
           <ActionButton
             label="Start over"
@@ -163,12 +176,12 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
               setReleased(false);
               setConfirming(true);
             }}
-            style={styles.btn}
+            style={[styles.btn, t?.btn]}
           />
         </>
       ) : (
         <>
-          <Text style={styles.body}>
+          <Text style={[styles.body, t?.body]}>
             This erases everything — your reading history, what you&apos;re remembering, your cue and
             partner, and any backup passphrase. It cannot be undone. The app restarts at the
             beginning.
@@ -177,7 +190,7 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
           {reducedMotion || screenReaderEnabled ? (
             <View style={styles.confirmRow}>
               <ActionButton label="Erase and start over" onPress={run} />
-              <ActionButton label="Cancel" variant="secondary" onPress={() => setConfirming(false)} style={styles.btn} />
+              <ActionButton label="Cancel" variant="secondary" onPress={() => setConfirming(false)} style={[styles.btn, t?.btn]} />
             </View>
           ) : (
             <>
@@ -188,12 +201,12 @@ export function ResetSection({ db, log, onReset, onScrollLock, rehearsal = false
                   )}
                 </View>
               </GestureDetector>
-              <Text style={styles.body} accessibilityLiveRegion="polite">
+              <Text style={[styles.body, t?.body]} accessibilityLiveRegion="polite">
                 {released ? 'Released early. Nothing was erased.' : `Hold for ${tokens.reset.holdMs / 1000} seconds while the ring unravels. Let go to stop.`}
               </Text>
               <View style={styles.confirmRow}>
-                <Text style={styles.holdLabel}>Hold to unravel</Text>
-                <ActionButton label="Cancel" variant="secondary" onPress={() => setConfirming(false)} style={styles.btn} />
+                <Text style={[styles.holdLabel, t?.holdLabel]}>Hold to unravel</Text>
+                <ActionButton label="Cancel" variant="secondary" onPress={() => setConfirming(false)} style={[styles.btn, t?.btn]} />
               </View>
             </>
           )}

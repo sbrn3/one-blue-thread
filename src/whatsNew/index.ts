@@ -15,6 +15,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.1',
+    lines: [
+      'Night light now colours every tab, the tab bar, Library, Memory, Settings and sheets.',
+      'Psalm 23 and chapter openings show the drop cap; the left rail and floating gear are gone.',
+      'Settings opens from each tab header and now holds Suggested batch size; Memory adds the due band.',
+    ],
+  },
+  {
     id: 'v0.14.0',
     lines: [
       'Choose your sitting length in Settings → Reading: short, standard, long or the whole chapter.',

@@ -15,7 +15,20 @@ import { bookName } from '../text/canon';
 import { ActionButton } from '../ui/controls';
 import { HeadnoteEditor } from '../ui/HeadnoteEditor';
 import { PassagePicker } from './PassagePicker';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  wrap: { backgroundColor: p.paper },
+  close: { color: p.muted },
+  headnote: { borderLeftColor: p.mark },
+  headnoteText: { color: p.muted },
+  title: { color: p.ink },
+  spinner: p.accent,
+  errorText: { color: p.muted },
+  changeTitle: { color: p.ink },
+  changeText: { color: p.muted },
+}));
 
 /**
  * What a chapter page shows (interface-audit S13). A history page is a sealed
@@ -63,6 +76,7 @@ function placeOf(r: ChapterReference): Place {
  * history's own stack, or the sheet below.
  */
 export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext, backRef }: ChapterPageProps) {
+  const t = readerTone(useReaderPalette());
   const { book, chapter } = placeOf(reference);
   const day = reference.mode === 'history' ? reference.entry.local_date : null;
   const refKey = `${day ?? 'browse'}:${book}:${chapter}`;
@@ -248,22 +262,22 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
   return (
     <ScrollView style={styles.fill} contentContainerStyle={styles.page}>
       {headnote && (
-        <View style={styles.headnote}>
-          <Text style={styles.headnoteText}>{headnote.text}</Text>
+        <View style={[styles.headnote, t?.headnote]}>
+          <Text style={[styles.headnoteText, t?.headnoteText]}>{headnote.text}</Text>
           <ActionButton label="Edit headnote" variant="link" onPress={startEditing} style={styles.editLink} />
         </View>
       )}
-      <Text style={styles.title} accessibilityRole="header">
+      <Text style={[styles.title, t?.title]} accessibilityRole="header">
         {referenceLabel({ book, chapter })}
       </Text>
       {state.status === 'loading' && (
         <View style={styles.center}>
-          <ActivityIndicator color={tokens.color.thread} accessibilityLabel="Loading the chapter" />
+          <ActivityIndicator color={t?.spinner ?? tokens.color.thread} accessibilityLabel="Loading the chapter" />
         </View>
       )}
       {state.status === 'error' && (
         <View style={styles.center}>
-          <Text style={styles.errorText} accessibilityLiveRegion="polite">
+          <Text style={[styles.errorText, t?.errorText]} accessibilityLiveRegion="polite">
             Couldn&apos;t load this chapter.
           </Text>
           <ActionButton label="Retry" onPress={load} />
@@ -283,13 +297,13 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
           {change.step === 'idle' && <ActionButton label="Make this my reading" variant="secondary" onPress={askToMakeReading} />}
           {change.step === 'confirm' && (
             <>
-              <Text style={styles.changeTitle} accessibilityRole="header">
+              <Text style={[styles.changeTitle, t?.changeTitle]} accessibilityRole="header">
                 {change.preview.when === 'today'
                   ? `Make ${change.preview.label} today’s reading?`
                   : `Make ${change.preview.label} your next reading?`}
               </Text>
               {change.preview.effects.map((line) => (
-                <Text key={line} style={styles.changeText}>
+                <Text key={line} style={[styles.changeText, t?.changeText]}>
                   {line}
                 </Text>
               ))}
@@ -303,7 +317,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
           {change.step === 'saving' && <ActionButton label="Changing the reading" onPress={() => undefined} busy disabled />}
           {(change.step === 'done' || change.step === 'failed') && (
             <>
-              <Text style={styles.changeText} accessibilityLiveRegion="polite">
+              <Text style={[styles.changeText, t?.changeText]} accessibilityLiveRegion="polite">
                 {change.message}
               </Text>
               {change.step === 'failed' ? <ActionButton label="Try again" variant="link" onPress={askToMakeReading} /> : null}
@@ -338,6 +352,7 @@ interface ChapterViewerProps {
  * reduced-motion/safe-area/modal-isolation/focus pattern as the knot itself.
  */
 export function ChapterViewer({ entry, text, db, onClose }: ChapterViewerProps) {
+  const t = readerTone(useReaderPalette());
   const insets = useSafeAreaInsets();
   const closeRef = useRef<View>(null);
   const inner = useRef<(() => boolean) | null>(null);
@@ -351,9 +366,9 @@ export function ChapterViewer({ entry, text, db, onClose }: ChapterViewerProps) 
 
   return (
     <Sheet visible={entry !== null} onRequestClose={back} onShow={focusClose}>
-      <View style={[styles.wrap, { paddingTop: insets.top, paddingBottom: insets.bottom }]} accessibilityViewIsModal>
+      <View style={[styles.wrap, t?.wrap, { paddingTop: insets.top, paddingBottom: insets.bottom }]} accessibilityViewIsModal>
         <Pressable ref={closeRef} style={styles.closeRow} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
-          <Text style={styles.close}>Close</Text>
+          <Text style={[styles.close, t?.close]}>Close</Text>
         </Pressable>
         {entry && <ChapterPage reference={{ mode: 'history', entry }} text={text} db={db} backRef={inner} />}
       </View>

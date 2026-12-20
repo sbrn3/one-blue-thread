@@ -1,7 +1,17 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { ORIGIN_CONTEXT } from './index';
 import { ORIGIN_PASSAGE } from './origin';
+
+const readerTone = byPalette((p) => ({
+  heading: { color: p.ink },
+  reference: { color: p.accent },
+  verse: { color: p.ink },
+  verseNumber: { color: p.accent },
+  attribution: { color: p.muted },
+  context: { color: p.muted },
+}));
 
 interface BrandOriginProps {
   heading?: string;
@@ -9,22 +19,23 @@ interface BrandOriginProps {
 
 /** The complete source of the name. Each verse remains separately navigable. */
 export function BrandOrigin({ heading = 'Why this name' }: BrandOriginProps) {
+  const t = readerTone(useReaderPalette());
   return (
     <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text accessibilityRole="header" style={[styles.heading, t?.heading]}>
         {heading}
       </Text>
-      <Text style={styles.reference}>{ORIGIN_PASSAGE.reference}</Text>
+      <Text style={[styles.reference, t?.reference]}>{ORIGIN_PASSAGE.reference}</Text>
       <View style={styles.passage}>
         {ORIGIN_PASSAGE.verses.map(({ verse, text }) => (
-          <Text key={verse} style={styles.verse}>
-            <Text style={styles.verseNumber}>{verse} </Text>
+          <Text key={verse} style={[styles.verse, t?.verse]}>
+            <Text style={[styles.verseNumber, t?.verseNumber]}>{verse} </Text>
             {text}
           </Text>
         ))}
       </View>
-      <Text style={styles.attribution}>{ORIGIN_PASSAGE.attribution}</Text>
-      <Text style={styles.context}>{ORIGIN_CONTEXT}</Text>
+      <Text style={[styles.attribution, t?.attribution]}>{ORIGIN_PASSAGE.attribution}</Text>
+      <Text style={[styles.context, t?.context]}>{ORIGIN_CONTEXT}</Text>
     </View>
   );
 }

@@ -6,13 +6,28 @@ import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
 import type { Log } from '../log/log';
 import { meta } from '../log/log';
+import { MAX_RECALL_CAP } from '../memory/leitner';
 import type { Services } from '../services';
+import { useMemoryEpoch } from '../state/memoryEpoch';
 import type { SettingsPage } from '../state/navigation';
-import { ActionButton, RuledRow } from '../ui/controls';
+import { ActionButton, IconButton, RuledRow } from '../ui/controls';
 import { focusOn } from '../ui/Page';
 import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
 import { formatReminderHour } from '../reminder';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  groupLabel: { color: p.muted },
+  dot: { backgroundColor: p.mark },
+  subhead: { color: p.ink },
+  body: { color: p.muted },
+  error: { color: p.mark },
+  stepper: { borderColor: p.edge },
+  stepGlyph: { color: p.accent },
+  dim: { color: p.rule },
+  stepValue: { color: p.ink },
+}));
 import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY } from '../whatsNew';
 import { BackupSection } from './BackupSection';
 import { DiagnosticsSection } from './DiagnosticsSection';
@@ -28,6 +43,7 @@ export const SETTINGS_TITLE: Record<SettingsPage, string> = {
   reminder: 'Reminder',
   translation: 'Bible translation',
   length: 'Sitting length',
+  memory: 'Suggested batch size',
   backup: 'Safekeeping',
   reset: 'Erase and start over',
   updates: "What's new",
@@ -86,6 +102,9 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
         />
         <Row page="reminder" detail={reminderDetail} go={go} rowRef={row('reminder')} />
       </Group>
+      <Group label="Memory">
+        <Row page="memory" detail={`${services.memory.suggestedBatchSize()} new at a time`} go={go} rowRef={row('memory')} />
+      </Group>
       <Group label="Your data">
         <Row page="backup" detail="Recovery on this phone and backups outside it" go={go} rowRef={row('backup')} />
         <Row page="reset" tone="danger" go={go} rowRef={row('reset')} />
@@ -107,9 +126,10 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
 }
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
+  const t = readerTone(useReaderPalette());
   return (
     <View style={styles.group}>
-      <Text style={styles.groupLabel} accessibilityRole="header">
+      <Text style={[styles.groupLabel, t?.groupLabel]} accessibilityRole="header">
         {label}
       </Text>
       {children}
@@ -133,13 +153,14 @@ function Row({
   go: (page: SettingsPage) => void;
   rowRef: (node: View | null) => void;
 }) {
+  const t = readerTone(useReaderPalette());
   return (
     <RuledRow
       ref={rowRef}
       title={SETTINGS_TITLE[page]}
       detail={detail}
       tone={tone}
-      icon={rest.attention ? <View style={styles.dot} accessibilityElementsHidden importantForAccessibility="no" /> : undefined}
+      icon={rest.attention ? <View style={[styles.dot, t?.dot]} accessibilityElementsHidden importantForAccessibility="no" /> : undefined}
       onPress={() => go(page)}
     />
   );
@@ -173,13 +194,14 @@ export function SettingsPageBody({
   onDirty,
   onRestored,
 }: SettingsPageProps) {
+  const t = readerTone(useReaderPalette());
   const [seen, setSeen] = useState(() => meta.get(db, WHATS_NEW_SEEN_KEY));
   const [linkFailed, setLinkFailed] = useState(false);
   const openLink = (url: string) => {
     setLinkFailed(false);
     Linking.openURL(url).catch(() => setLinkFailed(true));
   };
-  const linkFailure = linkFailed ? <Text style={styles.error}>Couldn&apos;t open the browser.</Text> : null;
+  const linkFailure = linkFailed ? <Text style={[styles.error, t?.error]}>Couldn&apos;t open the browser.</Text> : null;
 
   switch (page) {
     case 'reminder':
@@ -189,6 +211,8 @@ export function SettingsPageBody({
     case 'length':
       // The same reload path as a translation switch, so the unread rest re-splits at once.
       return <SittingLengthSection db={db} onChanged={onTranslationChanged} />;
+    case 'memory':
+      return <MemoryBatchSection services={services} />;
     case 'backup':
       return <BackupSection backup={services.backup} onRestored={onRestored} />;
     case 'reset':
@@ -216,13 +240,13 @@ export function SettingsPageBody({
     case 'sources':
       return (
         <View style={styles.stack}>
-          <Text style={styles.subhead}>The Bible text</Text>
-          <Text style={styles.body}>
+          <Text style={[styles.subhead, t?.subhead]}>The Bible text</Text>
+          <Text style={[styles.body, t?.body]}>
             {services.text.attribution() ??
               'World English Bible. Public domain. It is bundled with the app, so it is always available offline.'}
           </Text>
-          <Text style={styles.subhead}>Study resources</Text>
-          <Text style={styles.body}>
+          <Text style={[styles.subhead, t?.subhead]}>Study resources</Text>
+          <Text style={[styles.body, t?.body]}>
             Adapted from the Tyndale Open Study Notes and Tyndale Open Bible Dictionary. Study Notes © 2022 and Bible
             Dictionary © 2023 by Tyndale House Publishers, available free at tyndaleopenresources.com. These adapted
             resources are under the Creative Commons Attribution-ShareAlike 4.0 licence. The original XML was converted
@@ -230,8 +254,8 @@ export function SettingsPageBody({
           </Text>
           <ActionButton label="Open the original resources" variant="quiet" onPress={() => openLink('https://tyndaleopenresources.com/')} style={styles.start} />
           <ActionButton label="Read the CC BY-SA 4.0 licence" variant="quiet" onPress={() => openLink('https://creativecommons.org/licenses/by-sa/4.0/')} style={styles.start} />
-          <Text style={styles.subhead}>Type</Text>
-          <Text style={styles.body}>
+          <Text style={[styles.subhead, t?.subhead]}>Type</Text>
+          <Text style={[styles.body, t?.body]}>
             Newsreader, Schibsted Grotesk and JetBrains Mono, © their respective project authors, under the SIL Open
             Font License 1.1.
           </Text>
@@ -249,6 +273,55 @@ export function SettingsPageBody({
         </View>
       );
   }
+}
+
+function MemoryBatchSection({ services }: { services: Services }) {
+  const t = readerTone(useReaderPalette());
+  const bumpMemory = useMemoryEpoch((s) => s.bump);
+  const [batchSize, setBatchSize] = useState(() => services.memory.suggestedBatchSize());
+  const set = (next: number) => {
+    const clamped = Math.max(1, Math.min(MAX_RECALL_CAP, next));
+    services.memory.setRecallCap(clamped);
+    setBatchSize(clamped);
+    bumpMemory();
+  };
+  return (
+    <View style={styles.capRow}>
+      <View style={styles.capCopy}>
+        <Text style={[styles.subhead, t?.subhead]}>Suggested batch size</Text>
+        <Text style={[styles.body, t?.body]}>
+          How many new passages to start at once. Only a suggestion: due cards are never held back.
+        </Text>
+      </View>
+      <View
+        style={[styles.stepper, t?.stepper]}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="Suggested batch size"
+        accessibilityValue={{ min: 1, max: MAX_RECALL_CAP, now: batchSize, text: String(batchSize) }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => set(batchSize + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+      >
+        <IconButton
+          accessibilityLabel="Decrease suggested batch size"
+          style={styles.stepBtn}
+          onPress={() => set(batchSize - 1)}
+          disabled={batchSize <= 1}
+        >
+          <Text style={[styles.stepGlyph, t?.stepGlyph, batchSize <= 1 && [styles.dim, t?.dim]]}>−</Text>
+        </IconButton>
+        <Text style={[styles.stepValue, t?.stepValue]}>{batchSize}</Text>
+        <IconButton
+          accessibilityLabel="Increase suggested batch size"
+          style={styles.stepBtn}
+          onPress={() => set(batchSize + 1)}
+          disabled={batchSize >= MAX_RECALL_CAP}
+        >
+          <Text style={[styles.stepGlyph, t?.stepGlyph, batchSize >= MAX_RECALL_CAP && [styles.dim, t?.dim]]}>+</Text>
+        </IconButton>
+      </View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -286,5 +359,41 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.mono,
     fontSize: 11,
     color: tokens.color.madder,
+  },
+  capRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingTop: tokens.space[2],
+  },
+  capCopy: { flex: 1, gap: 4 },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: tokens.color.ink15,
+    borderRadius: tokens.radius.input,
+  },
+  stepBtn: {
+    minWidth: tokens.control.minTarget,
+    minHeight: tokens.control.minTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepGlyph: {
+    fontFamily: tokens.font.display,
+    fontSize: 18,
+    color: tokens.color.thread,
+  },
+  dim: {
+    color: tokens.color.ink15,
+  },
+  stepValue: {
+    minWidth: 28,
+    textAlign: 'center',
+    fontFamily: tokens.font.mono,
+    fontSize: 14,
+    color: tokens.color.ink,
   },
 });

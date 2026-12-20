@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppearance } from './Appearance';
 import { IconButton } from './controls';
 import { LineIcon } from './LineIcon';
 import { ReaderPalette, useReaderPalette } from './readerPalette';
@@ -75,7 +76,7 @@ interface PageHeaderProps {
 /** A page's top bar: Back, a wrapping title, and its own actions. */
 export function PageHeader({ title, onBack, backLabel = 'Back', right, titleRef, tone = 'paper' }: PageHeaderProps) {
   const palette = useReaderPalette();
-  const ink = tone === 'reader' && palette ? palette.ink : INK[tone];
+  const ink = tone !== 'review' && palette ? palette.ink : INK[tone];
   return (
     <View style={styles.header}>
       {onBack ? (
@@ -103,7 +104,7 @@ interface ActionBarProps {
 /** The fixed controls under a page body. Its actions stack and grow; the Page adds the bottom inset. */
 export function ActionBar({ children, note, tone = 'paper' }: ActionBarProps) {
   const reader = useReaderPalette();
-  const palette = tone === 'reader' ? reader : null;
+  const palette = tone !== 'review' ? reader : null;
   return (
     <View style={[styles.bar, tone === 'review' ? styles.barReview : null, palette && { borderTopColor: palette.rule }]}>
       {note ? (
@@ -132,7 +133,8 @@ interface PageProps {
 export function Page({ children, header, footer, tone = 'paper', scroll = true, scrollRef, contentStyle }: PageProps) {
   const insets = useSafeAreaInsets();
   const palette = useReaderPalette();
-  const ground = tone === 'reader' && palette ? palette.paper : GROUND[tone];
+  const { reviewGround } = useAppearance();
+  const ground = tone === 'review' ? reviewGround : palette ? palette.paper : GROUND[tone];
   const sides = { paddingLeft: insets.left, paddingRight: insets.right };
   const body = (
     <View style={[styles.column, styles.body, contentStyle]}>{children}</View>
@@ -162,8 +164,8 @@ export function Page({ children, header, footer, tone = 'paper', scroll = true, 
       ) : null}
     </KeyboardAvoidingView>
   );
-  // A fixed ground: whatever it holds keeps its fixed colours, even when it was opened from the reader.
-  return tone === 'reader' ? page : <ReaderPalette.Provider value={null}>{page}</ReaderPalette.Provider>;
+  // Review keeps its own reversed ink/ground; paper and reader pages follow the reading light (edition-fidelity F6).
+  return tone === 'review' ? <ReaderPalette.Provider value={null}>{page}</ReaderPalette.Provider> : page;
 }
 
 const styles = StyleSheet.create({

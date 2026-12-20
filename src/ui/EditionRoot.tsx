@@ -1,3 +1,4 @@
+import type React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
@@ -142,16 +143,15 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const libraryAnchor = useCallback((anchor: string) => dispatch({ type: 'anchor', anchor }), []);
   const resume = useCallback(() => select('read'), [select]);
 
-  // S15: Memory's passphrase guidance opens Settings at Safekeeping. The gear
-  // lives on Read, so Read shows under it; Back from Read returns to Memory.
-  const [settingsRequest, setSettingsRequest] = useState<{ page: SettingsPage; n: number } | null>(null);
-  const openSafekeeping = useCallback(() => {
-    select('read');
-    setSettingsRequest((r) => ({ page: 'backup', n: (r?.n ?? 0) + 1 }));
-  }, [select]);
-  const openSettings = useCallback((page: SettingsPage) => {
-    setSettingsRequest((r) => ({ page, n: (r?.n ?? 0) + 1 }));
+  // Settings modal opens from any tab's header gear (edition-fidelity F7).
+  const [settingsAttention, setSettingsAttention] = useState(false);
+  const [settingsRequest, setSettingsRequest] = useState<{ page?: SettingsPage; n: number } | null>(null);
+  const openSettings = useCallback((page?: SettingsPage) => {
+    setSettingsRequest((r) => ({ page: typeof page === 'string' ? page : undefined, n: (r?.n ?? 0) + 1 }));
   }, []);
+  const openSafekeeping = useCallback(() => {
+    openSettings('backup');
+  }, [openSettings]);
   // A restore replaced the data under every store: lock the routes until a clean reload.
   const restored = useCallback(() => dispatch({ type: 'restored' }), []);
 
@@ -196,84 +196,215 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
 
   return (
     <Appearance db={db}>
-      <View style={styles.root}>
-        <ReaderStatusBar review={nav.review !== null} reading={nav.tab === 'read'} />
-        <View style={styles.panes}>
-          <View {...pane('read')}>
-            <SafeAreaInsetsContext.Provider value={paneInsets}>
-              {/* The reader and its sheets take the reading light; the Knot beside it keeps its paper. */}
-              <ReaderTone>
-                <Flow services={services} active={nav.tab === 'read'} day={day}
-                  topSignal={readTop}
-                  onChapters={openBook}
-                  onTranslationChanged={onTranslationChanged}
-                  onOpenSettings={openSettings}
-                  draftGuard={draftGuard}
-                />
-              </ReaderTone>
-            </SafeAreaInsetsContext.Provider>
-            <Knot
-              services={services}
-              day={day}
+      <ReaderTone>
+        <EditionShell
+          services={services}
+          reviews={reviews}
+          day={day}
+          nav={nav}
+          dispatch={dispatch}
+          insets={insets}
+          paneInsets={paneInsets}
+          pane={pane}
+          ribbon={ribbon}
+          visited={visited}
+          badge={badge}
+          select={select}
+          back={back}
+          openBook={openBook}
+          onFocusedChange={onFocusedChange}
+          draftGuard={draftGuard}
+          libraryPush={libraryPush}
+          libraryReplace={libraryReplace}
+          libraryAnchor={libraryAnchor}
+          resume={resume}
+          settingsRequest={settingsRequest}
+          settingsAttention={settingsAttention}
+          onSettingsAttentionChange={setSettingsAttention}
+          openSafekeeping={openSafekeeping}
+          openSettings={openSettings}
+          restored={restored}
+          memoryBack={memoryBack}
+          libraryBack={libraryBack}
+          memoryHome={memoryHome}
+          readTop={readTop}
+          libraryTitle={libraryTitle}
+          headnoteEpoch={headnoteEpoch}
+          place={place}
+          onTranslationChanged={onTranslationChanged}
+        />
+      </ReaderTone>
+    </Appearance>
+  );
+}
+
+/**
+ * Inside `<Appearance>` and ReaderTone, so the shell ground, pane grounds,
+ * tab ribbon and status bar all follow the resolved reading light (F6).
+ */
+function EditionShell({
+  services,
+  reviews,
+  day,
+  nav,
+  insets,
+  paneInsets,
+  pane,
+  ribbon,
+  visited,
+  badge,
+  select,
+  back,
+  openBook,
+  onFocusedChange,
+  draftGuard,
+  libraryPush,
+  libraryReplace,
+  libraryAnchor,
+  resume,
+  settingsRequest,
+  settingsAttention,
+  onSettingsAttentionChange,
+  openSafekeeping,
+  openSettings,
+  restored,
+  memoryBack,
+  libraryBack,
+  memoryHome,
+  readTop,
+  libraryTitle,
+  headnoteEpoch,
+  place,
+  onTranslationChanged,
+}: {
+  services: Services;
+  reviews: ReviewsGate;
+  day: string;
+  nav: ReturnType<typeof initialNav>;
+  dispatch: unknown;
+  insets: ReturnType<typeof useSafeAreaInsets>;
+  paneInsets: ReturnType<typeof useSafeAreaInsets>;
+  pane: (tab: Tab) => ViewProps;
+  ribbon: boolean;
+  visited: Record<Tab, boolean>;
+  badge: number | undefined;
+  select: (tab: Tab) => void;
+  back: () => void;
+  openBook: (book: string) => void;
+  onFocusedChange: (focused: boolean) => void;
+  draftGuard: DraftGuard;
+  libraryPush: (frame: Frame) => void;
+  libraryReplace: (frame: Frame) => void;
+  libraryAnchor: (anchor: string) => void;
+  resume: () => void;
+  settingsRequest: { page?: SettingsPage; n: number } | null;
+  settingsAttention: boolean;
+  onSettingsAttentionChange: (attention: boolean) => void;
+  openSafekeeping: () => void;
+  openSettings: (page?: SettingsPage) => void;
+  restored: () => void;
+  memoryBack: React.MutableRefObject<(() => boolean) | null>;
+  libraryBack: React.MutableRefObject<(() => boolean) | null>;
+  memoryHome: number;
+  readTop: number;
+  libraryTitle: React.RefObject<Text | null>;
+  headnoteEpoch: number;
+  place: { book: string; chapter: number } | null;
+  onTranslationChanged: () => void;
+}) {
+  const { palette } = useAppearance();
+  const { db, text } = services;
+  const themedPane = (tab: Tab): ViewProps => {
+    const p = pane(tab);
+    return { ...p, style: [p.style, { backgroundColor: palette.paper }] };
+  };
+  return (
+    <View style={[styles.root, { backgroundColor: palette.paper }]}>
+      <ReaderStatusBar review={nav.review !== null} reading={nav.tab === 'read'} />
+      <View style={styles.panes}>
+        <View {...themedPane('read')}>
+          <SafeAreaInsetsContext.Provider value={paneInsets}>
+            <Flow services={services} active={nav.tab === 'read'} day={day}
+              topSignal={readTop}
+              onChapters={openBook}
               onTranslationChanged={onTranslationChanged}
-              onRestored={restored}
-              request={settingsRequest}
+              onOpenSettings={openSettings}
+              settingsAttention={settingsAttention}
+              draftGuard={draftGuard}
             />
-          </View>
-
-          {visited.memory && (
-            <View {...pane('memory')}>
-              <SafeAreaInsetsContext.Provider value={ribbon ? paneInsets : insets}>
-                {/* A Memory fault stays in Memory: reading keeps working. */}
-                <ErrorBoundary>
-                  <MemoryTab
-                    active={nav.tab === 'memory'}
-                    memory={services.memory}
-                    store={services.reviews}
-                    reviews={reviews}
-                    text={text}
-                    onClose={back}
-                    backRef={memoryBack}
-                    onFocusedChange={onFocusedChange}
-                    homeSignal={memoryHome}
-                    onOpenSafekeeping={openSafekeeping}
-                  />
-                </ErrorBoundary>
-              </SafeAreaInsetsContext.Provider>
-            </View>
-          )}
-
-          {visited.library && (
-            <View {...pane('library')}>
-              <SafeAreaInsetsContext.Provider value={paneInsets}>
-                <Library
-                  db={db}
-                  text={text}
-                  study={services.study}
-                  stack={nav.stacks.library}
-                  active={nav.tab === 'library'}
-                  place={place}
-                  refreshKey={headnoteEpoch}
-                  onPush={libraryPush}
-                  onReplace={libraryReplace}
-                  onBack={back}
-                  onResume={resume}
-                  onAnchor={libraryAnchor}
-                  titleRef={libraryTitle}
-                  backRef={libraryBack}
-                />
-              </SafeAreaInsetsContext.Provider>
-            </View>
-          )}
+          </SafeAreaInsetsContext.Provider>
         </View>
 
-        {ribbon ? (
-          <View style={[styles.ribbon, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
-            <ThreadTabs selected={nav.tab} onSelect={select} dueCount={badge} />
+        {visited.memory && (
+          <View {...themedPane('memory')}>
+            <SafeAreaInsetsContext.Provider value={ribbon ? paneInsets : insets}>
+              {/* A Memory fault stays in Memory: reading keeps working. */}
+              <ErrorBoundary>
+                <MemoryTab
+                  active={nav.tab === 'memory'}
+                  memory={services.memory}
+                  store={services.reviews}
+                  reviews={reviews}
+                  text={text}
+                  onClose={back}
+                  backRef={memoryBack}
+                  onFocusedChange={onFocusedChange}
+                  homeSignal={memoryHome}
+                  onOpenSafekeeping={openSafekeeping}
+                  onOpenSettings={openSettings}
+                  settingsAttention={settingsAttention}
+                />
+              </ErrorBoundary>
+            </SafeAreaInsetsContext.Provider>
           </View>
-        ) : null}
+        )}
+
+        {visited.library && (
+          <View {...themedPane('library')}>
+            <SafeAreaInsetsContext.Provider value={paneInsets}>
+              <Library
+                db={db}
+                text={text}
+                study={services.study}
+                stack={nav.stacks.library}
+                active={nav.tab === 'library'}
+                place={place}
+                refreshKey={headnoteEpoch}
+                onPush={libraryPush}
+                onReplace={libraryReplace}
+                onBack={back}
+                onResume={resume}
+                onAnchor={libraryAnchor}
+                onOpenSettings={openSettings}
+                settingsAttention={settingsAttention}
+                titleRef={libraryTitle}
+                backRef={libraryBack}
+              />
+            </SafeAreaInsetsContext.Provider>
+          </View>
+        )}
       </View>
-    </Appearance>
+
+      <Knot
+        services={services}
+        day={day}
+        onTranslationChanged={onTranslationChanged}
+        onRestored={restored}
+        request={settingsRequest}
+        onAttentionChange={onSettingsAttentionChange}
+      />
+
+      {ribbon ? (
+        <View
+          style={[
+            styles.ribbon,
+            { backgroundColor: palette.paper, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+          ]}
+        >
+          <ThreadTabs selected={nav.tab} onSelect={select} dueCount={badge} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -316,9 +447,9 @@ function RestoredLock() {
  * Light status-bar icons over a dark ground: the focused review, and the reader
  * under Night light (S11b). It sits inside <Appearance> to read the resolved light.
  */
-function ReaderStatusBar({ review, reading }: { review: boolean; reading: boolean }) {
+function ReaderStatusBar({ review }: { review: boolean; reading?: boolean }) {
   const { resolved } = useAppearance();
-  return <StatusBar style={review || (reading && resolved === 'night') ? 'light' : 'dark'} />;
+  return <StatusBar style={review || resolved === 'night' ? 'light' : 'dark'} />;
 }
 
 const styles = StyleSheet.create({

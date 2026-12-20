@@ -1,7 +1,15 @@
 import { type ReactNode, useEffect } from 'react';
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { ActionButton } from './controls';
+import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
+
+const readerTone = byPalette((p) => ({
+  fill: { backgroundColor: p.paper },
+  title: { color: p.ink },
+  message: { color: p.muted },
+  spinner: p.accent,
+}));
 
 export type FeedbackKind = 'pending' | 'empty' | 'error';
 
@@ -31,6 +39,7 @@ interface FeedbackStateProps {
  * even when the thing that failed was constructing those services.
  */
 export function FeedbackState({ kind, title, message, action, children, fill = false, style }: FeedbackStateProps) {
+  const t = readerTone(useReaderPalette());
   useEffect(() => {
     // Pending is transient and stays silent; empty and error are announced
     // here and only here (no alert role as well, which would say it twice).
@@ -39,12 +48,12 @@ export function FeedbackState({ kind, title, message, action, children, fill = f
   }, [kind, title, message]);
 
   return (
-    <View style={[fill ? styles.fill : styles.inline, style]}>
+    <View style={[fill ? [styles.fill, t?.fill] : styles.inline, style]}>
       {children}
       <View style={styles.state} accessibilityRole="summary">
-        {kind === 'pending' ? <ActivityIndicator size="small" color={tokens.color.thread} /> : null}
-        <Text style={styles.title}>{title}</Text>
-        {message ? <Text style={styles.message}>{message}</Text> : null}
+        {kind === 'pending' ? <ActivityIndicator size="small" color={t?.spinner ?? tokens.color.thread} /> : null}
+        <Text style={[styles.title, t?.title]}>{title}</Text>
+        {message ? <Text style={[styles.message, t?.message]}>{message}</Text> : null}
         {action ? (
           <ActionButton
             label={action.label}

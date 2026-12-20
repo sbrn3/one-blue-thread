@@ -91,27 +91,31 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
     const nodes: ReactNode[] = [];
     let cursor = offset;
     matches.forEach((term, index) => {
-      if (term.start > cursor) nodes.push(verse.text.slice(cursor, term.start));
-      nodes.push(
-        // Inline term stays intrinsically sized: tapping the whole verse
-        // (below) opens VerseContextSheet, whose Dictionary section lists
-        // this same article as a full-size 44pt chip (Flow.tsx wires the
-        // same study.termsForVerses() cue into VerseContextSheet's
-        // `related` prop; see VerseContextSheet.tsx styles.chip).
-        <Text
-          key={`${term.articleId}-${index}`}
-          accessibilityRole="link"
-          accessibilityHint="Opens a Tyndale Bible Dictionary article"
-          style={[styles.term, { textDecorationColor: palette.accent }]}
-          onPress={(event: GestureResponderEvent) => {
-            event.stopPropagation();
-            onOpenTerm?.(term.articleId, verse);
-          }}
-        >
-          {verse.text.slice(term.start, term.end)}
-        </Text>,
-      );
-      cursor = term.end;
+      if (term.end <= offset) return;
+      const start = Math.max(term.start, cursor);
+      if (start > cursor) nodes.push(verse.text.slice(cursor, start));
+      if (term.end > start) {
+        nodes.push(
+          // Inline term stays intrinsically sized: tapping the whole verse
+          // (below) opens VerseContextSheet, whose Dictionary section lists
+          // this same article as a full-size 44pt chip (Flow.tsx wires the
+          // same study.termsForVerses() cue into VerseContextSheet's
+          // `related` prop; see VerseContextSheet.tsx styles.chip).
+          <Text
+            key={`${term.articleId}-${index}`}
+            accessibilityRole="link"
+            accessibilityHint="Opens a Tyndale Bible Dictionary article"
+            style={[styles.term, { textDecorationColor: palette.accent }]}
+            onPress={(event: GestureResponderEvent) => {
+              event.stopPropagation();
+              onOpenTerm?.(term.articleId, verse);
+            }}
+          >
+            {verse.text.slice(start, term.end)}
+          </Text>,
+        );
+        cursor = term.end;
+      }
     });
     if (cursor < verse.text.length) nodes.push(verse.text.slice(cursor));
     return nodes;
@@ -178,7 +182,14 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
             </Text>
             {initial ? (
               <Text
-                style={[styles.initial, { color: palette.initial, fontSize: size.lineHeight * 2, lineHeight: size.lineHeight * 2 }]}
+                style={[
+                  styles.initial,
+                  {
+                    color: palette.initial,
+                    fontSize: Math.round(size.fontSize * 2.8),
+                    lineHeight: Math.round(size.lineHeight * 1.95),
+                  },
+                ]}
                 accessibilityElementsHidden
                 importantForAccessibility="no"
               >
@@ -212,7 +223,13 @@ const styles = StyleSheet.create({
     lineHeight: NUM.lineHeight,
     textAlign: 'right',
   },
-  initial: { fontFamily: tokens.font.scripture, marginRight: tokens.space[1] },
+  initial: {
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    includeFontPadding: false,
+    marginRight: tokens.space[1],
+    marginTop: -2,
+  },
   words: { flex: 1, fontFamily: tokens.font.scripture },
   anchor: { borderBottomWidth: 1 },
   term: {

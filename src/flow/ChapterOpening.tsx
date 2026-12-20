@@ -33,6 +33,7 @@ export interface ChapterOpeningProps {
   onLight: () => void;
   onTextSize: () => void;
   onSettings: () => void;
+  settingsAttention?: boolean;
   onChapters: () => void;
   onTranslation: () => void;
   /** The chapter text, under the opening. */
@@ -67,6 +68,7 @@ export function ChapterOpening({
   onLight,
   onTextSize,
   onSettings,
+  settingsAttention = false,
   onChapters,
   onTranslation,
   children,
@@ -95,8 +97,12 @@ export function ChapterOpening({
               Aa
             </Text>
           </IconButton>
-          <IconButton accessibilityLabel="Text and light" onPress={onSettings}>
+          <IconButton
+            accessibilityLabel={settingsAttention ? 'Open settings — needs attention' : 'Open settings'}
+            onPress={onSettings}
+          >
             <LineIcon name="gear" color={p.ink} />
+            {settingsAttention ? <View style={[styles.attentionDot, { backgroundColor: p.mark }]} /> : null}
           </IconButton>
         </View>
       </View>
@@ -146,6 +152,14 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   actions: { flexDirection: 'row', alignItems: 'center' },
+  attentionDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
   textSize: {
     fontFamily: tokens.font.scripture,
     fontStyle: 'italic',

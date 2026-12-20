@@ -6,7 +6,15 @@ import { bookName } from '../text/canon';
 import { Contents } from '../ui/Contents';
 import { Ornament } from '../ui/Ornament';
 import { OverviewLink } from '../ui/OverviewLink';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+
+const readerTone = byPalette((p) => ({
+  backText: { color: p.muted },
+  book: { color: p.accent },
+  label: { color: p.muted },
+  empty: { color: p.muted },
+}));
 
 interface BookReadingsProps {
   db: SqlDb;
@@ -34,6 +42,7 @@ function monthYear(date: string): string {
  * page and reading history's book screen each host it.
  */
 export function BookReadings({ db, book, refreshKey, onOpen }: BookReadingsProps) {
+  const t = readerTone(useReaderPalette());
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const readings = useMemo(() => contentsFor(db, book), [db, book, refreshKey]);
   const withHeadnotes = readings.filter((r) => r.hasHeadnotes);
@@ -41,11 +50,11 @@ export function BookReadings({ db, book, refreshKey, onOpen }: BookReadingsProps
     <View style={styles.readings}>
       <OverviewLink book={book} lead="" />
       {withHeadnotes.length === 0 ? (
-        <Text style={styles.empty}>No headnotes in {bookName(book)} yet.</Text>
+        <Text style={[styles.empty, t?.empty]}>No headnotes in {bookName(book)} yet.</Text>
       ) : (
         withHeadnotes.map((r, i) => (
           <View key={`${r.startedOn}-${i}`} style={styles.reading}>
-            <Text style={styles.label}>
+            <Text style={[styles.label, t?.label]}>
               Contents · {monthYear(r.startedOn)}
               {i > 0 ? ' · earlier reading' : r.finished ? '' : ' · reading now'}
             </Text>
@@ -63,16 +72,17 @@ export function BookReadings({ db, book, refreshKey, onOpen }: BookReadingsProps
  * (test/ui-contracts.test.ts).
  */
 export function BookContents({ db, book, refreshKey, onBack, onOpen }: BookContentsProps) {
+  const t = readerTone(useReaderPalette());
   return (
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to reading history" style={styles.back}>
-          <Text style={styles.backText}>‹ History</Text>
+          <Text style={[styles.backText, t?.backText]}>‹ History</Text>
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
         <Ornament kind="head" />
-        <Text style={styles.book} accessibilityRole="header">
+        <Text style={[styles.book, t?.book]} accessibilityRole="header">
           {bookName(book)}
         </Text>
         <BookReadings db={db} book={book} refreshKey={refreshKey} onOpen={onOpen} />

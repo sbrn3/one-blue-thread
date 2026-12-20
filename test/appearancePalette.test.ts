@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { byPalette } from '../src/ui/readerPalette';
 import { tokens } from '../src/ui/tokens';
 
-// docs/plans/interface-audit S11b: the reading light recolours the reader and
-// what it opens, and nothing else. Same walk-the-source pattern as
+// docs/plans/edition-fidelity F6 (Night everywhere): the reading light
+// recolours the whole shell — Read, Memory, Library, Settings, tab bar and
+// sheets — while review keeps its own reviewGround and onboarding (outside
+// <Appearance>) keeps fixed paper. Same walk-the-source pattern as
 // test/ui-contracts.test.ts: a zone that draws text, a ground or a meaningful
 // line in a fixed colour would leave dark ink on the Night page.
 
@@ -22,20 +24,43 @@ const READER_ONLY = [
 ];
 
 /**
- * Drawn on the reader and elsewhere too (Settings, Library, onboarding): they
- * keep their fixed colours and lay the reader's palette over them only when
- * the reader provides one (src/ui/readerPalette.ts).
+ * Drawn under `<ReaderTone>` across tabs, Settings, Library, Memory and sheets
+ * (and also safe outside `<Appearance>` such as onboarding): they keep their
+ * fixed colours and lay the active light's palette over them when one is
+ * provided (src/ui/readerPalette.ts).
  */
 const SHARED = [
   'src/ui/controls.tsx',
   'src/ui/Page.tsx',
+  'src/ui/ThreadTabs.tsx',
   'src/ui/Contents.tsx',
   'src/ui/OverviewLink.tsx',
   'src/ui/Ornament.tsx',
   'src/ui/Cloth.tsx',
   'src/ui/BookPicker.tsx',
-  'src/knot/ReminderSection.tsx',
+  'src/ui/FeedbackState.tsx',
+  'src/ui/HeadnoteEditor.tsx',
+  'src/ui/KeyGuide.tsx',
+  'src/ui/UnravelRing.tsx',
+  'src/brand/BrandOrigin.tsx',
   'src/flow/WeaveZone.tsx',
+  'src/flow/HeadnoteSheet.tsx',
+  'src/library/Library.tsx',
+  'src/library/BookShelf.tsx',
+  'src/library/ReadingHistory.tsx',
+  'src/knot/Knot.tsx',
+  'src/knot/MoreSection.tsx',
+  'src/knot/BackupSection.tsx',
+  'src/knot/BookContents.tsx',
+  'src/knot/ChapterViewer.tsx',
+  'src/knot/DiagnosticsSection.tsx',
+  'src/knot/MemoryModal.tsx',
+  'src/knot/PassagePicker.tsx',
+  'src/knot/ReminderSection.tsx',
+  'src/knot/ResetSection.tsx',
+  'src/knot/SittingLengthSection.tsx',
+  'src/knot/TranslationSection.tsx',
+  'src/knot/WhatsNewHistory.tsx',
   'src/study/DictionaryLibrary.tsx', // edition-fidelity F4: the search and the article open from the verse sheet too
 ];
 
@@ -68,27 +93,30 @@ describe('reading-path surfaces follow the reading light', () => {
     for (const use of uses) expect(use).toContain('palette={palette}');
   });
 
-  it('the status bar turns light for the reader under Night as well as for review', () => {
+  it('the status bar turns light under Night across every tab as well as for review', () => {
     const code = read('src/ui/EditionRoot.tsx');
     expect(code).not.toMatch(/<StatusBar style=\{nav\.review \? 'light' : 'dark'\}/);
-    expect(code).toMatch(/<StatusBar style=\{review \|\| \(reading && resolved === 'night'\) \? 'light' : 'dark'\} \/>/);
+    expect(code).toMatch(/<StatusBar style=\{review \|\| resolved === 'night' \? 'light' : 'dark'\} \/>/);
     expect(code).toMatch(/<ReaderStatusBar review=\{nav\.review !== null\} reading=\{nav\.tab === 'read'\} \/>/);
   });
 });
 
-describe('only the reader provides its tone', () => {
-  it('EditionRoot wraps the reader, and not the Knot beside it', () => {
+describe('the whole shell shares the reading light (edition-fidelity F6)', () => {
+  it('EditionRoot wraps the entire shell (Flow, Knot, MemoryTab, Library, ThreadTabs) in ReaderTone', () => {
     const code = read('src/ui/EditionRoot.tsx');
     const open = code.indexOf('<ReaderTone>');
     const close = code.indexOf('</ReaderTone>');
     expect(open).toBeGreaterThan(-1);
     expect(code.match(/<ReaderTone>/g)).toHaveLength(1);
-    const inside = code.slice(open, close);
-    expect(inside).toMatch(/<Flow\b/);
-    expect(inside).not.toMatch(/<Knot\b|<MemoryTab\b|<BookShelf\b|<ChapterViewer\b/);
+    const shellIdx = code.indexOf('<EditionShell');
+    expect(shellIdx).toBeGreaterThan(open);
+    expect(shellIdx).toBeLessThan(close);
+    for (const part of ['<Flow', '<Knot', '<MemoryTab', '<Library', '<ThreadTabs']) {
+      expect(code, part).toContain(part);
+    }
   });
 
-  it('the light and type sheets, opened from the reader, stand in its tone', () => {
+  it('the light and type sheets stand in the active tone', () => {
     const code = read('src/ui/Appearance.tsx');
     expect(code).toMatch(/export function ReaderTone/);
     for (const name of ['LightSheet', 'TypeSheet']) {
@@ -98,17 +126,16 @@ describe('only the reader provides its tone', () => {
     }
   });
 
-  it('a page on a fixed ground resets the tone for everything inside it', () => {
+  it('only the review ground resets the tone; paper and reader pages follow the active light', () => {
     const code = read('src/ui/Page.tsx');
-    expect(code).toMatch(/tone === 'reader' \? page : <ReaderPalette\.Provider value=\{null\}>\{page\}<\/ReaderPalette\.Provider>/);
+    expect(code).toMatch(/tone === 'review' \? <ReaderPalette\.Provider value=\{null\}>\{page\}<\/ReaderPalette\.Provider> : page/);
   });
 
-  it.each(['src/flow/HeadnoteSheet.tsx'])(
-    '%s keeps its fixed paper, so it resets the tone',
-    (path) => {
-      expect(read(path)).toMatch(/<ReaderPalette\.Provider value=\{null\}>/);
-    },
-  );
+  it('HeadnoteSheet follows the active light instead of resetting the tone', () => {
+    const code = read('src/flow/HeadnoteSheet.tsx');
+    expect(code).not.toMatch(/<ReaderPalette\.Provider value=\{null\}>/);
+    expect(code).toMatch(/useReaderPalette\(\)/);
+  });
 
   it('an overlay is built once per palette, and is absent off the reader', () => {
     let built = 0;

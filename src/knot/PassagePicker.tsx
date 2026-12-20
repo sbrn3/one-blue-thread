@@ -5,8 +5,28 @@ import { bookName, chapterBookName, type Book } from '../text/canon';
 import { bundledChapterCount } from '../text';
 import type { TextProvider, Verse } from '../text/provider';
 import { ActionButton } from '../ui/controls';
+import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { EMPTY_SEL, filterBooks, isSelected, rangeLabel, selectedRange, tapVerse, type RangeSel } from './passageRange';
+
+const readerTone = byPalette((p) => ({
+  title: { color: p.ink },
+  headerBtnText: { color: p.muted },
+  search: { borderColor: p.edge, backgroundColor: p.soft, color: p.ink },
+  placeholder: p.muted,
+  row: { borderTopColor: p.rule },
+  rowText: { color: p.ink },
+  chevron: { color: p.muted },
+  cell: { borderColor: p.edge },
+  cellText: { color: p.ink },
+  verseOn: { backgroundColor: p.soft, borderLeftColor: p.accent },
+  verseText: { color: p.ink },
+  verseNum: { color: p.muted },
+  footer: { borderTopColor: p.rule },
+  reference: { color: p.ink },
+  quiet: { color: p.muted },
+  message: { color: p.mark },
+}));
 
 // 'headnote' (docs/plans/bibleproject-book-videos): narrow a headnote to verses
 // of its own chapter — always opened with `initial`, so back cancels instead of
@@ -62,6 +82,7 @@ export function PassagePicker({
   onSelectionChange,
   backRef,
 }: PassagePickerProps) {
+  const t = readerTone(useReaderPalette());
   const [step, setStep] = useState<Step>(
     initial ? { kind: 'verses', book: initial.book, chapter: initial.chapter } : { kind: 'books' },
   );
@@ -148,20 +169,20 @@ export function PassagePicker({
   return (
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
-        <Text style={styles.title} accessibilityRole="header">
+        <Text style={[styles.title, t?.title]} accessibilityRole="header">
           {heading}
         </Text>
         <Pressable style={styles.headerBtn} onPress={back} accessibilityRole="button" accessibilityLabel={backLabel.replace('‹ ', 'Back to ')}>
-          <Text style={styles.headerBtnText}>{backLabel}</Text>
+          <Text style={[styles.headerBtnText, t?.headerBtnText]}>{backLabel}</Text>
         </Pressable>
       </View>
 
       {step.kind === 'books' && (
         <>
           <TextInput
-            style={styles.search}
+            style={[styles.search, t?.search]}
             placeholder="Find a book…"
-            placeholderTextColor={tokens.color.ink40}
+            placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
             value={query}
             onChangeText={setQuery}
             autoCapitalize="none"
@@ -173,16 +194,16 @@ export function PassagePicker({
             keyboardShouldPersistTaps="handled"
             renderItem={({ item }) => (
               <Pressable
-                style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.row, t?.row, pressed && styles.pressed]}
                 onPress={() => setStep({ kind: 'chapters', book: item.id })}
                 accessibilityRole="button"
                 accessibilityLabel={item.name}
               >
-                <Text style={styles.rowText}>{item.name}</Text>
-                <Text style={styles.chevron}>▸</Text>
+                <Text style={[styles.rowText, t?.rowText]}>{item.name}</Text>
+                <Text style={[styles.chevron, t?.chevron]}>▸</Text>
               </Pressable>
             )}
-            ListEmptyComponent={<Text style={styles.quiet}>No book matches.</Text>}
+            ListEmptyComponent={<Text style={[styles.quiet, t?.quiet]}>No book matches.</Text>}
           />
         </>
       )}
@@ -192,7 +213,7 @@ export function PassagePicker({
           {Array.from({ length: bundledChapterCount(step.book) }, (_, i) => i + 1).map((ch) => (
             <Pressable
               key={ch}
-              style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.cell, t?.cell, pressed && styles.pressed]}
               onPress={() => {
                 setSel(EMPTY_SEL);
                 setStep({ kind: 'verses', book: step.book, chapter: ch });
@@ -200,7 +221,7 @@ export function PassagePicker({
               accessibilityRole="button"
               accessibilityLabel={`Chapter ${ch}`}
             >
-              <Text style={styles.cellText}>{ch}</Text>
+              <Text style={[styles.cellText, t?.cellText]}>{ch}</Text>
             </Pressable>
           ))}
         </View>
@@ -208,14 +229,14 @@ export function PassagePicker({
 
       {step.kind === 'verses' && (
         <>
-          <Text style={styles.quiet}>Tap the first verse, then the last.</Text>
+          <Text style={[styles.quiet, t?.quiet]}>Tap the first verse, then the last.</Text>
           {loadError ? (
             <View style={styles.center}>
-              <Text style={styles.message}>Couldn&apos;t load this chapter.</Text>
+              <Text style={[styles.message, t?.message]}>Couldn&apos;t load this chapter.</Text>
               <ActionButton label="Retry" onPress={() => setAttempt((a) => a + 1)} />
             </View>
           ) : verses === null ? (
-            <Text style={styles.quiet}>Loading…</Text>
+            <Text style={[styles.quiet, t?.quiet]}>Loading…</Text>
           ) : (
             <FlatList
               data={verses}
@@ -232,14 +253,14 @@ export function PassagePicker({
                 const on = isSelected(sel, item.verse);
                 return (
                   <Pressable
-                    style={[styles.verse, on && styles.verseOn]}
+                    style={[styles.verse, on && [styles.verseOn, t?.verseOn]]}
                     onPress={() => setSel((s) => tapVerse(s, item.verse))}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
                     accessibilityLabel={`Verse ${item.verse}${on ? ', selected' : ''}. ${item.text}`}
                   >
-                    <Text style={styles.verseText}>
-                      <Text style={styles.verseNum}>{item.verse} </Text>
+                    <Text style={[styles.verseText, t?.verseText]}>
+                      <Text style={[styles.verseNum, t?.verseNum]}>{item.verse} </Text>
                       {item.text}
                     </Text>
                   </Pressable>
@@ -247,11 +268,11 @@ export function PassagePicker({
               }}
             />
           )}
-          <View style={styles.footer}>
-            {message ? <Text style={styles.message}>{message}</Text> : null}
-            {mode === 'edit' ? <Text style={styles.quiet}>Editing keeps its schedule; the ladder steps back one.</Text> : null}
+          <View style={[styles.footer, t?.footer]}>
+            {message ? <Text style={[styles.message, t?.message]}>{message}</Text> : null}
+            {mode === 'edit' ? <Text style={[styles.quiet, t?.quiet]}>Editing keeps its schedule; the ladder steps back one.</Text> : null}
             <View style={styles.footerRow}>
-              <Text style={styles.reference}>{rangeLabel(chapterBookName(step.book), step.chapter, sel)}</Text>
+              <Text style={[styles.reference, t?.reference]}>{rangeLabel(chapterBookName(step.book), step.chapter, sel)}</Text>
               <ActionButton label={CONFIRM[mode]} onPress={confirm} disabled={!range} />
             </View>
             {mode === 'add' && onSaveForLater ? (
