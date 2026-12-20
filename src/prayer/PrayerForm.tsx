@@ -80,7 +80,10 @@ export interface PrayerFormProps {
   id: string;
   /** The logical day (4 AM boundary), for the choices on screen. */
   day: string;
-  /** The top page: it alone holds the title ref and the draft's dirt. */
+  /**
+   * The top page: it alone holds the title ref and the draft's dirt. Its
+   * setDirty is heard only while Pray is the selected tab (EditionRoot).
+   */
   top: boolean;
   titleRef?: RefObject<Text | null>;
   onBack: () => void;
@@ -120,7 +123,9 @@ export function PrayerForm(props: PrayerFormProps) {
 function Form(p: PrayerFormProps & { point: PrayerPoint | null; header: ReactNode }) {
   const { db, day, point, top, setDirty, confirming, onBack } = p;
   const t = readerTone(useReaderPalette());
-  const initial = useMemo(() => draftFrom(point, day), [point, day]);
+  // The baseline is what opened, frozen: a 4 AM passing never turns an
+  // untouched form dirty, nor asks to discard changes no one made.
+  const [initial] = useState<Draft>(() => draftFrom(point, day));
   const [draft, setDraft] = useState<Draft>(initial);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -171,8 +176,11 @@ function Form(p: PrayerFormProps & { point: PrayerPoint | null; header: ReactNod
 
   const moveToPast = () => {
     if (!point) return;
+    const today = logicalToday();
     try {
-      stopPoint(db, point.id, logicalToday());
+      // Edited words go first: a text-only save keeps the point's timing.
+      if (draft.text !== initial.text) savePoint(db, { id: point.id, text: draft.text, timing: point.timing }, today, Date.now());
+      stopPoint(db, point.id, today);
     } catch (e) {
       setError(refusal(e));
       return;

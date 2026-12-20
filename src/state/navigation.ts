@@ -208,8 +208,10 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       if (s.held) {
         // A page's draft (Pray's form) goes with its page before the tab moves,
         // so the tab is never left showing a form whose draft was thrown away.
+        // Only that form: no other tab's page is ever popped by a held discard.
         const stack = s.stacks[s.tab];
-        const base = !s.overlay && stack.length > 1 ? withStack(clean, stack.slice(0, -1)) : clean;
+        const form = !s.overlay && s.tab === 'pray' && stack.length > 1 && stack[stack.length - 1].key === 'prayer';
+        const base = form ? withStack(clean, stack.slice(0, -1)) : clean;
         return reduceRoute(base, { type: 'tab', tab: s.held });
       }
       return s.overlay ? clean : pop(clean).state;

@@ -697,6 +697,18 @@ describe('stable homes (interface-audit S10)', () => {
     expect(form).toMatch(/setDirty\(false\);\s*onBack\(\);/);
   });
 
+  it('PrayerForm freezes its baseline, saves edited words before Move to Past, and dirties only while Pray shows (prayer-list S04)', () => {
+    const form = read('src/prayer/PrayerForm.tsx');
+    expect(form).toMatch(/const \[initial\] = useState<Draft>\(\(\) => draftFrom\(point, day\)\)/);
+    expect(form).not.toMatch(/useMemo\(\(\) => draftFrom/);
+    const move = form.slice(form.indexOf('const moveToPast'), form.indexOf('const remove'));
+    expect(move.indexOf('savePoint(')).toBeGreaterThan(-1);
+    expect(move.indexOf('savePoint(')).toBeLessThan(move.indexOf('stopPoint('));
+    expect(move).toMatch(/timing: point\.timing/);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/if \(prayActive\) dispatch\(\{ type: 'dirty', dirty \}\)/);
+  });
+
   it('PrayerForm day chips speak the full date (prayer-list S04)', () => {
     const form = read('src/prayer/PrayerForm.tsx');
     expect(form).toMatch(/accessibilityLabel=\{`\$\{d\} \$\{monthLabel\(draft\.month as string\)\}`\}/);

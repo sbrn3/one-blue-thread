@@ -354,6 +354,16 @@ describe('prayer draft (S04)', () => {
     expect(draftFrom(stored({ kind: 'length', length: 'week' }, '2026-11-01'), TODAY)).toEqual({ ...BLANK, text: EXAM });
   });
 
+  it('needs a baseline frozen at open: the same point drafts differently after 4 AM', () => {
+    // A fortnight started 14 days ago ends today: current today, Past tomorrow.
+    const p = stored({ kind: 'length', length: 'fortnight' }, '2026-12-07');
+    const opened = draftFrom(p, TODAY);
+    expect(opened.kind).toBe('length');
+    expect(sameDraft(opened, draftFrom(p, '2026-12-21'))).toBe(false);
+    // The form compares its draft only with what opened, so nothing reads as changed.
+    expect(sameDraft(opened, { ...opened })).toBe(true);
+  });
+
   it('keeps a draft to one line and knows when it changed', () => {
     expect(oneLine(`${EXAM}\nand\r\nmore`)).toBe(`${EXAM} and more`);
     const p = stored({ kind: 'daily' }, TODAY);

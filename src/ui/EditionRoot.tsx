@@ -143,7 +143,16 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const routeReplace = useCallback((frame: Frame) => dispatch({ type: 'replace', frame, generation: navRef.current.generation }), []);
   const routeAnchor = useCallback((anchor: string) => dispatch({ type: 'anchor', anchor }), []);
   // A page's own draft (Pray's form): Discard pops that page.
-  const setPageDirty = useCallback((dirty: boolean) => dispatch({ type: 'dirty', dirty }), []);
+  // Pray's form marks the route dirty only while Pray is the selected tab: a
+  // hidden form never holds another tab's routes. A new identity on return
+  // lets the form re-assert its draft.
+  const prayActive = nav.tab === 'pray';
+  const setPageDirty = useCallback(
+    (dirty: boolean) => {
+      if (prayActive) dispatch({ type: 'dirty', dirty });
+    },
+    [prayActive],
+  );
   const stay = useCallback(() => dispatch({ type: 'stay' }), []);
   const discard = useCallback(() => dispatch({ type: 'discard' }), []);
   const resume = useCallback(() => select('read'), [select]);

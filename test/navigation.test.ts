@@ -225,6 +225,31 @@ describe('navigation — protected drafts', () => {
     expect(gone.dirty).toBe(false);
   });
 
+  it('a held Discard from Pray\'s form pops the form, then switches tab', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'pray' });
+    s = run(s, { type: 'push', frame: { key: 'prayers', id: 'all' }, generation: 0 }, { type: 'push', frame: { key: 'prayer', id: '7' }, generation: 0 });
+    s = run(s, { type: 'dirty', dirty: true }, { type: 'tab', tab: 'library' });
+    expect(s.confirm).toBe('discard');
+    const gone = run(s, { type: 'discard' });
+    expect(gone.tab).toBe('library');
+    expect(gone.stacks.pray.map((f) => f.key)).toEqual(['pray', 'prayers']);
+    expect(gone.dirty).toBe(false);
+  });
+
+  it('a held Discard on another tab pops none of its pages', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'JHN' }, generation: 0 });
+    s = run(s, { type: 'dirty', dirty: true }, { type: 'tab', tab: 'read' });
+    const gone = run(s, { type: 'discard' });
+    expect(gone.tab).toBe('read');
+    expect(gone.stacks.library).toEqual([{ key: 'library' }, { key: 'book', id: 'JHN' }]);
+    // Nor a Pray page that is not the form.
+    let p = run(initialNav(DAY), { type: 'tab', tab: 'pray' }, { type: 'push', frame: { key: 'prayers', id: 'past' }, generation: 0 });
+    p = run(p, { type: 'dirty', dirty: true }, { type: 'tab', tab: 'memory' }, { type: 'discard' });
+    expect(p.tab).toBe('memory');
+    expect(p.stacks.pray.map((f) => f.key)).toEqual(['pray', 'prayers']);
+  });
+
   it('a draft saved or emptied releases the hold without a prompt', () => {
     let s = run(initialNav(DAY), { type: 'dirty', dirty: true, overlay: true }, { type: 'back' });
     s = run(s, { type: 'dirty', dirty: false });
