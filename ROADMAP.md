@@ -58,6 +58,7 @@ Each of these needs a grill and a plan before any work. The owner picks the orde
 
 ## Shipped
 
+- ✅ 2026-12-20 — **The Pray tab** (`v0.14.3`). A fourth tab, Read · Memory · Pray · Library, for one-line prayer points with four timings (every morning, for a while, leading up to a date, monthly), All and Past lists; in backups and snapshots, erased by the full reset. Also fixes encrypted restore on Android. Plan: `docs/plans/prayer-list/`.
 - ✅ 2026-12-20 — **Edition fidelity complete** (`v0.14.2`). Full-screen Settings with back and row icons; clean Reading journal with the woven sky cloth, next-book picker only at a book's end; tinted dictionary words; Memory Browse cards, Card details and Saved for later; status-bar, chip, dictionary, Library list and rating-strip fixes. Plan: `docs/plans/edition-fidelity-complete/`.
 - ✅ 2026-12-20 — **Edition fidelity, stage B** (`v0.14.1`). Night light across the whole shell; drop cap on chapter openings even when verse 1 starts with a dictionary term; left-edge thread rail and floating gear removed (Settings opens from each tab header); Memory home full-bleed blue due band with rosette and `+`/gear header; Suggested batch size moved to Settings; Reading journal serif headings and ruled action rows. Plan: `docs/plans/edition-fidelity/`.
 

@@ -5,6 +5,16 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-20 — v0.14.3: the Pray tab
+
+Orchestrator `claude-20261220-1625` built the approved prayer-list plan (`4a7acb5`) on `feat/pray-tab` from `main` at `37d6f86` (`v0.14.2`), one fresh worker per slice.
+
+- **S01 (`a144525`):** additive V16 `prayer_points` table; pure timing rules (`src/prayer/timing.ts`) and store. Errors carry a reason code, never the text.
+- **S02 (`5f1d076`):** prayer points ride in exports and recovery snapshots with strict row checks; older backups without the table keep the phone's points; the unravel erases them.
+- **S03–S04 (`25d2c2b`, `5eab93c`):** the fourth tab (Read · Memory · Pray · Library) with today, All and Past, and the add/edit form with four timings, Move to Past, Pray for this again and Delete.
+- **S05 audit (`65092ba`):** 0 HIGH, 1 MEDIUM, 3 LOW. Fixed the MEDIUM (a hidden form could flag itself dirty at 4 AM and hold every tab behind an invisible discard prompt) and two LOWs. The one left (restore doesn't cross-check a point's dates) is display-only; see OUTCOME.md.
+- **Device checks found a pre-existing bug (`6ff2d6f`):** every encrypted restore on Android, file or snapshot, failed with "Cannot convert" since W10. expo-crypto's Android `fromCombined` takes bytes only; the adapter now decodes the base64 first. Verified on the emulator: encrypted export unreadable, file and snapshot restore bring the points back.
+
 ## 2026-12-20 — v0.14.2: edition fidelity complete
 
 Orchestrator `claude-20261220-1625` took over from `antigravity-20261220-0930` and built S01–S05 on `feat/edition-fidelity-complete` from the approved plan `53c3014`, one fresh worker per slice, each checked Day and Night on AVD `edition` over the x86_64 dev client and local Metro.
@@ -103,6 +113,33 @@ The owner approved running `docs/plans/interface-audit/exec.md` as an orchestrat
 - **Next:**
   - `v0.13.0` was tagged without a device check, by the owner's choice; the blank-screen report on `743eab4` was never cleared on a device.
   - After the merge, `docs/prayer-list-grill` is rebased and the Pray tab plan is written (owner-approved 2026-12-17/18).
+
+## Decision 2026-12-17 — Prayer gets its own tab, after the illustrated edition
+
+**Decision:** Prayer becomes a fourth tab, **Pray**, so the ribbon reads Read ·
+Memory · Pray · Library. It is designed against the illustrated edition
+(`docs/plans/interface-audit/`) and is built only after that lands, not
+against today's five-zone flow. A prayer point is one line in the reader's own
+words with a timing. Nothing is tapped or counted when praying: the tab is a
+list to read, with no badge and no notification of its own. The descriptor "A
+quiet place to read Scripture." stays for now and is revisited in a separate
+brand pass.
+
+**Why:** The owner describes the app as a morning routine of reading,
+memorising and praying, in that order. The illustrated edition gives each daily
+task a stable home, and the tab order then spells out the routine. Putting
+prayer inside Memory or on the completion page would make it depend on another
+task. A Prayed tap, a count or a badge would put a score next to prayer, and
+with no way to clear it a badge would nag every morning. The cue already brings
+the reader in, and notification scheduling is one of the places this project
+treats as unsafe to find out about later.
+
+**Consequences:** The edition's three-tab ribbon, its navigation reducer and
+its tab tests will need a fourth stack. The product is now wider than its
+public descriptor until the brand pass. Prayer points are private personal
+data: they ride in the backup, encrypted when the reader has set a passphrase (owner,
+2026-12-18), the unravel erases them, and fixtures
+and screenshots use synthetic lines only. Grill: `docs/plans/prayer-list/`.
 
 ## 2026-10-11 — every session wrapped up; one plan for what's next
 
