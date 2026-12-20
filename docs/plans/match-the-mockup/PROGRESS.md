@@ -11,3 +11,5 @@ S04 done | files 9 | focused 111/112 (1 todo) | suite 1314 passed, 1 todo | type
 
 S05 done | files 11 | focused 172/173 (1 todo) | suite 1306 passed, 1 todo | types clean | gap no device run | turns used: 12 (approx)
 S06 done | files 8 | focused 105/106 (1 todo) | suite 1295 passed, 1 todo | types clean | also removed WeaveZone streak + unused getProfile/computeStreak in Knot.tsx (approved Opt 1); rewrote SealZone one_verse assertion in ui-contracts | gap no device run | turns used: 16 (approx)
+
+S07 done | files 14 | focused 201/202 (1 todo) | suite 1288 passed, 1 todo | types clean | gap no device run | turns used: 11 (approx)

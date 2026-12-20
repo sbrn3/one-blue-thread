@@ -53,7 +53,6 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/ChapterViewer.tsx',
   'src/knot/Knot.tsx',
   'src/knot/MemoryModal.tsx',
-  'src/knot/PartnerSection.tsx',
   'src/knot/PassagePicker.tsx',
   'src/knot/ReminderSection.tsx', // Switch row sits at tokens.control.minTarget (match-the-mockup S03)
   'src/knot/TranslationSection.tsx',
@@ -1073,6 +1072,9 @@ describe('Settings and private actions (interface-audit S15)', () => {
     }
     expect(k).not.toMatch(/DisclosureSection/);
     expect(m).not.toMatch(/DisclosureSection/);
+    // The Practice group is retired (match-the-mockup S07).
+    expect(m).not.toMatch(/label="Practice"/);
+    expect(m).not.toMatch(/AdaptiveSection|PartnerSection|SealModeSection|lab\/profile/);
     // The modal's hardware Back is the settings Back: a page first, then the index.
     expect(k).toMatch(/onRequestClose=\{back\}/);
   });
@@ -1174,14 +1176,6 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(t).toMatch(/Use the WEB/);
   });
 
-  it('partner shows a local preview, saves or cancels, and hands off to the OS only on a tap', () => {
-    const p = read('src/knot/PartnerSection.tsx');
-    expect(p).toMatch(/partner\.openConversation\(\)/);
-    expect(p).toMatch(/onPress=\{\(\) => void partner\.openConversation\(\)\}/);
-    expect(p).toMatch(/label="Cancel"/);
-    expect(p).not.toMatch(/log\.|logEvent|delivered|sent\b/);
-  });
-
   it('unread releases are presented in Settings and acknowledged only by the reader', () => {
     const w = read('src/knot/WhatsNewHistory.tsx');
     expect(w).toMatch(/unseenReleases\(/);
@@ -1203,7 +1197,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     const { openTestDb } = await import('./util/testDb');
     const { migrate } = await import('../src/log/schema');
     const { meta } = await import('../src/log/log');
-    const { formatDiagnosticsForSharing, getSupportSummary } = await import('../src/lab/diagnostics');
+    const { formatDiagnosticsForSharing, getSupportSummary } = await import('../src/support/diagnostics');
     const db = openTestDb();
     migrate(db);
     meta.set(db, 'text_provider', 'esv');

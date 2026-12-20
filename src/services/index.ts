@@ -15,8 +15,6 @@ import type { ReviewClock } from '../memory/queue';
 import { ReviewStore } from '../memory/reviewStore';
 import { getScheduler } from '../memory/scheduler';
 import { Notifier } from '../notify';
-import { PartnerService } from '../partner';
-import { nativePartnerIo } from '../partner/nativeIo';
 import { ReminderService } from '../reminder';
 import { createTextProvider, type TextProvider } from '../text';
 import { createStudyProvider, type StudyProvider } from '../study';
@@ -43,7 +41,6 @@ export interface Services {
   notifier: Notifier;
   reminder: ReminderService;
   backup: Backup;
-  partner: PartnerService;
 }
 
 /** Opens the one SQLite connection the app uses for its whole lifetime, migrated to latest. */
@@ -77,7 +74,6 @@ export function createServices(db: SqlDb): Services {
   const notifier = new Notifier(db, ExpoNotifications, reminder);
   reminder.subscribe(() => void notifier.sync());
   const backup = new Backup(db, expoCrypto, nativeBackupIo);
-  const partner = new PartnerService(db, log, nativePartnerIo);
   // One clock for every review action: the device's instant and zone.
   const clock = (): ReviewClock => ({ now: Date.now() });
   const reviews = new ReviewStore({ db, log, scheduler: getScheduler, clock });
@@ -95,7 +91,6 @@ export function createServices(db: SqlDb): Services {
     notifier,
     reminder,
     backup,
-    partner,
   };
 }
 

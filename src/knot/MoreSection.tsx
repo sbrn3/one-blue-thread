@@ -1,9 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { BrandOrigin } from '../brand/BrandOrigin';
-import type { SupportSummary } from '../lab/diagnostics';
-import { needsAttention } from '../lab/diagnostics';
-import { getProfile } from '../lab/profile';
+import { needsAttention, type SupportSummary } from '../support/diagnostics';
 import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
 import type { Log } from '../log/log';
@@ -16,14 +14,11 @@ import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
 import { formatReminderHour } from '../reminder';
 import { tokens } from '../ui/tokens';
 import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY } from '../whatsNew';
-import { AdaptiveSection } from './AdaptiveSection';
 import { BackupSection } from './BackupSection';
 import { DiagnosticsSection } from './DiagnosticsSection';
 import { issueUrl } from './issueLink';
-import { PartnerSection } from './PartnerSection';
 import { ReminderSection } from './ReminderSection';
 import { ResetSection } from './ResetSection';
-import { SealModeSection } from './SealModeSection';
 import { SittingLengthSection } from './SittingLengthSection';
 import { TranslationSection, translationName } from './TranslationSection';
 import { WhatsNewHistory } from './WhatsNewHistory';
@@ -33,9 +28,6 @@ export const SETTINGS_TITLE: Record<SettingsPage, string> = {
   reminder: 'Reminder',
   translation: 'Bible translation',
   length: 'Sitting length',
-  seal: 'Sealing',
-  partner: 'Partner',
-  adaptive: 'Adaptive reminders',
   backup: 'Safekeeping',
   reset: 'Erase and start over',
   updates: "What's new",
@@ -93,11 +85,6 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
           rowRef={row('length')}
         />
         <Row page="reminder" detail={reminderDetail} go={go} rowRef={row('reminder')} />
-      </Group>
-      <Group label="Practice">
-        <Row page="seal" detail={getProfile(db, 'seal') === 'tap' ? 'Two taps' : 'Hold'} go={go} rowRef={row('seal')} />
-        <Row page="partner" go={go} rowRef={row('partner')} />
-        <Row page="adaptive" go={go} rowRef={row('adaptive')} />
       </Group>
       <Group label="Your data">
         <Row page="backup" detail="Recovery on this phone and backups outside it" go={go} rowRef={row('backup')} />
@@ -163,7 +150,6 @@ interface SettingsPageProps {
   services: Services;
   db: SqlDb;
   log: Log;
-  today: string;
   supportSummary: SupportSummary | null;
   /** After a translation switch: the app rebuilds its services and Settings returns to the row (App.tsx). */
   onTranslationChanged: () => void;
@@ -181,7 +167,6 @@ export function SettingsPageBody({
   services,
   db,
   log,
-  today,
   supportSummary,
   onTranslationChanged,
   onScrollLock,
@@ -204,12 +189,6 @@ export function SettingsPageBody({
     case 'length':
       // The same reload path as a translation switch, so the unread rest re-splits at once.
       return <SittingLengthSection db={db} onChanged={onTranslationChanged} />;
-    case 'seal':
-      return <SealModeSection db={db} />;
-    case 'partner':
-      return <PartnerSection partner={services.partner} onDirty={onDirty} />;
-    case 'adaptive':
-      return <AdaptiveSection db={db} today={today} />;
     case 'backup':
       return <BackupSection backup={services.backup} onRestored={onRestored} />;
     case 'reset':

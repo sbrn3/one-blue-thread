@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WeaveZone } from '../flow/WeaveZone';
 import { deriveBolt, finishedBookWindow } from '../flow/bolt';
 import { bundledChapterCount } from '../text';
-import { getSupportSummary, hasSupportAttention } from '../lab/diagnostics';
+import { getSupportSummary, hasSupportAttention } from '../support/diagnostics';
 import { meta } from '../log/log';
 import type { Services } from '../services';
 import { useSealRehearsal } from '../state/sealRehearsal';
@@ -81,8 +81,8 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
 
   // The gear's dot, readable on the reading screen with Settings closed.
   // Support problems only — backup state never raises it. Deliberately the
-  // cheap hasSupportAttention() probe, not getSupportSummary(db), whose
-  // unbounded amendment log is read once Settings is actually open (below).
+  // cheap hasSupportAttention() probe, reading only three meta keys and the
+  // newest error row rather than building the full summary on every mount.
   const [openerAttention, setOpenerAttention] = useState(false);
   const refreshOpenerAttention = useCallback(() => {
     setOpenerAttention(hasSupportAttention(db));
@@ -222,7 +222,6 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
                     services={services}
                     db={db}
                     log={log}
-                    today={today}
                     supportSummary={supportSummary}
                     onTranslationChanged={translationChanged}
                     onScrollLock={(locked) => setScrollEnabled(!locked)}

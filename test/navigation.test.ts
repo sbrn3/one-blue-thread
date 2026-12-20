@@ -327,11 +327,11 @@ describe('navigation — Settings (interface-audit S15)', () => {
   it('opens on the index; a row opens its page; Back returns focus to that row, then closes', () => {
     const index = settings(closedSettings, { type: 'show' });
     expect(index).toMatchObject({ open: true, page: null, dirty: false, confirm: null });
-    const page = settings(index, { type: 'open', page: 'partner' });
-    expect(page.page).toBe('partner');
+    const page = settings(index, { type: 'open', page: 'backup' });
+    expect(page.page).toBe('backup');
     expect(page.focus).toBe('heading');
     const back = settings(page, { type: 'back' });
-    expect(back).toMatchObject({ open: true, page: null, focus: 'settings:partner' });
+    expect(back).toMatchObject({ open: true, page: null, focus: 'settings:backup' });
     expect(settings(back, { type: 'back' })).toEqual(closedSettings);
     // Close from a page closes the whole sheet, and the next open starts on the index.
     expect(settings(page, { type: 'close' })).toEqual(closedSettings);
@@ -371,8 +371,11 @@ describe('navigation — Settings (interface-audit S15)', () => {
 
   it('names every destination once', () => {
     expect(new Set(SETTINGS_PAGES).size).toBe(SETTINGS_PAGES.length);
-    for (const page of ['reminder', 'translation', 'length', 'seal', 'partner', 'adaptive', 'backup', 'reset', 'updates', 'sources', 'origin', 'support']) {
+    for (const page of ['reminder', 'translation', 'length', 'backup', 'reset', 'updates', 'sources', 'origin', 'support']) {
       expect(SETTINGS_PAGES, page).toContain(page);
+    }
+    for (const retired of ['seal', 'partner', 'adaptive']) {
+      expect(SETTINGS_PAGES, retired).not.toContain(retired);
     }
   });
 });
