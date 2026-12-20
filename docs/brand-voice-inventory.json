@@ -4,7 +4,7 @@
   "src/errors/ErrorBoundary.tsx": ["operation-consent-error"],
   "src/flow/ArrivalZone.tsx": ["behavioural-fact", "attributed-human-commentary", "operation-consent-error"],
   "src/flow/ChapterOpening.tsx": ["scripture", "operation-consent-error"],
-  "src/flow/DismissalZone.tsx": ["operation-consent-error", "behavioural-fact", "attributed-human-commentary", "reader-owned"],
+  "src/flow/DismissalZone.tsx": ["operation-consent-error", "behavioural-fact", "attributed-human-commentary", "reader-owned", "scripture"],
   "src/flow/Flow.tsx": ["operation-consent-error"],
   "src/flow/HeadnoteSheet.tsx": ["reader-owned", "operation-consent-error"],
   "src/flow/RecallZone.tsx": ["scripture", "operation-consent-error"],

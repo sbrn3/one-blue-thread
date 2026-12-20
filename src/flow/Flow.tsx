@@ -28,6 +28,8 @@ import { useSealRehearsal } from '../state/sealRehearsal';
 import { readingLoggable, useSession } from '../state/session';
 import type { Passage } from '../log/types';
 import { chapterBookName, verseReference } from '../text/canon';
+import { bundledChapterCount, bundledVerseIds } from '../text';
+import { loadJournal, type Canon, type JournalSnapshot } from '../tapestry/history';
 import type { Verse } from '../text/provider';
 import { TranslationSection, translationName } from '../knot/TranslationSection';
 import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
@@ -92,6 +94,9 @@ interface FlowProps {
   /** The reading journal's "→ Go to Memory": the Memory tab. */
   onMemory?: () => void;
 }
+
+/** The canon the journal counts against: the bundled WEB's own verse ids. */
+const JOURNAL_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledChapterCount };
 
 // §04 — one flow, no navigation: Arrival → Recall (if due) →
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
@@ -526,6 +531,24 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     [session.sealedToday, rehearsing, db],
   );
   const [headnote, setHeadnote] = useState<Headnote | null>(null);
+  // tapestry-art S01 — the journal's memory: the sealed book's coverage,
+  // projected from the seal events for the loaded day's own seal and the
+  // session's sealed book and chapter (never the advanced meta cursor, which a
+  // finished book has already moved to the queued one). Re-read on a committed
+  // seal, a new logical day, a replaced database and on coming back to Read.
+  // Read-only: a failed read leaves the seal standing and offers a retry.
+  const journalReady = session.status === 'ready' && session.sealedToday && session.day === today && !rehearsing;
+  const [journal, setJournal] = useState<JournalSnapshot | null>(null);
+  const [journalEpoch, setJournalEpoch] = useState(0);
+  useEffect(() => {
+    if (!journalReady) {
+      setJournal(null);
+      return;
+    }
+    if (!active) return;
+    setJournal(loadJournal(db, { day: today, book: session.book, chapter: session.chapter }, JOURNAL_CANON));
+  }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch]);
+  const retryJournal = useCallback(() => setJournalEpoch((n) => n + 1), []);
   // interface-audit S12: the one writing sheet holds either the day's headnote
   // or a note on verses, each by its own record.
   const [writing, setWriting] = useState<DraftTarget | null>(null);
@@ -973,6 +996,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               headnote={headnote}
               onWriteHeadnote={handleWriteHeadnote}
               finishedContents={finishedContents}
+              journal={journal}
+              onRetryJournal={retryJournal}
               onReadAgain={handleReadAgain}
               onLearn={handleLearn}
               onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}

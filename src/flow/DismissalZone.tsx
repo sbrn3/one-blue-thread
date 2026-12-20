@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
 import type { Passage } from '../log/types';
+import type { JournalSnapshot, JournalSummary } from '../tapestry/history';
 import { planAdmission, type AdmissionPlan } from '../memory/queue';
 import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
@@ -58,6 +59,10 @@ interface DismissalZoneProps {
   onContents?: () => void;
   /** The reading chosen for the next day ("Mark 4"), or null. */
   pendingReading: string | null;
+  /** tapestry-art S01 — the sealed book's coverage from the log; null shows nothing. */
+  journal?: JournalSnapshot | null;
+  /** Reload the journal's facts after a failed read, on the same day. */
+  onRetryJournal?: () => void;
   /** What else the seal opened (the monthly questions, the year review): offers beside completion, never before it. */
   children?: ReactNode;
 }
@@ -71,6 +76,49 @@ export function journalDate(day: string): string {
   if (!y || !m || !d) return '';
   const date = new Date(Date.UTC(y, m - 1, d));
   return `${WEEKDAYS[date.getUTCDay()]} · ${d} ${MONTHS[m - 1]}`;
+}
+
+/** The day's sealed passage, as recorded: "James 1:13–27". */
+export function sealedPassage(s: JournalSummary): string | null {
+  if (!s.sealedRange) return null;
+  const { first, last } = s.sealedRange;
+  return `${chapterBookName(s.book)} ${s.chapter}:${first === last ? first : `${first}–${last}`}`;
+}
+
+/** "3 of 5 chapters woven" — whole chapters only, every sealed part counted together. */
+export function chaptersWovenLine(s: JournalSummary): string {
+  return `${s.chaptersWoven} of ${s.chapterTotal} ${s.chapterTotal === 1 ? 'chapter' : 'chapters'} woven`;
+}
+
+/** The sealed chapter's own progress while it is still partial, else null. */
+export function versesWovenLine(s: JournalSummary): string | null {
+  if (s.versesWoven >= s.verseTotal) return null;
+  return `Chapter ${s.chapter}: ${s.versesWoven} of ${s.verseTotal} verses woven`;
+}
+
+function JournalSummaryBlock({ journal, onRetry }: { journal: JournalSnapshot; onRetry?: () => void }) {
+  const { palette } = useAppearance();
+  if (journal.status === 'missing') return null;
+  if (journal.status === 'error') {
+    return (
+      <View style={styles.journal}>
+        <Text style={[styles.journalLine, { color: palette.muted }]} accessibilityLiveRegion="polite">
+          Couldn&apos;t load what you&apos;ve woven. Your reading is still sealed.
+        </Text>
+        {onRetry ? <ActionButton label="Try again" variant="link" onPress={onRetry} style={styles.journalRetry} /> : null}
+      </View>
+    );
+  }
+  const { summary } = journal;
+  const passage = sealedPassage(summary);
+  const verses = versesWovenLine(summary);
+  return (
+    <View style={styles.journal}>
+      {passage ? <Text style={[styles.journalPassage, { color: palette.ink }]}>{passage}</Text> : null}
+      <Text style={[styles.journalLine, { color: palette.muted }]}>{chaptersWovenLine(summary)}</Text>
+      {verses ? <Text style={[styles.journalLine, { color: palette.muted }]}>{verses}</Text> : null}
+    </View>
+  );
 }
 
 function reference(book: string, p: Passage): string {
@@ -115,6 +163,8 @@ export function DismissalZone({
   onLearn,
   onContents,
   pendingReading,
+  journal = null,
+  onRetryJournal,
   children,
 }: DismissalZoneProps) {
   const { palette, artwork } = useAppearance(); // the reading light (S11b)
@@ -173,6 +223,7 @@ export function DismissalZone({
         <Text style={[styles.sealedNote, { color: palette.muted }]}>
           One more row in your cloth. You can come back to this passage at any time.
         </Text>
+        {journal ? <JournalSummaryBlock journal={journal} onRetry={onRetryJournal} /> : null}
       </View>
       {justFinishedBook ? (
         <>
@@ -360,6 +411,10 @@ const styles = StyleSheet.create({
     textAlign: 'left',
   },
   offers: { alignSelf: 'stretch', gap: tokens.space[4] },
+  journal: { alignSelf: 'stretch', gap: tokens.space[1], marginTop: tokens.space[2] },
+  journalPassage: { fontFamily: tokens.font.scriptureDisplay, fontSize: 16, lineHeight: 22 },
+  journalLine: { fontFamily: tokens.font.mono, fontSize: 12, lineHeight: 18 },
+  journalRetry: { alignSelf: 'flex-start' },
   progress: {
     fontFamily: tokens.font.mono,
     fontSize: 13,
