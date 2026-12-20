@@ -1,0 +1,661 @@
+[
+  {
+    "id": "j01",
+    "book": "james",
+    "ch": 1,
+    "verses": [
+      {
+        "verse": 6,
+        "symbol": "waves",
+        "excerpt": "like a wave of the sea, driven by the wind and tossed",
+        "key": "j01-v6",
+        "detail": [
+          "Sea waves",
+          126,
+          375,
+          125
+        ]
+      },
+      {
+        "verse": 11,
+        "symbol": "flowers",
+        "excerpt": "the flower in it falls",
+        "key": "j01-v11",
+        "detail": [
+          "Meadow flowers",
+          332,
+          393,
+          93
+        ]
+      },
+      {
+        "verse": 12,
+        "symbol": "crown",
+        "excerpt": "he will receive the crown of life",
+        "key": "j01-v12",
+        "detail": [
+          "Laurel crown",
+          616,
+          380,
+          110
+        ]
+      }
+    ]
+  },
+  {
+    "id": "j02",
+    "book": "james",
+    "ch": 2,
+    "verses": [
+      {
+        "verse": 2,
+        "symbol": "ring",
+        "excerpt": "a man with a gold ring, in fine clothing",
+        "key": "j02-v2",
+        "detail": [
+          "Gold ring",
+          196,
+          322,
+          107
+        ]
+      },
+      {
+        "verse": 15,
+        "symbol": "wheat",
+        "excerpt": "And if a brother or sister is naked and in lack of daily food",
+        "key": "j02-v15",
+        "detail": [
+          "Ears of wheat",
+          224,
+          355,
+          175
+        ]
+      }
+    ]
+  },
+  {
+    "id": "j03",
+    "book": "james",
+    "ch": 3,
+    "verses": [
+      {
+        "verse": 4,
+        "symbol": "boat",
+        "excerpt": "the ships also, though they are so big and are driven by fierce winds",
+        "key": "j03-v4",
+        "detail": [
+          "Sailing ship",
+          108,
+          275,
+          164
+        ]
+      },
+      {
+        "verse": 5,
+        "symbol": "fire",
+        "excerpt": "See how a small fire can spread to a large forest!",
+        "key": "j03-v5",
+        "detail": [
+          "Forest fire",
+          664,
+          293,
+          133
+        ]
+      },
+      {
+        "verse": 7,
+        "symbol": "songbird",
+        "excerpt": "every kind of animal, bird, creeping thing, and sea creature",
+        "key": "j03-v7",
+        "detail": [
+          "Songbird",
+          513,
+          267,
+          148
+        ]
+      },
+      {
+        "verse": 12,
+        "symbol": "olive",
+        "excerpt": "Can a fig tree, my brothers, yield olives, or a vine figs?",
+        "key": "j03-v12",
+        "detail": [
+          "Olive sprig",
+          578,
+          351,
+          140
+        ]
+      }
+    ]
+  },
+  {
+    "id": "j04",
+    "book": "james",
+    "ch": 4,
+    "verses": [
+      {
+        "verse": 13,
+        "symbol": "village",
+        "excerpt": "Today or tomorrow let’s go into this city",
+        "key": "j04-v13",
+        "detail": [
+          "Coastal city",
+          245,
+          215,
+          150
+        ]
+      },
+      {
+        "verse": 14,
+        "symbol": "mist",
+        "excerpt": "For you are a vapor that appears for a little time, and then vanishes away.",
+        "key": "j04-v14",
+        "detail": [
+          "Veil of mist",
+          191,
+          315,
+          156
+        ]
+      }
+    ]
+  },
+  {
+    "id": "j05",
+    "book": "james",
+    "ch": 5,
+    "verses": [
+      {
+        "verse": 2,
+        "symbol": "moths",
+        "excerpt": "Your riches are corrupted and your garments are moth-eaten.",
+        "key": "j05-v2",
+        "detail": [
+          "Embroidered moths",
+          321,
+          128,
+          149
+        ]
+      },
+      {
+        "verse": 7,
+        "symbol": "wheat",
+        "excerpt": "Behold, the farmer waits for the precious fruit of the earth",
+        "key": "j05-v7",
+        "detail": [
+          "Ears of wheat",
+          424,
+          355,
+          175
+        ]
+      },
+      {
+        "verse": 9,
+        "symbol": "door",
+        "excerpt": "Behold, the judge stands at the door.",
+        "key": "j05-v9",
+        "detail": [
+          "Lit doorway",
+          358,
+          263,
+          125
+        ]
+      },
+      {
+        "verse": 14,
+        "symbol": "flask",
+        "excerpt": "anointing him with oil in the name of the Lord",
+        "key": "j05-v14",
+        "detail": [
+          "Oil flask",
+          541,
+          328,
+          133
+        ]
+      },
+      {
+        "verse": 18,
+        "symbol": "rain",
+        "excerpt": "He prayed again, and the sky gave rain, and the earth produced its fruit.",
+        "key": "j05-v18",
+        "detail": [
+          "Rainfall",
+          101,
+          114,
+          156
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e01",
+    "book": "ecclesiastes",
+    "ch": 1,
+    "verses": [
+      {
+        "verse": 5,
+        "symbol": "gleam",
+        "excerpt": "The sun also rises, and the sun goes down",
+        "key": "e01-v5",
+        "detail": [
+          "Sun on water",
+          395,
+          408,
+          49
+        ]
+      },
+      {
+        "verse": 7,
+        "symbol": "current",
+        "excerpt": "All the rivers run into the sea, yet the sea is not full.",
+        "key": "e01-v7",
+        "detail": [
+          "River current",
+          394,
+          408,
+          51
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e02",
+    "book": "ecclesiastes",
+    "ch": 2,
+    "verses": [
+      {
+        "verse": 4,
+        "symbol": "grapes",
+        "excerpt": "I planted myself vineyards.",
+        "key": "e02-v4",
+        "detail": [
+          "Grapevine",
+          596,
+          400,
+          75
+        ]
+      },
+      {
+        "verse": 5,
+        "symbol": "flowers",
+        "excerpt": "I made myself gardens and parks",
+        "key": "e02-v5",
+        "detail": [
+          "Meadow flowers",
+          332,
+          393,
+          93
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e03",
+    "book": "ecclesiastes",
+    "ch": 3,
+    "verses": [
+      {
+        "verse": 1,
+        "symbol": "autumn",
+        "excerpt": "For everything there is a season",
+        "key": "e03-v1",
+        "detail": [
+          "Autumn leaves",
+          247,
+          375,
+          124
+        ]
+      },
+      {
+        "verse": 5,
+        "symbol": "stones",
+        "excerpt": "a time to gather stones together",
+        "key": "e03-v5",
+        "detail": [
+          "River stones",
+          438,
+          382,
+          111
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e04",
+    "book": "ecclesiastes",
+    "ch": 4,
+    "verses": [
+      {
+        "verse": 6,
+        "symbol": "wind",
+        "excerpt": "Better is a handful, with quietness, than two handfuls with labor and chasing after wind.",
+        "key": "e04-v6",
+        "detail": [
+          "Windblown leaves",
+          222,
+          347,
+          133
+        ]
+      },
+      {
+        "verse": 12,
+        "symbol": "cord",
+        "excerpt": "a threefold cord is not quickly broken.",
+        "key": "e04-v12",
+        "detail": [
+          "Threefold cord",
+          389,
+          351,
+          129
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e05",
+    "book": "ecclesiastes",
+    "ch": 5,
+    "verses": [
+      {
+        "verse": 2,
+        "symbol": "stars",
+        "excerpt": "for God is in heaven, and you on earth. Therefore let your words be few.",
+        "key": "e05-v2",
+        "detail": [
+          "Starlight",
+          390,
+          319,
+          128
+        ]
+      },
+      {
+        "verse": 9,
+        "symbol": "wheat",
+        "excerpt": "The king profits from the field.",
+        "key": "e05-v9",
+        "detail": [
+          "Golden field",
+          617,
+          342,
+          156
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e06",
+    "book": "ecclesiastes",
+    "ch": 6,
+    "verses": [
+      {
+        "verse": 9,
+        "symbol": "mist",
+        "excerpt": "This also is vanity and a chasing after wind.",
+        "key": "e06-v9",
+        "detail": [
+          "Veil of mist",
+          191,
+          315,
+          156
+        ]
+      },
+      {
+        "verse": 12,
+        "symbol": "shadow",
+        "excerpt": "all the days of his vain life which he spends like a shadow",
+        "key": "e06-v12",
+        "detail": [
+          "Long shadows",
+          295,
+          315,
+          126
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e07",
+    "book": "ecclesiastes",
+    "ch": 7,
+    "verses": [
+      {
+        "verse": 6,
+        "symbol": "fire",
+        "excerpt": "For as the crackling of thorns under a pot, so is the laughter of the fool.",
+        "key": "e07-v6",
+        "detail": [
+          "Thorn fire",
+          665,
+          238,
+          116
+        ]
+      },
+      {
+        "verse": 19,
+        "symbol": "village",
+        "excerpt": "Wisdom is a strength to the wise man more than ten rulers who are in a city.",
+        "key": "e07-v19",
+        "detail": [
+          "Hilltop city",
+          435,
+          236,
+          132
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e08",
+    "book": "ecclesiastes",
+    "ch": 8,
+    "verses": [
+      {
+        "verse": 1,
+        "symbol": "light",
+        "excerpt": "A man’s wisdom makes his face shine",
+        "key": "e08-v1",
+        "detail": [
+          "Glints of light",
+          409,
+          276,
+          109
+        ]
+      },
+      {
+        "verse": 16,
+        "symbol": "stars",
+        "excerpt": "even though eyes see no sleep day or night",
+        "key": "e08-v16",
+        "detail": [
+          "Stars",
+          280,
+          195,
+          103
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e09",
+    "book": "ecclesiastes",
+    "ch": 9,
+    "verses": [
+      {
+        "verse": 7,
+        "symbol": "grapes",
+        "excerpt": "eat your bread with joy, and drink your wine with a merry heart",
+        "key": "e09-v7",
+        "detail": [
+          "Wine grapes",
+          107,
+          296,
+          144
+        ]
+      },
+      {
+        "verse": 11,
+        "symbol": "rays",
+        "excerpt": "I returned and saw under the sun that the race is not to the swift",
+        "key": "e09-v11",
+        "detail": [
+          "Golden rays",
+          380,
+          191,
+          160
+        ]
+      },
+      {
+        "verse": 12,
+        "symbol": "fish",
+        "excerpt": "As the fish that are taken in an evil net",
+        "key": "e09-v12",
+        "detail": [
+          "River fish",
+          346,
+          377,
+          131
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e10",
+    "book": "ecclesiastes",
+    "ch": 10,
+    "verses": [
+      {
+        "verse": 9,
+        "symbol": "stones",
+        "excerpt": "Whoever carves out stones may be injured by them.",
+        "key": "e10-v9",
+        "detail": [
+          "Carved stone",
+          255,
+          279,
+          113
+        ]
+      },
+      {
+        "verse": 20,
+        "symbol": "birds",
+        "excerpt": "a bird of the sky may carry your voice",
+        "key": "e10-v20",
+        "detail": [
+          "Birds in flight",
+          244,
+          142,
+          156
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e11",
+    "book": "ecclesiastes",
+    "ch": 11,
+    "verses": [
+      {
+        "verse": 1,
+        "symbol": "waves",
+        "excerpt": "Cast your bread on the waters",
+        "key": "e11-v1",
+        "detail": [
+          "River ripples",
+          424,
+          301,
+          124
+        ]
+      },
+      {
+        "verse": 3,
+        "symbol": "rain",
+        "excerpt": "If the clouds are full of rain, they empty themselves on the earth",
+        "key": "e11-v3",
+        "detail": [
+          "Silver rain",
+          499,
+          127,
+          159
+        ]
+      },
+      {
+        "verse": 6,
+        "symbol": "wheat",
+        "excerpt": "In the morning sow your seed",
+        "key": "e11-v6",
+        "detail": [
+          "Golden field",
+          144,
+          342,
+          156
+        ]
+      },
+      {
+        "verse": 7,
+        "symbol": "rays",
+        "excerpt": "Truly the light is sweet, and it is a pleasant thing for the eyes to see the sun.",
+        "key": "e11-v7",
+        "detail": [
+          "Golden rays",
+          380,
+          116,
+          170
+        ]
+      }
+    ]
+  },
+  {
+    "id": "e12",
+    "book": "ecclesiastes",
+    "ch": 12,
+    "verses": [
+      {
+        "verse": 2,
+        "symbol": "stars",
+        "excerpt": "Before the sun, the light, the moon, and the stars are darkened",
+        "key": "e12-v2",
+        "detail": [
+          "Stars",
+          483,
+          148,
+          147
+        ]
+      },
+      {
+        "verse": 4,
+        "symbol": "songbird",
+        "excerpt": "one shall rise up at the voice of a bird",
+        "key": "e12-v4",
+        "detail": [
+          "Songbird",
+          604,
+          139,
+          156
+        ]
+      },
+      {
+        "verse": 5,
+        "symbol": "almond",
+        "excerpt": "the almond tree shall blossom",
+        "key": "e12-v5",
+        "detail": [
+          "Almond blossom",
+          111,
+          135,
+          140
+        ]
+      },
+      {
+        "verse": 6,
+        "symbol": "silver",
+        "excerpt": "before the silver cord is severed",
+        "key": "e12-v6",
+        "detail": [
+          "Silver cord",
+          380,
+          81,
+          184
+        ]
+      }
+    ]
+  }
+]

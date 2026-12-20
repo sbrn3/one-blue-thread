@@ -92,6 +92,8 @@ In order. Each item says what blocks it and where the details live.
 
 ## Active plans
 
+The owner approved [tapestry-art](docs/plans/tapestry-art/plan.html) on 2026-12-21. Its 14 implementation slices are pending.
+
 Keep this list and `docs/plans/README.md` in sync. The live build order is the pinned Build queue issue #84 (AGENTS.md → Orchestration).
 
 - **agent-neutral-orchestration**: 🔨 building, first in the queue. The queue and the orchestration rules move out of Claude's memory into issue #84 and AGENTS.md, so Codex or Antigravity can take over. C2, docs and scripts only.
