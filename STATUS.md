@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-20, at match-the-mockup S09 (v0.14.0). Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
+_Last updated: 2026-12-20, at edition-fidelity stage B (v0.14.1). Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
 
 ## Where things stand
 
@@ -30,6 +30,7 @@ _Last updated: 2026-12-20, at match-the-mockup S09 (v0.14.0). Run `node scripts/
     - a three-step first run.
 
     The evidence is in `docs/plans/interface-audit/OUTCOME.md`. Its What's new entry (`v0.13.0`) is already in `src/whatsNew/index.ts`.
+- **Shipped (`v0.14.1`):** **edition-fidelity (stage B)** (`F6–F9`, `main`). Night light covers every tab, the tab bar, Library, Memory, Settings and sheets; chapter openings keep the drop cap; the left-edge thread rail and floating bottom-right gear are gone (Settings opens from each tab header); Memory has the full-bleed blue due band with rosette and `+`/gear header, and Suggested batch size moved to Settings; the Reading journal uses serif headings and ruled action rows. Evidence is in `docs/plans/edition-fidelity/OUTCOME.md`.
 - **Shipped (`v0.14.0`):** **match-the-mockup** (C4, `main`). The experiments, check-ins, next-day probe, reading cue, partner hand-off and hold/tap choice are removed; reminders fire at a time the reader sets, and Settings → Reading adds sitting length. Evidence is in `docs/plans/match-the-mockup/OUTCOME.md`. It supersedes the experiments opt-in plan.
 - **Parked:** the **Pray tab** grill, on `docs/prayer-list-grill`. After this merge it is rebased onto `main` and its plan is written; it then waits for the owner's review.
 

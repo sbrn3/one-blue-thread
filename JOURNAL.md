@@ -5,6 +5,14 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-20 — v0.14.1: edition fidelity, stage B (F6–F9)
+
+Built F6–F9 on `feat/edition-fidelity-b` from `f6618f1` (`v0.14.0`). Each stage was verified on AVD `edition` (`emulator-5554`) against the mockup renders (`scene*-h12.png` / `-h22.png`).
+
+- **F6 Night everywhere (`42abcc1`):** moved `<ReaderTone>` above `EditionShell` so Read, Memory, Library, Settings, the tab ribbon and sheets follow the resolved light (review keeps `reviewGround`), expanded `test/appearancePalette.test.ts` to 38 files, and turned status-bar icons light under Night across all tabs. Verified across 5 Night screenshots.
+- **F7 reader and Memory home (`1e36855`):** updated `openingInitial` and `ScriptureZone` so drop caps render even when verse 1 starts with a dictionary term (Psalm 23:1 `"Yahweh"`); removed `ThreadRail.tsx`, `src/ui/rail.ts`, `test/rail.test.ts` while keeping the edge-to-edge seal line; removed the floating bottom-right gear and unused `KnotIcon.tsx`, placing the Settings gear + attention dot in Read, Memory and Library headers; gave Memory home the full-bleed blue `#162E76` due band with gold `RecallRosette` and `+`/gear header; moved Suggested batch size to Settings (`memory` page).
+- **F7 fix + F8 (`d71b866`):** caught on emulator that `IconButton onPress={onOpenSettings}` passed `GestureResponderEvent` as `page`, opening a blank Settings subpage. Fixed at callers, `openSettings`, and `reduceSettings` with a regression test. Adjusted rosette offset, removed stale `"for the experiments"` copy from `TranslationSection.tsx`, set Reading journal headings to Newsreader Display, and replaced bare post-seal buttons with `RuledRow`s. Verified Day and Night across Read, Seal line, Memory empty & due, Journal, Book page, and Settings opened from Read, Memory and Library.
+
 ## 2026-12-20 — v0.14.0: match the mockup
 
 Built S00–S08 and the S09 audit on `feat/match-the-mockup` from `ebb37c0` (`v0.13.2` + PR #85).

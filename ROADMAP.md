@@ -17,13 +17,7 @@ Status key: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked
 
 Each of these needs a grill and a plan before any work. The owner picks the order.
 
-- **Night beyond the reader** *(narrowed 2026-12-18)* — the illustrated edition
-  (`feat/illustrated-edition`, not yet on `main`) gives the reader a Reading light:
-  Auto (by the hour), Dawn, Day, Dusk or Night. Settings, the Library, first run, the
-  headnote and translation sheets and the report prompts still keep the day
-  palette. What remains: decide whether night reaches those surfaces, and
-  whether Auto should follow the system dark setting. Their tokens need dark pairs
-  and the dyes a contrast check.
+- ✅ **Night beyond the reader** *(shipped in `v0.14.1`)* — Night light now colours every tab, the tab bar, Library, Memory, Settings and sheets through `ReaderTone`. Review keeps its own dark ground.
 - ✅ **The shelf** *(landed in the illustrated edition, not yet on `main`)* — the
   Library opens on a shelf of illustrated cloth covers, one per book in its dye,
   each opening to its chapters, readings and contents (headnotes).
@@ -63,6 +57,8 @@ Each of these needs a grill and a plan before any work. The owner picks the orde
   Revisit only if real Apple readers appear, re-planning from current `main`.
 
 ## Shipped
+
+- ✅ 2026-12-20 — **Edition fidelity, stage B** (`v0.14.1`). Night light across the whole shell; drop cap on chapter openings even when verse 1 starts with a dictionary term; left-edge thread rail and floating gear removed (Settings opens from each tab header); Memory home full-bleed blue due band with rosette and `+`/gear header; Suggested batch size moved to Settings; Reading journal serif headings and ruled action rows. Plan: `docs/plans/edition-fidelity/`.
 
 - ✅ 2026-12-20 — **Match the mockup** (`v0.14.0`). Removes the experiments,
   check-ins, next-day probe, reading cue, partner hand-off and hold/tap choice;
