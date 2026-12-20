@@ -25,6 +25,11 @@ name: Dev client APK
 
 on:
   workflow_dispatch:
+    inputs:
+      abi:
+        description: 'Native ABI (x86_64 for the Windows emulator used for screen checks)'
+        required: false
+        default: arm64-v8a
 
 jobs:
   build:
@@ -69,8 +74,8 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        # arm64-v8a only, matching android-apk.yml: one native ABI instead of four.
-        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a
+        # Default arm64-v8a for the phone; pass abi=x86_64 for the Windows emulator.
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=${{ inputs.abi || 'arm64-v8a' }}
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk one-blue-thread-dev.apk
