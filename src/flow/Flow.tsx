@@ -3,8 +3,6 @@ import { isLoaded as fontLoaded } from 'expo-font';
 import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedRef, runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
-import { dayCountVisible, sittingCountVisible } from '../lab/arrivalVisibility';
-import { getProfile } from '../lab/profile';
 import { contentsFor, getHeadnote, headnoteRange, latestSeal, removeHeadnote, type Headnote } from '../headnote';
 import {
   bookmarkFor,
@@ -19,7 +17,7 @@ import {
   type DraftTarget,
   type EntryRef,
 } from '../library/entries';
-import { computeStreak, meta } from '../log/log';
+import { meta } from '../log/log';
 import { addDays } from '../log/time';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
@@ -188,12 +186,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     void notifier.sync(today);
   }, [session.status, notifier, today]);
 
-  // §14 E4, applied — the completion floor. 'one_verse' only requires
-  // reading to have started; the default 'full_chapter' requires
-  // having scrolled to the bottom. Mirrors the worklet-side
-  // readingStartFired/scrollEndFired shared values into plain React
-  // state so SealZone (a JS-thread component) can read them.
-  const [hasStartedReading, setHasStartedReading] = useState(false);
+  // The seal opens once the reader reaches the end of the reading. Mirrors the
+  // worklet-side scrollEndFired shared value into plain React state so
+  // SealZone (a JS-thread component) can read it.
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
 
   const logReadingStart = useCallback(() => {
@@ -202,7 +197,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     if (!readingLoggable(useSession.getState(), today)) return;
     if (readingStartLogged.current) return;
     readingStartLogged.current = true;
-    setHasStartedReading(true);
     log.write({ type: 'reading_start', book: session.book, chapter: session.chapter, sitting: session.sittingIndex });
   }, [log, session.book, session.chapter, session.sittingIndex, today]);
 
@@ -394,7 +388,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     scrollEndLogged.current = false;
     readingStartFired.value = false;
     scrollEndFired.value = false;
-    setHasStartedReading(false);
     setHasReachedEnd(false);
   }, [guardsKey, readingStartFired, scrollEndFired]);
 
@@ -870,14 +863,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     );
   }
 
-  // §14, applied settings — read fresh each render so a report Applied moments
-  // ago takes effect on the very next render.
-  const sealMode = getProfile(db, 'seal') === 'tap' ? 'tap' : 'hold';
-  const floor = getProfile(db, 'floor') === 'one_verse' ? 'one_verse' : 'full_chapter';
-  const canSeal = floor === 'one_verse' ? hasStartedReading : hasReachedEnd;
-  const streak = getProfile(db, 'streakVisible') === '1' && session.sealedToday ? computeStreak(db, today) : null;
-  const showDayCount = dayCountVisible(db, today);
-  const showSittingCount = sittingCountVisible(db, today);
+  const canSeal = hasReachedEnd;
   // The sealed reading's title, for the journal and Read again.
   const sealedLabel =
     session.portionChapters.length > 1
@@ -925,8 +911,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           sittingIndex={session.sittingIndex}
           sittingsTotal={session.sittings.length}
           daysInBook={session.daysInBook}
-          showDayCount={showDayCount}
-          showSittingCount={showSittingCount}
           translation={provider ? provider.toUpperCase() : 'WEB'}
           translationName={translationName(provider)}
           onChapters={() => onChapters?.(session.book)}
@@ -976,12 +960,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           onSeal={rehearsing ? useSealRehearsal.getState().finish : handleSeal}
           onHoldCancel={rehearsing ? () => undefined : handleHoldCancel}
           onScrollLock={(locked) => setScrollEnabled(!locked)}
-          sealMode={sealMode}
           busy={session.sealing}
           error={sealError}
           canSeal={rehearsing || canSeal}
-          floor={floor}
-          dayLabel={showDayCount ? session.daysInBook : null}
+          dayLabel={session.daysInBook}
           onLineLayout={(y) => {
             sealLineY.value = y;
           }}
@@ -1003,7 +985,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               book={bolt.book}
               chapterCount={bundledChapterCount(bolt.book)}
               sealed={bolt.sealed}
-              streak={streak}
               insetX={RAIL_WIDTH}
               animateTodayRow={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
               journal={{ title: sealedLabel }}

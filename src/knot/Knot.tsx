@@ -19,8 +19,7 @@ import { WeaveZone } from '../flow/WeaveZone';
 import { deriveBolt, finishedBookWindow } from '../flow/bolt';
 import { bundledChapterCount } from '../text';
 import { getSupportSummary, hasSupportAttention } from '../lab/diagnostics';
-import { getProfile } from '../lab/profile';
-import { computeStreak, meta } from '../log/log';
+import { meta } from '../log/log';
 import type { Services } from '../services';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { closedSettings, reduceSettings, type SettingsPage } from '../state/navigation';
@@ -245,7 +244,6 @@ export function Knot({ services, day: today, onTranslationChanged, onRestored, r
                       book={bolt.book}
                       chapterCount={bundledChapterCount(bolt.book)}
                       sealed={bolt.sealed}
-                      streak={getProfile(db, 'streakVisible') === '1' ? computeStreak(db, today) : null}
                       compact
                       insetX={KNOT_PAD_X * 2}
                     />

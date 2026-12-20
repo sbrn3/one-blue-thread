@@ -998,7 +998,6 @@ describe('finishing a reading (interface-audit S14)', () => {
   it('the seal has a visible floor, hold feedback, a cancellation note, two taps, an accessible target and a press guard', () => {
     const seal = read('src/flow/SealZone.tsx');
     expect(seal).toMatch(/The seal opens when you reach the last verse\./);
-    expect(seal).toMatch(/The seal opens once you start reading\./);
     expect(seal).toMatch(/Keep holding/);
     expect(seal).toMatch(/Released early\. Nothing was sealed\./);
     expect(seal).toMatch(/label="Use two taps instead"/);
@@ -1378,6 +1377,15 @@ describe('the edition is the only app (interface-audit S17)', () => {
   it('ArrivalZone and Flow do not import cue (match-the-mockup S04)', () => {
     for (const path of ['src/flow/ArrivalZone.tsx', 'src/flow/Flow.tsx']) {
       expect(read(path), path).not.toMatch(/from ['"][./]*cue(\/[^'"]*)?['"]/);
+    }
+  });
+
+  it('SealZone has no sealMode or floor, and src/flow imports nothing from src/lab (match-the-mockup S06)', () => {
+    const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    const seal = stripComments(codeOf(join(SRC, 'flow', 'SealZone.tsx')));
+    expect(seal).not.toMatch(/\bsealMode\b|\bfloor\b/);
+    for (const f of walk(join(SRC, 'flow'))) {
+      expect(stripComments(codeOf(f)), toRepoPath(f)).not.toMatch(/from ['"][./]*lab(\/[^'"]*)?['"]/);
     }
   });
 });

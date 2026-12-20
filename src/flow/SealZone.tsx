@@ -41,13 +41,9 @@ interface SealZoneProps {
   onSeal: () => Promise<boolean> | void;
   onHoldCancel: () => void;
   onScrollLock: (locked: boolean) => void;
-  /** §14 E1, applied: 'tap' renders the pressable pill unconditionally, independent of accessibility state. Defaults to 'hold'. */
-  sealMode?: 'hold' | 'tap';
-  /** §14 E4, applied — the completion floor: whether today's reading has met the bar to seal yet. Defaults to true (no gate) when omitted. */
+  /** Whether today's reading has met the bar to seal yet. Defaults to true (no gate) when omitted. */
   canSeal?: boolean;
-  /** §14 E4, applied — which floor is active, so the helper text names the actual bar ("Read to the end" vs "Start reading"). Defaults to 'full_chapter'. */
-  floor?: 'full_chapter' | 'one_verse';
-  /** Day number shown on the sealed line ("Sealed · day 12"); null when the day count is hidden. */
+  /** Day number shown on the sealed line ("Sealed · day 12"); null when omitted. */
   dayLabel?: number | null;
   /** Content-Y of the seal line's centre, so the rail's fell can lock onto it. */
   onLineLayout?: (contentY: number) => void;
@@ -78,9 +74,7 @@ export function SealZone({
   onSeal,
   onHoldCancel,
   onScrollLock,
-  sealMode = 'hold',
   canSeal = true,
-  floor = 'full_chapter',
   dayLabel = null,
   onLineLayout,
   busy = false,
@@ -105,7 +99,7 @@ export function SealZone({
   }, [sealed]);
 
   // A plain tap seals whenever the pill is a button, so "Hold" would be wrong there.
-  const interactive = sealMode === 'tap' || screenReaderEnabled || reducedMotion;
+  const interactive = screenReaderEnabled || reducedMotion;
   const helperText = busy
     ? 'Sealing…'
     : canSeal
@@ -114,11 +108,9 @@ export function SealZone({
         : holding
           ? 'Keep holding…'
           : 'Hold to seal'
-      : floor === 'one_verse'
-        ? 'Start reading to seal'
-        : 'Read to the end to seal';
-  // §14 E4 — the floor, said in words under the line rather than only by a dimmed pill.
-  const floorNote = floor === 'one_verse' ? 'The seal opens once you start reading.' : 'The seal opens when you reach the last verse.';
+      : 'Read to the end to seal';
+  // The bar, said in words under the line rather than only by a dimmed pill.
+  const floorNote = 'The seal opens when you reach the last verse.';
 
   useEffect(() => {
     AccessibilityInfo.isScreenReaderEnabled().then(setScreenReaderEnabled);

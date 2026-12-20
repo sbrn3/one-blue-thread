@@ -17,8 +17,8 @@ import type { VerseId } from './readingPlace';
 // the book's title with its numeral, the translation, then the chapter's sky,
 // which opens the light picker on a tap and previews the five lights on a
 // horizontal drag: release commits, a vertical move cancels and scrolls. Under
-// it, the actual portion, the day and sitting counts while their experiments
-// show them, and a quiet reminder link after a missed day.
+// it, the actual portion, the day and sitting counts, and a quiet reminder
+// link after a missed day.
 
 interface ArrivalZoneProps {
   today: string; // 'YYYY-MM-DD'
@@ -31,10 +31,6 @@ interface ArrivalZoneProps {
   sittingIndex: number;
   sittingsTotal: number;
   daysInBook: number;
-  /** §14 E11, applied — omitted (the default) shows the day count, as before. */
-  showDayCount: boolean;
-  /** §14 E12, applied — omitted (the default) shows the sitting suffix, as before. */
-  showSittingCount: boolean;
   /** The translation's short form ("WEB") and full name, for the selector. */
   translation: string;
   translationName: string;
@@ -78,8 +74,6 @@ export function ArrivalZone({
   sittingIndex,
   sittingsTotal,
   daysInBook,
-  showDayCount,
-  showSittingCount,
   translation,
   translationName,
   onChapters,
@@ -93,11 +87,10 @@ export function ArrivalZone({
   const reference = useMemo(() => ({ book, chapter }), [book, chapter]);
   // A book's first sitting opens like a book: BibleProject's overview before you begin.
   const firstSitting = chapter === 1 && sittingIndex === 0;
-  // §14 E11/E12, applied: the day and sitting counts each show only while on.
   const subline = [
     portionLabel(verses),
-    showSittingCount && sittingsTotal > 1 ? `sitting ${sittingIndex + 1} of ${sittingsTotal}` : null,
-    showDayCount ? `day ${daysInBook} in ${bookName(book)}` : null,
+    sittingsTotal > 1 ? `sitting ${sittingIndex + 1} of ${sittingsTotal}` : null,
+    `day ${daysInBook} in ${bookName(book)}`,
   ]
     .filter(Boolean)
     .join(' · ');
