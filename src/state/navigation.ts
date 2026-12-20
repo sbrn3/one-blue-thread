@@ -218,6 +218,7 @@ export const SETTINGS_PAGES = [
   'reminder',
   'translation',
   'length',
+  'memory',
   'backup',
   'reset',
   'updates',

@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EarlyReview, RecallZone } from '../flow/RecallZone';
 import { logicalToday } from '../log/time';
 import type { Passage } from '../log/types';
-import { MAX_RECALL_CAP } from '../memory/leitner';
 import { reviewFaces, type BrowseEntry, type Memory, type PassageRef, type PassageResult } from '../memory/memory';
 import { intervalLabel, presentation } from '../memory/reviewPolicy';
 import type { ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/reviewStore';
@@ -14,7 +13,9 @@ import { dueTotal } from '../state/navigation';
 import { chapterBookName, verseReference } from '../text/canon';
 import type { TextProvider, Verse } from '../text/provider';
 import { useAppearance } from '../ui/Appearance';
-import { ActionButton, ChoiceChip, RuledRow } from '../ui/controls';
+import { RecallRosette } from '../ui/art/Binding';
+import { ActionButton, ChoiceChip, IconButton, RuledRow } from '../ui/controls';
+import { LineIcon } from '../ui/LineIcon';
 import { focusOn } from '../ui/Page';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
@@ -26,13 +27,9 @@ const readerTone = byPalette((p) => ({
   title: { color: p.ink },
   headerBtnText: { color: p.muted },
   section: { color: p.ink },
-  capText: { color: p.ink },
-  capNote: { color: p.muted },
-  stepper: { borderColor: p.edge },
-  stepGlyph: { color: p.accent },
-  dim: { color: p.rule },
-  stepValue: { color: p.ink },
   empty: { color: p.muted },
+  attentionDot: { backgroundColor: p.mark },
+  icon: p.ink,
   eyebrow: { color: p.muted },
   passageText: { color: p.ink },
   filled: { color: p.accent, textDecorationColor: p.accent },
@@ -66,6 +63,10 @@ interface MemoryTabProps {
   homeSignal: number;
   /** Opens Settings at Safekeeping, where the backup passphrase is set (interface-audit S15). */
   onOpenSafekeeping?: () => void;
+  /** Opens the Settings modal from Memory's header gear (edition-fidelity F7). */
+  onOpenSettings?: () => void;
+  /** Support needs attention (lights the Settings gear dot). */
+  settingsAttention?: boolean;
 }
 
 // Screens hold ids only, never passage snapshots: each render re-reads.
@@ -132,13 +133,13 @@ export interface MemoryHomeProps {
   /** Passages being learned; until setup finishes they wait without a card. */
   learningCount: number;
   laterCount: number;
-  batchSize: number;
-  onBatchSize: (n: number) => void;
   onReview: () => void;
   onBrowse: () => void;
   onLater: () => void;
   onAdd: () => void;
   onClose: () => void;
+  onOpenSettings?: () => void;
+  settingsAttention?: boolean;
   /** A waiting learning step, offered early (after the consequence is shown). */
   onReviewEarly?: () => void;
   /** Opens Browse on the Buried tab. */
@@ -168,13 +169,13 @@ export function MemoryHome({
   cardCount,
   learningCount,
   laterCount,
-  batchSize,
-  onBatchSize,
   onReview,
   onBrowse,
   onLater,
   onAdd,
   onClose,
+  onOpenSettings,
+  settingsAttention = false,
   onReviewEarly,
   onBuried,
   onSafekeeping,
@@ -183,7 +184,6 @@ export function MemoryHome({
   reviewRef,
 }: MemoryHomeProps) {
   const t = readerTone(useReaderPalette());
-  const { reviewGround } = useAppearance();
   const ready = status.kind === 'ready';
   const due = dueTotal(snapshot.counts);
   // Nothing is reviewed until setup finishes; say how much is waiting for it.
@@ -291,53 +291,40 @@ export function MemoryHome({
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
-      <View style={styles.headerRow}>
+      <View style={styles.homeHeaderRow}>
         <Text ref={headingRef} style={[styles.bigTitle, t?.bigTitle]} accessibilityRole="header">
           Memory
         </Text>
-        <Pressable style={styles.headerBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel="Back">
-          <Text style={[styles.headerBtnText, t?.headerBtnText]}>‹ Back</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <IconButton accessibilityLabel="Add a passage" onPress={onAdd} disabled={!ready}>
+            <LineIcon name="plus" color={t?.icon ?? tokens.color.ink} />
+          </IconButton>
+          {onOpenSettings ? (
+            <IconButton
+              accessibilityLabel={settingsAttention ? 'Open settings — needs attention' : 'Open settings'}
+              onPress={onOpenSettings}
+            >
+              <LineIcon name="gear" color={t?.icon ?? tokens.color.ink} />
+              {settingsAttention ? <View style={[styles.attentionDot, t?.attentionDot]} /> : null}
+            </IconButton>
+          ) : null}
+        </View>
       </View>
 
-      <View style={[styles.hero, { backgroundColor: reviewGround }]}>{hero}</View>
-
-      <Text style={[styles.section, t?.section]} accessibilityRole="header">
-        Your passages
-      </Text>
-      <RuledRow icon="memory" title="Browse cards" detail={`${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`} onPress={onBrowse} disabled={!ready} />
-      <RuledRow icon="save" title="Saved for later" detail={`${laterCount} waiting`} onPress={onLater} disabled={!ready} />
-      <RuledRow icon="plus" title="Add a passage" detail="Choose a book and verses" onPress={onAdd} disabled={!ready} />
-
-      <View style={styles.capRow}>
-        <View style={styles.capCopy}>
-          <Text style={[styles.capText, t?.capText]}>Suggested batch size</Text>
-          <Text style={[styles.capNote, t?.capNote]}>
-            How many new passages to start at once. Only a suggestion: due cards are never held back.
-          </Text>
+      <View style={styles.hero}>
+        <View style={styles.heroRosette} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
+          <RecallRosette ground={tokens.color.reviewInk} width={176} />
         </View>
-        <View
-          style={[styles.stepper, t?.stepper]}
-          accessible
-          accessibilityRole="adjustable"
-          accessibilityLabel="Suggested batch size"
-          accessibilityValue={{ min: 1, max: MAX_RECALL_CAP, now: batchSize, text: String(batchSize) }}
-          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          onAccessibilityAction={(e) => onBatchSize(batchSize + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
-        >
-          <Pressable style={styles.stepBtn} onPress={() => onBatchSize(batchSize - 1)} disabled={batchSize <= 1} importantForAccessibility="no">
-            <Text style={[styles.stepGlyph, t?.stepGlyph, batchSize <= 1 && [styles.dim, t?.dim]]}>−</Text>
-          </Pressable>
-          <Text style={[styles.stepValue, t?.stepValue]}>{batchSize}</Text>
-          <Pressable
-            style={styles.stepBtn}
-            onPress={() => onBatchSize(batchSize + 1)}
-            disabled={batchSize >= MAX_RECALL_CAP}
-            importantForAccessibility="no"
-          >
-            <Text style={[styles.stepGlyph, t?.stepGlyph, batchSize >= MAX_RECALL_CAP && [styles.dim, t?.dim]]}>+</Text>
-          </Pressable>
-        </View>
+        <View style={styles.heroContent}>{hero}</View>
+      </View>
+
+      <View style={styles.homeBody}>
+        <Text style={[styles.section, t?.section]} accessibilityRole="header">
+          Your passages
+        </Text>
+        <RuledRow icon="memory" title="Browse cards" detail={`${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`} onPress={onBrowse} disabled={!ready} />
+        <RuledRow icon="save" title="Saved for later" detail={`${laterCount} waiting`} onPress={onLater} disabled={!ready} />
+        <RuledRow icon="plus" title="Add a passage" detail="Choose a book and verses" onPress={onAdd} disabled={!ready} />
       </View>
     </ScrollView>
   );
@@ -351,7 +338,7 @@ export function MemoryHome({
  * (test/ui-contracts.test.ts). EditionRoot hands it hardware Back first. Review goes only through the review store:
  * nothing here grades, and every library change is announced once.
  */
-export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal, onOpenSafekeeping }: MemoryTabProps) {
+export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal, onOpenSafekeeping, onOpenSettings, settingsAttention }: MemoryTabProps) {
   const t = readerTone(useReaderPalette());
   const { reviewGround } = useAppearance();
   const insets = useSafeAreaInsets();
@@ -377,7 +364,6 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
   const snapshot = useMemo(() => store.peek(), [store, active, tick, epoch, reviews.status, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const entries = useMemo(() => memory.browse({ now }), [active, memory, tick, epoch, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const later = useMemo(() => memory.later(), [active, memory, tick, epoch]); // eslint-disable-line react-hooks/exhaustive-deps
-  const batchSize = useMemo(() => memory.suggestedBatchSize(), [memory, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The learning step that returns soonest, for the waiting state's early offer.
   const waitingCard = useMemo(() => {
@@ -590,7 +576,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
           )}
         </View>
       ) : (
-      <View style={[styles.wrap, t?.wrap, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
+      <View style={[screen.kind === 'home' && earlyFor === null ? styles.wrapHome : styles.wrap, t?.wrap, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
         {screen.kind === 'home' && earlyFor !== null && (
           <EarlyConfirm onStart={() => go({ kind: 'early', cardId: earlyFor })} onCancel={() => setEarlyFor(null)} />
         )}
@@ -602,16 +588,13 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
             cardCount={entries.length}
             learningCount={entries.length}
             laterCount={later.length}
-            batchSize={batchSize}
-            onBatchSize={(n) => {
-              memory.setRecallCap(n);
-              setTick((t) => t + 1);
-            }}
             onReview={() => go({ kind: 'review' })}
             onBrowse={() => go({ kind: 'browse', tab: 'all' })}
             onLater={() => go({ kind: 'later' })}
             onAdd={() => go({ kind: 'picker', mode: 'add' })}
             onClose={onClose}
+            onOpenSettings={onOpenSettings}
+            settingsAttention={settingsAttention}
             onReviewEarly={waitingCard ? () => setEarlyFor(waitingCard) : undefined}
             onBuried={() => go({ kind: 'browse', tab: 'buried' })}
             onSafekeeping={onOpenSafekeeping}
@@ -909,6 +892,10 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.color.paper,
     paddingHorizontal: 24,
   },
+  wrapHome: {
+    flex: 1,
+    backgroundColor: tokens.color.paper,
+  },
   full: { flex: 1, backgroundColor: tokens.color.reviewInk },
   scroll: {
     paddingBottom: 40,
@@ -924,9 +911,32 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingBottom: 8,
   },
+  homeHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 24,
+    paddingTop: tokens.space[2],
+    paddingBottom: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  attentionDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: tokens.color.madder,
+  },
   bigTitle: {
     flex: 1,
-    fontFamily: tokens.font.scripture,
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
     fontSize: 44,
     lineHeight: 50,
     color: tokens.color.ink,
@@ -951,70 +961,49 @@ const styles = StyleSheet.create({
   },
   hero: {
     backgroundColor: tokens.color.reviewInk,
-    marginHorizontal: -24,
+    marginTop: tokens.space[2],
     paddingHorizontal: 24,
-    paddingVertical: tokens.space[6],
+    paddingTop: 28,
+    paddingBottom: 26,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  heroRosette: {
+    position: 'absolute',
+    right: -48,
+    top: 10,
+  },
+  heroContent: {
     gap: tokens.space[3],
   },
   heroTitle: {
-    fontFamily: tokens.font.scripture,
-    fontSize: 30,
-    lineHeight: 36,
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
+    fontSize: 34,
+    lineHeight: 40,
+    maxWidth: '78%',
     color: tokens.color.reversed,
   },
-  heroCount: { fontFamily: tokens.font.scripture, fontStyle: 'italic', color: tokens.color.foil },
-  heroNote: { fontFamily: tokens.font.display, fontSize: 15, lineHeight: 22, color: tokens.color.reversed },
+  heroCount: {
+    fontFamily: tokens.font.scriptureDisplay,
+    fontStyle: 'italic',
+    fontSize: 46,
+    color: tokens.color.foil,
+  },
+  heroNote: { fontFamily: tokens.font.display, fontSize: 15, lineHeight: 22, maxWidth: '80%', color: tokens.color.reversed },
   counts: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[4] },
   count: { fontFamily: tokens.font.display, fontSize: 13, color: tokens.color.reviewMuted },
   countNumber: { fontFamily: tokens.font.display, fontWeight: '700', color: tokens.color.reversed },
+  homeBody: {
+    paddingHorizontal: 24,
+  },
   section: {
-    fontFamily: tokens.font.scripture,
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '500',
     fontSize: 22,
     color: tokens.color.ink,
     paddingTop: tokens.space[6],
     paddingBottom: tokens.space[2],
-  },
-  capRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingTop: tokens.space[6],
-  },
-  capCopy: { flex: 1, gap: 2 },
-  capText: {
-    fontFamily: tokens.font.display,
-    fontSize: 14,
-    color: tokens.color.ink,
-  },
-  capNote: { fontFamily: tokens.font.display, fontSize: 12, color: tokens.color.ink40 },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: tokens.color.ink15,
-    borderRadius: tokens.radius.input,
-  },
-  stepBtn: {
-    minWidth: tokens.control.minTarget,
-    minHeight: tokens.control.minTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepGlyph: {
-    fontFamily: tokens.font.display,
-    fontSize: 18,
-    color: tokens.color.thread,
-  },
-  dim: {
-    color: tokens.color.ink15,
-  },
-  stepValue: {
-    minWidth: 28,
-    textAlign: 'center',
-    fontFamily: tokens.font.mono,
-    fontSize: 14,
-    color: tokens.color.ink,
   },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], paddingBottom: tokens.space[2] },
   toolbar: {

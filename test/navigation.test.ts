@@ -371,7 +371,7 @@ describe('navigation — Settings (interface-audit S15)', () => {
 
   it('names every destination once', () => {
     expect(new Set(SETTINGS_PAGES).size).toBe(SETTINGS_PAGES.length);
-    for (const page of ['reminder', 'translation', 'length', 'backup', 'reset', 'updates', 'sources', 'origin', 'support']) {
+    for (const page of ['reminder', 'translation', 'length', 'memory', 'backup', 'reset', 'updates', 'sources', 'origin', 'support']) {
       expect(SETTINGS_PAGES, page).toContain(page);
     }
     for (const retired of ['seal', 'partner', 'adaptive']) {

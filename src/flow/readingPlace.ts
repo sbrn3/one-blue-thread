@@ -157,15 +157,15 @@ export function canPersistPlace(s: { ready: boolean; restored: boolean }): boole
 /**
  * The opening's drop initial: the first grapheme (a letter with its combining
  * marks) split from the rest, or null when it would be unsafe: a quote,
- * numeral or lone letter first, or a dictionary term starting inside it.
+ * numeral or lone letter first. Dictionary terms starting inside the initial
+ * still render their remainder as a link (ScriptureZone renderWords).
  * `initial + rest` is always the verse text, unchanged.
  */
-export function openingInitial(text: string, terms: readonly { start: number }[]): { initial: string; rest: string } | null {
+export function openingInitial(text: string, _terms?: readonly { start: number }[]): { initial: string; rest: string } | null {
   const m = /^\p{L}\p{M}*/u.exec(text);
   if (!m) return null;
   const initial = m[0];
   const rest = text.slice(initial.length);
   if (!/\p{L}/u.test(rest)) return null;
-  if (terms.some((t) => t.start < initial.length)) return null;
   return { initial, rest };
 }

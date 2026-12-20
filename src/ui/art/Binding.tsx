@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg from 'react-native-svg';
 import { tokens } from '../tokens';
 import { DECORATIVE, artElements, type Palette } from './Engraving';
-import { MARK_GOLD, coverPaths, frontispiecePaths, markPaths, recallPaths, type Art } from './geometry';
+import { MARK_GOLD, coverPaths, frontispiecePaths, markPaths, recallPaths, rosettePaths, type Art } from './geometry';
 import { bindingFor } from './registry';
 
 // The bound book (docs/plans/interface-audit, S03): its cover, the woven
@@ -87,6 +87,12 @@ export interface RecallMarkProps {
 export function RecallMark({ ground = tokens.color.reviewInk, width, style }: RecallMarkProps) {
   const palette = useMemo<Palette>(() => ({ ink: tokens.color.foil, paper: ground, sun: tokens.color.foil, ...spine }), [ground]);
   return <Plate art={recallPaths()} palette={palette} style={[sized(width), style]} />;
+}
+
+/** The rosette alone, for the Memory home due band (edition-fidelity F7). */
+export function RecallRosette({ ground = tokens.color.reviewInk, width, style }: RecallMarkProps) {
+  const palette = useMemo<Palette>(() => ({ ink: tokens.color.foil, paper: ground, sun: tokens.color.foil, ...spine }), [ground]);
+  return <Plate art={rosettePaths()} palette={palette} style={[sized(width), style]} />;
 }
 
 export interface FrontispieceProps {

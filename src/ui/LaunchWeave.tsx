@@ -70,7 +70,7 @@ interface LaunchWeaveProps {
 
 /**
  * The launch state: a decorative, full-page relative of Cloth (see
- * src/flow/ThreadRail.tsx, src/flow/SealZone.tsx) that inserts weft row by
+ * src/flow/SealZone.tsx) that inserts weft row by
  * row rather than revealing a pre-painted graphic — every taut-warp/fell-line
  * reveal is caused by that row's own weft pass finishing, not by an
  * independent timer.

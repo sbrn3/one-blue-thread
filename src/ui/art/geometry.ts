@@ -983,6 +983,27 @@ export function recallPaths(): Art {
 }
 
 /**
+ * The twenty-four-petal rosette alone, centred on (0, 0) for the Memory home
+ * due band (edition-fidelity F7). Stroked in `ink` with its backing disc in `paper`.
+ */
+export function rosettePaths(): Art {
+  return cached('rosette', () => {
+    const draw = (d: string, w = 0.8, a = 1) => path(d, { stroke: 'current', width: w, opacity: a, fill: 'none' });
+    const round = rotated(24, () => [
+      ...draw('M0 17C5 35 23 53 0 71C-23 53 -5 35 0 17ZM0 27Q19 48 0 65Q-19 48 0 27', 0.75),
+      ...circ(0, 74, 1, { fill: 'current' }),
+    ]);
+    const nodes = [
+      ...circ(0, 0, 78, { fill: 'paper' }),
+      ...round,
+      ...circ(0, 0, 12, { fill: 'none', stroke: 'current' }),
+      ...star(0, 0, 6.5),
+    ];
+    return flatten(layer('rosette', nodes), [-82, -82, 164, 164]);
+  });
+}
+
+/**
  * The title page's frontispiece, -118 -112 236 224 (interface-audit S16, the
  * mockup's frontispiece): a rosette of twenty-four petals around a double
  * ring, four sprays at the corners and the woven mark at the centre. No

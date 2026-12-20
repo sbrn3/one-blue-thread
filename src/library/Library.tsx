@@ -23,6 +23,7 @@ const readerTone = byPalette((p) => ({
   layer: { backgroundColor: p.paper },
   pageTitle: { color: p.ink },
   icon: p.ink,
+  attentionDot: { backgroundColor: p.mark },
   tabs: { borderBottomColor: p.rule },
   tabLabel: { color: p.muted },
   tabSelected: { color: p.accent },
@@ -86,6 +87,10 @@ export interface LibraryProps {
   onResume: () => void;
   /** Records the row the top page was left at, restored on return. */
   onAnchor: (anchor: string) => void;
+  /** Opens the Settings modal (edition-fidelity F7). */
+  onOpenSettings?: () => void;
+  /** Support needs attention (lights the Settings gear dot). */
+  settingsAttention?: boolean;
   /** The top page's title, for focus after a route change. */
   titleRef: RefObject<Text | null>;
   /** Set by the top page to step out of its own inner screen (a chapter's editor); false when there is none. */
@@ -275,6 +280,15 @@ function LibraryHome(p: PageProps) {
           {tab === 0 ? (
             <IconButton accessibilityLabel={p.layout === 'covers' ? 'Show list' : 'Show covers'} onPress={p.toggleLayout}>
               <LineIcon name={p.layout === 'covers' ? 'list' : 'grid'} color={t?.icon ?? tokens.color.ink} />
+            </IconButton>
+          ) : null}
+          {p.onOpenSettings ? (
+            <IconButton
+              accessibilityLabel={p.settingsAttention ? 'Open settings — needs attention' : 'Open settings'}
+              onPress={p.onOpenSettings}
+            >
+              <LineIcon name="gear" color={t?.icon ?? tokens.color.ink} />
+              {p.settingsAttention ? <View style={[styles.attentionDot, t?.attentionDot]} /> : null}
             </IconButton>
           ) : null}
         </View>
@@ -663,6 +677,15 @@ const styles = StyleSheet.create({
     color: tokens.color.ink,
   },
   icons: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
+  attentionDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: tokens.color.madder,
+  },
   tabs: {
     flexDirection: 'row',
     gap: tokens.space[6],

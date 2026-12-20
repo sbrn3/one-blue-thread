@@ -38,7 +38,6 @@ import { SealZone } from './SealZone';
 import { WeaveZone } from './WeaveZone';
 import { DismissalZone } from './DismissalZone';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
-import { ThreadRail } from './ThreadRail';
 import { deriveBolt, finishedBookWindow, type Bolt } from './bolt';
 import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
@@ -64,7 +63,6 @@ import { LaunchWeave } from '../ui/LaunchWeave';
 import { useAppearance } from '../ui/Appearance';
 import { useMotion } from '../ui/motion';
 import { Page, PageHeader } from '../ui/Page';
-import { RAIL_WIDTH } from '../ui/rail';
 import { Sheet } from '../ui/Sheet';
 import { tokens } from '../ui/tokens';
 import { sourceLine } from '../study/labels';
@@ -87,8 +85,10 @@ interface FlowProps {
   onChapters?: (book: string) => void;
   /** A translation switch succeeded: the host rebuilds services so it takes effect. */
   onTranslationChanged?: () => void;
-  /** Opens Settings at a page (e.g. Reminder from the arrival return link). */
-  onOpenSettings: (page: SettingsPage) => void;
+  /** Opens Settings (optionally at a specific page, e.g. Reminder from the arrival return link). */
+  onOpenSettings: (page?: SettingsPage) => void;
+  /** Support needs attention (lights the Settings gear dot). */
+  settingsAttention?: boolean;
   /** The route reducer's hold on an unsaved headnote or note draft (interface-audit S12). */
   draftGuard?: DraftGuard;
 }
@@ -97,7 +97,7 @@ interface FlowProps {
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, draftGuard }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -106,7 +106,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const appearance = useAppearance();
   const { palette } = appearance;
   const insets = useSafeAreaInsets();
-  const [railHeight, setRailHeight] = useState(0);
 
   const scrollY = useSharedValue(0);
   const contentHeight = useSharedValue(1);
@@ -880,20 +879,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       ]}
       onLayout={(e) => {
         layoutHeight.value = e.nativeEvent.layout.height;
-        setRailHeight(e.nativeEvent.layout.height);
         viewportHeightRef.current = e.nativeEvent.layout.height;
         checkFitsOnScreen();
       }}
     >
-      <ThreadRail
-        scrollY={scrollY}
-        contentHeight={contentHeight}
-        layoutHeight={layoutHeight}
-        railHeight={railHeight}
-        sealLineY={sealLineY}
-        viewportTop={insets.top}
-        sealed={sealShown}
-      />
       <Animated.ScrollView
         ref={scrollRef}
         style={styles.scroll}
@@ -914,7 +903,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           translation={provider ? provider.toUpperCase() : 'WEB'}
           translationName={translationName(provider)}
           onChapters={() => onChapters?.(session.book)}
-          onSettings={() => appearance.openPicker('type', { book: session.book, chapter: session.chapter })}
+          onSettings={() => onOpenSettings()}
+          settingsAttention={settingsAttention}
           onTranslation={() => setTranslationOpen(true)}
           onReminder={() => onOpenSettings('reminder')}
           onHeadingLayout={(bottom) => {
@@ -952,7 +942,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           opening
           textScale={appearance.textScale}
           palette={palette}
-          insetLeft={0}
+          insetLeft={12}
         />
         <SealZone
           sealed={sealShown}
@@ -975,7 +965,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
             book={bolt.book}
             chapterCount={bundledChapterCount(bolt.book)}
             sealed={bolt.sealed.map((s, i) => s || i === bolt.sealed.length - 1)}
-            insetX={RAIL_WIDTH}
+            insetX={0}
             animateTodayRow
           />
         )}
@@ -985,7 +975,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               book={bolt.book}
               chapterCount={bundledChapterCount(bolt.book)}
               sealed={bolt.sealed}
-              insetX={RAIL_WIDTH}
+              insetX={0}
               animateTodayRow={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
               journal={{ title: sealedLabel }}
             />
@@ -1095,12 +1085,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
 // with EXPO_PUBLIC_DEBUG_STARTUP=1 (docs/plans/reading-screen-and-motion).
 const DEBUG_TIMING = __DEV__ || process.env.EXPO_PUBLIC_DEBUG_STARTUP === '1';
 
-// interface-audit S11: one left inset, the rail's own lane. The zones carry
-// only the reading gutter on the right; Scripture's numerals hang in front of
-// its text, so there is no second gutter beside the rail.
+// Symmetric reading gutters across the zones (edition-fidelity F7).
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { flex: 1, paddingLeft: RAIL_WIDTH },
+  scroll: { flex: 1 },
 });
 
 /**

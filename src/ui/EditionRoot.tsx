@@ -143,16 +143,15 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const libraryAnchor = useCallback((anchor: string) => dispatch({ type: 'anchor', anchor }), []);
   const resume = useCallback(() => select('read'), [select]);
 
-  // S15: Memory's passphrase guidance opens Settings at Safekeeping. The gear
-  // lives on Read, so Read shows under it; Back from Read returns to Memory.
-  const [settingsRequest, setSettingsRequest] = useState<{ page: SettingsPage; n: number } | null>(null);
-  const openSafekeeping = useCallback(() => {
-    select('read');
-    setSettingsRequest((r) => ({ page: 'backup', n: (r?.n ?? 0) + 1 }));
-  }, [select]);
-  const openSettings = useCallback((page: SettingsPage) => {
+  // Settings modal opens from any tab's header gear (edition-fidelity F7).
+  const [settingsAttention, setSettingsAttention] = useState(false);
+  const [settingsRequest, setSettingsRequest] = useState<{ page?: SettingsPage; n: number } | null>(null);
+  const openSettings = useCallback((page?: SettingsPage) => {
     setSettingsRequest((r) => ({ page, n: (r?.n ?? 0) + 1 }));
   }, []);
+  const openSafekeeping = useCallback(() => {
+    openSettings('backup');
+  }, [openSettings]);
   // A restore replaced the data under every store: lock the routes until a clean reload.
   const restored = useCallback(() => dispatch({ type: 'restored' }), []);
 
@@ -220,6 +219,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
           libraryAnchor={libraryAnchor}
           resume={resume}
           settingsRequest={settingsRequest}
+          settingsAttention={settingsAttention}
+          onSettingsAttentionChange={setSettingsAttention}
           openSafekeeping={openSafekeeping}
           openSettings={openSettings}
           restored={restored}
@@ -262,6 +263,8 @@ function EditionShell({
   libraryAnchor,
   resume,
   settingsRequest,
+  settingsAttention,
+  onSettingsAttentionChange,
   openSafekeeping,
   openSettings,
   restored,
@@ -294,9 +297,11 @@ function EditionShell({
   libraryReplace: (frame: Frame) => void;
   libraryAnchor: (anchor: string) => void;
   resume: () => void;
-  settingsRequest: { page: SettingsPage; n: number } | null;
+  settingsRequest: { page?: SettingsPage; n: number } | null;
+  settingsAttention: boolean;
+  onSettingsAttentionChange: (attention: boolean) => void;
   openSafekeeping: () => void;
-  openSettings: (page: SettingsPage) => void;
+  openSettings: (page?: SettingsPage) => void;
   restored: () => void;
   memoryBack: React.MutableRefObject<(() => boolean) | null>;
   libraryBack: React.MutableRefObject<(() => boolean) | null>;
@@ -324,16 +329,10 @@ function EditionShell({
               onChapters={openBook}
               onTranslationChanged={onTranslationChanged}
               onOpenSettings={openSettings}
+              settingsAttention={settingsAttention}
               draftGuard={draftGuard}
             />
           </SafeAreaInsetsContext.Provider>
-          <Knot
-            services={services}
-            day={day}
-            onTranslationChanged={onTranslationChanged}
-            onRestored={restored}
-            request={settingsRequest}
-          />
         </View>
 
         {visited.memory && (
@@ -352,6 +351,8 @@ function EditionShell({
                   onFocusedChange={onFocusedChange}
                   homeSignal={memoryHome}
                   onOpenSafekeeping={openSafekeeping}
+                  onOpenSettings={openSettings}
+                  settingsAttention={settingsAttention}
                 />
               </ErrorBoundary>
             </SafeAreaInsetsContext.Provider>
@@ -374,6 +375,8 @@ function EditionShell({
                 onBack={back}
                 onResume={resume}
                 onAnchor={libraryAnchor}
+                onOpenSettings={openSettings}
+                settingsAttention={settingsAttention}
                 titleRef={libraryTitle}
                 backRef={libraryBack}
               />
@@ -381,6 +384,15 @@ function EditionShell({
           </View>
         )}
       </View>
+
+      <Knot
+        services={services}
+        day={day}
+        onTranslationChanged={onTranslationChanged}
+        onRestored={restored}
+        request={settingsRequest}
+        onAttentionChange={onSettingsAttentionChange}
+      />
 
       {ribbon ? (
         <View

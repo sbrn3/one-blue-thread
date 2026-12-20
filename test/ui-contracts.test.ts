@@ -207,7 +207,7 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
     expect(knot).not.toMatch(promotion);
     expect(more).not.toMatch(promotion);
     expect(knot).not.toMatch(/>\s*Knot\s*</);
-    expect(codeOf(join(SRC, 'knot', 'KnotIcon.tsx'))).toMatch(/react-native-svg/);
+    expect(codeOf(join(SRC, 'ui', 'LineIcon.tsx'))).toMatch(/react-native-svg/);
   });
 
   it('backup state never drives the knot attention signals', () => {
@@ -825,11 +825,12 @@ describe('the reader (interface-audit S11)', () => {
     expect(launch).not.toMatch(RAW_INTERACTIVE);
   });
 
-  it('the rail follows the local reduction and reserves no gutter of its own', () => {
-    const rail = read('src/flow/ThreadRail.tsx');
-    expect(rail).toMatch(/useMotion\(\)/);
-    expect(rail).not.toMatch(/reducedMotion: boolean/);
-    expect(rail).toMatch(/railFell\(/);
+  it('the left-edge thread rail is removed and the seal line stays across the page (edition-fidelity F7)', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/<ThreadRail/);
+    expect(flow).toMatch(/<SealZone/);
+    const seal = read('src/flow/SealZone.tsx');
+    expect(seal).not.toMatch(/SCROLL_PAD_LEFT/);
   });
 });
 
@@ -1123,14 +1124,16 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(more()).toMatch(/onDirty/);
   });
 
-  it("the Knot's cloth is the finished book's on a finishing day, and the gear clears the chapter opening's row", () => {
+  it("the Knot's cloth is the finished book's on a finishing day, and Settings opens from each tab header (edition-fidelity F7)", () => {
     const k = knot();
     expect(k).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? undefined\)/);
-    const stylesStart = k.indexOf('const styles = StyleSheet.create({');
-    const btnStart = k.indexOf('  button: {', stylesStart);
-    const button = k.slice(btnStart, k.indexOf('  buttonBadge: {', btnStart));
-    expect(button).toMatch(/bottom:/);
-    expect(button).not.toMatch(/top:/);
+    expect(k).not.toMatch(/styles\.button\b/);
+    const root = read('src/ui/EditionRoot.tsx');
+    for (const tag of ['<Flow', '<MemoryTab', '<Library']) {
+      const start = root.indexOf(tag);
+      expect(start, tag).toBeGreaterThan(-1);
+      expect(root.slice(start, root.indexOf('/>', start)), tag).toContain('onOpenSettings={openSettings}');
+    }
   });
 
   it('a restore locks every route behind a clean reload; cancel, a bad file or a wrong passphrase leave live state', () => {
@@ -1163,7 +1166,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(memory).not.toMatch(/unencrypted|without encryption/i);
     const root = read('src/ui/EditionRoot.tsx');
     expect(root).toMatch(/onOpenSafekeeping=\{openSafekeeping\}/);
-    expect(root).toMatch(/page: 'backup'/);
+    expect(root).toMatch(/openSettings\('backup'\)/);
     expect(knot()).toMatch(/request\?\.n/);
   });
 
@@ -1288,10 +1291,10 @@ describe('the first reading (interface-audit S16)', () => {
     expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
   });
 
-  it('the opening names the reading sheet it opens, so only one control is called Settings', () => {
+  it('the opening header gear opens Settings directly (edition-fidelity F7)', () => {
     const opening = read('src/flow/ChapterOpening.tsx');
-    expect(opening).toMatch(/accessibilityLabel="Text and light" onPress=\{onSettings\}/);
-    expect(opening).not.toMatch(/accessibilityLabel="Settings"/);
+    expect(opening).toMatch(/accessibilityLabel=\{settingsAttention \? 'Open settings — needs attention' : 'Open settings'\}/);
+    expect(opening).toMatch(/onPress=\{onSettings\}/);
   });
 });
 

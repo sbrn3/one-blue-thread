@@ -49,7 +49,6 @@ const SHARED = [
   'src/library/BookShelf.tsx',
   'src/library/ReadingHistory.tsx',
   'src/knot/Knot.tsx',
-  'src/knot/KnotIcon.tsx',
   'src/knot/MoreSection.tsx',
   'src/knot/BackupSection.tsx',
   'src/knot/BookContents.tsx',

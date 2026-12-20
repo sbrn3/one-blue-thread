@@ -21,11 +21,9 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 // The seal is the fell line, made a thing you press: a thread run across the
 // page at the edge between what is read and what is not. Holding draws the weft
 // along it and pulls it taut; releasing early pulls it back out. Same gesture,
-// same timings, same shared value — only the mark changes. The rail's fell
-// meets this line (ThreadRail), so the page and the rail read as one object.
+// same timings, same shared value — only the mark changes.
 const ROW_H = 84;
-const LINE_X0 = 13; // the rail's centre, so the line leaves the rail
-const SCROLL_PAD_LEFT = 30; // Flow's ScrollView paddingLeft; the row bleeds back over it
+const LINE_X0 = 0; // edge-to-edge across the reading page
 const PULSES = 6; // haptic pulses over the hold, evenly spaced
 const UNWIND_MS = tokens.motion.unwindMs;
 const SETTLE_MS = tokens.motion.settleMs;
@@ -357,8 +355,6 @@ const styles = StyleSheet.create({
     marginTop: tokens.space[4],
   },
   row: {
-    marginLeft: -SCROLL_PAD_LEFT,
-    paddingLeft: SCROLL_PAD_LEFT, // keeps the pill centred on the text column
     height: ROW_H,
     alignItems: 'center',
     justifyContent: 'center',
