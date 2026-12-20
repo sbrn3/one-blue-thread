@@ -29,7 +29,7 @@ effort is polish, verification, and the items in `ROADMAP.md`.
 npm start          # Expo dev server (Metro) — QR / press a for Android
 npm run android    # build+run on Android (dev build required for notifications)
 npm run ios | web  # other targets
-npm test           # vitest run — the invariant/simulation suite (currently ~301)
+npm test           # vitest run — the invariant/simulation suite (currently ~1099)
 npm run typecheck  # tsc --noEmit, strict
 ```
 
@@ -124,22 +124,20 @@ owner's restored data, so keep them local; commit only synthetic-data images.
 
 ## Source layout (README "Repository shape", plan §05)
 
-`/src` — `onboarding` · `flow` (Arrival·Recall·Scripture·Seal·Weave·Dismissal) ·
-`knot` (the settings sheet) · `cue` · `notify` · `text` (TextProvider WEB/NIV/ESV) ·
-`log` (append-only event log) · `lab` (PRNG, phase assignment, experiments,
-`analysis/`) · `memory` (Leitner) · `partner` (hand-off only, no network) ·
-`backup` (encrypted export/restore) · `ui` (`tokens.ts`) · `errors` · `services` ·
-`state` (Zustand stores). Tests in `/test`, one file per area.
+`/src` — `onboarding` · `flow` (Arrival·Scripture·Seal·Weave·Dismissal) ·
+`knot` (the settings sheet) · `reminder` · `notify` · `text` (TextProvider WEB/NIV/ESV) ·
+`log` (append-only event log, `reconcile`) · `memory` (FSRS / Leitner import) ·
+`backup` (encrypted export/restore) · `support` (local diagnostics) ·
+`ui` (`tokens.ts`) · `errors` · `services` · `state` (Zustand stores). Tests in `/test`, one file per area.
 
 ## Hard rules (plan §13.6 — enforced by tests, do not break)
 
 - `events` is **append-only**; migrations are **additive-only**.
 - The log writer stamps `ts`, `local_date` (4 AM boundary), and `build_sha` —
   callers never do.
-- **No `Math.random()` anywhere.** Seeded PRNG only; the trial year must be
-  reconstructible from `trial_seed`.
-- Import boundaries: `/src/lab` never imports `/src/ui`; `/src/memory` never
-  imports `/src/lab`; `/src/partner` has no code path to a network.
+- **No `Math.random()` anywhere.**
+- Import boundaries: no import of `/src/lab`, `/src/partner` or `/src/cue`;
+  `/src/headnote` logs nothing and reaches no notification or network code.
 - `test/boundaries.test.ts` enforces the import rules; keep it green.
 
 ## Privacy
@@ -270,6 +268,6 @@ the slice. Verify each slice as `exec.md` says before committing.
 Automated (`npm test` + `npm run typecheck`) plus CI is the real ship gate.
 Catching the rest in real use on a dev build is the accepted fallback — do not
 write itemised manual walkthroughs no one runs. Add a mandatory manual checklist
-**only** when a change touches the event-log schema/migrations, PRNG determinism,
-notification scheduling, the backup crypto, or the partner hand-off — the places
+**only** when a change touches the event-log schema/migrations,
+notification scheduling, or the backup crypto — the places
 where "find out later" is genuinely unsafe.

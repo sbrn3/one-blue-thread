@@ -31,7 +31,7 @@ describe('Scripture-first voice inventory', () => {
       .flatMap((dir) => sourceFiles(join(ROOT, dir)))
       .filter((path) => COPY_MARKERS.test(readFileSync(path, 'utf8')))
       .map(repoPath)
-      .concat(['src/lab/analysis/report.ts', 'src/notify/notifier.ts', 'docs/index.html'])
+      .concat(['src/notify/notifier.ts', 'docs/index.html'])
       .sort();
     const inventory = JSON.parse(
       readFileSync(join(ROOT, 'docs', 'brand-voice-inventory.json'), 'utf8'),
@@ -49,7 +49,7 @@ describe('Scripture-first voice inventory', () => {
   it('rejects common generated-spiritual-prose patterns in product source', () => {
     const paths = COPY_ROOTS
       .flatMap((dir) => sourceFiles(join(ROOT, dir)))
-      .concat([join(ROOT, 'src/lab/analysis/report.ts'), join(ROOT, 'src/notify/notifier.ts')]);
+      .concat([join(ROOT, 'src/notify/notifier.ts')]);
     const forbidden = /\b(?:AI[- ]generated devotional|daily takeaway|what God is telling you|God wants you to know today)\b/i;
 
     for (const path of paths) expect(readFileSync(path, 'utf8'), repoPath(path)).not.toMatch(forbidden);

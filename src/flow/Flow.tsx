@@ -1,18 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isLoaded as fontLoaded } from 'expo-font';
-import { AppState, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedRef, runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
-import type { Cue } from '../cue';
-import { useCue } from '../cue/useCue';
-import { dayCountVisible, sittingCountVisible } from '../lab/arrivalVisibility';
-import { getPendingReport, markApplied, type PendingReport } from '../lab/analysis/report';
-import { phaseMetrics, type PhaseMetric } from '../lab/analysis/reversal';
-import { getPendingLadderResponse, markLadderResponded, type PendingLapseResponse } from '../lab/lapse';
-import { gradeProbe, resolveTodaysProbe, type DailyProbe, type ProbeGrade } from '../lab/probe';
-import { getProfile } from '../lab/profile';
-import { eyeballDates, isSrbaiDue, saveSrbai, type SrbaiAnswers } from '../lab/srbai';
-import { buildYearReview, isYearReviewDue, type YearReviewReport } from '../lab/analysis/yearReview';
 import { contentsFor, getHeadnote, headnoteRange, latestSeal, removeHeadnote, type Headnote } from '../headnote';
 import {
   bookmarkFor,
@@ -27,32 +17,30 @@ import {
   type DraftTarget,
   type EntryRef,
 } from '../library/entries';
-import { computeStreak, meta } from '../log/log';
+import { meta } from '../log/log';
+import { addDays } from '../log/time';
 import type { Services } from '../services';
+import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { summarisePromotions } from '../memory/memory';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
-import { makeReading, previewReadingChange, readingLoggable, useSession } from '../state/session';
+import { readingLoggable, useSession } from '../state/session';
 import type { Passage } from '../log/types';
 import { bundledChapterCount } from '../text';
 import { bookName, chapterBookName, verseReference } from '../text/canon';
 import type { Verse } from '../text/provider';
 import { TranslationSection, translationName } from '../knot/TranslationSection';
 import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
-import { LapseZone } from './LapseZone';
-import { BeforeYouRead } from './BeforeYouRead';
-import { ProbeZone } from './ProbeZone';
 import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './ScriptureZone';
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
-import { SrbaiZone } from './SrbaiZone';
 import { WeaveZone } from './WeaveZone';
-import { YearReviewZone } from './YearReviewZone';
 import { DismissalZone } from './DismissalZone';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { ThreadRail } from './ThreadRail';
 import { deriveBolt, finishedBookWindow, type Bolt } from './bolt';
+import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
 import { scriptureFitsOnScreen } from './readingProgress';
 import {
@@ -99,6 +87,8 @@ interface FlowProps {
   onChapters?: (book: string) => void;
   /** A translation switch succeeded: the host rebuilds services so it takes effect. */
   onTranslationChanged?: () => void;
+  /** Opens Settings at a page (e.g. Reminder from the arrival return link). */
+  onOpenSettings: (page: SettingsPage) => void;
   /** The route reducer's hold on an unsaved headnote or note draft (interface-audit S12). */
   draftGuard?: DraftGuard;
 }
@@ -107,9 +97,9 @@ interface FlowProps {
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, draftGuard }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, draftGuard }: FlowProps) {
   mark('flowRender');
-  const { db, log, text, study, memory, notifier, partner } = services;
+  const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
   // The OS setting and the reader's own choice, together (interface-audit S11).
   const { reduced: reducedMotion } = useMotion();
@@ -166,132 +156,26 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     if (session.sealedToday) refreshBolt();
   }, [session.sealedToday, refreshBolt]);
 
-  // §15 — reports surface once, after a seal, never before or during
-  // reading.
-  const [pendingReport, setPendingReport] = useState<PendingReport | null>(null);
-  const [reportPhases, setReportPhases] = useState<PhaseMetric[]>([]);
+  const [reminderHour, setReminderHour] = useState<number | null>(() => services.reminder.hour());
   useEffect(() => {
-    if (!session.sealedToday) return;
-    const report = getPendingReport(db);
-    setPendingReport(report);
-    setReportPhases(report ? phaseMetrics(db, report.expId) : []);
-  }, [session.sealedToday, db]);
+    setReminderHour(services.reminder.hour());
+    return services.reminder.subscribe((state) => setReminderHour(state.hour));
+  }, [services.reminder]);
 
-  // §09/§19 — SRBAI + the monthly eyeball, once a month, after a seal.
-  const [srbaiDue, setSrbaiDue] = useState(false);
-  useEffect(() => {
-    if (session.sealedToday) setSrbaiDue(isSrbaiDue(db, today));
-  }, [session.sealedToday, db, today]);
-
-  const handleSaveSrbai = useCallback(
-    (answers: SrbaiAnswers) => {
-      saveSrbai(db, today, answers);
-      setSrbaiDue(false); // §04 zone 5 — resolved, so the dismissal gate can clear
-    },
-    [db, today],
+  const yesterday = addDays(today, -1);
+  const earlierSealed = useMemo(
+    () => log.daysBetween('0000-01-01', yesterday).filter((d) => d.sealed === 1),
+    [log, yesterday, session.sealedToday],
   );
-
-  // §12 R6 "the year" — due exactly once, day 365+.
-  const [yearReview, setYearReview] = useState<YearReviewReport | null>(null);
-  useEffect(() => {
-    if (!session.sealedToday) return;
-    const trialStart = meta.get(db, 'trial_start');
-    if (!trialStart) return;
-    if (isYearReviewDue(db, today, trialStart, meta.get(db, 'year_review_shown') === '1')) {
-      setYearReview(buildYearReview(db, today, trialStart));
-    }
-  }, [session.sealedToday, db, today]);
-
-  const handleDismissYearReview = useCallback(() => {
-    meta.set(db, 'year_review_shown', '1');
-    setYearReview(null);
-  }, [db]);
-
-  const handleApplyReport = useCallback(
-    (expId: string) => {
-      markApplied(db, expId, true);
-      setPendingReport(null);
-    },
-    [db],
-  );
-  const handleKeepReport = useCallback(
-    (expId: string) => {
-      markApplied(db, expId, false);
-      setPendingReport(null);
-    },
-    [db],
-  );
-
-  // §11/§12 — the lapse ladder's user-facing tiers. Ungated by
-  // sealedToday, unlike a report: this exists precisely because today
-  // may not get sealed.
-  const [pendingLapse, setPendingLapse] = useState<PendingLapseResponse | null>(null);
-  const [partnerName, setPartnerName] = useState<string | null>(null);
-  // One source of truth for the cue: the arrival screen and the knot both
-  // edit it, so both read it from the service rather than keeping a copy (#32).
-  const cueState = useCue(services.cue);
-
-  useEffect(() => {
-    if (session.status !== 'ready') return;
-    setPendingLapse(getPendingLadderResponse(db, today));
-  }, [session.status, db, today]);
-
-  useEffect(() => {
-    void partner.get().then((p) => setPartnerName(p?.name ?? null));
-  }, [partner]);
-
-  const handleSaveCue = useCallback(
-    (c: Cue) => {
-      // A reader with no cue yet (S16 saves none at first run) is setting one, not changing it.
-      services.cue.set(c, services.cue.current() ? {} : { firstSet: true });
-    },
-    [services.cue],
-  );
-
-  // The lapse ladder's "exit book" goes through the same validated command as
-  // "Make this my reading" (S14): before any reading it switches today, as it
-  // always did; once today has started it waits for the next day, and says so.
-  const [exitNotice, setExitNotice] = useState<string | null>(null);
-  useEffect(() => setExitNotice(null), [today]);
-  const handleExitBook = useCallback(
-    (bookId: string) => {
-      const target = { book: bookId, chapter: 1 };
-      const preview = previewReadingChange(target);
-      if (!preview.ok) {
-        setExitNotice(preview.message);
-        return;
-      }
-      void makeReading(target, preview.token)
-        .then((result) => {
-          if (!result.ok) {
-            setExitNotice(result.message);
-            return;
-          }
-          const more = preview.effects.slice(1).join(' ');
-          setExitNotice(result.when === 'next' ? preview.effects.join(' ') : more || null);
-          refreshBolt();
-        })
-        .catch(() => setExitNotice('Couldn’t change the book. Nothing was changed.'));
-    },
-    [refreshBolt],
-  );
-
-  const handlePause = useCallback(() => {
-    meta.set(db, 'paused', '1');
-  }, [db]);
-
-  const handleKeepNudging = useCallback(() => {
-    // No state change — nudging continues exactly as it was.
-  }, []);
-
-  const handleHandoff = useCallback(() => {
-    void partner.openConversation();
-  }, [partner]);
-
-  const handleDismissLapse = useCallback(() => {
-    markLadderResponded(db, today);
-    setPendingLapse(null);
-  }, [db, today]);
+  const returnLink: 'set' | 'change' | null = showReturnLink({
+    sealedToday: session.sealedToday,
+    yesterdaySealed: earlierSealed.some((d) => d.local_date === yesterday),
+    anyEarlierSeal: earlierSealed.length > 0,
+  })
+    ? reminderHour === null
+      ? 'set'
+      : 'change'
+    : null;
 
   // Once per logical day: a translation switch reloads the session but never
   // re-plans notifications (interface-audit S10).
@@ -299,20 +183,12 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   useEffect(() => {
     if (session.status !== 'ready' || syncedFor.current === today) return;
     syncedFor.current = today;
-    // Known simplification: runs once per app open against whatever
-    // cue is active then. Editing the cue mid-session (via the knot)
-    // doesn't retroactively reschedule notifications already planned
-    // for future dates — they catch up on the next open.
-    const currentCue = services.cue.current();
-    if (currentCue) void notifier.syncWindow(currentCue, today);
-  }, [session.status, notifier, services.cue, today]);
+    void notifier.sync(today);
+  }, [session.status, notifier, today]);
 
-  // §14 E4, applied — the completion floor. 'one_verse' only requires
-  // reading to have started; the default 'full_chapter' requires
-  // having scrolled to the bottom. Mirrors the worklet-side
-  // readingStartFired/scrollEndFired shared values into plain React
-  // state so SealZone (a JS-thread component) can read them.
-  const [hasStartedReading, setHasStartedReading] = useState(false);
+  // The seal opens once the reader reaches the end of the reading. Mirrors the
+  // worklet-side scrollEndFired shared value into plain React state so
+  // SealZone (a JS-thread component) can read it.
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
 
   const logReadingStart = useCallback(() => {
@@ -321,7 +197,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     if (!readingLoggable(useSession.getState(), today)) return;
     if (readingStartLogged.current) return;
     readingStartLogged.current = true;
-    setHasStartedReading(true);
     log.write({ type: 'reading_start', book: session.book, chapter: session.chapter, sitting: session.sittingIndex });
   }, [log, session.book, session.chapter, session.sittingIndex, today]);
 
@@ -501,18 +376,20 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     if (active) checkFitsOnScreen();
   }, [active, checkFitsOnScreen]);
 
-  // A new day re-arms the once-per-reading guards (the session reloads for it above).
-  const guardsDay = useRef(today);
+  // A new day re-arms the once-per-reading guards (the session reloads for it above),
+  // and so does a new reading on screen: a re-split (match-the-mockup S01) names a
+  // different verse range, so the seal stays locked until its own end is reached.
+  const guardsKey = `${today}|${session.readingId}`;
+  const guardsFor = useRef(guardsKey);
   useEffect(() => {
-    if (guardsDay.current === today) return;
-    guardsDay.current = today;
+    if (guardsFor.current === guardsKey) return;
+    guardsFor.current = guardsKey;
     readingStartLogged.current = false;
     scrollEndLogged.current = false;
     readingStartFired.value = false;
     scrollEndFired.value = false;
-    setHasStartedReading(false);
     setHasReachedEnd(false);
-  }, [today, readingStartFired, scrollEndFired]);
+  }, [guardsKey, readingStartFired, scrollEndFired]);
 
   // S08: today's row weaves in only after a seal made just now, never for a
   // day that loaded already sealed. Keyed by date so midnight clears it.
@@ -914,49 +791,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   );
 
   // interface-audit S09/S11: review lives in Memory. Read neither grades nor
-  // lists due passages; ProbeZone below is a separate practice and is unchanged.
-
-  // §10/E9 — the next-day recall probe. Decided (and persisted) once
-  // per day; resolveTodaysProbe() is itself idempotent, so re-running
-  // this effect never re-rolls it.
-  const [probe, setProbe] = useState<DailyProbe | null>(null);
-  // The day `probe` was resolved for, so a new day never logs the old day's probe.
-  const [probeFor, setProbeFor] = useState<string | null>(null);
-  // The day probe_fired was last logged for: once per day, and only on screen.
-  const probeLoggedFor = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (session.status !== 'ready') return;
-    const trialSeed = meta.get(db, 'trial_seed') ?? 'thread-default-seed';
-    const probeRate = Number(getProfile(db, 'probeRate') ?? '0.6'); // §14 E9, applied
-    setProbe(resolveTodaysProbe(db, today, trialSeed, probeRate));
-    setProbeFor(today);
-  }, [session.status, db, today]);
-
-  useEffect(() => {
-    if (!active || !probe || probeFor !== today || session.status !== 'ready') return;
-    if (probeLoggedFor.current === today) return;
-    probeLoggedFor.current = today;
-    log.write({ type: 'probe_fired', book: probe.book, chapter: probe.chapter });
-  }, [active, probe, probeFor, session.status, today, log]);
-
-  const getProbeSpanText = useCallback(async () => {
-    if (!probe) return '';
-    const verses = await text.getChapter(probe.book, probe.chapter);
-    return verses
-      .filter((v) => v.verse >= probe.verseStart && v.verse <= probe.verseEnd)
-      .map((v) => v.text)
-      .join(' ');
-  }, [text, probe]);
-
-  const handleGradeProbe = useCallback(
-    (grade: ProbeGrade) => {
-      if (!probe) return;
-      gradeProbe(db, today, grade);
-      log.write({ type: 'probe_graded', book: probe.book, chapter: probe.chapter });
-    },
-    [db, today, log, probe],
-  );
+  // lists due passages.
 
   const handleRetryLoad = useCallback(() => {
     void session.load(db, log, text, today);
@@ -1028,15 +863,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     );
   }
 
-  // §14, applied settings — read fresh each render (a plain SQLite
-  // read, same pattern as services.cue.current() below) so a report
-  // Applied moments ago takes effect on the very next render.
-  const sealMode = getProfile(db, 'seal') === 'tap' ? 'tap' : 'hold';
-  const floor = getProfile(db, 'floor') === 'one_verse' ? 'one_verse' : 'full_chapter';
-  const canSeal = floor === 'one_verse' ? hasStartedReading : hasReachedEnd;
-  const streak = getProfile(db, 'streakVisible') === '1' && session.sealedToday ? computeStreak(db, today) : null;
-  const showDayCount = dayCountVisible(db, today);
-  const showSittingCount = sittingCountVisible(db, today);
+  const canSeal = hasReachedEnd;
   // The sealed reading's title, for the journal and Read again.
   const sealedLabel =
     session.portionChapters.length > 1
@@ -1044,9 +871,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       : session.sittings.length > 1
         ? `${bookName(session.book)} ${session.chapter} · sitting ${session.sittingIndex + 1} of ${session.sittings.length}`
         : `${bookName(session.book)} ${session.chapter}`;
-  const lapseAction = pendingLapse?.response.action;
-  const lapseKind =
-    lapseAction === 'one_question' || lapseAction === 'offramp' || lapseAction === 'dormant' ? lapseAction : null;
 
   return (
     <View
@@ -1080,74 +904,23 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       >
         <ArrivalZone
           today={today}
-          cue={cueState}
+          returnLink={returnLink}
           book={session.book}
           chapter={session.chapter}
           verses={sittingVerses}
           sittingIndex={session.sittingIndex}
           sittingsTotal={session.sittings.length}
           daysInBook={session.daysInBook}
-          showDayCount={showDayCount}
-          showSittingCount={showSittingCount}
           translation={provider ? provider.toUpperCase() : 'WEB'}
           translationName={translationName(provider)}
           onChapters={() => onChapters?.(session.book)}
           onSettings={() => appearance.openPicker('type', { book: session.book, chapter: session.chapter })}
           onTranslation={() => setTranslationOpen(true)}
+          onReminder={() => onOpenSettings('reminder')}
           onHeadingLayout={(bottom) => {
             headingBottom.value = bottom;
           }}
         />
-        {/* S06, Direction A, narrowed in interface-audit S11: the lapse and
-            yesterday's probe fold into one list. Each zone's logging, grading,
-            skip and dismiss are unchanged; probe_fired is still logged at load (above). */}
-        <BeforeYouRead
-          key={today}
-          input={{ lapse: lapseKind, probe }}
-          renderBody={(kind, finish) => {
-            switch (kind) {
-              case 'lapse':
-                return pendingLapse ? (
-                  <LapseZone
-                    embedded
-                    response={pendingLapse.response}
-                    partnerName={partnerName}
-                    cue={cueState}
-                    currentBookId={session.book}
-                    onSaveCue={handleSaveCue}
-                    onExitBook={handleExitBook}
-                    onPause={handlePause}
-                    onKeepNudging={handleKeepNudging}
-                    onHandoff={handleHandoff}
-                    onDismiss={() => {
-                      finish();
-                      handleDismissLapse();
-                    }}
-                  />
-                ) : null;
-              case 'probe':
-                return probe ? (
-                  <ProbeZone
-                    embedded
-                    book={probe.book}
-                    chapter={probe.chapter}
-                    verseStart={probe.verseStart}
-                    verseEnd={probe.verseEnd}
-                    getSpanText={getProbeSpanText}
-                    onGrade={(g) => {
-                      handleGradeProbe(g);
-                      finish();
-                    }}
-                  />
-                ) : null;
-            }
-          }}
-        />
-        {exitNotice ? (
-          <Text style={[styles.notice, { color: palette.muted }]} accessibilityLiveRegion="polite">
-            {exitNotice}
-          </Text>
-        ) : null}
         {/* About tapping verses, so it sits right above them. */}
         {sittingVerses.length > 0 && !studyHintSeen && (
           <StudyHint onDismiss={handleDismissStudyHint} />
@@ -1187,12 +960,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           onSeal={rehearsing ? useSealRehearsal.getState().finish : handleSeal}
           onHoldCancel={rehearsing ? () => undefined : handleHoldCancel}
           onScrollLock={(locked) => setScrollEnabled(!locked)}
-          sealMode={sealMode}
           busy={session.sealing}
           error={sealError}
           canSeal={rehearsing || canSeal}
-          floor={floor}
-          dayLabel={showDayCount ? session.daysInBook : null}
+          dayLabel={session.daysInBook}
           onLineLayout={(y) => {
             sealLineY.value = y;
           }}
@@ -1214,7 +985,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               book={bolt.book}
               chapterCount={bundledChapterCount(bolt.book)}
               sealed={bolt.sealed}
-              streak={streak}
               insetX={RAIL_WIDTH}
               animateTodayRow={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
               journal={{ title: sealedLabel }}
@@ -1233,10 +1003,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               onFinishPromotion={handleFinishPromotion}
               needsNextBookPick={session.nextBookNeeded}
               onPickNextBook={handlePickNextBook}
-              pendingReport={pendingReport}
-              reportPhases={reportPhases}
-              onApplyReport={handleApplyReport}
-              onKeepReport={handleKeepReport}
               terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
               canWriteHeadnote={headnoteSeal !== null}
               headnote={headnote}
@@ -1247,11 +1013,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               onLearn={handleLearn}
               onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}
               pendingReading={session.pendingReading ? `${bookName(session.pendingReading.book)} ${session.pendingReading.chapter}` : null}
-            >
-              {/* Offers, answered or dismissed only by the reader's own action (S14). */}
-              {srbaiDue && <SrbaiZone eyeballDates={eyeballDates(db, today)} onSave={handleSaveSrbai} />}
-              {yearReview && <YearReviewZone report={yearReview} onDismiss={handleDismissYearReview} />}
-            </DismissalZone>
+            />
           </>
         )}
       </Animated.ScrollView>
@@ -1339,7 +1101,6 @@ const DEBUG_TIMING = __DEV__ || process.env.EXPO_PUBLIC_DEBUG_STARTUP === '1';
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { flex: 1, paddingLeft: RAIL_WIDTH },
-  notice: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20, paddingRight: 24, paddingVertical: 8 },
 });
 
 /**

@@ -53,17 +53,20 @@ and a translation the reader may choose outright: it is named, not hidden.
 api.esv.org) that the reader unlocks with their own free, non-commercial API key
 from the publisher. Its source is the **licensed provider**.
 
+**Sitting** — one day's part of a chapter. The daily reading is one chapter; a
+chapter longer than one and a half sitting lengths is split into balanced
+sittings at paragraph breaks ("Psalm 119 · sitting 2 of 4").
+
+**Sitting length** — the reader's choice of how big a sitting is: Short (~20
+verses), Standard (~40, the default), Long (~60) or Whole chapter (never split).
+Short chapters are never joined. A change re-splits the unread rest of today's
+chapter at once. It never shrinks on its own: a missed day doesn't change it.
+
 ## The reading screen
 
 **The arrival** — the reading screen's short header: the date, the chapter, today's
 verses, and the cue. A weft draws under it as the page opens. Kept short so the
 first verse is on the first screen.
-
-**Before you read** — the one list between the arrival and Scripture holding
-what comes before the reading: a lapse check-in and yesterday's probe
-("Yesterday's reading"). Memory reviews live in the Memory tab and release notes
-in Settings, never here. A finished item folds to a quiet done row for the rest
-of the day. Nothing due, no list.
 
 ## Where things live
 
@@ -151,9 +154,7 @@ phone; a card can be paused, buried until the next day, reviewed early, reset or
 removed.
 
 **Ratings** — Again · Hard · Good · Easy, worst first as in Anki, given after the
-answer is revealed. Undo takes back the last one on the same day. The next-day
-probe keeps its own three answers (Held it · Partly · Lost it); it is not a
-review.
+answer is revealed. Undo takes back the last one on the same day.
 
 **Learning step** — a short wait (minutes) before a new or lapsed card comes back
 the same day. While only steps remain, the queue is waiting, not done.
@@ -180,7 +181,3 @@ added, edited, reset, paused, reviewed early and deleted here.
 
 **The batch size** — how many passages Memory suggests starting at once (1–10,
 default 2; stored as the recall cap). Due reviews are never capped by it.
-
-**The probe span** — the few verses the next-day probe asks about: a short run
-chosen by the trial seed, always inside the verses you actually read. It never
-looks at your marks; memory work and the probe run separately.

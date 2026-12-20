@@ -5,9 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { installGlobalErrorHandler, logError, registerErrorDb } from './src/errors';
 import { ErrorBoundary } from './src/errors/ErrorBoundary';
-import { maybeGenerateReports } from './src/lab/analysis/report';
-import { reconcile } from './src/lab/reconcile';
-import { RECONCILE_STEPS } from './src/lab/steps';
+import { RECONCILE_STEPS, reconcile } from './src/log/reconcile';
 import { BUILD_SHA } from './src/log/buildSha';
 import { meta } from './src/log/log';
 import { logicalToday } from './src/log/time';
@@ -124,7 +122,6 @@ function AppRuntime() {
     // reconciled state reflects days up to (not including) today.
     mark('bootWork');
     reconcile({ db, log: services.log }, RECONCILE_STEPS);
-    maybeGenerateReports(db);
     // fix/marked-list — drop repeated marks (the July re-tap bug) and marks of
     // passages already being learned. Idempotent; cheap on every launch.
     services.memory.tidyMarks();
@@ -151,8 +148,8 @@ function AppRuntime() {
   }, [onboarded, db, activateReviews]); // NOT `services` — see servicesRef above
 
   // interface-audit S10 — the logical day the screens show. At foreground and
-  // at a live 4 AM transition, a changed day runs the existing reconcile and
-  // reports once (however many triggers race), then the screens reload for it.
+  // at a live 4 AM transition, a changed day runs the existing reconcile once
+  // (however many triggers race), then the screens reload for it.
   // No app_open, backup or notification work here: those belong to a real boot
   // (above) and to the session reload. A tab switch reaches none of this.
   const [day, setDay] = useState(() => logicalToday());
@@ -161,7 +158,6 @@ function AppRuntime() {
     const dayWatch = createDayWatch(logicalToday(), (day) => {
       try {
         reconcile({ db, log: servicesRef.current.log }, RECONCILE_STEPS, day);
-        maybeGenerateReports(db);
       } catch (e) {
         // Logged, never thrown from a timer: the new day's reading still loads.
         logError(db, `day change work failed: ${e instanceof Error ? e.message : String(e)}`);

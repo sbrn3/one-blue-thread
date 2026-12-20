@@ -16,7 +16,7 @@ unit of interface), **leverage**, and **locality**.
 1. Read `AGENTS.md`, `docs/CONTEXT.md` if present, relevant recent `JOURNAL.md`
    decisions, `git log`, source, and tests. Weight repeatedly-changed areas
    unless the user named a scope. One Blue Thread's natural seams already exist
-   (`TextProvider`, the log driver, the PRNG, the notifier) — look at how well
+   (`TextProvider`, the log driver, the notifier) — look at how well
    they hold, not just where to add more.
 2. Look for shallow pass-through modules, leaking seams (e.g. `local_date` logic
    duplicated in callers instead of the writer), knowledge repeated across

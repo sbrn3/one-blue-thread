@@ -7,6 +7,7 @@ import {
   previewReadingChange,
   readingLoggable,
   setSessionClock,
+  setSittingLength,
   useSession,
 } from '../src/state/session';
 import type { TextProvider, Verse } from '../src/text/provider';
@@ -472,22 +473,18 @@ describe('seal — the sealed reading stays until the next logical day (S14)', (
     expect(cursorOf(db)).toEqual(['genesis', '2', '0']);
   });
 
-  it('a merged portion keeps every merged chapter on relaunch and advances past all of them', async () => {
+  it('a short chapter is read alone, even with an old dose setting, and the next day opens the next chapter', async () => {
     const { clock, db, log, text } = clocked(); // one verse a chapter
-    meta.set(db, 'dose', 'half_sitting'); // a 20-verse target merges short chapters forward
+    meta.set(db, 'dose', 'half_sitting'); // a retired 20-verse target: it no longer merges
     place(db, 'genesis');
     await useSession.getState().load(db, log, text, '2026-07-14');
-    const merged = useSession.getState().portionChapters;
-    expect(merged.length).toBeGreaterThan(1);
+    expect(useSession.getState().portionChapters).toEqual([1]);
     await useSession.getState().seal(db, log, text, '2026-07-14');
-    expect(cursorOf(db)).toEqual(['genesis', String(merged[merged.length - 1] + 1), '0']);
-
-    await useSession.getState().load(db, log, text, '2026-07-14');
-    expect(useSession.getState()).toMatchObject({ chapter: 1, portionChapters: merged, sealedToday: true });
+    expect(cursorOf(db)).toEqual(['genesis', '2', '0']);
 
     clock.now = NOON_15;
     await useSession.getState().load(db, log, text, '2026-07-15');
-    expect(useSession.getState().chapter).toBe(merged[merged.length - 1] + 1);
+    expect(useSession.getState().chapter).toBe(2);
   });
 
   it('a relaunch on a book-finish day keeps the finished book and its finish', async () => {
@@ -788,5 +785,117 @@ describe('S14 review fixes — the queue after a finish', () => {
 
     expect(meta.get(db, 'next_book')).toBe('exodus');
     expect(useSession.getState().nextBookNeeded).toBe(false);
+  });
+});
+
+// ── match-the-mockup S01 — the reader's sitting length; position anchored to a verse ──
+
+describe('sitting length and the verse position (match-the-mockup S01)', () => {
+  const psalm = versesText(176); // Psalm 119-sized chapters, no paragraph marks
+  const range = () => {
+    const st = useSession.getState();
+    const cur = st.sittings[st.sittingIndex];
+    return { index: st.sittingIndex, of: st.sittings.length, first: cur[0].verse, last: cur[cur.length - 1].verse };
+  };
+
+  it('Psalm 119 at standard → seal sitting 1 → short: sitting 2 of 8 from verse 37', async () => {
+    const { clock, db, log } = clocked();
+    place(db, 'psalms', 119);
+    await useSession.getState().load(db, log, psalm, '2026-07-14');
+    expect(range()).toEqual({ index: 0, of: 5, first: 1, last: 36 });
+    expect((await useSession.getState().seal(db, log, psalm, '2026-07-14')).ok).toBe(true);
+    expect(meta.get(db, 'current_verse')).toBe('37');
+    expect(meta.get(db, 'current_sitting')).toBe('1');
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, psalm, '2026-07-15');
+    expect(range()).toMatchObject({ index: 1, of: 5, first: 37 }); // the unread rest is split afresh
+    const before = useSession.getState().readingId;
+
+    setSittingLength(db, 'short');
+    expect(meta.get(db, 'sitting_length')).toBe('short');
+    await useSession.getState().load(db, log, psalm, '2026-07-15');
+    expect(range()).toMatchObject({ index: 1, of: 8, first: 37 });
+    // A re-split names a different reading, so a seal armed for the old one is refused.
+    expect(useSession.getState().readingId).not.toBe(before);
+    const stale = await useSession.getState().seal(db, log, psalm, '2026-07-15', { readingId: before });
+    expect(stale).toMatchObject({ ok: false, reason: 'stale-reading' });
+
+    expect((await useSession.getState().seal(db, log, psalm, '2026-07-15')).ok).toBe(true);
+    expect(meta.get(db, 'current_sitting')).toBe('2');
+    expect(meta.get(db, 'current_verse')).toBe(String(range().last + 1));
+  });
+
+  it('whole reads the rest of the chapter in one sitting', async () => {
+    const { db, log } = clocked();
+    place(db, 'psalms', 119, 1);
+    meta.set(db, 'current_verse', '37');
+    setSittingLength(db, 'whole');
+    await useSession.getState().load(db, log, psalm, '2026-07-14');
+    expect(range()).toEqual({ index: 1, of: 2, first: 37, last: 176 });
+  });
+
+  it('a sealed day keeps its range when the length changes', async () => {
+    const { db, log } = clocked();
+    place(db, 'psalms', 119);
+    await useSession.getState().load(db, log, psalm, '2026-07-14');
+    await useSession.getState().seal(db, log, psalm, '2026-07-14');
+    const sealedId = useSession.getState().readingId;
+    setSittingLength(db, 'short');
+    await useSession.getState().load(db, log, psalm, '2026-07-14');
+    expect(range()).toMatchObject({ index: 0, first: 1, last: 36 });
+    expect(useSession.getState()).toMatchObject({ sealedToday: true, readingId: sealedId });
+  });
+
+  it('the last sitting of a chapter clears the verse for the next chapter', async () => {
+    const { db, log } = clocked();
+    place(db, 'psalms', 119, 4);
+    meta.set(db, 'current_verse', '145');
+    await useSession.getState().load(db, log, psalm, '2026-07-14');
+    expect(range()).toMatchObject({ index: 4, of: 5, first: 145, last: 176 });
+    await useSession.getState().seal(db, log, psalm, '2026-07-14');
+    expect(cursorOf(db)).toEqual(['psalms', '120', '0']);
+    expect(meta.get(db, 'current_verse')).toBe('');
+  });
+
+  it('a legacy install on E10 (sitting 3, last seal to verse 60) resumes at 61 and records it', async () => {
+    const { clock, db, log } = clocked();
+    place(db, 'psalms', 119, 3);
+    clock.now = Date.parse('2026-07-10T12:00:00Z');
+    log.write({ type: 'seal', book: 'psalms', chapter: 119, sitting: 2, before_nudge: 1, verses_count: 20, verse_first: 41, verse_last: 60 });
+    clock.now = NOON_14;
+    await useSession.getState().load(db, log, psalm, '2026-07-14');
+    expect(range()).toMatchObject({ index: 3, first: 61 });
+    expect(meta.get(db, 'current_verse')).toBe('61');
+    expect(meta.get(db, 'current_sitting')).toBe('3');
+  });
+
+  it('a legacy install with no seal of its chapter restarts the chapter at verse 1', async () => {
+    const { db, log } = clocked();
+    place(db, 'psalms', 119, 2);
+    await useSession.getState().load(db, log, psalm, '2026-07-14');
+    expect(range()).toMatchObject({ index: 0, first: 1 });
+    expect(meta.get(db, 'current_verse')).toBe('1');
+    expect(meta.get(db, 'current_sitting')).toBe('0');
+  });
+
+  it('a recorded verse outside the chapter falls back to the legacy rule', async () => {
+    const { db, log } = clocked();
+    place(db, 'psalms', 119, 1);
+    meta.set(db, 'current_verse', '999');
+    await useSession.getState().load(db, log, psalm, '2026-07-14');
+    expect(range()).toMatchObject({ index: 0, first: 1 });
+  });
+
+  it('choosing another reading for today clears the verse', async () => {
+    const { db, log } = clocked();
+    place(db, 'psalms', 119, 1);
+    meta.set(db, 'current_verse', '37');
+    await useSession.getState().load(db, log, psalm, '2026-07-14');
+    const preview = previewReadingChange({ book: 'psalms', chapter: 23 });
+    expect(preview.ok).toBe(true);
+    expect((await makeReading({ book: 'psalms', chapter: 23 }, preview.ok ? preview.token : '')).ok).toBe(true);
+    expect(meta.get(db, 'current_verse')).toBe('');
+    expect(range()).toMatchObject({ index: 0, first: 1 });
   });
 });

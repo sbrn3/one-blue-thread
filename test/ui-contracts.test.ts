@@ -43,20 +43,18 @@ function toRepoPath(file: string): string {
  */
 const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/errors/ErrorBoundary.tsx',
-  'src/flow/BeforeYouRead.tsx', // each row is 48pt tall (minHeight 48), hitSlop 8
   'src/flow/DismissalZone.tsx',
   'src/flow/HeadnoteSheet.tsx', // Close and Discard at tokens.control.minTarget; the backdrop tap fills the scrim (S12)
   'src/flow/ScriptureZone.tsx',
   'src/flow/SealZone.tsx',
-  'src/flow/SrbaiZone.tsx',
   'src/flow/StudyHint.tsx',
   'src/knot/BackupSection.tsx',
   'src/knot/BookContents.tsx', // Back sits at tokens.control.minTarget
   'src/knot/ChapterViewer.tsx',
   'src/knot/Knot.tsx',
   'src/knot/MemoryModal.tsx',
-  'src/knot/PartnerSection.tsx',
   'src/knot/PassagePicker.tsx',
+  'src/knot/ReminderSection.tsx', // Switch row sits at tokens.control.minTarget (match-the-mockup S03)
   'src/knot/TranslationSection.tsx',
   // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
   'src/library/BookShelf.tsx',
@@ -392,13 +390,6 @@ describe('recall cloze ladder contracts', () => {
     expect(flow('../knot/PassagePicker.tsx')).not.toMatch(/<(Modal|Sheet)\b/);
   });
 
-  it('ProbeZone shows the whole span, never truncated', () => {
-    expect(flow('ProbeZone.tsx')).not.toContain('numberOfLines');
-  });
-
-  // interface-audit S09 replaced the array of cards with one focused question
-  // over the review store. The cloze ladder, its hint styles and its fallback
-  // labels carry over through reviewFaces and ReviewCard.
   it('RecallZone is one focused question over the review store, drawn by ReviewCard', () => {
     const src = flow('RecallZone.tsx');
     expect(src).toMatch(/reviewFaces\(/);
@@ -440,8 +431,6 @@ describe('recall cloze ladder contracts', () => {
     }
     const flowSrc = flow('Flow.tsx');
     expect(flowSrc).not.toMatch(/<RecallZone|recall_shown_today|handleGradeRecall/);
-    // The probe is a separate practice and stays.
-    expect(flowSrc).toMatch(/<ProbeZone/);
     const memory = codeOf(join(SRC, 'memory', 'memory.ts'));
     expect(memory).toMatch(/if \(this\.activated\(\)\) throw new Error\('memory: the Leitner grader is retired/);
   });
@@ -692,26 +681,25 @@ describe('stable homes (interface-audit S10)', () => {
     }
   });
 
-  it('an offscreen Read logs no reading, probe exposure, prewarm or seal', () => {
+  it('an offscreen Read logs no reading, prewarm or seal', () => {
     const flow = read('src/flow/Flow.tsx');
     expect(flow).toMatch(/active: boolean/);
     const guards = flow.match(/if \(!activeRef\.current\) return/g) ?? [];
     expect(guards.length).toBeGreaterThanOrEqual(4);
     expect(flow).toMatch(/if \(!onScreen\.value\) return;/); // the scroll worklet
-    expect(flow).toMatch(/probeLoggedFor\.current === today/);
     // The notification window is planned once per day, not again on a translation reload.
     expect(flow).toMatch(/syncedFor\.current === today/);
     // A dirty headnote draft holds the day's reload until it closes.
     expect(flow).toMatch(/if \(day !== today && !headnoteOpen\) setToday\(day\)/);
   });
 
-  it('App runs the existing reconcile and reports once per changed day, and logs app_open only at boot', () => {
+  it('App runs the existing reconcile once per changed day, and logs app_open only at boot', () => {
     const app = read('App.tsx');
     expect(app).toMatch(/createDayWatch\(/);
     expect(app.match(/type: 'app_open'/g)).toHaveLength(1);
     const watch = app.slice(app.indexOf('createDayWatch('));
     expect(watch).toMatch(/reconcile\(\{ db, log: [\w.]+ \}, RECONCILE_STEPS, day\)/);
-    expect(watch).toMatch(/maybeGenerateReports\(db\)/);
+    expect(app).not.toMatch(/maybeGenerateReports/);
     expect(app).toMatch(/state === 'active'\) dayWatch\.check\(\)/);
     expect(app).toMatch(/<EditionRoot/);
     expect(app).not.toMatch(/<Flow|<Knot/);
@@ -812,13 +800,11 @@ describe('the reader (interface-audit S11)', () => {
     expect(flow.indexOf('termsByChapter')).toBeLessThan(flow.indexOf('visibleTermCues('));
   });
 
-  it('Before you read carries only the lapse and the probe, and Read no longer shows updates', () => {
-    const before = read('src/flow/BeforeYouRead.tsx');
-    expect(before).not.toMatch(/\bmemory:|whatsNew:/);
+  it('nothing sits between the arrival and Scripture, and Read no longer shows updates', () => {
     const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/from ['"]\.\.\/lab\/(lapse|probe)['"]/);
+    expect(flow).not.toMatch(/<BeforeYouRead|<LapseZone|<ProbeZone/);
     expect(flow).not.toMatch(/<WhatsNewCard|case 'memory'|case 'whatsNew'/);
-    expect(flow).toMatch(/<LapseZone/);
-    expect(flow).toMatch(/<ProbeZone/);
     // Updates stay reachable in Settings.
     expect(read('src/knot/MoreSection.tsx')).toMatch(/<WhatsNewHistory/);
   });
@@ -1000,13 +986,8 @@ describe('finishing a reading (interface-audit S14)', () => {
   it('completion shows from the committed seal; offers sit beside it and only the reader resolves them', () => {
     const flow = read('src/flow/Flow.tsx');
     expect(flow).toMatch(/terminalReady=\{isDismissalReady\(\{ sealed: session\.sealedToday, mutating: session\.sealing \|\| session\.changing \}\)\}/);
-    expect(flow).not.toMatch(/srbaiDue,\s*yearReviewDue:/);
-    // The monthly questions and the year review render inside the end of the reading, as offers.
-    const dismissal = flow.slice(flow.indexOf('<DismissalZone'), flow.indexOf('</DismissalZone>'));
-    expect(dismissal).toMatch(/<SrbaiZone/);
-    expect(dismissal).toMatch(/<YearReviewZone/);
-    // Dismissed flags are set by the reader's own action, never on exit.
-    expect(flow.match(/meta\.set\(db, 'year_review_shown', '1'\)/g)).toHaveLength(1);
+    expect(flow).not.toMatch(/SrbaiZone|YearReviewZone|getPendingReport|isSrbaiDue|isYearReviewDue/);
+    expect(flow).not.toMatch(/meta\.set\(db, 'year_review_shown'/);
     expect(flow).not.toMatch(/AppState[\s\S]{0,200}(year_review_shown|markApplied|saveSrbai|markLadderResponded)/);
     // The journal's cloth is the finished book's on a finishing day, else the sealed reading's own.
     expect(flow).toMatch(/deriveBolt\(db, log, today, finishedBookWindow\(db, today\) \?\? sealedWindow\)/);
@@ -1016,7 +997,6 @@ describe('finishing a reading (interface-audit S14)', () => {
   it('the seal has a visible floor, hold feedback, a cancellation note, two taps, an accessible target and a press guard', () => {
     const seal = read('src/flow/SealZone.tsx');
     expect(seal).toMatch(/The seal opens when you reach the last verse\./);
-    expect(seal).toMatch(/The seal opens once you start reading\./);
     expect(seal).toMatch(/Keep holding/);
     expect(seal).toMatch(/Released early\. Nothing was sealed\./);
     expect(seal).toMatch(/label="Use two taps instead"/);
@@ -1033,13 +1013,12 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(seal).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,120}\{error\}/);
   });
 
-  it('the end of a reading offers a note, learning, reading again, contents, the next book and Done, with labelled report links', () => {
+  it('the end of a reading offers a note, learning, reading again, contents, the next book and Done', () => {
     const zone = read('src/flow/DismissalZone.tsx');
-    for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of', 'Done', 'Read the experiment report']) {
+    for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of', 'Done']) {
       expect(zone, label).toContain(label);
     }
-    // A pending report opens from its link; nothing about it is resolved by scrolling past.
-    expect(zone).toMatch(/reportOpen && \(\s*<ReportPrompt/);
+    expect(zone).not.toMatch(/ReportPrompt|pendingReport|Read the experiment report/);
   });
 
   it('the cloth weaves a new row only on a fresh seal and prints the journal strand in gold', () => {
@@ -1065,17 +1044,12 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(viewer).toMatch(/\.catch\(\(\) =>/);
   });
 
-  it('a sealed day logs no new reading, and exit-book goes through the validated command', () => {
+  it('a sealed day logs no new reading', () => {
     const flow = read('src/flow/Flow.tsx');
     for (const fn of ['const logReadingStart', 'const logScrollEnd']) {
       const body = flow.slice(flow.indexOf(fn), flow.indexOf('}, [', flow.indexOf(fn)));
       expect(body, fn).toMatch(/if \(!readingLoggable\(useSession\.getState\(\), today\)\) return;/);
     }
-    const exit = flow.slice(flow.indexOf('const handleExitBook'), flow.indexOf('const handlePause'));
-    expect(exit).toMatch(/previewReadingChange\(/);
-    expect(exit).toMatch(/makeReading\(/);
-    expect(exit).not.toMatch(/meta\.set\(db, 'current_book'/);
-    expect(flow).toMatch(/exitNotice/);
   });
 });
 
@@ -1098,6 +1072,9 @@ describe('Settings and private actions (interface-audit S15)', () => {
     }
     expect(k).not.toMatch(/DisclosureSection/);
     expect(m).not.toMatch(/DisclosureSection/);
+    // The Practice group is retired (match-the-mockup S07).
+    expect(m).not.toMatch(/label="Practice"/);
+    expect(m).not.toMatch(/AdaptiveSection|PartnerSection|SealModeSection|lab\/profile/);
     // The modal's hardware Back is the settings Back: a page first, then the index.
     expect(k).toMatch(/onRequestClose=\{back\}/);
   });
@@ -1183,18 +1160,12 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(knot()).toMatch(/request\?\.n/);
   });
 
-  it('the routine form starts empty, validates both fields and saves only on an explicit first save', () => {
-    const cue = read('src/knot/CueEditor.tsx');
-    expect(cue).not.toMatch(/my morning coffee|the armchair by the window/);
-    expect(cue).toMatch(/placeholder=/);
-    expect(cue).toMatch(/firstSet: true/);
-    expect(cue).toMatch(/<AnchorValidation/);
-    // The reminder is off until chosen, and permission is asked only after that choice.
-    expect(cue).toMatch(/nudgeHour: null/);
-    expect(cue).toMatch(/onReminderOn\?\.\(\)/);
-    expect(cue).not.toMatch(/requestPermissionsAsync|\.permission\(\)/);
-    // One subscription, in the parent (useCue); the editor keeps none of its own.
-    expect(cue).not.toMatch(/subscribe\(/);
+  it('the reminder page toggles on/off, adjusts by +/-1h, pauses and reports denial plainly', () => {
+    const rem = read('src/knot/ReminderSection.tsx');
+    expect(rem).toMatch(/Remind me if I haven/);
+    expect(rem).toMatch(/notifier\.permission\(\)/);
+    expect(rem).toMatch(/Reminders are off in your phone/);
+    expect(rem).toMatch(/setPaused\(/);
   });
 
   it('translation verifies before committing, drops a stale verification, and never echoes the key', () => {
@@ -1203,14 +1174,6 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(t).toMatch(/const cancel = \(\) => \{[\s\S]*setApiKey\(''\)/);
     expect(t).toMatch(/<KeyGuide/);
     expect(t).toMatch(/Use the WEB/);
-  });
-
-  it('partner shows a local preview, saves or cancels, and hands off to the OS only on a tap', () => {
-    const p = read('src/knot/PartnerSection.tsx');
-    expect(p).toMatch(/partner\.openConversation\(\)/);
-    expect(p).toMatch(/onPress=\{\(\) => void partner\.openConversation\(\)\}/);
-    expect(p).toMatch(/label="Cancel"/);
-    expect(p).not.toMatch(/log\.|logEvent|delivered|sent\b/);
   });
 
   it('unread releases are presented in Settings and acknowledged only by the reader', () => {
@@ -1234,7 +1197,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     const { openTestDb } = await import('./util/testDb');
     const { migrate } = await import('../src/log/schema');
     const { meta } = await import('../src/log/log');
-    const { formatDiagnosticsForSharing, getSupportSummary } = await import('../src/lab/diagnostics');
+    const { formatDiagnosticsForSharing, getSupportSummary } = await import('../src/support/diagnostics');
     const db = openTestDb();
     migrate(db);
     meta.set(db, 'text_provider', 'esv');
@@ -1311,15 +1274,11 @@ describe('the first reading (interface-audit S16)', () => {
     expect(screen).toMatch(/<ActionBar\b/);
   });
 
-  it('a cue first set from the reader is not logged as a change, as in Settings', () => {
-    const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/services\.cue\.set\(c, services\.cue\.current\(\) \? \{\} : \{ firstSet: true \}\)/);
-  });
-
-  it('a reminder turned on only asks permission; nudges are planned at the next day open', () => {
-    const more = read('src/knot/MoreSection.tsx');
-    expect(more).toMatch(/onReminderOn=\{\(\) => void services\.notifier\.permission\(\)\}/);
-    expect(more).not.toMatch(/syncWindow/);
+  it('turning the reminder on asks permission in ReminderSection and services resyncs on change', () => {
+    const rem = read('src/knot/ReminderSection.tsx');
+    expect(rem).toMatch(/await notifier\.permission\(\)/);
+    const svc = read('src/services/index.ts');
+    expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
   });
 
   it('the opening names the reading sheet it opens, so only one control is called Settings', () => {
@@ -1372,9 +1331,9 @@ describe('the edition is the only app (interface-audit S17)', () => {
     { gone: 'src/flow/WhatsNewCard.tsx', name: 'WhatsNewCard', home: 'src/knot/MoreSection.tsx', proof: /<WhatsNewHistory/ },
     { gone: 'src/knot/ChapterStrip.tsx', name: 'ChapterStrip', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
     { gone: 'src/knot/DisclosureSection.tsx', name: 'DisclosureSection', home: 'src/knot/MoreSection.tsx', proof: /case 'backup':/ },
-    { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/knot/MoreSection.tsx', proof: /<CueEditor/ },
-    { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/knot/MoreSection.tsx', proof: /<CueEditor/ },
-    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/CueEditor.tsx', proof: /Remind me at/ },
+    { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
+    { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
+    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/ReminderSection.tsx', proof: /Remind me if I haven/ },
     { gone: 'src/onboarding/screens/TranslationScreen.tsx', name: 'TranslationScreen', home: 'src/knot/MoreSection.tsx', proof: /<TranslationSection/ },
     { gone: 'src/onboarding/screens/SafekeepingScreen.tsx', name: 'SafekeepingScreen', home: 'src/knot/MoreSection.tsx', proof: /<BackupSection/ },
     { gone: 'src/onboarding/screens/DoneScreen.tsx', name: 'DoneScreen', home: 'src/onboarding/OnboardingFlow.tsx', proof: /initialiseReading\(/ },
@@ -1384,12 +1343,12 @@ describe('the edition is the only app (interface-audit S17)', () => {
 
   it('every retired surface is deleted, imported or rendered by no source file, and replaced by a live, tested home', () => {
     const live = reachableFromApp();
-    const sources = [...walk(SRC), join(ROOT, 'App.tsx')];
+    const sources = [...walk(SRC), join(ROOT, 'App.tsx')].map((f) => [toRepoPath(f), codeOf(f)] as const);
     for (const { gone, name, home, proof } of RETIRED) {
       expect(existsSync(join(ROOT, gone)), gone).toBe(false);
       // Code, not history: an old comment may still say where a page came from.
       const used = new RegExp(`<${name}\\b|import[^;]*\\b${name}\\b|/${name}['"]|\\b${name}\\(`);
-      for (const f of sources) expect(codeOf(f), `${toRepoPath(f)} still uses ${name}`).not.toMatch(used);
+      for (const [path, code] of sources) expect(code, `${path} still uses ${name}`).not.toMatch(used);
       expect(live.has(home), `${home} is not live`).toBe(true);
       expect(read(home), `${home} lost the replacement for ${name}`).toMatch(proof);
     }
@@ -1406,6 +1365,21 @@ describe('the edition is the only app (interface-audit S17)', () => {
       const path = toRepoPath(f);
       if (path.startsWith('src/memory/')) continue;
       expect(codeOf(f), path).not.toMatch(/memory\.grade\(|\.due\(\s*today|from ['"][./]*memory\/leitner['"][^\n]*reschedule/);
+    }
+  });
+
+  it('ArrivalZone and Flow do not import cue (match-the-mockup S04)', () => {
+    for (const path of ['src/flow/ArrivalZone.tsx', 'src/flow/Flow.tsx']) {
+      expect(read(path), path).not.toMatch(/from ['"][./]*cue(\/[^'"]*)?['"]/);
+    }
+  });
+
+  it('SealZone has no sealMode or floor, and src/flow imports nothing from src/lab (match-the-mockup S06)', () => {
+    const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    const seal = stripComments(codeOf(join(SRC, 'flow', 'SealZone.tsx')));
+    expect(seal).not.toMatch(/\bsealMode\b|\bfloor\b/);
+    for (const f of walk(join(SRC, 'flow'))) {
+      expect(stripComments(codeOf(f)), toRepoPath(f)).not.toMatch(/from ['"][./]*lab(\/[^'"]*)?['"]/);
     }
   });
 });

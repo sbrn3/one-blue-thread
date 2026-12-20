@@ -13,9 +13,8 @@ import { RELEASES, WHATS_NEW_SEEN_KEY, latestReleaseId } from '../whatsNew';
 //
 // What it never does: save a cue, a reminder or a partner (nothing is invented
 // for the reader), ask for any permission, or touch a reader who is already set
-// up, including restored state. The trial seed keeps its one-time rule: it is
-// written here, once, from the clock, and never rewritten (§13 "seeded PRNG
-// only": the trial year is reconstructible from it).
+// up, including restored state. `trial_start` keeps its one-time rule: it is
+// written here, once, as the install date, and never overwritten.
 
 export interface FirstReadingChoice {
   book: string | null;
@@ -27,7 +26,7 @@ export interface FirstReadingChoice {
 export interface InitialiseDeps {
   db: SqlDb;
   log: Log;
-  /** The clock: today's logical date and the one-time trial seed. */
+  /** The clock: today's logical date. */
   now?: () => number;
   /** Whether a chapter loads from the bundled text. Defaults to the bundled WEB. */
   loads?: (book: string, chapter: number) => boolean;
@@ -86,11 +85,9 @@ export function initialiseReading(deps: InitialiseDeps, choice: FirstReadingChoi
       // reconcile() no-ops forever without a watermark. Nothing has happened
       // yet, so today is the right start: the first day it walks is tomorrow (§13.4).
       if (meta.get(db, 'watermark') === null) meta.set(db, 'watermark', today);
-      // Once, ever. Date.now() (not Math.random()) is fine as a one-time seed
-      // source; nothing downstream calls it again.
-      if (meta.get(db, 'trial_seed') === null) {
+      // Once, ever: the install date (used by backup-prompt grace period).
+      if (meta.get(db, 'trial_start') === null) {
         meta.set(db, 'trial_start', today);
-        meta.set(db, 'trial_seed', String(at));
       }
       // A new reader starts with every release note already seen (What's new).
       const latestRelease = latestReleaseId(RELEASES);

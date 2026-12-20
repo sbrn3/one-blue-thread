@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cueTerms } from '../src/study/provider';
 import { computeStreak } from '../src/log/log';
-import { getProfile, setProfile } from '../src/lab/profile';
 import { migrate } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
 import type { Verse } from '../src/text/provider';
@@ -27,9 +26,6 @@ const psalm119: Verse[] = WEB.books.psalms[118].map(({ v, t }) => ({
 function seededDb() {
   const db = openTestDb();
   migrate(db);
-  setProfile(db, 'seal', 'hold');
-  setProfile(db, 'floor', 'full_chapter');
-  setProfile(db, 'streakVisible', '1');
   // A year of sealed days, so the streak walk has real work to do.
   for (let i = 0; i < 365; i++) {
     const d = new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
@@ -62,9 +58,7 @@ describe('one Flow render stays cheap on the worst chapter in the canon', () => 
     const started = Date.now();
     // Everything Flow evaluates during a single render, in render order.
     const cues = cueTerms(psalm119, dictionary, 4);
-    getProfile(db, 'seal');
-    getProfile(db, 'floor');
-    const streak = getProfile(db, 'streakVisible') === '1' ? computeStreak(db, today) : null;
+    const streak = computeStreak(db, today);
     const elapsed = Date.now() - started;
 
     expect(cues.length).toBeGreaterThan(0);

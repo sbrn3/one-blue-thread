@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { todaysTarget } from '../lab/dose';
 import { deriveDayRow, meta } from '../log/log';
 import type { Log } from '../log/log';
 import type { SqlDb } from '../log/db';
@@ -8,7 +7,17 @@ import { daysBetweenInclusive, logicalDate } from '../log/time';
 import { bookName, CANON, chapterBookName, nextBook } from '../text/canon';
 import { bundledChapterCount } from '../text';
 import type { ChapterSource, TextProvider } from '../text/provider';
-import { buildDailyPortion, type DailyPortion, type Sitting } from '../text/sittings';
+import type { Verse } from '../text/provider';
+import {
+  buildDailyPortion,
+  layoutChapter,
+  legacyPosition,
+  parseSittingLength,
+  SITTING_SIZES,
+  type DailyPortion,
+  type Sitting,
+  type SittingLength,
+} from '../text/sittings';
 
 // §04 — one book at a time. Onboarding (§05) requires picking both a
 // current book and a next one before it can complete, so by the time
@@ -59,7 +68,7 @@ export interface SessionState {
   portionChapters: number[];
   /** Source and notice of each portion chapter, parallel to portionChapters (S05). Kept as-is when a reload fails or goes stale. */
   portionSources: ChapterSource[];
-  /** `book:chapter:sitting` of the reading on screen — a seal must name it. */
+  /** `book:chapter:sitting:first-last` of the reading on screen — a seal must name it, so a re-split changes it. */
   readingId: string;
   sealedToday: boolean;
   /** A seal is being committed. */
@@ -84,16 +93,24 @@ export interface SessionState {
   pickNextBook(db: SqlDb, bookId: string): void;
 }
 
-async function loadPortion(
-  db: SqlDb,
-  text: TextProvider,
-  book: string,
-  chapter: number,
-  today: string,
-): Promise<DailyPortion> {
-  const target = todaysTarget(db, today);
-  const totalChapters = bundledChapterCount(book);
-  return buildDailyPortion(text, book, chapter, totalChapters, target);
+function loadPortion(text: TextProvider, book: string, chapter: number): Promise<DailyPortion> {
+  return buildDailyPortion(text, book, chapter);
+}
+
+/** The reader's sitting size in verses (match-the-mockup S01). */
+function sittingSize(db: SqlDb): number {
+  return SITTING_SIZES[parseSittingLength(meta.get(db, 'sitting_length'))];
+}
+
+/** Settings → Reading → Sitting length. The caller reloads the session, which re-splits the unread rest. */
+export function setSittingLength(db: SqlDb, v: SittingLength): void {
+  meta.set(db, 'sitting_length', parseSittingLength(v));
+}
+
+/** A whole verse number of this chapter, or null. */
+function verseIn(verses: Verse[], raw: unknown): number | null {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : NaN;
+  return Number.isInteger(n) && verses.some((v) => v.verse === n) ? n : null;
 }
 
 /** The portion's notices, from its own chapter results — never from the provider's mutable last-used state. */
@@ -102,8 +119,10 @@ function portionAttribution(sources: ChapterSource[]): string | null {
   return notices.length > 0 ? notices.join('\n') : null;
 }
 
-function readingIdOf(book: string, chapter: number, sitting: number): string {
-  return `${book}:${chapter}:${sitting}`;
+function readingIdOf(book: string, chapter: number, sitting: number, verses: Sitting | undefined): string {
+  const first = verses?.[0]?.verse ?? '';
+  const last = verses?.[verses.length - 1]?.verse ?? '';
+  return `${book}:${chapter}:${sitting}:${first}-${last}`;
 }
 
 function labelOf(t: ReadingTarget): string {
@@ -163,6 +182,7 @@ function commitTarget(db: SqlDb, log: Log, target: ReadingTarget, today: string)
   meta.set(db, 'current_book', target.book);
   meta.set(db, 'current_chapter', String(target.chapter));
   meta.set(db, 'current_sitting', '0');
+  meta.set(db, 'current_verse', '');
   if (current !== target.book) {
     meta.set(db, 'book_started_local_date', today);
     log.write({ type: 'book_start', book: target.book, chapter: target.chapter });
@@ -236,17 +256,61 @@ export const useSession = create<SessionState>((set, get) => ({
       sittingIndex = isFirstEver ? 0 : Number(meta.get(db, 'current_sitting') ?? '0');
     }
 
-    let sittings: Sitting[];
+    let verses: Verse[];
     let chapters: number[];
     let chapterSources: ChapterSource[];
     try {
-      ({ sittings, chapters, chapterSources } = await loadPortion(db, text, book, chapter, today));
+      const portion = await loadPortion(text, book, chapter);
+      ({ chapters, chapterSources } = portion);
+      verses = portion.sittings.flat();
     } catch (e) {
       if (generation !== loadGeneration) return; // superseded by a newer load()/retry
       set({ status: 'error', error: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
       return;
     }
     if (generation !== loadGeneration) return; // superseded by a newer load()/retry
+
+    // match-the-mockup S01 — lay the chapter out around the reader's verse.
+    const size = sittingSize(db);
+    const firstVerse = verses[0]?.verse ?? 1;
+    let done = Number.isInteger(sittingIndex) && sittingIndex > 0 ? sittingIndex : 0;
+    let fromVerse = firstVerse;
+    let sealedTo: number | undefined;
+    let recordPlace = false;
+    if (sealed) {
+      // A sealed day keeps the range it sealed, whatever the length is now.
+      const f = verseIn(verses, sealed.verse_first);
+      const l = verseIn(verses, sealed.verse_last);
+      if (f !== null && l !== null) {
+        fromVerse = f;
+        sealedTo = l;
+      } else {
+        done = 0; // an older seal with no range: show the chapter from its start
+      }
+    } else if (!applying && !isFirstEver) {
+      const recorded = verseIn(verses, meta.get(db, 'current_verse'));
+      if (recorded !== null) {
+        fromVerse = recorded;
+      } else if (done > 0) {
+        // The legacy upgrade rule: after the latest seal of this chapter, else restart it.
+        const last = db.get<{ verse_last: number | null }>(
+          `SELECT verse_last FROM events WHERE type = 'seal' AND book = ? AND chapter = ? ORDER BY id DESC LIMIT 1`,
+          [book, chapter],
+        );
+        const legacy = legacyPosition(last ? { verse_last: last.verse_last } : null, verses);
+        if (legacy === null) done = 0;
+        fromVerse = legacy ?? firstVerse;
+        recordPlace = true;
+      }
+    } else {
+      done = 0;
+    }
+    const laid = layoutChapter(verses, size, done, fromVerse, sealedTo);
+    const sittings = laid.sittings;
+    if (recordPlace) {
+      meta.set(db, 'current_verse', String(fromVerse));
+      meta.set(db, 'current_sitting', String(laid.index));
+    }
 
     if (isFirstEver) {
       meta.set(db, 'current_book', book);
@@ -265,7 +329,9 @@ export const useSession = create<SessionState>((set, get) => ({
       }
     }
 
-    const clampedIndex = Math.max(0, Math.min(sittingIndex, sittings.length - 1));
+    const clampedIndex = sealed && sealedTo === undefined
+      ? Math.max(0, Math.min(sittingIndex, sittings.length - 1))
+      : laid.index;
     const finish = sealed ? lastOf(todays, 'book_finish') : null;
     const justFinishedBook = finish && sealed && finish.id > sealed.id && finish.book === sealed.book ? sealed.book : null;
     const metaStart = meta.get(db, 'book_started_local_date') ?? today;
@@ -283,7 +349,7 @@ export const useSession = create<SessionState>((set, get) => ({
       sittings,
       portionChapters: chapters,
       portionSources: chapterSources,
-      readingId: readingIdOf(book, chapter, clampedIndex),
+      readingId: readingIdOf(book, chapter, clampedIndex, sittings[clampedIndex]),
       sealedToday,
       attribution: portionAttribution(chapterSources),
       daysInBook: daysBetweenInclusive(bookStarted, today),
@@ -312,7 +378,6 @@ export const useSession = create<SessionState>((set, get) => ({
     // The verses of the session chapter actually read — the next-day probe
     // may only ask about these (recall-cloze-ladder).
     const readNums = (sittings[sittingIndex] ?? []).filter((v) => v.chapter === chapter).map((v) => v.verse);
-    const target = todaysTarget(db, today);
     set({ sealing: true });
 
     let finishedBook: string | null = null;
@@ -327,7 +392,6 @@ export const useSession = create<SessionState>((set, get) => ({
           before_nudge: 1, // no nudge system yet — always "before" until W6b
           verses_count: versesInSitting,
           ...(readNums.length > 0 ? { verse_first: Math.min(...readNums), verse_last: Math.max(...readNums) } : {}),
-          ...(target !== null ? { target_verses: target } : {}),
         });
         // The 4 AM race: the writer stamps the clock's logical day. A seal that
         // lands on another day than the one on screen is rolled back whole.
@@ -336,6 +400,7 @@ export const useSession = create<SessionState>((set, get) => ({
 
         let nextChapter = chapter;
         let nextSittingIndex = sittingIndex;
+        let nextVerse = '';
         let nextBookId = book;
         let bookStarted = meta.get(db, 'book_started_local_date') ?? today;
         finishedBook = null;
@@ -343,6 +408,8 @@ export const useSession = create<SessionState>((set, get) => ({
 
         if (sittingIndex + 1 < sittings.length) {
           nextSittingIndex = sittingIndex + 1;
+          // The place is the next sitting's first verse, so a later re-split resumes exactly there.
+          nextVerse = String(sittings[nextSittingIndex]?.[0]?.verse ?? '');
         } else {
           const totalChapters = bundledChapterCount(book);
           // §21.2 — advance past every chapter merged into today's portion,
@@ -389,6 +456,7 @@ export const useSession = create<SessionState>((set, get) => ({
         meta.set(db, 'current_book', nextBookId);
         meta.set(db, 'current_chapter', String(nextChapter));
         meta.set(db, 'current_sitting', String(nextSittingIndex));
+        meta.set(db, 'current_verse', nextVerse);
         meta.set(db, 'book_started_local_date', bookStarted);
       });
     } catch (e) {
@@ -564,7 +632,7 @@ export async function makeReading(target: ReadingTarget, token: string): Promise
   useSession.setState({ changing: true });
   let portion: DailyPortion;
   try {
-    portion = await loadPortion(db, text, target.book, target.chapter, day);
+    portion = await loadPortion(text, target.book, target.chapter);
   } catch {
     useSession.setState({ changing: false });
     return { ok: false, message: `Couldn’t open ${preview.label}. Nothing was changed.` };
@@ -581,16 +649,18 @@ export async function makeReading(target: ReadingTarget, token: string): Promise
     useSession.setState({ changing: false });
     return failed;
   }
+  const verses = portion.sittings.flat();
+  const sittings = layoutChapter(verses, sittingSize(db), 0, verses[0]?.verse ?? 1).sittings;
   useSession.setState({
     status: 'ready',
     error: null,
     book: target.book,
     chapter: target.chapter,
     sittingIndex: 0,
-    sittings: portion.sittings,
+    sittings,
     portionChapters: portion.chapters,
     portionSources: portion.chapterSources,
-    readingId: readingIdOf(target.book, target.chapter, 0),
+    readingId: readingIdOf(target.book, target.chapter, 0, sittings[0]),
     attribution: portionAttribution(portion.chapterSources),
     daysInBook: daysBetweenInclusive(meta.get(db, 'book_started_local_date') ?? day, day),
     startedOn: meta.get(db, 'book_started_local_date') ?? day,

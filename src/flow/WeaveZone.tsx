@@ -21,8 +21,6 @@ interface WeaveZoneProps {
   chapterCount: number;
   /** One entry per calendar day since the book started; true = a day read. */
   sealed: boolean[];
-  /** §14 E3, applied — omitted/null (the default) shows no count, as before. */
-  streak?: number | null;
   /** Used only by the knot's compact "today's weave" summary — lower max height/padding, identical bolt semantics and labels. Flow's own caller always renders full size. */
   compact?: boolean;
   /**
@@ -47,8 +45,7 @@ interface WeaveZoneProps {
  * The warp is the book: one thread per chapter, strung before you start. Each
  * day you read passes the weft through once. A day you missed leaves bare warp
  * you can see through, and the warp across a gap goes slack — a mirror, not a
- * threat (§01, §02). No fire icons and no loss-aversion copy; the mirror shows
- * no numbers by default, and E3 governs whether a streak count appears at all.
+ * threat (§01, §02). No fire icons, no loss-aversion copy, and no streak count.
  *
  * Replaces the calendar-month grid: the zone now answers "how is this book
  * going" rather than "how was this month".
@@ -57,7 +54,6 @@ export function WeaveZone({
   book,
   chapterCount,
   sealed,
-  streak,
   compact = false,
   insetX = 0,
   animateTodayRow = false,
@@ -89,11 +85,6 @@ export function WeaveZone({
         <Text style={[styles.label, muted]}>
           {bookName(book)} · {chapterCount} {chapterCount === 1 ? 'chapter' : 'chapters'}
         </Text>
-        {streak != null && (
-          <Text style={[styles.streak, palette && { color: palette.accent }]}>
-            {streak} day{streak === 1 ? '' : 's'}
-          </Text>
-        )}
       </View>
       <View style={{ height: boltHeight(zoneWidth, compact, chapterCount, sealed) }}>
         {width > 0 && (
@@ -144,12 +135,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: tokens.color.ink40,
     flexShrink: 1,
-  },
-  streak: {
-    fontFamily: tokens.font.mono,
-    fontSize: 12,
-    letterSpacing: 0.5,
-    color: tokens.color.thread,
   },
   journal: { gap: 4 },
   title: {

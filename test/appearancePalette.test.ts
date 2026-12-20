@@ -15,14 +15,9 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 /** Drawn only on the reader: every colour comes from the palette. */
 const READER_ONLY = [
   'src/flow/ChapterOpening.tsx',
-  'src/flow/BeforeYouRead.tsx',
   'src/flow/SealZone.tsx',
   'src/flow/DismissalZone.tsx',
-  'src/flow/LapseZone.tsx',
-  'src/flow/ProbeZone.tsx',
   'src/flow/StudyHint.tsx',
-  'src/flow/SrbaiZone.tsx',
-  'src/flow/YearReviewZone.tsx',
   'src/study/VerseContextSheet.tsx',
 ];
 
@@ -39,7 +34,7 @@ const SHARED = [
   'src/ui/Ornament.tsx',
   'src/ui/Cloth.tsx',
   'src/ui/BookPicker.tsx',
-  'src/knot/CueEditor.tsx',
+  'src/knot/ReminderSection.tsx',
   'src/flow/WeaveZone.tsx',
   'src/study/DictionaryLibrary.tsx', // edition-fidelity F4: the search and the article open from the verse sheet too
 ];
@@ -108,7 +103,7 @@ describe('only the reader provides its tone', () => {
     expect(code).toMatch(/tone === 'reader' \? page : <ReaderPalette\.Provider value=\{null\}>\{page\}<\/ReaderPalette\.Provider>/);
   });
 
-  it.each(['src/flow/HeadnoteSheet.tsx', 'src/flow/ReportPrompt.tsx'])(
+  it.each(['src/flow/HeadnoteSheet.tsx'])(
     '%s keeps its fixed paper, so it resets the tone',
     (path) => {
       expect(read(path)).toMatch(/<ReaderPalette\.Provider value=\{null\}>/);

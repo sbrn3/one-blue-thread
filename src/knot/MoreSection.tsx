@@ -1,10 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { BrandOrigin } from '../brand/BrandOrigin';
-import type { Cue } from '../cue';
-import type { SupportSummary } from '../lab/diagnostics';
-import { needsAttention } from '../lab/diagnostics';
-import { getProfile } from '../lab/profile';
+import { needsAttention, type SupportSummary } from '../support/diagnostics';
 import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
 import type { Log } from '../log/log';
@@ -13,26 +10,24 @@ import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { ActionButton, RuledRow } from '../ui/controls';
 import { focusOn } from '../ui/Page';
+import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
+import { formatReminderHour } from '../reminder';
 import { tokens } from '../ui/tokens';
 import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY } from '../whatsNew';
-import { AdaptiveSection } from './AdaptiveSection';
 import { BackupSection } from './BackupSection';
-import { CueEditor } from './CueEditor';
 import { DiagnosticsSection } from './DiagnosticsSection';
 import { issueUrl } from './issueLink';
-import { PartnerSection } from './PartnerSection';
+import { ReminderSection } from './ReminderSection';
 import { ResetSection } from './ResetSection';
-import { SealModeSection } from './SealModeSection';
+import { SittingLengthSection } from './SittingLengthSection';
 import { TranslationSection, translationName } from './TranslationSection';
 import { WhatsNewHistory } from './WhatsNewHistory';
 
 /** Each page's title, as its header and its index row say it. */
 export const SETTINGS_TITLE: Record<SettingsPage, string> = {
-  routine: 'Routine and reminder',
+  reminder: 'Reminder',
   translation: 'Bible translation',
-  seal: 'Sealing',
-  partner: 'Partner',
-  adaptive: 'Adaptive reminders',
+  length: 'Sitting length',
   backup: 'Safekeeping',
   reset: 'Erase and start over',
   updates: "What's new",
@@ -44,7 +39,6 @@ export const SETTINGS_TITLE: Record<SettingsPage, string> = {
 interface SettingsIndexProps {
   services: Services;
   db: SqlDb;
-  cue: Cue | null;
   supportSummary: SupportSummary | null;
   /** `settings:<page>` after Back from that page: its row takes focus again. */
   focus: string | null;
@@ -62,7 +56,7 @@ interface SettingsIndexProps {
  * backup state never does (the owner does not treat backup as a priority).
  * History, memory and study live in their own destinations, not here.
  */
-export function SettingsIndex({ services, db, cue, supportSummary, focus, go, onAppearance, onLight, lightLabel }: SettingsIndexProps) {
+export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, lightLabel }: SettingsIndexProps) {
   const rows = useRef<Partial<Record<SettingsPage, View | null>>>({});
   useEffect(() => {
     if (!focus?.startsWith('settings:')) return;
@@ -74,6 +68,9 @@ export function SettingsIndex({ services, db, cue, supportSummary, focus, go, on
   };
   const unread = unseenReleases(RELEASES, meta.get(db, WHATS_NEW_SEEN_KEY)).length;
   const supportAttention = supportSummary ? needsAttention(supportSummary) : false;
+  const reminderHour = services.reminder.hour();
+  const reminderDetail =
+    reminderHour === null ? 'Off' : services.reminder.paused() ? 'Paused' : formatReminderHour(reminderHour);
 
   return (
     <>
@@ -81,12 +78,13 @@ export function SettingsIndex({ services, db, cue, supportSummary, focus, go, on
         <RuledRow title="Reading appearance" detail="Text size, artwork and motion" onPress={onAppearance} />
         <RuledRow title="Reading light" detail={lightLabel} onPress={onLight} />
         <Row page="translation" detail={translationName(services.translation.current())} go={go} rowRef={row('translation')} />
-      </Group>
-      <Group label="Practice">
-        <Row page="routine" detail={cue ? `After ${cue.anchor}` : 'Not set yet'} go={go} rowRef={row('routine')} />
-        <Row page="seal" detail={getProfile(db, 'seal') === 'tap' ? 'Two taps' : 'Hold'} go={go} rowRef={row('seal')} />
-        <Row page="partner" go={go} rowRef={row('partner')} />
-        <Row page="adaptive" go={go} rowRef={row('adaptive')} />
+        <Row
+          page="length"
+          detail={SITTING_LENGTH_LABELS[parseSittingLength(meta.get(db, 'sitting_length'))].title}
+          go={go}
+          rowRef={row('length')}
+        />
+        <Row page="reminder" detail={reminderDetail} go={go} rowRef={row('reminder')} />
       </Group>
       <Group label="Your data">
         <Row page="backup" detail="Recovery on this phone and backups outside it" go={go} rowRef={row('backup')} />
@@ -152,9 +150,6 @@ interface SettingsPageProps {
   services: Services;
   db: SqlDb;
   log: Log;
-  today: string;
-  cue: Cue | null;
-  onSaveCue: (cue: Cue, opts?: { firstSet?: boolean }) => void;
   supportSummary: SupportSummary | null;
   /** After a translation switch: the app rebuilds its services and Settings returns to the row (App.tsx). */
   onTranslationChanged: () => void;
@@ -172,9 +167,6 @@ export function SettingsPageBody({
   services,
   db,
   log,
-  today,
-  cue,
-  onSaveCue,
   supportSummary,
   onTranslationChanged,
   onScrollLock,
@@ -190,24 +182,13 @@ export function SettingsPageBody({
   const linkFailure = linkFailed ? <Text style={styles.error}>Couldn&apos;t open the browser.</Text> : null;
 
   switch (page) {
-    case 'routine':
-      return (
-        <CueEditor
-          cue={cue}
-          onSave={onSaveCue}
-          onDirty={onDirty}
-          // Asked only once the reader has saved a reminder on; the notifier's contract is unchanged.
-          onReminderOn={() => void services.notifier.permission()}
-        />
-      );
+    case 'reminder':
+      return <ReminderSection reminder={services.reminder} notifier={services.notifier} />;
     case 'translation':
       return <TranslationSection translation={services.translation} onChanged={onTranslationChanged} onDirty={onDirty} />;
-    case 'seal':
-      return <SealModeSection db={db} />;
-    case 'partner':
-      return <PartnerSection partner={services.partner} onDirty={onDirty} />;
-    case 'adaptive':
-      return <AdaptiveSection db={db} today={today} />;
+    case 'length':
+      // The same reload path as a translation switch, so the unread rest re-splits at once.
+      return <SittingLengthSection db={db} onChanged={onTranslationChanged} />;
     case 'backup':
       return <BackupSection backup={services.backup} onRestored={onRestored} />;
     case 'reset':

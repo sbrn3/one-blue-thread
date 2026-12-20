@@ -8,10 +8,10 @@ Status key: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked
 
 ## Planned
 
-- 📋 **Experiments become opt-in** — the research engine moves behind one
-  Experiments switch, off by default; the probe goes; the shorter reading after a
-  lapse says why and offers the whole chapter. Saved, not approved. The plan is on
-  branch `docs/experiment-suite-review` (`docs/plans/experiment-suite-review/`).
+- ❄️ **Experiments become opt-in** — superseded 2026-12-20 by
+  `match-the-mockup` (`v0.14.0`), which removes the experiments, probe and cue
+  rather than putting them behind a switch. Branch `docs/experiment-suite-review`
+  is kept as history.
 
 ## Under consideration
 
@@ -27,8 +27,9 @@ Each of these needs a grill and a plan before any work. The owner picks the orde
 - ✅ **The shelf** *(landed in the illustrated edition, not yet on `main`)* — the
   Library opens on a shelf of illustrated cloth covers, one per book in its dye,
   each opening to its chapters, readings and contents (headnotes).
-- **Sitting length** — a reader-set length for the day's reading, separate from
-  the dose ladder. It overlaps with the experiments opt-in plan, so decide that first.
+- ✅ **Sitting length** *(shipped in `v0.14.0`)* — Settings → Reading offers
+  Short (~20), Standard (~40), Long (~60) and Whole chapter, re-splitting the
+  unread rest of today's chapter immediately from `meta.current_verse`.
 - **Memory-verse widget** *(owner, 2026-10-11)* — spaced repetition on the home
   screen. It shows a due memory passage as a cloze card, and the reader reveals and
   rates it without opening the app. It reuses the cloze ladder and the review
@@ -47,8 +48,7 @@ Each of these needs a grill and a plan before any work. The owner picks the orde
   by FSRS. The old three-grade recall card is gone. Only the next-day probe
   still shows **Held it · Partly · Lost it**, best first
   (`src/flow/ProbeZone.tsx`).
-  - The probe is part of E9 and is not a review. Leave it until the experiments
-    opt-in plan (which removes the probe) is decided; that plan stays separate.
+  - The next-day probe was removed in `v0.14.0` (`match-the-mockup`).
 - **Audio** — listen to the day's reading. This needs a licensed or public-domain
   audio source, and a decision on what counts as reading for the seal.
 
@@ -63,6 +63,12 @@ Each of these needs a grill and a plan before any work. The owner picks the orde
   Revisit only if real Apple readers appear, re-planning from current `main`.
 
 ## Shipped
+
+- ✅ 2026-12-20 — **Match the mockup** (`v0.14.0`). Removes the experiments,
+  check-ins, next-day probe, reading cue, partner hand-off and hold/tap choice;
+  adds reader-set sitting length (Short/Standard/Long/Whole chapter) and a
+  daily reminder at the reader's chosen hour. Plan:
+  `docs/plans/match-the-mockup/`.
 
 - ✅ 2026-10-10 — **Reading screen and motion, waves 1–2** (PRs #68, #69, `v0.12.0`).
   - Launch fell from 13 s to 2.5 s, on a linen splash.

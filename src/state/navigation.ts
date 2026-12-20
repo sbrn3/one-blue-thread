@@ -215,11 +215,9 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
 // hand off to the reader's appearance sheets are not pages.
 
 export const SETTINGS_PAGES = [
-  'routine',
+  'reminder',
   'translation',
-  'seal',
-  'partner',
-  'adaptive',
+  'length',
   'backup',
   'reset',
   'updates',

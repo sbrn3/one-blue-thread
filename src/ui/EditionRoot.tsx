@@ -149,6 +149,9 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     select('read');
     setSettingsRequest((r) => ({ page: 'backup', n: (r?.n ?? 0) + 1 }));
   }, [select]);
+  const openSettings = useCallback((page: SettingsPage) => {
+    setSettingsRequest((r) => ({ page, n: (r?.n ?? 0) + 1 }));
+  }, []);
   // A restore replaced the data under every store: lock the routes until a clean reload.
   const restored = useCallback(() => dispatch({ type: 'restored' }), []);
 
@@ -204,6 +207,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
                   topSignal={readTop}
                   onChapters={openBook}
                   onTranslationChanged={onTranslationChanged}
+                  onOpenSettings={openSettings}
                   draftGuard={draftGuard}
                 />
               </ReaderTone>

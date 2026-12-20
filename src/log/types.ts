@@ -8,9 +8,9 @@ export type EventType =
   | 'hold_start' // seal pressed
   | 'hold_cancel' // released early — the annoyance signal
   | 'seal' // day completed
-  | 'nudge_fired' // backup notification delivered
-  | 'nudge_opened' // app opened from that notification
-  | 'cue_changed' // anchor/place/time edited — a confound marker
+  | 'nudge_fired' // retired 2026-12; no longer written
+  | 'nudge_opened' // retired 2026-12; no longer written
+  | 'cue_changed' // retired 2026-12; no longer written
   | 'translation_changed' // NIV/ESV/WEB switched from the knot — a confound marker, same class as cue_changed (§19)
   | 'book_start'
   | 'book_finish'
@@ -30,10 +30,10 @@ export type EventType =
   | 'recall_paused' // a card held out of the queue until resumed
   | 'recall_resumed' // a paused card back in the queue
   | 'recall_buried' // a card set aside until the next logical day
-  | 'probe_fired' // E9 — yesterday's chapter, randomized daily p=0.6
-  | 'probe_graded' // held | partial | lost | skipped. Consequence-free, same as recall.
-  | 'handoff_offered' // day 14 / dormancy. Offer shown.
-  | 'handoff_tapped' // user opened Messages. NOTHING further is logged.
+  | 'probe_fired' // retired 2026-12; no longer written
+  | 'probe_graded' // retired 2026-12; no longer written
+  | 'handoff_offered' // retired 2026-12; no longer written
+  | 'handoff_tapped' // retired 2026-12; no longer written
   | 'build_changed'; // §19 — build_sha differs from the last app_open. Marks deploy boundaries on the phase chart.
 
 export interface AppEvent {

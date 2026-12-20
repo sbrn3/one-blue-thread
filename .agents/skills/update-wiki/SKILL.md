@@ -18,8 +18,8 @@ of the daily flow). Run this after implementation is verified.
    |---|---|
    | Onboarding steps, translation choice, book selection | `README.md` (repo-shape line for `/onboarding`) + demo if a shown step changed |
    | Daily flow: arrival, recall, scripture, seal, weave, dismissal | `docs/index.html` walkthrough copy for that zone |
-   | Notifications / cue behavior | `README.md` if the described model changed |
-   | Backup / export / restore, partner hand-off | `README.md` "Building it" / feature notes |
+   | Notifications / reminder behavior | `README.md` if the described model changed |
+   | Backup / export / restore | `README.md` "Building it" / feature notes |
    | Bible text providers (WEB/NIV/ESV), API keys | `README.md` "Bible text" section |
    | The §13.6 hard rules or repo layout | `README.md` "Hard rules" / "Repository shape" |
 

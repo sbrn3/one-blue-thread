@@ -67,6 +67,7 @@ export class TranslationService {
     // skip verses the reader never saw. Re-reading is the safe
     // failure; skipping is not.
     meta.set(this.db, 'current_sitting', '0');
+    meta.set(this.db, 'current_verse', '');
     if (previous !== provider) this.log.write({ type: 'translation_changed' });
   }
 
@@ -75,6 +76,7 @@ export class TranslationService {
     const previous = this.current();
     meta.set(this.db, 'text_provider', '');
     meta.set(this.db, 'current_sitting', '0');
+    meta.set(this.db, 'current_verse', '');
     if (previous !== null) this.log.write({ type: 'translation_changed' });
   }
 }

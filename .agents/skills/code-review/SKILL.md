@@ -17,8 +17,8 @@ Read-only unless the user also asks for fixes.
 3. Review two axes:
    - **Standards:** correctness; the §13.6 hard rules (append-only events,
      additive-only migrations, no `Math.random()`, writer-stamped fields, the
-     `/src/lab` `/src/memory` `/src/partner` import boundaries); determinism from
-     `trial_seed`; `reconcile()` replay idempotency; React Native behavior and
+     import boundaries in `test/boundaries.test.ts`); `reconcile()` replay
+     idempotency; React Native behavior and
      gesture/animation correctness; reduce-motion; test quality; repo hygiene;
      avoidable complexity.
    - **Specification:** each acceptance criterion, non-goal, visual direction,

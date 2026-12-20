@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { logError } from '../src/errors';
-import { formatDiagnosticsForSharing, getSupportSummary, hasSupportAttention, needsAttention } from '../src/lab/diagnostics';
+import {
+  classifyError,
+  formatDiagnosticsForSharing,
+  getSupportSummary,
+  hasSupportAttention,
+  needsAttention,
+} from '../src/support/diagnostics';
 import { meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
@@ -49,6 +55,27 @@ describe('getSupportSummary / formatDiagnosticsForSharing (§20 — support with
     expect(summary.items).toHaveLength(1);
     expect(summary.items[0].code).toBe('storage_unavailable');
     expect(formatDiagnosticsForSharing(summary)).toContain('storage_unavailable');
+  });
+
+  it('excludes amendments even when build_changed events exist', () => {
+    const db = openTestDb();
+    migrate(db);
+    db.run(
+      `INSERT INTO events (ts, tz_offset, local_date, type, build_sha) VALUES (1000, 0, '2026-07-14', 'build_changed', 'abc123')`,
+    );
+
+    const summary = getSupportSummary(db, () => 1000);
+    expect('amendments' in summary).toBe(false);
+    expect(formatDiagnosticsForSharing(summary)).not.toContain('Amendment log:');
+  });
+
+  it('classifies error causes by allowlist priority', () => {
+    expect(classifyError('snapshot failed: bad passphrase')).toBe('passphrase_unavailable');
+    expect(classifyError('snapshot failed: disk full')).toBe('storage_unavailable');
+    expect(classifyError('snapshot failed: network timeout')).toBe('network_unavailable');
+    expect(classifyError('restore failed')).toBe('restore_failed');
+    expect(classifyError('weekly snapshot failed')).toBe('snapshot_failed');
+    expect(classifyError('something completely unknown')).toBe('unexpected_error');
   });
 
   it('caps recent items at 10, newest first', () => {

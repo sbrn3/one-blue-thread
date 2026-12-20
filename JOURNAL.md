@@ -5,6 +5,16 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-20 — v0.14.0: match the mockup
+
+Built S00–S08 and the S09 audit on `feat/match-the-mockup` from `ebb37c0` (`v0.13.2` + PR #85).
+
+- **S01 sitting length:** Settings → Reading adds Short (~20), Standard (~40), Long (~60) and Whole chapter. Position is anchored to `meta.current_verse`, re-splitting the unread rest immediately without skipping or repeating Scripture; short chapters never merge forward.
+- **S02, S04–S07 surface removal:** removed Before you read, lapse coaching, the next-day probe, the arrival cue echo (replaced by a quiet reminder return link after a missed day), SRBAI, year review, reports, seal mode/floor/streak variations, and the Practice Settings group (Seal, Partner, Adaptive). Support diagnostics moved to `src/support/diagnostics.ts` without amendments, keeping `trialStart` as the install date for the external backup grace.
+- **S03 reminder:** `ReminderService` (one-time seed from the active `cue` row) and `ReminderSection` (on/off, ±1h, Pause/Resume). `Notifier` schedules today (when unsealed and ahead) plus 30 days on a serialized chain with a one-time `reminder_v2` sweep and 4 AM boundary handling.
+- **S08 cleanup:** moved `reconcile()` (day closing + 4 structural invariants) into `src/log/reconcile.ts`, stopped writing `trial_seed`, deleted `src/lab/**`, `src/partner/**`, `src/cue/**` and 19 retired test files, and updated `AGENTS.md`, `README.md`, skills and boundaries. No SQLite migration (`schema.ts`, `dump.ts`, `reset/index.ts` untouched).
+- **S09 audit:** 0 HIGH, 3 MEDIUM fixed (`Notifier.permissionStatus()` non-prompting check in `runSync`, `Knot` paused banner wired through `ReminderService`, `ReminderSection` checking OS permission on mount and reading `reminder.hour()` after `await`).
+
 ## 2026-12-20 — v0.13.2: edition fidelity, stage A (F1–F5)
 
 The visual pass from `docs/plans/edition-fidelity/`, built from the orchestrator session. Each session was checked on the emulator against the mockup renders.
@@ -16,6 +26,28 @@ The visual pass from `docs/plans/edition-fidelity/`, built from the orchestrator
 - **F5 review and Library:** the MEMORY REVIEW header with an edge-to-edge band; per-book dyes and emblems with no neighbours alike; cover page edges; the book page.
 - **Owner decisions:** the thread rail is removed and the batch size moves to Settings (both in stage B), and outlines keep 3:1 contrast. Orchestration: one session builds (AGENTS.md, PR #82). The build queue lives in the orchestrator's memory and renders to a page with `scripts/queue/render.mjs`.
 - **Next:** match-the-mockup (v0.14.0), then stage B (F6–F9).
+## 2026-12-19 — experiments retired, not made opt-in (grill: match-the-mockup)
+
+The owner: "I don't want to do this experiment stuff anymore tbh. it really
+overcomplicated the app." v0.13.0 shipped the edition design with the old lab
+still running underneath it, so the app is a mish mash of the mockup and
+features it never had.
+
+- **Decision:** remove the experiment suite and everything else the mockup lacks.
+  That covers the Before-you-read task list, lapse coaching, the probe, the SRBAI check-in, the year
+  review, experiment reports and Adaptive settings, along with the hidden dose ladder, E10 arms,
+  adaptive cue timing and the E11/E12 count reversals. This supersedes the unapproved
+  opt-in plan on `docs/experiment-suite-review`.
+- **Replacements:** after a miss, the reading is the usual one. The reminder fires at a time
+  the reader sets. A reader-set sitting length controls where long chapters split.
+- **Also removed** ("none of these are useful or core"): the reading cue, the cue
+  check quiz, the partner hand-off and the hold/tap seal preference. `src/lab` is
+  deleted rather than left dormant, and the trial-only hard rules are retired.
+- **Why it's hard to reverse:** the trial year stops. Its logged history stays in
+  the append-only log, but no new phases, arms or decisions are written.
+- Details: `docs/plans/match-the-mockup/grill-summary.md`.
+
+---
 
 ## 2026-12-19 — v0.13.1: the seal no longer blanks the app; emulator screen checks
 

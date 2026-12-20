@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-20, when the build queue moved to issue #84. Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
+_Last updated: 2026-12-20, at match-the-mockup S09 (v0.14.0). Run `node scripts/catch-me-up.mjs` for live branch and worktree state; this page is the plan._
 
 ## Where things stand
 
@@ -30,7 +30,7 @@ _Last updated: 2026-12-20, when the build queue moved to issue #84. Run `node sc
     - a three-step first run.
 
     The evidence is in `docs/plans/interface-audit/OUTCOME.md`. Its What's new entry (`v0.13.0`) is already in `src/whatsNew/index.ts`.
-- **Saved, not approved:** the **experiments opt-in** plan (C4). It is on branch `docs/experiment-suite-review` (`b9e5866`), not on `main`.
+- **Shipped (`v0.14.0`):** **match-the-mockup** (C4, `main`). The experiments, check-ins, next-day probe, reading cue, partner hand-off and hold/tap choice are removed; reminders fire at a time the reader sets, and Settings → Reading adds sitting length. Evidence is in `docs/plans/match-the-mockup/OUTCOME.md`. It supersedes the experiments opt-in plan.
 - **Parked:** the **Pray tab** grill, on `docs/prayer-list-grill`. After this merge it is rebased onto `main` and its plan is written; it then waits for the owner's review.
 
 ## Next actions
@@ -54,16 +54,7 @@ In order. Each item says what blocks it and where the details live.
       - The checklist is in `docs/plans/reading-screen-and-motion/OUTCOME.md` → "Remaining gaps".
       - It includes rechecking cb00f1a, Direction A on a busy and a quiet day, a one-verse seal with no scroll, TalkBack order, and reduce motion (ask before toggling it).
       - The What's new lines are drafted in that file.
-- [ ] 4. **Decide on the experiments opt-in plan (owner).** Why it exists: the owner couldn't tell the probe from their own memory passages, and the day's reading had shrunk to a few verses without explanation. Read `docs/plans/experiment-suite-review/plan.html` on its branch, then approve, change or drop it.
-      - What it does:
-     - the research engine goes behind one Experiments switch, off by default;
-     - the probe is removed from "Before you read";
-     - the shorter reading after a lapse says why, and offers "Read the whole chapter";
-     - nudge delivery is recorded.
-      - **If approved:**
-     - rebase its branch onto `main` first, because its exec.md predates waves 3–4 landing;
-     - its release becomes `v0.14.0` if `v0.13.0` ships first;
-     - it changes notification scheduling, so its mandatory device checklist must pass before its tag.
+- [x] 4. **Decided (2026-12-20):** the experiments are removed, not made opt-in. See match-the-mockup.
 - [ ] 5. **Owner device checks still open from earlier releases.** These need the phone and the owner's hands. The sweep session's results are in each plan's PROGRESS.md (#70).
       - **recall-cloze-ladder:** cloze card wrapping, the narrowed probe, TalkBack.
       - **recall-settings:** the memory library actions, the daily cap, the book-end multi-pick.
@@ -83,7 +74,6 @@ In order. Each item says what blocks it and where the details live.
       - Bring the `thread/` checkout up to `main`. It sits at `f05cd0d`; its one uncommitted journal entry is now on `main`.
 - [ ] 7. **Not yet planned.** These need a grill or plan first, and the owner picks the order. See `ROADMAP.md` → Under consideration.
       - night beyond the reader (the reader has it since the edition);
-      - a sitting-length setting;
       - a memory-verse widget for spaced repetition on the home screen;
       - audio.
 - [ ] 8. **Longer-running items:**
@@ -106,11 +96,11 @@ Keep this list and `docs/plans/README.md` in sync. The live build order is the p
 
 - **agent-neutral-orchestration**: 🔨 building, first in the queue. The queue and the orchestration rules move out of Claude's memory into issue #84 and AGENTS.md, so Codex or Antigravity can take over. C2, docs and scripts only.
 - **edition-fidelity**: stage A (F1–F5) ✅ shipped in `v0.13.2`. Stage B (F6–F9: Night everywhere, the reader, Memory, Settings) is 📋 queued after match-the-mockup. The gaps are in `docs/plans/edition-fidelity/differences.md`.
-- **match-the-mockup**: 📋 approved and queued, building next for `v0.14.0`. Plan on branch `docs/match-the-mockup` (d254b32).
+- **match-the-mockup**: ✅ shipped `v0.14.0`. All 10 slices, C4 final audit (0 HIGH, 3 MEDIUM fixed), and 8/8 emulator reminder checks passed; see `docs/plans/match-the-mockup/OUTCOME.md`.
 - **prayer-list**: 📋 approved and queued after edition-fidelity stage B. Plan on `docs/prayer-list-grill` (4db7ec6).
 - **interface-audit**: ✅ shipped `v0.13.0`, with the seal crash fixed in `v0.13.1`.
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.
-- **experiment-suite-review** — 📋 saved, not approved (C4), on branch `docs/experiment-suite-review`. Open: next action 4.
+- **experiment-suite-review** — ❄️ superseded by match-the-mockup.
 - **bibleproject-book-videos** — ✅ shipped `v0.11.0`. Open: restore from file on a device (unit-tested).
 - **whats-new** — ✅ shipped `v0.10.0`.
 - **recall-settings** — ✅ shipped `v0.9.0`. Open: device checks (next action 5).

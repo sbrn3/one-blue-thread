@@ -14,6 +14,7 @@ import { activateReviews, Memory } from '../src/memory/memory';
 import { ReviewStore, type ReviewSnapshot } from '../src/memory/reviewStore';
 import { getScheduler } from '../src/memory/scheduler';
 import { Notifier, type NotificationsLike } from '../src/notify';
+import { ReminderService } from '../src/reminder';
 import { createDayWatch } from '../src/state/navigation';
 import { setSessionClock, useSession } from '../src/state/session';
 import { createTextProvider, type TextProvider } from '../src/text';
@@ -168,7 +169,8 @@ function servicesFor(db: SqlDb, clock: { now: number }, io: BackupIO, notificati
   const memory = new Memory(db, log);
   const reviews = new ReviewStore({ db, log, scheduler: getScheduler, clock: () => ({ now: clock.now }) });
   const backup = new Backup(db, {} as CryptoLike, io);
-  const notifier = new Notifier(db, notifications);
+  const reminder = new ReminderService(db);
+  const notifier = new Notifier(db, notifications, reminder);
   const today = () => logicalDate(clock.now);
   const activate = () => activateReviews(db, backup, () => ({ now: clock.now, today: today() }));
   return { db, log, text, memory, reviews, backup, notifier, today, activate };
@@ -429,7 +431,7 @@ describe('the edition journey (interface-audit S17)', () => {
     const s = servicesFor(db, clock, io, fakeNotifications().notifications);
     expect((await s.activate()).ok).toBe(true);
     await useSession.getState().load(db, s.log, s.text, DEC31);
-    // The trial's dose may merge chapters on this date; the next reading follows the last one read.
+    // The next reading follows the chapter read today.
     const nextChapter = useSession.getState().portionChapters.at(-1)! + 1;
     const { cardId } = await answer(s.reviews, 'easy'); // a later day
     const due = db.get<{ due_day: string }>('SELECT due_day FROM review_cards WHERE card_id = ?', [cardId])!.due_day;
@@ -456,12 +458,12 @@ describe('the edition journey (interface-audit S17)', () => {
     expect(r.snapshot.current?.cardId).toBe(cardId);
   });
 
-  it('two chapters with verse 1: a merged portion keeps each verse its own, in place, study and learning', async () => {
+  it('a short chapter is read alone: Psalm 117 never merges forward, and sealing moves to 118', async () => {
     const clock = { now: at(2026, 8, 20, 9) };
     const TODAY = logicalDate(clock.now);
     const db = v14Db(TODAY);
     migrate(db);
-    // Psalm 117 has two verses; at a 20-verse sitting it merges forward into Psalm 118.
+    // Psalm 117 has two verses. The old dose merged it into Psalm 118; a day is now one chapter.
     meta.set(db, 'current_chapter', '117');
     meta.set(db, 'dose', 'half_sitting');
     const { io } = fakeIo();
@@ -469,33 +471,11 @@ describe('the edition journey (interface-audit S17)', () => {
     expect((await s.activate()).ok).toBe(true);
     await useSession.getState().load(db, s.log, s.text, TODAY);
     const session = useSession.getState();
-    expect(session.portionChapters).toEqual([117, 118]);
+    expect(session.portionChapters).toEqual([117]);
     const verses = verseIds(session.sittings, 0);
-    const ones = verses.filter((v) => v.verse === 1);
-    expect(ones).toEqual([
-      { book: 'psalms', chapter: 117, verse: 1 },
-      { book: 'psalms', chapter: 118, verse: 1 },
-    ]);
+    expect(verses.map((v) => v.chapter)).toEqual([117, 117]);
 
-    // The place keeps the chapter: 118:1 never restores as 117:1.
-    const kept = placeFor({ id: ones[1], fraction: 0.5 }, { sittingIndex: 0 }, null);
-    const restored = restoreAnchor(parsePlace(serializePlace(kept)), { book: 'psalms', sittingIndex: 0, verses }, TODAY);
-    expect(restored?.id).toEqual({ book: 'psalms', chapter: 118, verse: 1 });
-
-    // Bookmarks, notes and learning are per chapter too.
-    for (const v of ones) {
-      const ref = { book: v.book, chapter: v.chapter, verseStart: 1, verseEnd: 1 };
-      expect(saveBookmark(db, ref, () => clock.now)).toMatchObject({ ok: true, created: true });
-      expect(s.memory.add(ref, TODAY, () => clock.now)).toMatchObject({ ok: true });
-    }
-    expect(count(db, "SELECT COUNT(*) AS n FROM bookmarks WHERE book = 'psalms' AND verse_start = 1")).toBe(2);
-    const cards = db.all<{ chapter: number }>(
-      'SELECT p.chapter FROM review_cards c JOIN passages p ON p.id = c.passage_id WHERE p.verse_start = 1 AND p.chapter IN (117, 118) ORDER BY p.chapter',
-    );
-    expect(cards.map((c) => c.chapter)).toEqual([117, 118]);
-
-    // Sealing advances past every merged chapter.
     expect((await useSession.getState().seal(db, s.log, s.text, TODAY)).ok).toBe(true);
-    expect(meta.get(db, 'current_chapter')).toBe('119');
+    expect(meta.get(db, 'current_chapter')).toBe('118');
   });
 });

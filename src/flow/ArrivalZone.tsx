@@ -2,11 +2,10 @@ import { useMemo, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
-import type { Cue } from '../cue';
 import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { Engraving } from '../ui/art/Engraving';
-import { IconButton } from '../ui/controls';
+import { ActionButton, IconButton } from '../ui/controls';
 import { OverviewLink } from '../ui/OverviewLink';
 import { RAIL_WIDTH } from '../ui/rail';
 import { LIGHT_NAMES, tokens, type LightPalette } from '../ui/tokens';
@@ -18,12 +17,13 @@ import type { VerseId } from './readingPlace';
 // the book's title with its numeral, the translation, then the chapter's sky,
 // which opens the light picker on a tap and previews the five lights on a
 // horizontal drag: release commits, a vertical move cancels and scrolls. Under
-// it, the actual portion, the day and sitting counts while their experiments
-// show them, and the cue only once one is set.
+// it, the actual portion, the day and sitting counts, and a quiet reminder
+// link after a missed day.
 
 interface ArrivalZoneProps {
   today: string; // 'YYYY-MM-DD'
-  cue: Cue | null;
+  /** Quiet link to Settings → Reminder after a missed day; null otherwise. */
+  returnLink: 'set' | 'change' | null;
   book: string;
   chapter: number;
   /** Today's sitting, chapter-qualified; empty before the text has loaded. */
@@ -31,16 +31,13 @@ interface ArrivalZoneProps {
   sittingIndex: number;
   sittingsTotal: number;
   daysInBook: number;
-  /** §14 E11, applied — omitted (the default) shows the day count, as before. */
-  showDayCount: boolean;
-  /** §14 E12, applied — omitted (the default) shows the sitting suffix, as before. */
-  showSittingCount: boolean;
   /** The translation's short form ("WEB") and full name, for the selector. */
   translation: string;
   translationName: string;
   onChapters: () => void;
   onSettings: () => void;
   onTranslation: () => void;
+  onReminder: () => void;
   /** Where the heading ends, in the zone's parent (the scroll content). */
   onHeadingLayout?: (bottom: number) => void;
 }
@@ -70,20 +67,19 @@ export function portionLabel(verses: readonly VerseId[]): string | null {
 
 export function ArrivalZone({
   today,
-  cue,
+  returnLink,
   book,
   chapter,
   verses,
   sittingIndex,
   sittingsTotal,
   daysInBook,
-  showDayCount,
-  showSittingCount,
   translation,
   translationName,
   onChapters,
   onSettings,
   onTranslation,
+  onReminder,
   onHeadingLayout,
 }: ArrivalZoneProps) {
   const appearance = useAppearance();
@@ -91,11 +87,10 @@ export function ArrivalZone({
   const reference = useMemo(() => ({ book, chapter }), [book, chapter]);
   // A book's first sitting opens like a book: BibleProject's overview before you begin.
   const firstSitting = chapter === 1 && sittingIndex === 0;
-  // §14 E11/E12, applied: the day and sitting counts each show only while on.
   const subline = [
     portionLabel(verses),
-    showSittingCount && sittingsTotal > 1 ? `sitting ${sittingIndex + 1} of ${sittingsTotal}` : null,
-    showDayCount ? `day ${daysInBook} in ${bookName(book)}` : null,
+    sittingsTotal > 1 ? `sitting ${sittingIndex + 1} of ${sittingsTotal}` : null,
+    `day ${daysInBook} in ${bookName(book)}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -147,7 +142,14 @@ export function ArrivalZone({
       </View>
       {firstSitting && <OverviewLink book={book} lead="Before you begin:" />}
       {subline !== '' && <Text style={[styles.subline, { color: palette.muted }]}>{subline}</Text>}
-      {cue ? <Text style={[styles.echo, { color: palette.muted }]}>{`After ${cue.anchor}, in ${cue.place}.`}</Text> : null}
+      {returnLink !== null && (
+        <ActionButton
+          label={returnLink === 'set' ? 'Set a reminder' : 'Change reminder'}
+          variant="link"
+          onPress={onReminder}
+          style={styles.returnLink}
+        />
+      )}
     </View>
   );
 }
@@ -266,12 +268,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  echo: {
-    fontFamily: tokens.font.scripture,
-    fontStyle: 'italic',
-    fontSize: 16,
-    lineHeight: 22,
-    marginTop: tokens.space[2],
+  returnLink: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 0,
+    marginTop: tokens.space[1],
   },
   running: {
     position: 'absolute',
