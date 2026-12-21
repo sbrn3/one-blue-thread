@@ -15,6 +15,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.4',
+    lines: ['Chapters and book introductions opened from the Library now follow Night and the other reading lights.'],
+  },
+  {
     id: 'v0.14.3',
     lines: [
       'A new Pray tab keeps your prayer points: one line each, every morning, for a while, up to a date or monthly.',

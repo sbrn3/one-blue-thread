@@ -1626,3 +1626,19 @@ describe('encrypted restore on Android (prayer-list S05 device check)', () => {
     expect(code).toMatch(/from ['"]base64-js['"]/);
   });
 });
+
+describe('Library pages follow the reading light (library-contrast, #91)', () => {
+  it('ScriptureZone falls back to the reading light, not to Day alone', () => {
+    const code = codeOf(join(SRC, 'flow', 'ScriptureZone.tsx'));
+    expect(code).toMatch(/useReaderPalette\(\)/);
+    expect(code).toMatch(/palette\s*=\s*paletteProp\s*\?\?\s*readerPalette\s*\?\?\s*DAY/);
+    expect(code).not.toMatch(/palette\s*=\s*DAY\s*,/);
+  });
+
+  it('BookIntroductions passes the palette to ResourceText', () => {
+    const code = codeOf(join(SRC, 'study', 'DictionaryLibrary.tsx'));
+    const intro = code.slice(code.indexOf('export function BookIntroductions'), code.indexOf('export function StudySources'));
+    expect(intro).toMatch(/useReaderPalette\(\)/);
+    expect(intro).toMatch(/<ResourceText[^>]*palette=/);
+  });
+});
