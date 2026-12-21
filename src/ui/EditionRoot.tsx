@@ -9,6 +9,7 @@ import type { DraftGuard } from '../flow/HeadnoteSheet';
 import { Knot } from '../knot';
 import { MemoryTab } from '../knot/MemoryModal';
 import { Library } from '../library/Library';
+import { meta } from '../log/log';
 import { Pray } from '../prayer/Pray';
 import type { ReviewsGate, Services } from '../services';
 import { useHeadnoteEpoch } from '../state/headnoteEpoch';
@@ -16,10 +17,12 @@ import { useMemoryEpoch } from '../state/memoryEpoch';
 import { dueBadge, initialNav, onBack, reduceRoute, type Frame, type SettingsPage, type Tab } from '../state/navigation';
 import { nativeResetEnv } from '../reset/nativeEnv';
 import { useSession } from '../state/session';
+import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY, type Release } from '../whatsNew';
 import { Appearance, ReaderTone, useAppearance } from './Appearance';
 import { ActionButton } from './controls';
 import { focusOn, Page } from './Page';
 import { ThreadTabs } from './ThreadTabs';
+import { WhatsNewPopup } from './WhatsNewPopup';
 import { tokens } from './tokens';
 
 interface EditionRootProps {
@@ -209,6 +212,18 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     [session.book, session.chapter],
   );
 
+  // What's new after an update (whats-new-popup S01): decided once per launch,
+  // shown once the launch weave has gone. Onboarding sets the marker, so a new
+  // reader sees none; Settings › What's new shares the same marker.
+  const [whatsNew, setWhatsNew] = useState(() => unseenReleases(RELEASES, meta.get(db, WHATS_NEW_SEEN_KEY)));
+  const [launched, setLaunched] = useState(false);
+  const onLaunched = useCallback(() => setLaunched(true), []);
+  const closeWhatsNew = useCallback(() => {
+    const latest = latestReleaseId(RELEASES);
+    if (latest) meta.set(db, WHATS_NEW_SEEN_KEY, latest);
+    setWhatsNew([]);
+  }, [db]);
+
   if (nav.locked) {
     // Every pane is unmounted, so nothing holding the old data can write to the
     // restored database. Only a reload goes on from here.
@@ -257,6 +272,10 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
           headnoteEpoch={headnoteEpoch}
           place={place}
           onTranslationChanged={onTranslationChanged}
+          onLaunched={onLaunched}
+          launched={launched}
+          whatsNew={whatsNew}
+          closeWhatsNew={closeWhatsNew}
         />
       </ReaderTone>
     </Appearance>
@@ -305,6 +324,10 @@ function EditionShell({
   headnoteEpoch,
   place,
   onTranslationChanged,
+  onLaunched,
+  launched,
+  whatsNew,
+  closeWhatsNew,
 }: {
   services: Services;
   reviews: ReviewsGate;
@@ -344,8 +367,13 @@ function EditionShell({
   headnoteEpoch: number;
   place: { book: string; chapter: number } | null;
   onTranslationChanged: () => void;
+  onLaunched: () => void;
+  launched: boolean;
+  whatsNew: readonly Release[];
+  closeWhatsNew: () => void;
 }) {
   const { palette } = useAppearance();
+  const session = useSession();
   const { db, text } = services;
   const themedPane = (tab: Tab): ViewProps => {
     const p = pane(tab);
@@ -365,6 +393,7 @@ function EditionShell({
               settingsAttention={settingsAttention}
               draftGuard={draftGuard}
               onMemory={() => select('memory')}
+              onLaunched={onLaunched}
             />
           </SafeAreaInsetsContext.Provider>
         </View>
@@ -455,6 +484,9 @@ function EditionShell({
         request={settingsRequest}
         onAttentionChange={onSettingsAttentionChange}
       />
+
+      {/* Never over the launch weave or a load error; a fault inside hides only the card. */}
+      {launched && session.status === 'ready' && <WhatsNewPopup releases={whatsNew} onClose={closeWhatsNew} />}
 
       {ribbon ? (
         <View
