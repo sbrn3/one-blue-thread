@@ -1,7 +1,7 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { applyDetailsToScene, type ResolvedDetail } from '../../tapestry/details';
+import { applyDetailsToScene, cropScene, type ResolvedDetail } from '../../tapestry/details';
 import { gapFacts } from '../../tapestry/history';
 import { inspectTargets } from '../../tapestry/linen';
 import {
@@ -32,9 +32,11 @@ import { easing, useMotion } from '../motion';
 // paused, and leaving resets to complete and releases derived state. No
 // haptics, prompts, log writes or notifications ever fire here.
 //
-// S09: committed verse details render strictly under the final grain pass,
-// and thumbnails crop the exact same recorded SkPicture so preview and saved
-// result are drawn identically.
+// S09: committed verse details render strictly under the final grain pass.
+// A thumbnail records the same committed scene culled to its crop
+// (`cropScene`: the original commands that reach it, nothing redrawn), kept
+// in its own small cache so the offer sheet never evicts the journal's
+// cloth, and built one per frame so five offers never block in one burst.
 //
 // Safety: Skia is loaded lazily. A dev client built before the dependency, a
 // failed build or a failed draw shows `fallback` (the existing BookCloth)
@@ -79,6 +81,8 @@ export function snapshotKey(s: WeaveSnapshot, chapter = 1, details?: readonly Re
 /** Forget every derived picture (a replaced database, history, or saved pick). Nothing was ever written anywhere. */
 export function clearTapestryPictures(): void {
   pictures.clear();
+  thumbnails.clear();
+  lastCloth = null;
 }
 
 function record(S: SkiaModule, scene: Scene): SkPicture {
@@ -161,6 +165,60 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly
   return drawn;
 }
 
+/** The most offer thumbnails kept in memory, apart from the journal's pictures. */
+export const MAX_THUMBNAILS = 8;
+const thumbnails = new Map<string, SkPicture | null>();
+let lastCloth: { key: string; scene: Scene | null } | null = null;
+
+/** The committed scene culled to one crop, recorded; reused for the same history, details and crop. */
+function thumbnailFor(
+  snapshot: WeaveSnapshot,
+  chapter: number,
+  details: readonly ResolvedDetail[] | undefined,
+  crop: readonly [number, number, number, number],
+): SkPicture | null {
+  const S = loadSkia();
+  if (!S) return null;
+  const key = JSON.stringify([snapshotKey(snapshot, chapter, details), crop]);
+  if (thumbnails.has(key)) {
+    const hit = thumbnails.get(key)!;
+    thumbnails.delete(key);
+    thumbnails.set(key, hit);
+    return hit;
+  }
+  // The offers share one history: weave its cloth once, then add each offer's details.
+  const clothId = clothKey(snapshot, chapter);
+  if (lastCloth?.key !== clothId) lastCloth = { key: clothId, scene: tapestryCloth(snapshot, chapter) };
+  const base = lastCloth.scene;
+  let picture: SkPicture | null = null;
+  if (base && drawsOf(base.root).length > 0) {
+    const scene = details && details.length > 0 ? applyDetailsToScene(base, details) : base;
+    picture = record(S, cropScene(scene, crop));
+  }
+  thumbnails.set(key, picture);
+  while (thumbnails.size > MAX_THUMBNAILS) thumbnails.delete(thumbnails.keys().next().value!);
+  return picture;
+}
+
+// One thumbnail build per frame: the sheet appears at once and fills in.
+const thumbnailJobs: (() => void)[] = [];
+let thumbnailTimer: ReturnType<typeof setTimeout> | null = null;
+function pumpThumbnails() {
+  thumbnailTimer = setTimeout(() => {
+    thumbnailJobs.shift()?.();
+    if (thumbnailJobs.length > 0) pumpThumbnails();
+    else thumbnailTimer = null;
+  }, 16);
+}
+function queueThumbnail(job: () => void): () => void {
+  thumbnailJobs.push(job);
+  if (!thumbnailTimer) pumpThumbnails();
+  return () => {
+    const at = thumbnailJobs.indexOf(job);
+    if (at >= 0) thumbnailJobs.splice(at, 1);
+  };
+}
+
 function safePictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): Drawn | null {
   try {
     return pictureFor(snapshot, chapter, details);
@@ -241,8 +299,8 @@ export interface TapestryThumbnailProps {
 }
 
 /**
- * S09 — picker thumbnail rendered from the exact same recorded SkPicture as
- * the full tapestry, cropped to the detail's resolved viewfinder rectangle.
+ * S09 — picker thumbnail: the full tapestry's committed scene with this
+ * offer's details, culled to the detail's resolved viewfinder rectangle.
  */
 export function TapestryThumbnail({
   snapshot,
@@ -255,8 +313,8 @@ export function TapestryThumbnail({
   fallback = null,
   style,
 }: TapestryThumbnailProps) {
-  const key = snapshotKey(snapshot, chapter, details);
-  const [state, setState] = useState<{ key: string; drawn: Drawn | null } | null>(null);
+  const key = JSON.stringify([snapshotKey(snapshot, chapter, details), crop]);
+  const [state, setState] = useState<{ key: string; picture: SkPicture | null } | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -267,17 +325,21 @@ export function TapestryThumbnail({
   }, []);
 
   useEffect(() => {
-    const id = setTimeout(() => {
-      const drawn = safePictureFor(snapshot, chapter, details);
-      if (mountedRef.current) setState({ key, drawn });
-    }, 0);
-    return () => clearTimeout(id);
+    return queueThumbnail(() => {
+      let picture: SkPicture | null = null;
+      try {
+        picture = thumbnailFor(snapshot, chapter, details, crop);
+      } catch {
+        picture = null;
+      }
+      if (mountedRef.current) setState({ key, picture });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, chapter]);
+  }, [key]);
 
   const S = loadSkia();
   const ready = state?.key === key ? state : null;
-  if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
+  if (!S || (ready && !ready.picture)) return <>{fallback}</>;
 
   const { Canvas, Group, Picture } = S;
   const [cx, cy, cw, ch] = crop;
@@ -291,11 +353,11 @@ export function TapestryThumbnail({
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
     >
-      {ready?.drawn ? (
+      {ready?.picture ? (
         <Guard fallback={fallback}>
           <Canvas style={{ width, height }} pointerEvents="none">
             <Group transform={[{ scaleX: sx }, { scaleY: sy }, { translateX: -cx }, { translateY: -cy }]}>
-              <Picture picture={ready.drawn.picture} />
+              <Picture picture={ready.picture} />
             </Group>
           </Canvas>
         </Guard>

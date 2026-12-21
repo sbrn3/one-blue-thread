@@ -21,7 +21,9 @@ import {
 } from '../src/tapestry/choices';
 import {
   applyDetailsToScene,
+  cropScene,
   detailCrop,
+  pathContours,
   resolveDetail,
 } from '../src/tapestry/details';
 import { awayFor, daysAway, project, weaveOf, type Canon } from '../src/tapestry/history';
@@ -230,6 +232,69 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     for (const e of J05_CATALOGUE) {
       expect('excerpt' in e).toBe(false);
     }
+  });
+
+  it('thumbnails draw only the committed commands that reach their crop, unchanged and in order', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+    const state = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    const offers = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds: bundledVerseIds('james', 5),
+      range: state.expectedSeal.range,
+      scene: state.preChoiceScene,
+      reservations: state.preChoiceReservations,
+    });
+    expect(offers.length).toBeGreaterThan(0);
+    const contourCount = (s: Scene) => drawsOf(s.root).reduce((n, d) => n + (pathContours(d.d)?.length ?? 1), 0);
+    const subsequence = (part: string[], whole: string[]) => {
+      let i = 0;
+      for (const w of whole) if (i < part.length && part[i] === w) i++;
+      return i === part.length;
+    };
+    for (const offer of offers) {
+      const full = applyDetailsToScene(state.preChoiceScene, [...state.priorDetails, offer.placement]);
+      const thumb = cropScene(full, offer.crop);
+      const fullDraws = drawsOf(full.root);
+      const thumbDraws = drawsOf(thumb.root);
+      // Cheap: a small fraction of the cloth's paths (5:14: 21,952 → 1,394; S09 device ANR).
+      expect(contourCount(thumb)).toBeLessThan(contourCount(full) * 0.15);
+      expect(thumbDraws.length).toBeLessThan(fullDraws.length);
+      // Faithful: the same draws in the same order, each path the original's own contours.
+      const byId = new Map(fullDraws.map((d) => [d.id, d]));
+      const order = fullDraws.map((d) => d.id);
+      expect(subsequence(thumbDraws.map((d) => d.id), order)).toBe(true);
+      for (const d of thumbDraws) {
+        const o = byId.get(d.id)!;
+        expect({ ...d, d: '' }).toEqual({ ...o, d: '' });
+        const kept = pathContours(d.d)!.map((p) => p.text);
+        expect(subsequence(kept, pathContours(o.d)!.map((p) => p.text))).toBe(true);
+      }
+      // Complete: every contour of the full scene that reaches the crop is kept.
+      const [cx, cy, cw, ch] = offer.crop;
+      const keptText = new Set(thumbDraws.flatMap((d) => (pathContours(d.d) ?? []).map((p) => `${d.id}|${p.text}`)));
+      for (const d of fullDraws) {
+        for (const p of pathContours(d.d) ?? []) {
+          const inside = p.box.x1 >= cx && p.box.x0 <= cx + cw && p.box.y1 >= cy && p.box.y0 <= cy + ch;
+          if (inside) expect(keptText.has(`${d.id}|${p.text}`)).toBe(true);
+        }
+      }
+      // The offer's own motif is in the thumbnail.
+      expect(groupsOf(thumb.root).some((g) => g.id === `detail/${offer.placement.key}`)).toBe(true);
+    }
+  });
+
+  it('splits paths into exact contours with conservative bounds', () => {
+    const d = 'M0 0L10 0L10 10ZM20 20h5v5h-5ZM40 40A5 5 0 1 0 50 40A5 5 0 1 0 40 40Z';
+    const parts = pathContours(d)!;
+    expect(parts.map((p) => p.text).join('')).toBe(d);
+    expect(parts).toHaveLength(3);
+    expect(parts[1].box).toEqual({ x0: 20, y0: 20, x1: 25, y1: 25 });
+    expect(parts[2].box.y0).toBeLessThanOrEqual(35);
+    expect(parts[2].box.y1).toBeGreaterThanOrEqual(45);
+    expect(pathContours('m0 0l1 1')).toBeNull();
+    expect(pathContours('M0 0S1 1 2 2')).toBeNull();
   });
 
   it('saves, switches, removes, suppresses duplicate taps, and never adds an extra seal or alters derived days', async () => {
