@@ -25,6 +25,7 @@ import type { DictionaryArticle as Article } from './types';
 const readerTone = byPalette((p) => ({
   ink: { color: p.ink },
   muted: { color: p.muted },
+  faint: { color: p.muted },
   rule: { borderColor: p.rule },
   input: { borderColor: p.edge, color: p.ink },
   placeholder: p.muted,
@@ -127,21 +128,24 @@ export function DictionaryArticle({ study, id, onOpenArticle }: { study: StudyPr
 /** A book's introductions from the study notes. */
 export function BookIntroductions({ study, book }: { study: StudyProvider; book: string }) {
   const resources = useMemo(() => study.bookResources(book), [book, study]);
+  // library-contrast (#91): the introduction follows the reading light too.
+  const palette = useReaderPalette();
+  const t = readerTone(palette);
   return (
     <ScrollView contentContainerStyle={styles.content}>
       {resources.length === 0 ? (
-        <Text style={styles.muted}>No introduction to {bookName(book)} in the study notes.</Text>
+        <Text style={[styles.muted, t?.muted]}>No introduction to {bookName(book)} in the study notes.</Text>
       ) : (
         resources.map((resource) => (
-          <View key={resource.id} style={styles.resource}>
-            <Text accessibilityRole="header" style={styles.subhead}>
+          <View key={resource.id} style={[styles.resource, t?.rule]}>
+            <Text accessibilityRole="header" style={[styles.subhead, t?.ink]}>
               {resource.title}
             </Text>
-            <ResourceText content={resource.content} />
+            <ResourceText content={resource.content} palette={palette ?? undefined} />
           </View>
         ))
       )}
-      <Text style={styles.attribution}>{study.attribution()}</Text>
+      <Text style={[styles.attribution, t?.faint]}>{study.attribution()}</Text>
     </ScrollView>
   );
 }
