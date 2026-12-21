@@ -1,0 +1,523 @@
+import { describe, expect, it } from 'vitest';
+import { buildDump, restoreDump } from '../src/backup/dump';
+import type { SqlDb } from '../src/log/db';
+import { Log, deriveDayRow, meta } from '../src/log/log';
+import { migrate } from '../src/log/schema';
+import {
+  loadSealPickState,
+  readWeaveEvents,
+  readWeaveStream,
+  resolvePickStream,
+  savePick,
+  type WeaveStreamEvent,
+} from '../src/log/tapestry';
+import { useSession } from '../src/state/session';
+import {
+  J05_CATALOGUE,
+  catalogueEntry,
+  eligibleChoices,
+  eligibleVerseIds,
+  remainingPanelSubjects,
+} from '../src/tapestry/choices';
+import {
+  applyDetailsToScene,
+  detailCrop,
+  resolveDetail,
+} from '../src/tapestry/details';
+import { awayFor, daysAway, project, weaveOf, type Canon } from '../src/tapestry/history';
+import { jamesCloth } from '../src/tapestry/james';
+import { drawsOf, groupsOf, type Scene } from '../src/tapestry/scene';
+import { bundledChapterCount, bundledVerseIds, BundledProvider } from '../src/text';
+import type { BundledBible } from '../src/text/provider';
+import { openTestDb } from './util/testDb';
+
+// tapestry-art S09 — Choose a verse after sealing.
+// End-to-end tests over migrated SQLite, Log, actual session.seal,
+// choices/eligibility, details/placement, synchronous savePick transactions,
+// stream replay, and buildDump/restoreDump v1/v2.
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const WEB: BundledBible = require('../assets/bible/web.json');
+const CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledChapterCount };
+
+function utc(day: string, hour = 9, minute = 0): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return Date.UTC(y, m - 1, d, hour, minute, 0);
+}
+
+function seedJames1to4(db: SqlDb, log: Log, setNow: (ms: number) => void) {
+  const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
+  days.forEach((day, i) => {
+    const ch = i + 1;
+    const ids = bundledVerseIds('james', ch);
+    setNow(utc(day, 8, 0));
+    log.write({
+      type: 'seal',
+      book: 'james',
+      chapter: ch,
+      sitting: 0,
+      before_nudge: 1,
+      verses_count: ids.length,
+      verse_first: ids[0],
+      verse_last: ids[ids.length - 1],
+    });
+    deriveDayRow(db, log, day);
+  });
+}
+
+function makeFixture(opts: { withJames1to4?: boolean; day?: string; hour?: number } = {}) {
+  const db = openTestDb();
+  migrate(db);
+  let nowMs = utc(opts.day ?? '2026-12-05', opts.hour ?? 9, 15);
+  const setNow = (ms: number) => { nowMs = ms; };
+  const log = new Log({ db, buildSha: 'test-sha', now: () => nowMs });
+  const text = new BundledProvider(WEB);
+
+  meta.set(db, 'current_book', 'james');
+  meta.set(db, 'current_chapter', '5');
+  meta.set(db, 'current_sitting', '0');
+  meta.set(db, 'next_book', '1peter');
+  meta.set(db, 'book_started_local_date', '2026-12-01');
+  if (opts.withJames1to4 !== false) {
+    seedJames1to4(db, log, setNow);
+    setNow(utc(opts.day ?? '2026-12-05', opts.hour ?? 9, 15));
+  }
+  return { db, log, text, setNow, getNow: () => nowMs };
+}
+
+async function sealJames5ViaSession(f: ReturnType<typeof makeFixture>, day = '2026-12-05') {
+  await useSession.getState().load(f.db, f.log, f.text, day);
+  const s = useSession.getState();
+  expect(s.status).toBe('ready');
+  expect(s.book).toBe('james');
+  expect(s.chapter).toBe(5);
+  const res = await useSession.getState().seal(f.db, f.log, f.text, day, { readingId: s.readingId });
+  expect(res.ok).toBe(true);
+  expect(res.ok && res.finishedBook).toBe('james');
+  return useSession.getState();
+}
+
+function sceneForJames(seals: ReturnType<typeof readWeaveEvents>): Scene {
+  if (seals.length === 0) return jamesCloth({ book: 'james', chapterTotal: 5, chapters: [] });
+  const h = project(seals, CANON);
+  const b = h.books.get('james')!;
+  return jamesCloth(weaveOf(b, CANON, awayFor(b, h, daysAway(seals))));
+}
+
+function sealCount(db: SqlDb): number {
+  return db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE type = 'seal'`)?.n ?? 0;
+}
+
+function pickCount(db: SqlDb): number {
+  return db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE type = 'tapestry_pick'`)?.n ?? 0;
+}
+
+describe('tapestry-art S09 — choices, details, savePick, replay & backup', () => {
+  it('offers all five James 5 motifs on a full James 1–5 cloth with exact WEB excerpts and source labels', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+
+    const state = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    expect(state).not.toBeNull();
+    expect(state.expectedSeal.book).toBe('james');
+    expect(state.expectedSeal.chapter).toBe(5);
+    expect(state.expectedSeal.range).toEqual({ first: 1, last: 20 });
+
+    const sittingIds = bundledVerseIds('james', 5);
+    const webChoices = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds,
+      range: state.expectedSeal.range,
+      scene: state.preChoiceScene,
+      reservations: state.preChoiceReservations,
+      coveredInPanel: state.coveredInPanel,
+      activeTranslation: 'web',
+    });
+    expect(webChoices.map((c) => c.verse)).toEqual([2, 7, 9, 14, 18]);
+    for (const c of webChoices) {
+      expect(c.sourceLabel).toBe('WEB');
+      expect(c.showSourceLabel).toBe(false);
+      expect(c.excerpt.length).toBeGreaterThan(10);
+      expect(c.placement.nodes.length).toBeGreaterThan(0);
+      expect(c.crop).toEqual(c.placement.crop);
+      expect(c.accessibilityLabel.length).toBeGreaterThan(0);
+    }
+
+    // Active translation differs → retains WEB source label on every quote/preview.
+    const nivChoices = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds,
+      range: state.expectedSeal.range,
+      scene: state.preChoiceScene,
+      reservations: state.preChoiceReservations,
+      coveredInPanel: state.coveredInPanel,
+      activeTranslation: 'niv',
+    });
+    expect(nivChoices.every((c) => c.showSourceLabel && c.sourceLabel === 'WEB')).toBe(true);
+
+    // Omitted verses and unknown/missing ranges offer nothing or skip the omission.
+    expect(
+      eligibleChoices({
+        book: 'james',
+        chapter: 5,
+        sittingIds,
+        range: null,
+        scene: state.preChoiceScene,
+      }),
+    ).toEqual([]);
+    const omitted = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds,
+      range: state.expectedSeal.range,
+      scene: state.preChoiceScene,
+      canonicalVerseIds: sittingIds.filter((v) => v !== 14),
+    });
+    expect(omitted.map((c) => c.verse)).not.toContain(14);
+    expect(
+      eligibleChoices({
+        book: 'james',
+        chapter: 5,
+        sittingIds,
+        range: state.expectedSeal.range,
+        scene: state.preChoiceScene,
+        quoteVerse: (_b, _c, v) => (v === 14 ? null : 'ok'),
+      }).map((c) => c.verse),
+    ).not.toContain(14);
+
+    // On James 5 alone (no bands 1–4), door/flask/wheat are unplaceable and omitted.
+    const solo = makeFixture({ withJames1to4: false });
+    await sealJames5ViaSession(solo, '2026-12-05');
+    const soloState = loadSealPickState(solo.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    const soloChoices = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds,
+      range: soloState.expectedSeal.range,
+      scene: soloState.preChoiceScene,
+    });
+    expect(soloChoices.map((c) => c.verse)).not.toContain(9); // doorway in band 2–3
+    expect(soloChoices.map((c) => c.verse)).not.toContain(14); // flask in band 1–2
+    expect(soloChoices.map((c) => c.verse)).not.toContain(7); // wheat in band 1
+  });
+
+  it('inserts committed motif commands strictly under seams/border/count/grain using the exact same preview crop', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+    const state = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    const entry14 = catalogueEntry('james', 5, 14)!;
+    const resolved = resolveDetail(entry14, state.preChoiceScene)!;
+    expect(resolved).not.toBeNull();
+    expect(resolved.crop).toEqual(detailCrop(541, 328, 133));
+    expect(resolved.protectedFeatures).toContain('woven-body');
+    expect(resolved.contact.length).toBeGreaterThan(0);
+
+    const applied = applyDetailsToScene(state.preChoiceScene, [resolved]);
+    const ids = applied.root.items.map((n) => n.id);
+    const detailsIdx = ids.indexOf('details');
+    const seamsIdx = ids.indexOf('seams');
+    const grainIdx = ids.indexOf('grain');
+    expect(detailsIdx).toBeGreaterThan(-1);
+    expect(detailsIdx).toBeLessThan(seamsIdx);
+    expect(detailsIdx).toBeLessThan(grainIdx);
+
+    const detailGroup = groupsOf(applied.root).find((g) => g.id === 'detail/j05-v14')!;
+    expect(drawsOf(detailGroup).length).toBeGreaterThan(10);
+    // J05 catalogue never stores Scripture quotations.
+    for (const e of J05_CATALOGUE) {
+      expect('excerpt' in e).toBe(false);
+    }
+  });
+
+  it('saves, switches, removes, suppresses duplicate taps, and never adds an extra seal or alters derived days', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+    const sealsBefore = sealCount(f.db);
+    const daysBefore = f.log.daysBetween('2026-12-01', '2026-12-05');
+
+    // Note: session.seal writes book_finish and book_start AFTER the seal.
+    // Picks must still attach to the latest seal across book_finish!
+    const eventsAfterSeal = f.log.eventsOn('2026-12-05');
+    expect(eventsAfterSeal.some((e) => e.type === 'book_finish')).toBe(true);
+
+    const s1 = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    const sittingIds = bundledVerseIds('james', 5);
+    const list1 = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds,
+      range: s1.expectedSeal.range,
+      scene: s1.preChoiceScene,
+      reservations: s1.preChoiceReservations,
+    });
+    const c14 = list1.find((c) => c.verse === 14)!;
+    const c18 = list1.find((c) => c.verse === 18)!;
+    const eligibleIds = list1.map((c) => c.verse);
+
+    // Choose 5:14.
+    const r1 = savePick(f.db, f.log, s1.expectedSeal, s1.latestPickId, eligibleIds, 14, c14.previewKey, {
+      canon: CANON,
+      sittingIds,
+    });
+    expect(r1.ok && r1.status).toBe('saved');
+    expect(pickCount(f.db)).toBe(1);
+
+    // Verify stored row: only type/book/chapter/sitting/verse_first populated; verse_last is null.
+    const row1 = f.db.get<WeaveStreamEvent>(`SELECT * FROM events WHERE type = 'tapestry_pick' ORDER BY id DESC LIMIT 1`)!;
+    expect(row1.verse_first).toBe(14);
+    expect(row1.verse_last).toBeNull();
+    expect(row1.book).toBe('james');
+    expect(row1.chapter).toBe(5);
+    expect(row1.sitting).toBe(0);
+    expect(row1.local_date).toBe('2026-12-05');
+
+    // Duplicate tap on 5:14 is a no-op (no new row written).
+    const s2 = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    expect(s2.currentPick?.verse).toBe(14);
+    const rDup = savePick(f.db, f.log, s2.expectedSeal, s2.latestPickId, eligibleIds, 14, c14.previewKey, {
+      canon: CANON,
+      sittingIds,
+    });
+    expect(rDup).toMatchObject({ ok: true, status: 'noop', verse: 14 });
+    expect(pickCount(f.db)).toBe(1);
+
+    // Switch to 5:18 (reopening keeps full choice list independent of 5:14).
+    const r2 = savePick(f.db, f.log, s2.expectedSeal, s2.latestPickId, eligibleIds, 18, c18.previewKey, {
+      canon: CANON,
+      sittingIds,
+    });
+    expect(r2.ok && r2.status).toBe('saved');
+    expect(pickCount(f.db)).toBe(2);
+
+    const s3 = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    expect(s3.currentPick?.verse).toBe(18);
+    expect(s3.committedDetails.map((d) => d.verse)).toEqual([18]);
+
+    // Removal works even when zero replacements/eligibleIds are provided.
+    const rRem = savePick(f.db, f.log, s3.expectedSeal, s3.latestPickId, [], null, null, {
+      canon: CANON,
+      sittingIds: [],
+    });
+    expect(rRem.ok && rRem.status).toBe('removed');
+    expect(pickCount(f.db)).toBe(3);
+
+    const s4 = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    expect(s4.currentPick).toBeNull();
+    expect(s4.committedDetails).toEqual([]);
+    expect(s4.latestPickId).not.toBeNull(); // clear event counts as latest pick id!
+
+    // Duplicate removal is also a no-op.
+    const rRemDup = savePick(f.db, f.log, s4.expectedSeal, s4.latestPickId, [], null, null, {
+      canon: CANON,
+      sittingIds: [],
+    });
+    expect(rRemDup).toMatchObject({ ok: true, status: 'noop', verse: null });
+    expect(pickCount(f.db)).toBe(3);
+
+    // Stale pick id (from before removal) is refused.
+    const rStalePick = savePick(f.db, f.log, s3.expectedSeal, s3.latestPickId, eligibleIds, 14, c14.previewKey, {
+      canon: CANON,
+      sittingIds,
+    });
+    expect(rStalePick).toMatchObject({ ok: false, reason: 'stale-pick' });
+
+    // No extra seal and derived days rows are untouched.
+    expect(sealCount(f.db)).toBe(sealsBefore);
+    expect(f.log.daysBetween('2026-12-01', '2026-12-05')).toEqual(daysBefore);
+  });
+
+  it('rejects stale preview keys, stale seal id, stale generation, writer 4 AM rollover, and interrupted writes', async () => {
+    const f = makeFixture({ withJames1to4: true, day: '2026-12-05', hour: 9 });
+    await sealJames5ViaSession(f, '2026-12-05');
+    const s = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    const sittingIds = bundledVerseIds('james', 5);
+    const list = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds,
+      range: s.expectedSeal.range,
+      scene: s.preChoiceScene,
+    });
+    const c14 = list.find((c) => c.verse === 14)!;
+    const eligibleIds = list.map((c) => c.verse);
+
+    // Stale preview key (tampered pose/support/crop).
+    for (const badKey of [
+      null,
+      c14.previewKey.replace('pose:resting', 'pose:other'),
+      c14.previewKey.replace('sup:field/2', 'sup:field/0'),
+      c14.previewKey.replace('c:', 'c:99'),
+    ]) {
+      const res = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, eligibleIds, 14, badKey, {
+        canon: CANON,
+        sittingIds,
+      });
+      expect(res).toMatchObject({ ok: false, reason: 'stale-preview' });
+    }
+    expect(pickCount(f.db)).toBe(0);
+
+    // Stale seal id / range.
+    expect(
+      savePick(f.db, f.log, { ...s.expectedSeal, id: s.expectedSeal.id - 1 }, null, eligibleIds, 14, c14.previewKey, {
+        canon: CANON,
+        sittingIds,
+      }),
+    ).toMatchObject({ ok: false, reason: 'stale-seal' });
+    expect(
+      savePick(f.db, f.log, { ...s.expectedSeal, range: { first: 1, last: 10 } }, null, eligibleIds, 14, c14.previewKey, {
+        canon: CANON,
+        sittingIds,
+      }),
+    ).toMatchObject({ ok: false, reason: 'stale-seal' });
+
+    // Stale generation.
+    expect(
+      savePick(f.db, f.log, { ...s.expectedSeal, generation: 'gen-1' }, null, eligibleIds, 14, c14.previewKey, {
+        canon: CANON,
+        sittingIds,
+        liveGeneration: () => 'gen-2',
+      }),
+    ).toMatchObject({ ok: false, reason: 'stale-generation' });
+
+    // Writer day rollover across 4 AM: rolls back ONLY this pick; seal stays untouched.
+    f.setNow(utc('2026-12-06', 4, 5)); // local_date flips to 2026-12-06
+    const rRoll = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, eligibleIds, 14, c14.previewKey, {
+      canon: CANON,
+      sittingIds,
+    });
+    expect(rRoll).toMatchObject({ ok: false, reason: 'day-changed' });
+    expect(pickCount(f.db)).toBe(0);
+    expect(sealCount(f.db)).toBe(5);
+
+    // Clock rollback to previous day is also rejected and rolled back.
+    f.setNow(utc('2026-12-04', 12, 0));
+    const rBack = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, eligibleIds, 14, c14.previewKey, {
+      canon: CANON,
+      sittingIds,
+    });
+    expect(rBack).toMatchObject({ ok: false, reason: 'day-changed' });
+    expect(pickCount(f.db)).toBe(0);
+
+    // Interrupted write (DB throws during write) rolls back cleanly; retry succeeds idempotently.
+    f.setNow(utc('2026-12-05', 10, 0));
+    let failNext = true;
+    const flakyDb: SqlDb = {
+      run: (sql, params) => {
+        if (failNext && sql.includes('INSERT INTO events')) {
+          failNext = false;
+          throw new Error('disk full');
+        }
+        f.db.run(sql, params);
+      },
+      all: (sql, params) => f.db.all(sql, params),
+      get: (sql, params) => f.db.get(sql, params),
+      tx: (fn) => f.db.tx(fn),
+    };
+    const flakyLog = new Log({ db: flakyDb, buildSha: 'test-sha', now: f.getNow });
+    const rFail = savePick(flakyDb, flakyLog, s.expectedSeal, s.latestPickId, eligibleIds, 14, c14.previewKey, {
+      canon: CANON,
+      sittingIds,
+    });
+    expect(rFail).toMatchObject({ ok: false, reason: 'failed' });
+    expect(pickCount(f.db)).toBe(0);
+    expect(sealCount(f.db)).toBe(5);
+
+    const rRetry = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, eligibleIds, 14, c14.previewKey, {
+      canon: CANON,
+      sittingIds,
+    });
+    expect(rRetry.ok && rRetry.status).toBe('saved');
+    expect(pickCount(f.db)).toBe(1);
+  });
+
+  it('replays stream with orphans, invalid seals resetting parent, book_finish, malformed picks, and last-valid-wins', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+    const seals = readWeaveEvents(f.db);
+    const j5Seal = seals[seals.length - 1];
+
+    const synth: WeaveStreamEvent[] = [
+      // Orphan pick before any seal → ignored.
+      { id: 0, ts: 1, tz_offset: 0, local_date: '2026-12-01', type: 'tapestry_pick', book: 'james', chapter: 5, sitting: 0, verse_first: 14, verse_last: null },
+      ...seals.map((s) => ({ ...s, type: 'seal' as const })),
+      // Unrelated event (book_finish) and unknown type do NOT reset the parent!
+      { id: j5Seal.id + 1, ts: j5Seal.ts, tz_offset: 0, local_date: j5Seal.local_date, type: 'book_finish', book: 'james', chapter: 5, sitting: null, verse_first: null, verse_last: null },
+      { id: j5Seal.id + 2, ts: j5Seal.ts, tz_offset: 0, local_date: j5Seal.local_date, type: 'future_unknown_event', book: 'james', chapter: 5, sitting: null, verse_first: null, verse_last: null },
+      // Valid pick 5:14.
+      { id: j5Seal.id + 3, ts: j5Seal.ts + 1000, tz_offset: 0, local_date: j5Seal.local_date, type: 'tapestry_pick', book: 'james', chapter: 5, sitting: 0, verse_first: 14, verse_last: null },
+      // Malformed picks (wrong day, non-null verse_last, out of range, unknown verse) → ignored, 5:14 stays!
+      { id: j5Seal.id + 4, ts: j5Seal.ts + 2000, tz_offset: 0, local_date: '2026-12-06', type: 'tapestry_pick', book: 'james', chapter: 5, sitting: 0, verse_first: 18, verse_last: null },
+      { id: j5Seal.id + 5, ts: j5Seal.ts + 3000, tz_offset: 0, local_date: j5Seal.local_date, type: 'tapestry_pick', book: 'james', chapter: 5, sitting: 0, verse_first: 18, verse_last: 18 },
+      { id: j5Seal.id + 6, ts: j5Seal.ts + 4000, tz_offset: 0, local_date: j5Seal.local_date, type: 'tapestry_pick', book: 'james', chapter: 5, sitting: 0, verse_first: 99, verse_last: null },
+      // Invalid seal resets parent so later pick CANNOT leak back to j5Seal!
+      { id: j5Seal.id + 7, ts: j5Seal.ts + 5000, tz_offset: 0, local_date: 'bad-date', type: 'seal', book: 'nonexistent', chapter: 99, sitting: 0, verse_first: null, verse_last: null },
+      { id: j5Seal.id + 8, ts: j5Seal.ts + 6000, tz_offset: 0, local_date: j5Seal.local_date, type: 'tapestry_pick', book: 'james', chapter: 5, sitting: 0, verse_first: 18, verse_last: null },
+    ];
+
+    const replayed = resolvePickStream(synth, CANON);
+    expect(replayed.picksBySeal.get(j5Seal.id)?.verse).toBe(14);
+    expect(replayed.ignoredPicks).toBe(5);
+    expect(replayed.latestPickIdBySeal.get(j5Seal.id)).toBe(j5Seal.id + 6);
+  });
+
+  it('round-trips tapestry_pick through buildDump and restoreDump for both format v1 and v2', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+    const s = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    const sittingIds = bundledVerseIds('james', 5);
+    const list = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds,
+      range: s.expectedSeal.range,
+      scene: s.preChoiceScene,
+    });
+    const c14 = list.find((c) => c.verse === 14)!;
+    const saved = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, list.map((c) => c.verse), 14, c14.previewKey, {
+      canon: CANON,
+      sittingIds,
+    });
+    expect(saved.ok).toBe(true);
+
+    const beforeStream = readWeaveStream(f.db);
+    const beforeState = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+
+    for (const format of [1, 2] as const) {
+      const dump = buildDump(f.db, f.getNow, { format });
+      const fresh = openTestDb();
+      migrate(fresh);
+      restoreDump(fresh, dump, { now: f.getNow });
+
+      expect(readWeaveStream(fresh)).toEqual(beforeStream);
+      const afterState = loadSealPickState(fresh, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+      expect(afterState.currentPick?.verse).toBe(14);
+      expect(afterState.currentPick?.resolved.previewKey).toBe(beforeState.currentPick?.resolved.previewKey);
+      expect(afterState.committedDetails).toHaveLength(1);
+    }
+
+    // Old backup without any tapestry_pick restores cleanly with zero choices.
+    const oldDb = openTestDb();
+    migrate(oldDb);
+    const oldLog = new Log({ db: oldDb, buildSha: 'old', now: f.getNow });
+    oldLog.write({ type: 'seal', book: 'james', chapter: 5, sitting: 0, before_nudge: 1, verses_count: 20, verse_first: 1, verse_last: 20 });
+    deriveDayRow(oldDb, oldLog, '2026-12-05');
+    const oldDump = buildDump(oldDb, f.getNow, { format: 1 });
+    const restoredOld = openTestDb();
+    migrate(restoredOld);
+    restoreDump(restoredOld, oldDump, { now: f.getNow });
+    expect(pickCount(restoredOld)).toBe(0);
+    expect(loadSealPickState(restoredOld, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })?.currentPick).toBeNull();
+  });
+
+  it('builds hidden remaining panel subjects without exposing forecast items in picker choices', () => {
+    const remaining = remainingPanelSubjects('james', 5, [1, 2, 3, 4, 5], new Map());
+    expect(remaining.map((r) => r.id)).toEqual(['5:wheat', '5:door', '5:flask', '5:rain']);
+
+    const ids = eligibleVerseIds('james', 5, [1, 2, 3, 4, 5], { first: 1, last: 5 });
+    expect(ids).toEqual([2]);
+    // Smoke check scene helper compiles with scene.ts
+    expect(sceneForJames([]).width).toBe(760);
+  });
+});

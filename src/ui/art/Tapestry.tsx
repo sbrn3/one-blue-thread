@@ -1,6 +1,7 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { applyDetailsToScene, type ResolvedDetail } from '../../tapestry/details';
 import { gapFacts } from '../../tapestry/history';
 import { inspectTargets } from '../../tapestry/linen';
 import {
@@ -18,7 +19,7 @@ import { tapestryCloth } from '../../tapestry/valley';
 import { IconButton } from '../controls';
 import { easing, useMotion } from '../motion';
 
-// tapestry-art S02–S08 — the woven hanging, drawn with React Native Skia: the
+// tapestry-art S02–S09 — the woven hanging, drawn with React Native Skia: the
 // scene's commands (src/tapestry/scene.ts) recorded once into a Skia picture
 // in logical 760 × 504 units, then replayed at the column's width. No JS runs
 // per thread per frame: strokes arrive already pooled by paint, the picture
@@ -30,6 +31,10 @@ import { easing, useMotion } from '../motion';
 // Pause freezes the shared value and timer, resume continues from where it
 // paused, and leaving resets to complete and releases derived state. No
 // haptics, prompts, log writes or notifications ever fire here.
+//
+// S09: committed verse details render strictly under the final grain pass,
+// and thumbnails crop the exact same recorded SkPicture so preview and saved
+// result are drawn identically.
 //
 // Safety: Skia is loaded lazily. A dev client built before the dependency, a
 // failed build or a failed draw shows `fallback` (the existing BookCloth)
@@ -60,18 +65,18 @@ interface Drawn {
 const pictures = new Map<string, Drawn>();
 
 /**
- * A history's identity on one panel: the same coverage and light always map
- * to the same picture (S06: `clothKey` — scene version, surface, book, panel,
- * every chapter's coverage and the light of each thread). A long book hangs
+ * A history's identity on one panel: the same coverage, light and committed
+ * verse details always map to the same picture (S06/S09). A long book hangs
  * in panels of twenty chapters (S05), so the panel holding `chapter` is part
- * of the key. Each picture holds at most five light layers (dawn, day, dusk,
- * night, unknown), each the plate once under its own interval mask.
+ * of the key.
  */
-export function snapshotKey(s: WeaveSnapshot, chapter = 1): string {
-  return clothKey(s, chapter);
+export function snapshotKey(s: WeaveSnapshot, chapter = 1, details?: readonly ResolvedDetail[]): string {
+  const base = clothKey(s, chapter);
+  if (!details || details.length === 0) return base;
+  return JSON.stringify([base, details.map((d) => d.previewKey)]);
 }
 
-/** Forget every derived picture (a replaced database or history). Nothing was ever written anywhere. */
+/** Forget every derived picture (a replaced database, history, or saved pick). Nothing was ever written anywhere. */
 export function clearTapestryPictures(): void {
   pictures.clear();
 }
@@ -101,7 +106,7 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
             canvas.clipPath(clip, ClipOp.Intersect, true);
           }
           if (node.exclude) {
-            // S07/S08: protected shapes, nearer foliage and linen patches stay whole.
+            // S07/S08/S09: protected shapes, nearer foliage and linen patches stay whole.
             const cut = Skia.Path.MakeFromSVGString(node.exclude);
             if (!cut) throw new Error(`exclude ${node.id}`);
             canvas.clipPath(cut, ClipOp.Difference, true);
@@ -136,28 +141,29 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
   );
 }
 
-/** Build (or reuse) the picture for a history; null when Skia is unavailable or the build fails. */
-function pictureFor(snapshot: WeaveSnapshot, chapter: number): Drawn | null {
+/** Build (or reuse) the picture for a history (with optional committed details); null when Skia is unavailable or the build fails. */
+function pictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): Drawn | null {
   const S = loadSkia();
   if (!S) return null;
-  const key = snapshotKey(snapshot, chapter);
+  const key = snapshotKey(snapshot, chapter, details);
   const hit = pictures.get(key);
   if (hit) {
     pictures.delete(key);
     pictures.set(key, hit);
     return hit;
   }
-  const scene = tapestryCloth(snapshot, chapter);
-  if (!scene || drawsOf(scene.root).length === 0) return null;
+  const base = tapestryCloth(snapshot, chapter);
+  if (!base || drawsOf(base.root).length === 0) return null;
+  const scene = details && details.length > 0 ? applyDetailsToScene(base, details) : base;
   const drawn = { picture: record(S, scene), repairs: scene.repairs ?? [] };
   pictures.set(key, drawn);
   while (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
   return drawn;
 }
 
-function safePictureFor(snapshot: WeaveSnapshot, chapter: number): Drawn | null {
+function safePictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): Drawn | null {
   try {
-    return pictureFor(snapshot, chapter);
+    return pictureFor(snapshot, chapter, details);
   } catch {
     return null;
   }
@@ -188,6 +194,8 @@ export interface TapestryProps {
   snapshot: WeaveSnapshot;
   /** The sealed chapter: a long book shows the panel of twenty that holds it. Default 1. */
   chapter?: number;
+  /** S09: committed verse details drawn strictly under the final grain pass. */
+  details?: readonly ResolvedDetail[];
   /** Drawn width in points; measured from the column when omitted. */
   width?: number;
   /** Shown if Skia can't draw: the existing cloth. */
@@ -219,6 +227,83 @@ export interface TapestryProps {
   onReplayCancel?: (mode: 'seal' | 'replay') => void;
 }
 
+export interface TapestryThumbnailProps {
+  snapshot: WeaveSnapshot;
+  chapter?: number;
+  details?: readonly ResolvedDetail[];
+  /** Logical 760 × 504 crop [left, top, width, height] from ResolvedDetail.crop. */
+  crop: readonly [number, number, number, number];
+  width?: number;
+  height?: number;
+  accessibilityLabel: string;
+  fallback?: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}
+
+/**
+ * S09 — picker thumbnail rendered from the exact same recorded SkPicture as
+ * the full tapestry, cropped to the detail's resolved viewfinder rectangle.
+ */
+export function TapestryThumbnail({
+  snapshot,
+  chapter = 1,
+  details,
+  crop,
+  width = 108,
+  height = 78,
+  accessibilityLabel,
+  fallback = null,
+  style,
+}: TapestryThumbnailProps) {
+  const key = snapshotKey(snapshot, chapter, details);
+  const [state, setState] = useState<{ key: string; drawn: Drawn | null } | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const drawn = safePictureFor(snapshot, chapter, details);
+      if (mountedRef.current) setState({ key, drawn });
+    }, 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, chapter]);
+
+  const S = loadSkia();
+  const ready = state?.key === key ? state : null;
+  if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
+
+  const { Canvas, Group, Picture } = S;
+  const [cx, cy, cw, ch] = crop;
+  const sx = cw > 0 ? width / cw : 1;
+  const sy = ch > 0 ? height / ch : 1;
+
+  return (
+    <View
+      style={[{ width, height, overflow: 'hidden', borderRadius: 4 }, style]}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={accessibilityLabel}
+    >
+      {ready?.drawn ? (
+        <Guard fallback={fallback}>
+          <Canvas style={{ width, height }} pointerEvents="none">
+            <Group transform={[{ scaleX: sx }, { scaleY: sy }, { translateX: -cx }, { translateY: -cy }]}>
+              <Picture picture={ready.drawn.picture} />
+            </Group>
+          </Canvas>
+        </Guard>
+      ) : null}
+    </View>
+  );
+}
+
 interface ActiveStep {
   prevDrawn: Drawn | null;
   nextDrawn: Drawn;
@@ -233,6 +318,7 @@ interface ActiveStep {
 export function Tapestry({
   snapshot,
   chapter = 1,
+  details,
   width,
   fallback,
   accessibilityLabel,
@@ -252,7 +338,7 @@ export function Tapestry({
   const [state, setState] = useState<{ key: string; drawn: Drawn | null } | null>(null);
   const [active, setActive] = useState<ActiveStep | null>(null);
 
-  const key = snapshotKey(snapshot, chapter);
+  const key = snapshotKey(snapshot, chapter, details);
   const needsTimeline = replayHistory !== null || replayStatus !== 'stopped' || replayRunId > 0;
   const timeline = useMemo(
     () => (needsTimeline ? (replayHistory ?? replayFromSnapshot(snapshot, chapter)) : null),
@@ -296,7 +382,7 @@ export function Tapestry({
   // Build the final complete picture after the first frame so the reserved box paints first.
   useEffect(() => {
     const id = setTimeout(() => {
-      const drawn = safePictureFor(snapshot, chapter);
+      const drawn = safePictureFor(snapshot, chapter, details);
       if (mountedRef.current) setState({ key, drawn });
     }, 0);
     return () => clearTimeout(id);

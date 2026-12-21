@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
+import type { ExpectedSeal, SavePickResult, SealPickState } from '../log/tapestry';
 import type { Passage } from '../log/types';
+import { eligibleChoices } from '../tapestry/choices';
 import { gapFacts, sealedClock, type JournalSnapshot, type JournalSummary } from '../tapestry/history';
 import {
   replayProgressText,
@@ -10,10 +12,10 @@ import {
   type ReplayStatus,
 } from '../tapestry/replay';
 import { planAdmission, type AdmissionPlan } from '../memory/queue';
-import { bookName, chapterBookName } from '../text/canon';
+import { bookName, chapterBookName, verseReference } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
-import { Tapestry } from '../ui/art/Tapestry';
+import { Tapestry, TapestryThumbnail } from '../ui/art/Tapestry';
 import { hasCloth, panelProgress } from '../tapestry/valley';
 import { PANEL_CHAPTERS, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { BookPicker } from '../ui/BookPicker';
@@ -22,6 +24,8 @@ import { ActionButton, RuledRow } from '../ui/controls';
 import { useMotion } from '../ui/motion';
 import { Ornament } from '../ui/Ornament';
 import { OverviewLink } from '../ui/OverviewLink';
+import { Page, PageHeader } from '../ui/Page';
+import { Sheet } from '../ui/Sheet';
 import { tokens } from '../ui/tokens';
 
 interface DismissalZoneProps {
@@ -79,6 +83,26 @@ interface DismissalZoneProps {
   onReplayComplete?: (mode: 'seal' | 'replay') => void;
   /** tapestry-art S08 — called when a fresh-seal reveal or replay is stopped or cancelled. */
   onReplayCancel?: (mode: 'seal' | 'replay') => void;
+  /** tapestry-art S09 — actual verse ids in the sealed sitting (for choice eligibility). */
+  sittingIds?: readonly number[];
+  /** tapestry-art S09 — committed pick state and pre-choice scene for this seal. */
+  pickState?: SealPickState | null;
+  /** tapestry-art S09 — live db/day/reading/active generation; changes close stale prompts. */
+  pickGeneration?: string;
+  /** tapestry-art S09 — one-shot offer armed only after a committed fresh seal. */
+  pickOfferArmed?: boolean;
+  /** tapestry-art S09 — called when the one-shot offer is consumed or suppressed. */
+  onPickOfferConsumed?: () => void;
+  /** tapestry-art S09 — synchronous save/remove handler backed by savePick(). */
+  onSavePick?: (
+    expectedSeal: ExpectedSeal,
+    expectedPickId: number | null,
+    eligibleIds: readonly number[],
+    verse: number | null,
+    previewKey: string | null,
+  ) => SavePickResult;
+  /** tapestry-art S09 — active translation id so WEB source stays visible when it differs. */
+  activeTranslation?: string | null;
   /** What else the seal opened (the monthly questions, the year review): offers beside completion, never before it. */
   children?: ReactNode;
 }
@@ -198,6 +222,13 @@ export function DismissalZone({
   replayHistory = null,
   onReplayComplete,
   onReplayCancel,
+  sittingIds = [],
+  pickState = null,
+  pickGeneration = '',
+  pickOfferArmed = false,
+  onPickOfferConsumed,
+  onSavePick,
+  activeTranslation = null,
   children,
 }: DismissalZoneProps) {
   const { palette, artwork } = useAppearance(); // the reading light (S11b)
@@ -344,6 +375,104 @@ export function DismissalZone({
   // S06: the sealed time, only for the day's own seal of this passage.
   const clock = journal?.status === 'ready' && journal.summary.book === book ? sealedClock(journal.summary.sealedAt) : null;
 
+  // S09: verse choice sheet — filtered through eligibility and placement.ts
+  // against the pre-choice scene (without this seal's current choice).
+  const choices = useMemo(() => {
+    if (!pickState || !onSavePick || sittingIds.length === 0) return [];
+    return eligibleChoices({
+      book,
+      chapter,
+      sittingIds,
+      range: pickState.expectedSeal.range,
+      scene: pickState.preChoiceScene,
+      reservations: pickState.preChoiceReservations,
+      coveredInPanel: pickState.coveredInPanel,
+      activeTranslation,
+    });
+  }, [pickState, onSavePick, sittingIds, book, chapter, activeTranslation]);
+
+  const currentPick = pickState?.currentPick ?? null;
+  const committedDetails = pickState?.committedDetails;
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickError, setPickError] = useState<string | null>(null);
+  const [retryTarget, setRetryTarget] = useState<{ verse: number | null; previewKey: string | null } | null>(null);
+  const pickerHeaderRef = useRef<View | null>(null);
+  const pickerOpenerRef = useRef<View | null>(null);
+
+  // Generation change (tab blur, restore, day switch, reading change) closes any open sheet.
+  const lastPickGenRef = useRef(pickGeneration);
+  useEffect(() => {
+    if (lastPickGenRef.current === pickGeneration) return;
+    lastPickGenRef.current = pickGeneration;
+    setPickerOpen(false);
+    setPickError(null);
+    setRetryTarget(null);
+  }, [pickGeneration]);
+
+  // Auto-open the one-shot picker after reveal completes (or immediately when reduced).
+  // Suppresses automatic prompts when artwork is off or when no verses are eligible.
+  useEffect(() => {
+    if (!pickOfferArmed) return;
+    if (!artwork || choices.length === 0) {
+      if (!artwork || pickState !== null) onPickOfferConsumed?.();
+      return;
+    }
+    const readyToShow = !hasTapestry || reduced || replayStatus === 'complete';
+    if (!readyToShow) return;
+    setPickError(null);
+    setRetryTarget(null);
+    setPickerOpen(true);
+    onPickOfferConsumed?.();
+  }, [pickOfferArmed, artwork, choices.length, pickState, hasTapestry, reduced, replayStatus, onPickOfferConsumed]);
+
+  const openPicker = useCallback(() => {
+    setPickError(null);
+    setRetryTarget(null);
+    setPickerOpen(true);
+  }, []);
+
+  const closePicker = useCallback(() => {
+    setPickerOpen(false);
+    setPickError(null);
+    setRetryTarget(null);
+  }, []);
+
+  const attemptSave = useCallback(
+    (verse: number | null, previewKey: string | null) => {
+      if (!pickState || !onSavePick) return;
+      const eligibleIds = choices.map((c) => c.verse);
+      const expectedSeal: ExpectedSeal = { ...pickState.expectedSeal, generation: pickGeneration };
+      const res = onSavePick(expectedSeal, pickState.latestPickId, eligibleIds, verse, previewKey);
+      if (res.ok) {
+        setPickError(null);
+        setRetryTarget(null);
+        setPickerOpen(false);
+      } else {
+        setPickError(res.message);
+        setRetryTarget({ verse, previewKey });
+      }
+    },
+    [pickState, onSavePick, choices, pickGeneration],
+  );
+
+  const retrySave = useCallback(() => {
+    if (!retryTarget) return;
+    if (retryTarget.verse === null) {
+      attemptSave(null, null);
+      return;
+    }
+    const fresh = choices.find((c) => c.verse === retryTarget.verse);
+    attemptSave(retryTarget.verse, fresh ? fresh.previewKey : retryTarget.previewKey);
+  }, [retryTarget, choices, attemptSave]);
+
+  const canOpenPicker = Boolean(pickState && onSavePick && (choices.length > 0 || currentPick !== null));
+  const currentPickRef = currentPick ? verseReference(currentPick.book, currentPick.chapter, currentPick.verse) : null;
+  const currentPickWebTag =
+    currentPick && activeTranslation && activeTranslation.trim().toLowerCase() !== 'web' ? ' · WEB' : '';
+  const pickerActionLabel = currentPick
+    ? `${currentPickRef} · ${currentPick.resolved.label}${currentPickWebTag}`
+    : 'Weave a verse in?';
+
   return (
     <View style={styles.zone}>
       {/* interface-audit S14: completion first, the moment the seal commits. */}
@@ -362,6 +491,7 @@ export function DismissalZone({
             <Tapestry
               snapshot={weave.snapshot}
               chapter={chapter}
+              details={committedDetails}
               accessibilityLabel={weave.label}
               fallback={<BookCloth book={book} chapter={chapter} />}
               onInspect={setInspected}
@@ -419,6 +549,20 @@ export function DismissalZone({
           </Text>
         )}
         {journal ? <JournalSummaryBlock journal={journal} onRetry={onRetryJournal} /> : null}
+        {canOpenPicker ? (
+          <ActionButton
+            ref={pickerOpenerRef}
+            label={pickerActionLabel}
+            variant="link"
+            onPress={openPicker}
+            accessibilityLabel={
+              currentPick
+                ? `Woven detail: ${pickerActionLabel}. Open to change or remove.`
+                : 'Weave a verse in? Optional verse detail choices.'
+            }
+            style={styles.pickCaption}
+          />
+        ) : null}
       </View>
       {justFinishedBook ? (
         <>
@@ -560,6 +704,89 @@ export function DismissalZone({
       {terminalReady && onMemory ? (
         <ActionButton label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory} style={styles.memoryLink} />
       ) : null}
+
+      <Sheet
+        visible={pickerOpen}
+        onRequestClose={closePicker}
+        initialFocusRef={pickerHeaderRef}
+        returnFocusRef={pickerOpenerRef}
+      >
+        <Page
+          header={<PageHeader title="Weave a verse in?" onBack={closePicker} backLabel="Close" titleRef={pickerHeaderRef} />}
+          footer={
+            <View style={styles.pickerFooter}>
+              {currentPick ? (
+                <ActionButton
+                  label="Remove"
+                  variant="secondary"
+                  accessibilityLabel="Remove chosen verse detail"
+                  onPress={() => attemptSave(null, null)}
+                />
+              ) : null}
+              <ActionButton label="Skip" variant="quiet" onPress={closePicker} />
+            </View>
+          }
+        >
+          <View style={styles.pickerBody}>
+            {pickError ? (
+              <View style={[styles.pickErrorBox, { borderColor: palette.mark }]}>
+                <Text style={[styles.pickErrorText, { color: palette.mark }]} accessibilityRole="alert">
+                  {pickError}
+                </Text>
+                {retryTarget ? (
+                  <ActionButton label="Try again" variant="link" onPress={retrySave} style={styles.pickRetry} />
+                ) : null}
+              </View>
+            ) : null}
+            {choices.map((c) => {
+              const selected = currentPick?.verse === c.verse;
+              return (
+                <View
+                  key={c.key}
+                  style={[
+                    styles.pickCard,
+                    { borderColor: selected ? palette.accent : palette.rule },
+                    selected && { backgroundColor: palette.soft },
+                  ]}
+                >
+                  <View style={styles.pickCardTop}>
+                    {artwork && pickState ? (
+                      <TapestryThumbnail
+                        snapshot={pickState.preChoiceWeave}
+                        chapter={chapter}
+                        details={[...pickState.priorDetails, c.placement]}
+                        crop={c.crop}
+                        width={108}
+                        height={78}
+                        accessibilityLabel={c.accessibilityLabel}
+                      />
+                    ) : null}
+                    <View style={styles.pickCardCopy}>
+                      <Text style={[styles.pickRef, { color: palette.ink }]}>
+                        {c.reference}
+                        {c.showSourceLabel ? ` · ${c.sourceLabel}` : ''}
+                      </Text>
+                      <Text style={[styles.pickLabel, { color: palette.muted }]}>{c.label}</Text>
+                      <Text style={[styles.pickExcerpt, { color: palette.ink }]}>{c.excerpt}</Text>
+                    </View>
+                  </View>
+                  <ActionButton
+                    label={selected ? 'Selected ✓' : 'Choose'}
+                    variant={selected ? 'primary' : 'secondary'}
+                    accessibilityLabel={
+                      selected
+                        ? `${c.reference}, ${c.label}, selected`
+                        : `Choose ${c.reference}, ${c.label}`
+                    }
+                    onPress={() => attemptSave(c.verse, c.previewKey)}
+                    style={styles.pickSelectBtn}
+                  />
+                </View>
+              );
+            })}
+          </View>
+        </Page>
+      </Sheet>
     </View>
   );
 }
@@ -709,5 +936,67 @@ const styles = StyleSheet.create({
   queueBtn: {
     marginTop: 8,
     alignSelf: 'center',
+  },
+  pickCaption: {
+    alignSelf: 'flex-start',
+    marginTop: tokens.space[1],
+  },
+  pickerBody: {
+    gap: tokens.space[3],
+    paddingBottom: tokens.space[4],
+  },
+  pickerFooter: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: tokens.space[2],
+  },
+  pickErrorBox: {
+    borderLeftWidth: 2,
+    paddingLeft: tokens.space[3],
+    gap: tokens.space[1],
+  },
+  pickErrorText: {
+    fontFamily: tokens.font.display,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  pickRetry: {
+    alignSelf: 'flex-start',
+  },
+  pickCard: {
+    borderWidth: 1,
+    borderRadius: tokens.radius.control,
+    padding: tokens.space[3],
+    gap: tokens.space[3],
+  },
+  pickCardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.space[3],
+  },
+  pickCardCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: tokens.space[1],
+  },
+  pickRef: {
+    fontFamily: tokens.font.mono,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  pickLabel: {
+    fontFamily: tokens.font.display,
+    fontWeight: '600',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  pickExcerpt: {
+    fontFamily: tokens.font.scriptureDisplay,
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  pickSelectBtn: {
+    alignSelf: 'flex-start',
   },
 });

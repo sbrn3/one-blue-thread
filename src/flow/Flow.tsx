@@ -18,6 +18,13 @@ import {
   type EntryRef,
 } from '../library/entries';
 import { meta } from '../log/log';
+import {
+  loadSealPickState,
+  savePick,
+  type ExpectedSeal,
+  type SavePickResult,
+  type SealPickState,
+} from '../log/tapestry';
 import { addDays } from '../log/time';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
@@ -61,6 +68,7 @@ import { ErrorState } from '../ui/FeedbackState';
 import { LaunchWeave } from '../ui/LaunchWeave';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
+import { clearTapestryPictures } from '../ui/art/Tapestry';
 import { useMotion } from '../ui/motion';
 import { Page, PageHeader } from '../ui/Page';
 import { Sheet } from '../ui/Sheet';
@@ -386,6 +394,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // S08: today's row weaves in only after a seal made just now, never for a
   // day that loaded already sealed. Keyed by date so midnight clears it.
   const [justSealedOn, setJustSealedOn] = useState<string | null>(null);
+  // S09: one-shot verse-choice offer, armed strictly after result.ok in handleSeal.
+  const [pickOfferArmed, setPickOfferArmed] = useState(false);
   // interface-audit S14: why the last seal failed, shown under the line until the next try.
   const [sealError, setSealError] = useState<string | null>(null);
   useEffect(() => setSealError(null), [today]);
@@ -404,6 +414,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     // logical day, so the once-per-reading guards are not re-armed here.
     setJustSealedOn(today);
     void notifier.cancelToday(today);
+    // S09: arm the one-shot picker offer only after a committed new seal (never on retry/refusal/rehearsal).
+    if (activeRef.current && (!__DEV__ || useSealRehearsal.getState().phase === 'off')) {
+      setPickOfferArmed(true);
+    }
     return true;
   }, [session, db, log, text, today, notifier]);
 
@@ -541,16 +555,73 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // Read-only: a failed read leaves the seal standing and offers a retry.
   const journalReady = session.status === 'ready' && session.sealedToday && session.day === today && !rehearsing;
   const [journal, setJournal] = useState<JournalSnapshot | null>(null);
+  const [pickState, setPickState] = useState<SealPickState | null>(null);
   const [journalEpoch, setJournalEpoch] = useState(0);
+  // S09: stable DB identity so a restore or replacement invalidates caches and generation.
+  const dbIdsRef = useRef(new WeakMap<object, number>());
+  const nextDbIdRef = useRef(1);
+  const dbId = useMemo(() => {
+    let id = dbIdsRef.current.get(db);
+    if (!id) {
+      id = nextDbIdRef.current++;
+      dbIdsRef.current.set(db, id);
+    }
+    return id;
+  }, [db]);
+  const pickGeneration = `${dbId}|${today}|${session.readingId}|${active ? 1 : 0}`;
+  const livePickGenRef = useRef(pickGeneration);
+  livePickGenRef.current = pickGeneration;
+  const currentSittingIds = useMemo(
+    () => sittingVerses.filter((v) => v.chapter === session.chapter).map((v) => v.verse),
+    [sittingVerses, session.chapter],
+  );
+  useEffect(() => {
+    clearTapestryPictures();
+    setPickOfferArmed(false);
+  }, [db]);
+  useEffect(() => {
+    if (!active) setPickOfferArmed(false);
+  }, [active]);
+  useEffect(() => {
+    setPickOfferArmed(false);
+  }, [today, session.readingId]);
   useEffect(() => {
     if (!journalReady) {
       setJournal(null);
+      setPickState(null);
       return;
     }
     if (!active) return;
     setJournal(loadJournal(db, { day: today, book: session.book, chapter: session.chapter }, JOURNAL_CANON));
+    setPickState(loadSealPickState(db, JOURNAL_CANON, { day: today, book: session.book, chapter: session.chapter }));
   }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch]);
   const retryJournal = useCallback(() => setJournalEpoch((n) => n + 1), []);
+  const handlePickOfferConsumed = useCallback(() => setPickOfferArmed(false), []);
+  const handleSavePick = useCallback(
+    (
+      expectedSeal: ExpectedSeal,
+      expectedPickId: number | null,
+      eligibleIds: readonly number[],
+      verse: number | null,
+      previewKey: string | null,
+    ): SavePickResult => {
+      const res = savePick(db, log, expectedSeal, expectedPickId, eligibleIds, verse, previewKey, {
+        canon: JOURNAL_CANON,
+        sittingIds: currentSittingIds,
+        liveGeneration: () => livePickGenRef.current,
+      });
+      if (res.ok && res.status !== 'noop') {
+        clearTapestryPictures();
+        setJournalEpoch((n) => n + 1);
+      } else if (!res.ok && (res.reason === 'stale-seal' || res.reason === 'stale-pick' || res.reason === 'day-changed')) {
+        setPickOfferArmed(false);
+        clearTapestryPictures();
+        setJournalEpoch((n) => n + 1);
+      }
+      return res;
+    },
+    [db, log, currentSittingIds],
+  );
   // interface-audit S12: the one writing sheet holds either the day's headnote
   // or a note on verses, each by its own record.
   const [writing, setWriting] = useState<DraftTarget | null>(null);
@@ -853,6 +924,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const [translationOpen, setTranslationOpen] = useState(false);
   const closeTranslation = useCallback(() => setTranslationOpen(false), []);
   const provider = services.translation.current();
+  const competingSheetOpen = headnoteOpen || contextVerse !== null || translationOpen;
+  useEffect(() => {
+    if (competingSheetOpen) setPickOfferArmed(false);
+  }, [competingSheetOpen]);
 
   if (session.status === 'error') {
     return (
@@ -1004,6 +1079,13 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               finishedContents={finishedContents}
               journal={journal}
               onRetryJournal={retryJournal}
+              sittingIds={currentSittingIds}
+              pickState={pickState}
+              pickGeneration={pickGeneration}
+              pickOfferArmed={pickOfferArmed && active && !rehearsing && !competingSheetOpen}
+              onPickOfferConsumed={handlePickOfferConsumed}
+              onSavePick={handleSavePick}
+              activeTranslation={provider}
               onReadAgain={handleReadAgain}
               onLearn={handleLearn}
               onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}
