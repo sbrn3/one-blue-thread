@@ -1,0 +1,8 @@
+[
+  { "id": "C1", "kind": "auto", "ask": "The popup is mounted from EditionRoot, after the launch, and reads unseen releases from the shared marker", "expect": "Contract passes", "test": "test/ui-contracts.test.ts" },
+  { "id": "C2", "kind": "auto", "ask": "Closing writes the marker exactly once; the card is modal, closes on Back and skips animation under reduce motion", "expect": "Contracts pass", "test": "test/ui-contracts.test.ts" },
+  { "id": "C3", "kind": "auto", "ask": "Selection: all unread newest first, newest only with no or unknown marker, nothing when up to date", "expect": "Existing tests pass", "test": "test/whatsNew.test.ts" },
+  { "id": "C4", "kind": "auto", "ask": "New readers start up to date, so no card after onboarding", "expect": "Existing test passes", "test": "test/initialise.test.ts" },
+  { "id": "C5", "kind": "auto", "ask": "The card follows the reading light (no fixed colours but the scrim) and is in the voice inventory", "expect": "Tests pass", "test": "test/appearancePalette.test.ts, test/brand-voice.test.ts" },
+  { "id": "C6", "kind": "you", "ask": "After the release installs on your phone, open the app once", "why": "Only you can judge whether it feels right on the real reading screen", "pass": "One card after the reading appears, listing what's new; closed, it doesn't come back", "fail": "It appears over the loading screen, reappears on the next open, or is hard to read" }
+]

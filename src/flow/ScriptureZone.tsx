@@ -3,6 +3,7 @@ import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View, t
 import type { Passage } from '../log/types';
 import type { TermCue } from '../study';
 import type { Verse } from '../text/provider';
+import { useReaderPalette } from '../ui/readerPalette';
 import { tokens, type LightPalette } from '../ui/tokens';
 import { openingInitial, sameVerse, verseKey, type VerseBox, type VerseId } from './readingPlace';
 
@@ -28,7 +29,7 @@ interface ScriptureZoneProps {
   opening?: boolean;
   /** The reader's text-size step (tokens.reading.scale). */
   textScale?: number;
-  /** The reading light's colours; omitted, the day palette. */
+  /** The reading light's colours; omitted, the current reading light (the day palette off the reader). */
   palette?: LightPalette;
   /** Left padding before the numerals. Flow passes 0: its rail is the one left inset. */
   insetLeft?: number;
@@ -63,11 +64,15 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
     highlight,
     opening = false,
     textScale = tokens.reading.defaultScale,
-    palette = DAY,
+    palette: paletteProp,
     insetLeft = tokens.reading.gutter,
   },
   ref,
 ) {
+  // library-contrast (#91): a caller that omits the palette (the Library's
+  // chapter page) follows the reading light instead of drawing Day ink on Night paper.
+  const readerPalette = useReaderPalette();
+  const palette = paletteProp ?? readerPalette ?? DAY;
   const verseRefs = useRef(new Map<string, View>());
   useImperativeHandle(
     ref,

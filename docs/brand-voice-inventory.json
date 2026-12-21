@@ -47,5 +47,6 @@
   "src/ui/OverviewLink.tsx": ["attributed-human-commentary", "operation-consent-error"],
   "src/ui/Page.tsx": ["operation-consent-error"],
   "src/ui/ThreadTabs.tsx": ["operation-consent-error", "behavioural-fact"],
+  "src/ui/WhatsNewPopup.tsx": ["operation-consent-error"],
   "src/ui/controls.tsx": ["operation-consent-error"]
 }

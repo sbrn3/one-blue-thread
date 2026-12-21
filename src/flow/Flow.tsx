@@ -93,6 +93,8 @@ interface FlowProps {
   draftGuard?: DraftGuard;
   /** The reading journal's "→ Go to Memory": the Memory tab. */
   onMemory?: () => void;
+  /** The launch weave has gone: the host may now show what's new (whats-new-popup S01). */
+  onLaunched?: () => void;
 }
 
 /** The canon the journal counts against: the bundled WEB's own verse ids. */
@@ -102,7 +104,7 @@ const JOURNAL_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledC
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, onLaunched }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -808,12 +810,16 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // after status flips to 'ready', so it stays mounted one tick longer than
   // the loading state itself.
   const [showLaunch, setShowLaunch] = useState(true);
+  // A ref, so dismissLaunch keeps one identity whatever the host passes.
+  const onLaunchedRef = useRef(onLaunched);
+  onLaunchedRef.current = onLaunched;
   const dismissLaunch = useCallback(() => {
     mark('launchDismissed');
     // Release-speed timing: start Metro with EXPO_PUBLIC_DEBUG_STARTUP=1 and
     // read `adb logcat -s ReactNativeJS` (docs/plans/reading-screen-and-motion).
     if (DEBUG_TIMING) console.log('[startup]', JSON.stringify(summary()));
     setShowLaunch(false);
+    onLaunchedRef.current?.();
   }, []);
   // S04 (F6): decode today's book's study pack once the reading is on screen and
   // the JS thread is idle, so the first verse tap opens its sheet straight away.

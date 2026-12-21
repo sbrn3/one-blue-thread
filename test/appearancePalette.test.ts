@@ -21,6 +21,7 @@ const READER_ONLY = [
   'src/flow/DismissalZone.tsx',
   'src/flow/StudyHint.tsx',
   'src/study/VerseContextSheet.tsx',
+  'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the card after an update, in the reading light (scrim aside)
 ];
 
 /**
@@ -150,4 +151,28 @@ describe('the whole shell shares the reading light (edition-fidelity F6)', () =>
     expect(tone(tokens.light.palette.day)).toEqual({ color: tokens.light.palette.day.ink });
     expect(built).toBe(2);
   });
+});
+
+describe('reading-light contrast (library-contrast, #91)', () => {
+  // WCAG 2 relative luminance, written out so no colour library is needed.
+  const channel = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+  };
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  for (const [light, p] of Object.entries(tokens.light.palette)) {
+    for (const role of ['ink', 'muted', 'accent', 'initial', 'mark'] as const) {
+      it(`${light}: ${role} reaches 4.5:1 on its own paper`, () => {
+        expect(contrast(p[role], p.paper)).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
 });

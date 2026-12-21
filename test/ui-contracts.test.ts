@@ -74,6 +74,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/ui/KeyGuide.tsx', // the signup link sits at tokens.control.minTarget
   'src/ui/OverviewLink.tsx', // each part link sits at tokens.control.minTarget
   'src/ui/ThreadTabs.tsx', // interface-audit S04: each tab is taller than tokens.control.minTarget
+  'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the backdrop tap fills the scrim; Close is an ActionButton
   'src/ui/controls.tsx',
 ]);
 
@@ -883,13 +884,36 @@ describe('the reader (interface-audit S11)', () => {
     expect(flow.indexOf('termsByChapter')).toBeLessThan(flow.indexOf('visibleTermCues('));
   });
 
-  it('nothing sits between the arrival and Scripture, and Read no longer shows updates', () => {
+  it('nothing sits between the arrival and Scripture; updates show as a popup, not inside Read\'s flow', () => {
     const flow = read('src/flow/Flow.tsx');
     expect(flow).not.toMatch(/from ['"]\.\.\/lab\/(lapse|probe)['"]/);
     expect(flow).not.toMatch(/<BeforeYouRead|<LapseZone|<ProbeZone/);
     expect(flow).not.toMatch(/<WhatsNewCard|case 'memory'|case 'whatsNew'/);
     // Updates stay reachable in Settings.
     expect(read('src/knot/MoreSection.tsx')).toMatch(/<WhatsNewHistory/);
+  });
+
+  // whats-new-popup S01: the card after an update, once the launch weave is gone.
+  it('EditionRoot shows the unread releases as a popup and marks them seen once', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/<WhatsNewPopup/);
+    expect(root).toMatch(/unseenReleases\(RELEASES, meta\.get\(db, WHATS_NEW_SEEN_KEY\)\)/);
+    expect(root.match(/meta\.set\(db, WHATS_NEW_SEEN_KEY/g)).toHaveLength(1);
+    expect(root).toMatch(/launched && session\.status === 'ready' &&/);
+  });
+
+  it('Flow reports the launch weave gone through onLaunched', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/onLaunched\?: \(\) => void/);
+    expect(flow).toMatch(/const dismissLaunch = useCallback\(\(\) => \{[\s\S]*?setShowLaunch\(false\);\s*onLaunchedRef\.current\?\.\(\);\s*\}, \[\]\)/);
+  });
+
+  it('the What\'s new popup is a modal that Back closes and reduce motion keeps still', () => {
+    const popup = read('src/ui/WhatsNewPopup.tsx');
+    expect(popup).toMatch(/accessibilityViewIsModal/);
+    expect(popup).toMatch(/onRequestClose=\{onClose\}/);
+    expect(popup).toMatch(/reduced \? 'none'/);
+    expect(popup).toMatch(/if \(releases\.length === 0\) return null/);
   });
 
   it('LaunchWeave releases at once, and keeps the splash release, the watchdog and the static fallback', () => {
@@ -1624,5 +1648,21 @@ describe('encrypted restore on Android (prayer-list S05 device check)', () => {
     const code = codeOf(join(SRC, "backup", "expoAdapter.ts"));
     expect(code).toMatch(/fromCombined\(\s*toByteArray\(/);
     expect(code).toMatch(/from ['"]base64-js['"]/);
+  });
+});
+
+describe('Library pages follow the reading light (library-contrast, #91)', () => {
+  it('ScriptureZone falls back to the reading light, not to Day alone', () => {
+    const code = codeOf(join(SRC, 'flow', 'ScriptureZone.tsx'));
+    expect(code).toMatch(/useReaderPalette\(\)/);
+    expect(code).toMatch(/palette\s*=\s*paletteProp\s*\?\?\s*readerPalette\s*\?\?\s*DAY/);
+    expect(code).not.toMatch(/palette\s*=\s*DAY\s*,/);
+  });
+
+  it('BookIntroductions passes the palette to ResourceText', () => {
+    const code = codeOf(join(SRC, 'study', 'DictionaryLibrary.tsx'));
+    const intro = code.slice(code.indexOf('export function BookIntroductions'), code.indexOf('export function StudySources'));
+    expect(intro).toMatch(/useReaderPalette\(\)/);
+    expect(intro).toMatch(/<ResourceText[^>]*palette=/);
   });
 });
