@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedProps, useSharedValue } from 'react-native-reanimated';
 import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
-import { tapestryArt, tapestryCovers, tapestryInk, tapestryPanel, tapestryView } from '../../tapestry/valley';
+import { tapestryCovers, tapestryFocal, tapestryInk, tapestryPanel, tapestryView } from '../../tapestry/valley';
 import { printPalette, type Node as SceneNode, type PrintPalette, type Scene } from '../../tapestry/scene';
 import { useMotion } from '../motion';
 import { tokens, type Light } from '../tokens';
@@ -97,10 +97,12 @@ export interface EngravingProps {
 }
 
 export function Engraving(props: EngravingProps) {
-  // tapestry-art S02/S04: a book with a tapestry opens on the same drawing in
-  // ink, cropped to the chapter (a family book: its panel's landscape). A
-  // chapter with a picture of its own keeps it until S05. The cloth, cover and
-  // plain paths stay as they were.
+  // tapestry-art S02/S04/S05: a book with a tapestry opens on the same drawing
+  // in ink, cropped to the chapter (a family book: its panel's landscape). A
+  // chapter with a picture of its own (Psalm 23's relief, Psalm 119's lamp…)
+  // opens on that picture, set as a landmark into the panel, framed by its own
+  // window. The cloth, cover and plain (compact) paths stay as they were,
+  // drawn from the reference alone.
   const { reference, cloth, detail = 'full' } = props;
   if (!cloth && detail === 'full' && tapestryCovers(reference)) return <InkEngraving {...props} />;
   return <SceneEngraving {...props} />;
@@ -236,8 +238,8 @@ function InkEngraving({ reference, light = 'day', animate = false, style }: Engr
     // The drawing depends on the book and panel only, never the chapter within it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  // The layer warmed in as Read opens: James's sun, the valley's moon.
-  const focal = tapestryArt(book, chapter)?.focal ?? 'sky/sun';
+  // The layer warmed in as Read opens: James's sun, the valley's moon, or a chapter's own landmark.
+  const focal = tapestryFocal(book, chapter);
   const view = tapestryView(book, reference.chapter);
 
   const { reduced, to } = useMotion();

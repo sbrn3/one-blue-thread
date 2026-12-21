@@ -1,7 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { tapestryCloth } from '../../tapestry/valley';
-import { H, W, drawsOf, type Gradient, type Node, type Scene, type WeaveSnapshot } from '../../tapestry/scene';
+import { H, W, drawsOf, panelOf, type Gradient, type Node, type Scene, type WeaveSnapshot } from '../../tapestry/scene';
 
 // tapestry-art S02 — the woven hanging, drawn with React Native Skia: the
 // scene's commands (src/tapestry/scene.ts) recorded once into a Skia picture
@@ -33,9 +33,14 @@ function loadSkia(): SkiaModule | null {
 export const MAX_PICTURES = 4;
 const pictures = new Map<string, SkPicture>();
 
-/** A history's identity: the same coverage always maps to the same picture. */
-export function snapshotKey(s: WeaveSnapshot): string {
-  return JSON.stringify([s.book, s.chapterTotal, s.chapters.map((c) => [c.chapter, c.verseIds.length, c.covered])]);
+/**
+ * A history's identity on one panel: the same coverage always maps to the same
+ * picture. A long book hangs in panels of twenty chapters (S05), so the panel
+ * holding `chapter` is part of the key.
+ */
+export function snapshotKey(s: WeaveSnapshot, chapter = 1): string {
+  const panel = panelOf(Math.min(Math.max(1, chapter), Math.max(1, s.chapterTotal)));
+  return JSON.stringify([s.book, s.chapterTotal, panel, s.chapters.map((c) => [c.chapter, c.verseIds.length, c.covered])]);
 }
 
 function record(S: SkiaModule, scene: Scene): SkPicture {
@@ -93,20 +98,21 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
 }
 
 /** Build (or reuse) the picture for a history; null when Skia is unavailable or the build fails. */
-function pictureFor(snapshot: WeaveSnapshot): SkPicture | null {
+function pictureFor(snapshot: WeaveSnapshot, chapter: number): SkPicture | null {
   const S = loadSkia();
   if (!S) return null;
-  const key = snapshotKey(snapshot);
+  const key = snapshotKey(snapshot, chapter);
   const hit = pictures.get(key);
   if (hit) {
     pictures.delete(key);
     pictures.set(key, hit);
     return hit;
   }
-  // James's coast, the Ecclesiastes valley or (S04) a one-panel family book's
-  // landscape, all through the same surface, clipping and finish; any other
-  // book keeps its fallback.
-  const scene = tapestryCloth(snapshot);
+  // James's coast, the Ecclesiastes valley or (S04, S05) the panel of a family
+  // book's landscape that holds the sealed chapter: one to twenty bands in the
+  // same frame, aspect and finish. A history the bundled book disagrees with
+  // keeps its fallback.
+  const scene = tapestryCloth(snapshot, chapter);
   if (!scene || drawsOf(scene.root).length === 0) return null;
   const picture = record(S, scene);
   pictures.set(key, picture);
@@ -127,6 +133,8 @@ class Guard extends Component<{ fallback: ReactNode; children: ReactNode }, { fa
 
 export interface TapestryProps {
   snapshot: WeaveSnapshot;
+  /** The sealed chapter: a long book shows the panel of twenty that holds it. Default 1. */
+  chapter?: number;
   /** Drawn width in points; measured from the column when omitted. */
   width?: number;
   /** Shown if Skia can't draw: the existing cloth. */
@@ -136,16 +144,16 @@ export interface TapestryProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export function Tapestry({ snapshot, width, fallback, accessibilityLabel, style }: TapestryProps) {
+export function Tapestry({ snapshot, chapter = 1, width, fallback, accessibilityLabel, style }: TapestryProps) {
   const [measured, setMeasured] = useState(0);
   const [state, setState] = useState<{ key: string; picture: SkPicture | null } | null>(null);
-  const key = snapshotKey(snapshot);
+  const key = snapshotKey(snapshot, chapter);
   useEffect(() => {
     // Build after the first frame, so the reserved box paints first.
     const id = setTimeout(() => {
       let picture: SkPicture | null = null;
       try {
-        picture = pictureFor(snapshot);
+        picture = pictureFor(snapshot, chapter);
       } catch {
         picture = null;
       }

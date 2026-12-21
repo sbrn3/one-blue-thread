@@ -8,7 +8,8 @@ import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { Tapestry } from '../ui/art/Tapestry';
-import { hasCloth } from '../tapestry/valley';
+import { hasCloth, panelProgress } from '../tapestry/valley';
+import { PANEL_CHAPTERS, type WeaveSnapshot } from '../tapestry/scene';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, RuledRow } from '../ui/controls';
@@ -92,6 +93,18 @@ export function chaptersWovenLine(s: JournalSummary): string {
   return `${s.chaptersWoven} of ${s.chapterTotal} ${s.chapterTotal === 1 ? 'chapter' : 'chapters'} woven`;
 }
 
+/**
+ * tapestry-art S05 — a long book hangs in panels of twenty chapters: the
+ * sealed chapter's panel and its own count ("Chapters 141–150: 3 of 10
+ * woven"). Null for a book that fits one panel, which keeps the short format.
+ */
+export function panelWovenLine(weave: WeaveSnapshot, chapter: number): string | null {
+  if (weave.chapterTotal <= PANEL_CHAPTERS) return null;
+  const p = panelProgress(weave, chapter);
+  const range = p.first === p.last ? `Chapter ${p.first}` : `Chapters ${p.first}–${p.last}`;
+  return `${range}: ${p.woven} of ${p.total} woven`;
+}
+
 /** The sealed chapter's own progress while it is still partial, else null. */
 export function versesWovenLine(s: JournalSummary): string | null {
   if (s.versesWoven >= s.verseTotal) return null;
@@ -114,10 +127,12 @@ function JournalSummaryBlock({ journal, onRetry }: { journal: JournalSnapshot; o
   const { summary } = journal;
   const passage = sealedPassage(summary);
   const verses = versesWovenLine(summary);
+  const panel = panelWovenLine(journal.weave, summary.chapter);
   return (
     <View style={styles.journal}>
       {passage ? <Text style={[styles.journalPassage, { color: palette.ink }]}>{passage}</Text> : null}
       <Text style={[styles.journalLine, { color: palette.muted }]}>{chaptersWovenLine(summary)}</Text>
+      {panel ? <Text style={[styles.journalLine, { color: palette.muted }]}>{panel}</Text> : null}
       {verses ? <Text style={[styles.journalLine, { color: palette.muted }]}>{verses}</Text> : null}
     </View>
   );
@@ -208,11 +223,17 @@ export function DismissalZone({
   };
   const bookEndOffer = justFinishedBook !== null && candidates.length > 0 && !promotionResolved;
   // The sealed book's own coverage, through the day's seal (S01), when it has a
-  // woven hanging: James, Ecclesiastes and (S04) the one-panel books of the
-  // river, sea, fields, desert and peaks families. Every other book keeps its cloth.
+  // woven hanging: James, Ecclesiastes and (S04, S05) every family book, a long
+  // one by the panel of twenty that holds the sealed chapter. A history the
+  // bundled book disagrees with keeps its cloth.
   const weave =
     journal?.status === 'ready' && journal.weave.book === book && hasCloth(journal.weave)
-      ? { snapshot: journal.weave, label: `${bookName(book)} tapestry, ${chaptersWovenLine(journal.summary)}` }
+      ? {
+          snapshot: journal.weave,
+          label: [`${bookName(book)} tapestry`, panelWovenLine(journal.weave, chapter)?.replace(/^C/, 'c'), chaptersWovenLine(journal.summary)]
+            .filter(Boolean)
+            .join(', '),
+        }
       : null;
 
   return (
@@ -225,9 +246,11 @@ export function DismissalZone({
         </Text>
         <View style={styles.cloth}>
           {artwork && weave ? (
-            // tapestry-art S02–S04: a book with a woven hanging shows it; the cloth stays its fallback.
+            // tapestry-art S02–S05: a book with a woven hanging shows it (a long book, the
+            // sealed chapter's panel); the cloth stays its fallback.
             <Tapestry
               snapshot={weave.snapshot}
+              chapter={chapter}
               accessibilityLabel={weave.label}
               fallback={<BookCloth book={book} chapter={chapter} />}
             />

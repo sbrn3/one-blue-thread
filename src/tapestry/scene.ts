@@ -695,6 +695,11 @@ export interface BookArt {
   book: string;
   /** Chapters on the panel (bands, bottom up). */
   chapters: number;
+  /**
+   * The canonical chapter woven in the panel's first band (S05: a long book
+   * hangs in panels of twenty, so Psalm 141 is band 1 of its panel). Default 1.
+   */
+  first?: number;
   /** The band edge's ripple at x. */
   ripple: (x: number) => number;
   /** The landscape, dyed, in the woven area (drawn inside the band mask). */
@@ -746,19 +751,24 @@ function bandPolygon(pen: Pen, art: BookArt, band: number, x0: number, x1: numbe
   return p.closePath().d;
 }
 
-/** Each chapter's band clipped to its own woven intervals, bottom up. */
+/**
+ * Each chapter's band clipped to its own woven intervals, bottom up. Only the
+ * art's own panel is woven: a chapter on another panel paints nothing here.
+ */
 export function bandMasks(art: BookArt, snapshot: WeaveSnapshot, pen = new Pen()): BandMask[] {
+  const first = art.first ?? 1;
   return [...snapshot.chapters]
-    .filter((c) => c.chapter >= 1 && c.chapter <= art.chapters)
+    .filter((c) => c.chapter >= first && c.chapter < first + art.chapters)
     .sort((a, b) => a.chapter - b.chapter)
     .map((c) => {
       const intervals = intervalsOf(c);
+      const band = c.chapter - first + 1;
       return {
         chapter: c.chapter,
-        band: c.chapter,
+        band,
         intervals,
         complete: intervals.length === 1 && intervals[0][0] === 0 && intervals[0][1] === W,
-        d: intervals.map(([x0, x1]) => bandPolygon(pen, art, c.chapter, x0, x1)).join(''),
+        d: intervals.map(([x0, x1]) => bandPolygon(pen, art, band, x0, x1)).join(''),
       };
     })
     .filter((m) => m.intervals.length > 0);
@@ -1011,13 +1021,16 @@ export function panelSeed(book: string, panel: number, version = SCENE_VERSION):
 /**
  * Read's windows [left, top, width] for a panel of `chapters` bands: each
  * chapter frames its own band, swept across the panel by a fixed seed, never
- * so high that it holds only sky (every window reaches down to `horizon`);
- * the last chapter pulls back to the whole panel.
+ * so high that it holds only sky (every window reaches down to `horizon`)
+ * and, given a `sky` limit (S05), never so low that it holds none (its top
+ * stays at or above `sky(left, right)`); the last chapter pulls back to the
+ * whole panel.
  */
 export function panelViews(
   art: Pick<BookArt, 'chapters' | 'ripple'>,
   r: () => number,
   horizon: number,
+  sky?: (x0: number, x1: number) => number,
 ): [number, number, number][] {
   const spans = [404, 468, 384, 520, 440];
   const phase = r();
@@ -1032,7 +1045,8 @@ export function panelViews(
     const left = q16((W - span) * ((phase + c * 0.618034) % 1));
     const cx = left + span / 2;
     const yc = (boundary(art, c - 1, cx) + boundary(art, c, cx)) / 2;
-    const top = Math.min(Math.max(yc - h / 2, Y0, horizon - h), Y1 - h);
+    let top = Math.min(Math.max(yc - h / 2, Y0, horizon - h), Y1 - h);
+    if (sky) top = Math.max(Y0, Math.min(top, sky(left, left + span)));
     out.push([left, Math.floor(top * 16) / 16, span]);
   }
   return out;

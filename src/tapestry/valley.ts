@@ -26,8 +26,7 @@ import {
   type R,
 } from './james';
 import { bundledChapterCount } from '../text';
-import { sceneFor } from '../ui/art/registry';
-import { bandOf, familyArt, textileFamily } from './families';
+import { bandOf, familyArt, landmarkOf } from './families';
 import {
   PANEL_CHAPTERS,
   SCENE_VERSION,
@@ -640,9 +639,10 @@ export function valleyCloth(snapshot: WeaveSnapshot): Scene {
 }
 
 // ---------------------------------------------------------------------------
-// Every book with a tapestry: James and Ecclesiastes have their own; S04
-// weaves the river, sea, fields, desert and peaks books from their family's
-// landscape, one panel per twenty chapters.
+// Every book with a tapestry: James and Ecclesiastes have their own; every
+// other book of the canon is woven from its family's landscape (S04, S05),
+// one panel per twenty chapters, with each chapter that has a picture of its
+// own set into it as a landmark.
 
 const ARTS: readonly BookArt[] = [JAMES, VALLEY];
 
@@ -656,14 +656,25 @@ export function hasTapestry(book: string): boolean {
 }
 
 /**
- * Whether Read draws this chapter from its book's tapestry. A chapter with a
- * picture of its own (Psalm 23's relief, Exodus 14's sea, Mark 11's city…)
- * keeps it until S05 weaves those landmarks in.
+ * Whether Read draws this chapter from its book's tapestry: every chapter of
+ * a book with one (S05). A chapter with a picture of its own (Psalm 23's
+ * relief, Exodus 14's sea, Mark 11's city…) shows it as a landmark set into
+ * the landscape, framed by its own window.
  */
 export function tapestryCovers(ref: { book: string; chapter: number }): boolean {
-  if (ARTS.some((a) => a.book === ref.book)) return true;
-  const family = textileFamily(ref.book);
-  return family !== null && hasTapestry(ref.book) && sceneFor(ref) === family;
+  return hasTapestry(ref.book);
+}
+
+/**
+ * The ink layer Read warms in as a chapter opens: the landmark of a chapter
+ * that has one, else the art's own (James's sun, the valley's moon).
+ */
+export function tapestryFocal(book: string, chapter: number): string {
+  const art = tapestryArt(book, chapter);
+  if (!art) return 'sky/sun';
+  if (ARTS.includes(art)) return art.focal ?? 'sky/sun';
+  const lm = landmarkOf(book, chapter);
+  return lm ? `landmark/${lm.chapter}` : (art.focal ?? 'sky/sun');
 }
 
 const MAX_INKS = 4;
@@ -699,19 +710,49 @@ export function tapestryView(book: string, chapter: number): [number, number, nu
 }
 
 /**
- * Whether the journal can weave this history: James, Ecclesiastes and the
- * family books that fit one panel. Longer books keep their cloth until S05
- * hangs them panel by panel.
+ * Whether the journal can weave this history: any book with a tapestry whose
+ * history agrees with the bundled book's length (a history that disagrees is
+ * never woven against the wrong panel).
  */
 export function hasCloth(snapshot: Pick<WeaveSnapshot, 'book' | 'chapterTotal'>): boolean {
   if (ARTS.some((a) => a.book === snapshot.book)) return true;
-  const art = familyArt(snapshot.book, 1);
-  return art !== null && snapshot.chapterTotal >= 1 && snapshot.chapterTotal <= PANEL_CHAPTERS && art.chapters === snapshot.chapterTotal;
+  return familyArt(snapshot.book, 1) !== null && snapshot.chapterTotal >= 1 && snapshot.chapterTotal === bundledChapterCount(snapshot.book);
 }
 
-/** A book's cloth through one seal, or null when it has no tapestry. */
-export function tapestryCloth(snapshot: WeaveSnapshot): Scene | null {
+/**
+ * A book's cloth through one seal, for the panel holding `chapter` (the
+ * sealed chapter), or null when it has no tapestry. Only that panel's
+ * chapters are woven on it; every other chapter stays warp.
+ */
+export function tapestryCloth(snapshot: WeaveSnapshot, chapter = 1): Scene | null {
   if (!hasCloth(snapshot)) return null;
-  const art = tapestryArt(snapshot.book);
+  const art = tapestryArt(snapshot.book, chapter);
   return art ? clothScene(art, snapshot) : null;
+}
+
+/** One panel's place in a book and how much of it is woven, for the journal's words. */
+export interface PanelProgress {
+  /** 0-based. */
+  panel: number;
+  panels: number;
+  first: number;
+  last: number;
+  /** Whole chapters of this panel woven through this seal. */
+  woven: number;
+  /** Chapters on this panel. */
+  total: number;
+}
+
+/** The panel holding `chapter` and its whole woven chapters, from the seal's own snapshot. */
+export function panelProgress(snapshot: WeaveSnapshot, chapter: number): PanelProgress {
+  const total = Math.max(1, snapshot.chapterTotal);
+  const panel = panelOf(Math.min(Math.max(1, Math.floor(chapter) || 1), total));
+  const first = panel * PANEL_CHAPTERS + 1;
+  const last = Math.min(total, first + PANEL_CHAPTERS - 1);
+  const woven = snapshot.chapters.filter((c) => {
+    if (c.chapter < first || c.chapter > last || c.verseIds.length === 0) return false;
+    const covered = new Set(c.covered);
+    return c.verseIds.every((id) => covered.has(id));
+  }).length;
+  return { panel, panels: Math.ceil(total / PANEL_CHAPTERS), first, last, woven, total: last - first + 1 };
 }

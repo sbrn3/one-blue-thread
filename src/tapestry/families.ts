@@ -19,14 +19,17 @@
 // log or Math.random().
 
 import { bundledChapterCount } from '../text';
-import { landscapePaths, type ArtLayer, type ArtPath } from '../ui/art/geometry';
-import { baseFamilyOf, type Family } from '../ui/art/registry';
+import { MARK_GOLD, landscapePaths, type ArtLayer, type ArtPath, type Paint } from '../ui/art/geometry';
+import { baseFamilyOf, bindingFor, engravingTreatment, sceneFor, type Family, type SceneId } from '../ui/art/registry';
 import {
+  HEADER_RATIO,
   SCENE_VERSION,
   W,
   Y0,
   Y1,
   PANEL_CHAPTERS,
+  boundary,
+  boundsOf,
   objectSeed,
   panelOf,
   panelSeed,
@@ -35,15 +38,20 @@ import {
   q16,
   seed,
   type BookArt,
-  type Pen,
+  Pen,
   type SupportKind,
 } from './scene';
 
 const { sin, cos } = Math;
 
-/** The five families S04 weaves. The rest keep their fallback until S05. */
-export type TextileFamily = Extract<Family, 'river' | 'sea' | 'fields' | 'desert' | 'peaks'>;
-export const TEXTILE_FAMILIES: readonly TextileFamily[] = ['river', 'sea', 'fields', 'desert', 'peaks'];
+/**
+ * Every family is woven: S04's river, sea, fields, desert and peaks, and S05's
+ * stars, garden, vines and city. A chapter with a picture of its own (Psalm
+ * 23's relief, Psalm 119's lamp, Genesis 1's first waters…) keeps it as a
+ * landmark set into its book's landscape (see Landmarks below).
+ */
+export type TextileFamily = Family;
+export const TEXTILE_FAMILIES: readonly TextileFamily[] = ['river', 'sea', 'fields', 'desert', 'peaks', 'stars', 'garden', 'vines', 'city'];
 
 /** Books with a bespoke tapestry of their own, which take precedence over their family. */
 const DEDICATED = new Set(['james', 'ecclesiastes']);
@@ -76,6 +84,8 @@ interface Mapping {
   kx: number;
   ky: number;
   dy: number;
+  /** Horizontal offset (S05 cartouches); none for the panel's own landscape. */
+  dx?: number;
 }
 const LAND: Mapping = { kx: SX, ky: SY, dy: TOP };
 const SKY: Mapping = { kx: SX, ky: SX, dy: SKY_TOP };
@@ -104,7 +114,8 @@ export function worldPath(d: string, m: Mapping): string {
   let cy = 0;
   let sx = 0;
   let sy = 0;
-  const P = (u: number, v: number) => `${f(u * m.kx)} ${f(v * m.ky + m.dy)}`;
+  const dx = m.dx ?? 0;
+  const P = (u: number, v: number) => `${f(u * m.kx + dx)} ${f(v * m.ky + m.dy)}`;
   while (i < tok.length) {
     if (/[A-Za-z]/.test(tok[i])) {
       cmd = tok[i++];
@@ -179,6 +190,10 @@ const RAMP: Readonly<Record<TextileFamily, Ramp>> = {
   fields: { hills: [D[1], D[6]], valley: ['#3c7665', D[8]], banks: [D[7]] },
   desert: { hills: ['#f0b46a', D[7]], valley: ['#d98a3d', D[8]], banks: [D[7]] },
   peaks: { hills: [D[1], D[6], D[5]], valley: ['#245a50'], banks: [D[7], D[8]] },
+  stars: { hills: [D[6], D[5]], valley: ['#245a50'], banks: [D[7]] },
+  garden: { hills: [D[1], D[6], D[5]], valley: ['#3c7665'], banks: [D[7], D[8]] },
+  vines: { hills: [D[1], D[6]], valley: ['#3c7665', '#6f8f3a'], banks: [D[7]] },
+  city: { hills: [D[1], D[6], D[5]], valley: ['#245a50'], banks: [D[7], D[8]] },
 };
 /** The small shapes a family cuts in paper: houses, sails, fronds and grain. */
 const DETAIL: Readonly<Record<TextileFamily, string>> = {
@@ -187,7 +202,13 @@ const DETAIL: Readonly<Record<TextileFamily, string>> = {
   fields: '#ebb96a',
   desert: '#3c7665',
   peaks: '#ebb96a',
+  stars: '#ebb96a',
+  garden: '#6f9a4e',
+  vines: '#ebb96a',
+  city: '#ebb96a',
 };
+/** Leaves cut in paper: the garden's olive crowns, the vineyard's sprigs. */
+const LEAF = '#8fb85a';
 
 const hex2 = (a: number) => Math.max(0, Math.min(255, Math.round(a * 255))).toString(16).padStart(2, '0');
 const withAlpha = (colour: string, a: number) => (a >= 1 ? colour : `${colour}${hex2(a)}`);
@@ -202,7 +223,9 @@ const threadOn = (dye: string) => (luma(dye) > 0.55 ? D[4] : IVORY);
 // The walk
 
 /** A surface the engraving fills edge to edge (ridge, field, bank, sea), as opposed to a detail. */
-const isSurface = (p: ArtPath) => p.fill === 'paper' && /^M-|^M0[ .]/.test(p.d);
+const isSurface = (p: ArtPath) => p.fill === 'paper' && /^M-|^M0[ .]/.test(p.d) && spans(p.d);
+/** Whether a path reaches across the engraving (a sprig that happens to start at its left edge does not). */
+const spans = (d: string) => (d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []).some((v, i) => i % 2 === 0 && Number(v) >= 380);
 
 interface Walk {
   family: TextileFamily;
@@ -223,9 +246,14 @@ function walk(pen: Pen, layer: ArtLayer, w: Walk) {
   const trees: string[] = [];
   const fronds: string[] = [];
   const grain: string[] = [];
+  /** S05: olive crowns and vine leaves cut in paper, vine stems, the vineyard's foreground leaves. */
+  const leaves: string[] = [];
+  const stems: string[] = [];
+  const near: string[] = [];
 
   const visit = (l: ArtLayer) => {
-    if (l.name === 'moon' || (cloth && l.name === 'constellation')) return;
+    // The stars keep their constellations on the cloth; elsewhere the sky is dyed plain.
+    if (l.name === 'moon' || (cloth && l.name === 'constellation' && family !== 'stars')) return;
     const m = l.key === 'sky' || l.key.startsWith('sky/') ? SKY : LAND;
     pen.layer(l.key, () => {
       l.items.forEach((it, i) => {
@@ -245,6 +273,10 @@ function walk(pen: Pen, layer: ArtLayer, w: Walk) {
           ((l.name === 'valley' && next !== undefined && 'items' in next && next.name === 'water') ||
             (l.name === 'lake' && isSurface(it)));
         const surface = !water && isSurface(it);
+        const leafy =
+          it.fill === 'paper' &&
+          ((family === 'garden' && l.name === 'valley') ||
+            (family === 'vines' && ((l.name === 'valley' && valley >= 2) || l.name === 'foreground')));
 
         // Supports and exclusion masks, from the very path drawn.
         if (water) {
@@ -259,16 +291,20 @@ function walk(pen: Pen, layer: ArtLayer, w: Walk) {
             pen.support({ id: banks === 0 ? 'bank/right' : 'bank/left', kind: 'bank', d, depth: 6 });
             banks++;
           } else {
-            const kind: SupportKind = family === 'fields' && valley > 0 ? 'field' : 'slope';
+            const kind: SupportKind = (family === 'fields' || family === 'vines') && valley > 0 ? 'field' : 'slope';
             pen.support({ id: `${kind}/${valley}`, kind, d, depth: 3 + valley });
             valley++;
           }
         } else if (it.fill === 'ink' && l.name === 'lake') {
           pen.support({ id: 'shore/rocks', kind: 'bank', d, depth: 5 });
-        } else if (it.fill === 'ink' && l.name === 'valley' && family !== 'desert') trees.push(d);
+        } else if (it.fill === 'ink' && (l.name === 'valley' || l.name === 'stone') && family !== 'desert') trees.push(d);
         else if (it.fill === 'paper' && l.name === 'valley' && family === 'fields') town.push(d);
+        else if (it.fill === 'paper' && ((l.name === 'valley' && family === 'vines' && valley < 2) || l.name === 'stone')) town.push(d);
         else if (it.fill === 'paper' && l.name === 'valley' && family === 'desert') fronds.push(d);
         else if (it.fill === 'paper' && l.name === 'grainheads') grain.push(d);
+        else if (leafy && l.name === 'foreground') near.push(d);
+        else if (leafy) leaves.push(d);
+        else if (family === 'vines' && l.name === 'foreground' && it.fill === 'none') stems.push(d);
 
         if (!cloth) {
           // The ink pass: print roles only, so the reading light resolves them.
@@ -309,7 +345,9 @@ function walk(pen: Pen, layer: ArtLayer, w: Walk) {
                   ? pen.linear(sunY - 17 * SX, 34 * SX, ['#fffac9', '#ffe49a', '#ffbe59'])
                   : GOLD
                 : it.fill === 'paper'
-                  ? detailDye(family, l.name)
+                  ? leafy
+                    ? LEAF
+                    : detailDye(family, l.name)
                   : it.fill;
           // A tree or rock keeps a fine light edge; a cut shape a dark one.
           const edge = it.stroke === 'none' ? null : it.fill === 'ink' ? IVORY + 'c0' : D[4];
@@ -322,6 +360,7 @@ function walk(pen: Pen, layer: ArtLayer, w: Walk) {
         else if (l.name === 'air') colour = '#fff4c9';
         else if (l.name === 'swallows') colour = D[4];
         else if (l.name === 'water') colour = FOAM;
+        else if (l.name === 'firmament' || l.name === 'constellation') colour = '#ffe49a';
         else if (it.stroke === 'paper') colour = IVORY;
         else colour = tone === SEA ? FOAM : threadOn(tone);
         const alpha = l.name === 'sun' && it.stroke === 'paper' ? 0.45 : it.opacity * 0.92;
@@ -339,11 +378,19 @@ function walk(pen: Pen, layer: ArtLayer, w: Walk) {
   if (trees.length) pen.protect('trees', trees.join(''));
   if (fronds.length) pen.protect('palms', fronds.join(''));
   if (grain.length) pen.occlude('grainheads', grain.join(''));
+  // S05: the city's walls are a built surface; the garden's olives and the
+  // vineyard's leaves are protected; the vine's stems carry what may perch.
+  if (family === 'city' && town.length) pen.support({ id: 'city/walls', kind: 'ledge', d: town.join(''), depth: 4 });
+  if (leaves.length) pen.protect(family === 'garden' ? 'olives' : 'vines', leaves.join(''));
+  if (stems.length) pen.support({ id: 'vine/stems', kind: 'branch', d: stems.join(''), depth: 7 });
+  if (near.length) pen.occlude('vine/leaves', near.join(''));
 }
 
 const GOLD = '#ffcc6a';
 /** The engraving's sun column (geometry.ts sky): to the left over the sea. */
-const SUN_X: Readonly<Record<TextileFamily, number>> = { river: 247, sea: 121, fields: 247, desert: 247, peaks: 247 };
+const SUN_X: Readonly<Record<TextileFamily, number>> = {
+  river: 247, sea: 121, fields: 247, desert: 247, peaks: 247, stars: 247, garden: 247, vines: 121, city: 121,
+};
 
 const scaleOf = (m: Mapping) => Math.sqrt(m.kx * m.ky);
 /**
@@ -364,8 +411,8 @@ function detailDye(family: TextileFamily, layer: string): string {
   return DETAIL[family];
 }
 
-/** Open sky: everything above the farthest ridge's crest, in world units. */
-function openSky(ridge: string): string {
+/** The farthest ridge's crest, left to right, in engraving units. */
+function crestOf(ridge: string): [number, number][] {
   const pts: [number, number][] = [];
   const tok = ridge.match(TOKEN) ?? [];
   for (let i = 0; i < tok.length; ) {
@@ -376,8 +423,13 @@ function openSky(ridge: string): string {
     pts.push([Number(tok[i]), Number(tok[i + 1])]);
     i += 2;
   }
-  // The crest runs left to right; the closing corners drop below the frame.
-  const crest = pts.filter(([, y]) => y < ART_H);
+  // The closing corners drop below the frame.
+  return pts.filter(([, y]) => y < ART_H);
+}
+
+/** Open sky: everything above the farthest ridge's crest, in world units. */
+function openSky(ridge: string): string {
+  const crest = crestOf(ridge);
   let d = `M-2 ${f(crest[0][1] * SY + TOP)}`;
   for (const [x, y] of crest) d += `L${f(x * SX)} ${f(y * SY + TOP)}`;
   return `${d}L${W + 2} ${f(crest[crest.length - 1][1] * SY + TOP)}L${W + 2} ${Y0}L-2 ${Y0}Z`;
@@ -427,38 +479,327 @@ function air(pen: Pen, r: () => number) {
 // ---------------------------------------------------------------------------
 // The panel art
 
-function makeArt(book: string, family: TextileFamily, panel: number, chapters: number): BookArt {
+// ---------------------------------------------------------------------------
+// Landmarks (S05): a chapter with a picture of its own
+
+/**
+ * A chapter whose plate differs from its book's family (PLATES, and the
+ * relief, first waters and river of life) keeps that original engraving,
+ * whole, in a framed cartouche woven into its book's landscape: a reserved
+ * local layer over the continuous base, centred on the chapter's own band.
+ * Its frame is protected from the first seal of the panel, woven or not, and
+ * Read frames the cartouche for that chapter.
+ */
+export interface Landmark {
+  chapter: number;
+  /** 1-based band on the panel. */
+  band: number;
+  scene: SceneId;
+  /** The outer frame [x, y, width, height], in logical units. */
+  frame: readonly [number, number, number, number];
+}
+
+/** The engraving inside a cartouche, and the frame around it. */
+const LM_W = 264;
+const LM_K = LM_W / ART_W;
+const LM_H = ART_H * LM_K;
+const LM_INSET = 6;
+const FRAME_W = LM_W + 2 * LM_INSET;
+const FRAME_H = q16(LM_H + 2 * LM_INSET);
+/** Breathing room kept between a cartouche and anything it must not cover. */
+const LM_GAP = 8;
+/** Where a cartouche may sit across the loom, as fractions of the width. */
+const LM_SLOTS = [0.5, 0.25, 0.75, 0.15, 0.85, 0.38, 0.62];
+/** How far a cartouche may move off its band, in cartouche heights, when every slot on it is taken. */
+const LM_SHIFTS = [0, 0.5, -0.5, 1, -1];
+
+type Box = { x0: number; y0: number; x1: number; y1: number };
+const overlap = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+
+/** The base landscape's features a cartouche must leave clear: sun, boat, buildings, palms. */
+const KEEP_CLEAR = new Set(['sun', 'boat', 'town', 'palms']);
+
+/** A path's bounds, arcs included (the sun is two half-circle arcs, whose ends alone lie on one row). */
+function extent(d: string): Box {
+  const b = boundsOf(d);
+  const r = Math.max(0, ...[...d.matchAll(/A([\d.]+) ([\d.]+) /g)].map((m) => Number(m[2])));
+  return { x0: b.x0, y0: b.y0 - r, x1: b.x1, y1: b.y1 + r };
+}
+
+function placeLandmarks(
+  book: string,
+  family: TextileFamily,
+  first: number,
+  art: Pick<BookArt, 'chapters' | 'ripple'>,
+  r: () => number,
+): Landmark[] {
+  const wanted: { chapter: number; band: number; scene: SceneId }[] = [];
+  for (let band = 1; band <= art.chapters; band++) {
+    const chapter = first + band - 1;
+    const scene = sceneFor({ book, chapter });
+    if (scene !== family) wanted.push({ chapter, band, scene });
+  }
+  if (!wanted.length) return [];
+  // What the base drawing protects, from a pass that is thrown away.
+  const ghost = new Pen('ghost');
+  walk(ghost, landscapePaths(family).root, { family });
+  // The sun (and the moon) are never covered; a building, boat or palm as little as can be.
+  const clear = ghost.protectedAreas
+    .filter((p) => KEEP_CLEAR.has(p.id))
+    .map((p) => ({ box: extent(p.d), weight: p.id === 'sun' ? 1e3 : 1 }));
+  const placed: Landmark[] = [];
+  const start = Math.floor(r() * LM_SLOTS.length);
+  for (const w of wanted) {
+    let best: { box: Box; cost: number } | null = null;
+    // Centred on its band where it can be, else half a cartouche above or below it.
+    for (let i = 0; i < LM_SLOTS.length * LM_SHIFTS.length; i++) {
+      const cx = Math.min(Math.max(W * LM_SLOTS[(start + i) % LM_SLOTS.length], FRAME_W / 2 + 10), W - FRAME_W / 2 - 10);
+      const yc = (boundary(art, w.band - 1, cx) + boundary(art, w.band, cx)) / 2 + LM_SHIFTS[Math.floor(i / LM_SLOTS.length)] * FRAME_H;
+      const y = Math.min(Math.max(yc - FRAME_H / 2, Y0 + 8), Y1 - 8 - FRAME_H);
+      const box = { x0: q16(cx - FRAME_W / 2), y0: q16(y), x1: q16(cx + FRAME_W / 2), y1: q16(y + FRAME_H) };
+      const wide = { x0: box.x0 - LM_GAP, y0: box.y0 - LM_GAP, x1: box.x1 + LM_GAP, y1: box.y1 + LM_GAP };
+      // Never over an earlier cartouche; the base's own features as little as can be.
+      const cost =
+        placed.reduce((n, p) => n + 1e6 * overlap(wide, { x0: p.frame[0], y0: p.frame[1], x1: p.frame[0] + p.frame[2], y1: p.frame[1] + p.frame[3] }), 0) +
+        clear.reduce((n, c) => n + c.weight * overlap(wide, c.box), 0);
+      if (!best || cost < best.cost) best = { box, cost };
+      if (cost === 0) break;
+    }
+    const { box } = best!;
+    placed.push({ ...w, frame: [box.x0, box.y0, FRAME_W, FRAME_H] });
+  }
+  return placed;
+}
+
+/** How far a dropped point may stray from the line that replaces it, in logical units. */
+const THIN = 0.3;
+const q4 = (v: number) => String(Math.round(v * 4) / 4 || 0);
+
+/**
+ * A world path (M, L, Q, C, A and Z alone) at a cartouche's small scale:
+ * straight runs lose the points that no longer show, and every coordinate
+ * keeps a quarter unit (still on the 1/16 grid).
+ */
+export function thin(d: string): string {
+  const seg = d.match(/[MLQCAZ][^MLQCAZ]*/g) ?? [];
+  let out = '';
+  /** The pen's anchor (already written), then the straight run after it. */
+  let run: [number, number][] = [];
+  let start: [number, number] = [0, 0];
+  const flush = () => {
+    if (run.length > 2) {
+      const keep: [number, number][] = [run[0]];
+      for (let i = 1; i < run.length - 1; i++) {
+        const [ax, ay] = keep[keep.length - 1];
+        const [bx, by] = run[i + 1];
+        const [px, py] = run[i];
+        const len = Math.hypot(bx - ax, by - ay);
+        const off = len < 1e-9 ? Math.hypot(px - ax, py - ay) : Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / len;
+        if (off > THIN) keep.push(run[i]);
+      }
+      keep.push(run[run.length - 1]);
+      run = keep;
+    }
+    for (let i = 1; i < run.length; i++) out += `L${q4(run[i][0])} ${q4(run[i][1])}`;
+    run = run.length ? [run[run.length - 1]] : [];
+  };
+  for (const s of seg) {
+    const c = s[0];
+    const n = s.slice(1).trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    if (c === 'L') {
+      run.push([n[0], n[1]]);
+      continue;
+    }
+    flush();
+    if (c === 'M') {
+      start = [n[0], n[1]];
+      out += `M${q4(n[0])} ${q4(n[1])}`;
+      run = [start];
+    } else if (c === 'Z') {
+      out += 'Z';
+      run = [start];
+    } else {
+      out += c === 'A' ? `A${q4(n[0])} ${q4(n[1])} ${n[2]} ${n[3]} ${n[4]} ${q4(n[5])} ${q4(n[6])}` : c + n.map(q4).join(' ');
+      run = [[n[n.length - 2], n[n.length - 1]]];
+    }
+  }
+  flush();
+  return out;
+}
+
+function roundRect(pen: Pen, x: number, y: number, w: number, h: number, c: number) {
+  return pen
+    .path()
+    .moveTo(x + c, y)
+    .lineTo(x + w - c, y)
+    .quadraticCurveTo(x + w, y, x + w, y + c)
+    .lineTo(x + w, y + h - c)
+    .quadraticCurveTo(x + w, y + h, x + w - c, y + h)
+    .lineTo(x + c, y + h)
+    .quadraticCurveTo(x, y + h, x, y + h - c)
+    .lineTo(x, y + c)
+    .quadraticCurveTo(x, y, x + c, y)
+    .closePath();
+}
+
+/** The paints of a cartouche: print roles in ink; on cloth, the book's binding dye worked in gold. */
+type Inks = Readonly<Record<'paper' | 'ink' | 'sun' | 'shade' | 'shine', string>>;
+const INK_ROLES: Inks = { paper: '@ground', ink: '@ink', sun: '@accent', shade: '@shade', shine: '@ground' };
+
+function landmark(pen: Pen, lm: Landmark, book: string, cloth: boolean) {
+  const [x, y, w, h] = lm.frame;
+  const outline = roundRect(pen, x, y, w, h, 7).d;
+  // Reserved before it is woven: placement never builds over a landmark to come.
+  pen.protect(`landmark/${lm.chapter}`, outline);
+  pen.support({ id: `landmark/${lm.chapter}/frame`, kind: 'arc', d: outline, depth: 8 });
+  const inks: Inks = cloth
+    ? { paper: bindingFor(book).dye, ink: MARK_GOLD, sun: '#ffb25a', shade: SHADOW, shine: IVORY }
+    : INK_ROLES;
+  const paint = (p: Paint, alpha: number) => {
+    if (p === 'none') return null;
+    const base = p.startsWith('#') ? p : inks[p as keyof Inks];
+    if (!base) throw new Error(`unknown paint ${p}`);
+    if (alpha >= 1) return base;
+    return base.startsWith('@') ? `${base}${hex2(alpha)}` : withAlpha(base, alpha);
+  };
+  const treatment = engravingTreatment(lm.scene, cloth ? 'cloth' : 'day');
+  // On the panel a cartouche is small: the cloth keeps every thread at least this fine.
+  const least = cloth ? 0.55 / LM_K : 0;
+  // A cartouche is small, so its threads are pooled: fills go down in order,
+  // while each thread waits, pooled by paint, until an opaque shape (a paper
+  // cut, a whole surface) would cover it, and is laid just before that shape.
+  // Nothing an opaque shape should hide shows through; a row of cypresses or a
+  // colonnade becomes a handful of paths.
+  const waiting = new Map<string, { stroke: string; width: number; d: string; boxes: Box[] }>();
+  const lay = () => {
+    for (const w of waiting.values()) pen.draw(w.d, null, w.stroke, w.width);
+    waiting.clear();
+  };
+  const touches = (a: Box, b: Box) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+  let at: Mapping = { kx: LM_K, ky: LM_K, dx: x + LM_INSET, dy: y + LM_INSET };
+  const draw = (l: ArtLayer, fade: number) => {
+    for (const it of l.items) {
+      if ('items' in it) {
+        if (treatment.hidden.includes(it.name)) continue;
+        const [dx, dy] = treatment.offset[it.name] ?? [0, 0];
+        const was = at;
+        at = { ...at, dx: (at.dx ?? 0) + dx * LM_K, dy: at.dy + dy * LM_K };
+        draw(it, fade * (treatment.opacity[it.name] ?? 1));
+        at = was;
+        continue;
+      }
+      const a = it.opacity * fade;
+      const d = thin(worldPath(it.d, at));
+      const box = boundsOf(d);
+      const fill = paint(it.fill, a);
+      const stroke = paint(it.stroke, a);
+      const opaque = it.fill === 'paper' || (it.fill !== 'none' && isSurface({ ...it, fill: 'paper' }));
+      if (opaque && [...waiting.values()].some((w) => w.boxes.some((b) => touches(b, box)))) lay();
+      if (fill) pen.draw(d, fill);
+      if (stroke) {
+        const width = Math.max(0.125, Math.round(Math.max(least, it.width) * LM_K * 8) / 8);
+        const key = `${stroke}|${width}`;
+        const w = waiting.get(key);
+        if (w) {
+          w.d += d;
+          w.boxes.push(box);
+        } else waiting.set(key, { stroke, width, d, boxes: [box] });
+      }
+    }
+  };
+  pen.layer(`landmark/${lm.chapter}`, () => {
+    pen.draw(outline, cloth ? SHADOW : '@ground');
+    const inner = roundRect(pen, x + LM_INSET, y + LM_INSET, LM_W, q16(LM_H), 4);
+    pen.clip(inner, () => {
+      pen.draw(inner.d, inks.paper);
+      draw(landscapePaths(lm.scene, 'plain').root, 1);
+      lay();
+    });
+    if (cloth) {
+      pen.draw(outline, null, '#ffda94', 1.9);
+      pen.draw(inner.d, null, '#7ea1cb', 0.93);
+    } else {
+      pen.draw(outline, null, '@ink', 1.1);
+      pen.draw(inner.d, null, '@ink99', 0.6);
+    }
+  });
+}
+
+/** Read's window on a landmark chapter: its cartouche, with a little of the landscape around it. */
+function landmarkView(lm: Landmark): [number, number, number] {
+  const [x, y, w, h] = lm.frame;
+  const span = q16(Math.min(W, Math.max(w + 28, (h + 28) / HEADER_RATIO)));
+  const tall = span * HEADER_RATIO;
+  const left = Math.min(Math.max(x + w / 2 - span / 2, 0), W - span);
+  const top = Math.min(Math.max(y + h / 2 - tall / 2, Y0), Y1 - tall);
+  return [q16(left), Math.floor(top * 16) / 16, span];
+}
+
+// ---------------------------------------------------------------------------
+// The panel art
+
+/** The far ridge's crest in world units, for keeping a little sky in every Read window. */
+function skyline(root: ArtLayer): (x0: number, x1: number) => number {
+  const hills = root.items.find((it): it is ArtLayer => 'items' in it && it.name === 'hills');
+  const ridge = hills?.items.find((it): it is ArtPath => !('items' in it) && isSurface(it));
+  if (!ridge) return () => Y1;
+  const crest = crestOf(ridge.d).map(([x, y]) => [x * SX, y * SY + TOP] as const);
+  return (x0, x1) => {
+    const ys = crest.filter(([x]) => x >= x0 && x <= x1).map(([, y]) => y);
+    // The window's top sits above the crest's mean across it, with room for the sky.
+    return ys.length ? ys.reduce((n, y) => n + y, 0) / ys.length - SKY_ROOM : Y1;
+  };
+}
+/** How much sky a window keeps above the far ridge, in logical units. */
+const SKY_ROOM = 22;
+
+/** A family book's panel: its art and the landmarks set into it. */
+export interface FamilyArt extends BookArt {
+  first: number;
+  landmarks: readonly Landmark[];
+}
+
+function makeArt(book: string, family: TextileFamily, panel: number, chapters: number): FamilyArt {
   const rng = (object: string) => seed(objectSeed({}, SCENE_VERSION, book, panel, object));
   const engraving = landscapePaths(family);
   const ph = seed(panelSeed(book, panel))();
   const ripple = (x: number) => 14 * cos((x - 380) * 0.009 + ph * 2) + 5 * sin(x * 0.023 + ph * 6);
+  const first = panel * PANEL_CHAPTERS + 1;
+  const shape = { chapters, ripple };
+  const landmarks = placeLandmarks(book, family, first, shape, rng('landmarks'));
+  // The stars hang in a deeper sky, so their constellations read.
+  const skyDye = family === 'stars' ? ['#0b1c44', D[0], D[6], D[2]] : [D[0], D[1], D[2], D[3]];
   const plate = (pen: Pen) => {
     pen.layer('sky/dye', () => {
-      pen.rect(0, Y0, W, Y1 - Y0, pen.linear(Y0, TOP + 70 * SY - Y0, [D[0], D[1], D[2], D[3]]));
+      pen.rect(0, Y0, W, Y1 - Y0, pen.linear(Y0, TOP + 70 * SY - Y0, skyDye));
       const sunX = SUN_X[family] * SX;
       pen.light(sunX, SKY_TOP + SUN_ROW * SX, 17 * SX * 4.2, '#ffde85c2');
     });
     weft(pen, rng('weft'));
     walk(pen, engraving.root, { family, cloth: { r: rng('glints') } });
+    for (const lm of landmarks) landmark(pen, lm, book, true);
   };
   const ink = (pen: Pen) =>
     pen.clip(pen.path().rect(0, Y0, W, Y1 - Y0), () => {
       air(pen, rng('air'));
       walk(pen, engraving.root, { family });
+      for (const lm of landmarks) landmark(pen, lm, book, false);
     }, 'world');
-  const shape = { chapters, ripple };
-  // No window sits so high that it holds only sky: each reaches below the far ridges.
-  const views = panelViews(shape, rng('views'), HORIZON);
-  return { book, chapters, ripple, plate, ink, views, focal: 'sky/sun' };
+  // No window sits so high that it holds only sky (each reaches below the far
+  // ridges), nor so low that it holds none; a landmark chapter frames its cartouche.
+  const views = panelViews(shape, rng('views'), HORIZON, skyline(engraving.root));
+  for (const lm of landmarks) views[lm.band - 1] = landmarkView(lm);
+  return { book, chapters, first, ripple, plate, ink, views, focal: 'sky/sun', landmarks };
 }
 
-const arts = new Map<string, BookArt>();
+const arts = new Map<string, FamilyArt>();
 
 /**
  * A family book's panel art, the panel holding `chapter`, or null for a book
  * with no family landscape here. Chapters outside the book clamp to it.
  */
-export function familyArt(book: string, chapter = 1): BookArt | null {
+export function familyArt(book: string, chapter = 1): FamilyArt | null {
   const family = textileFamily(book);
   const total = bundledChapterCount(book);
   if (!family || total < 1) return null;
@@ -477,4 +818,10 @@ export function bandOf(book: string, chapter: number): number {
   const total = Math.max(1, bundledChapterCount(book));
   const c = Math.min(Math.max(1, Math.floor(chapter) || 1), total);
   return c - panelOf(c) * PANEL_CHAPTERS;
+}
+
+/** The landmark a chapter keeps on its panel, or null when it shows its book's own landscape. */
+export function landmarkOf(book: string, chapter: number): Landmark | null {
+  const art = familyArt(book, chapter);
+  return art?.landmarks.find((l) => l.chapter === Math.floor(chapter)) ?? null;
 }
