@@ -8,7 +8,7 @@ import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { Tapestry } from '../ui/art/Tapestry';
-import { hasTapestry } from '../tapestry/james';
+import { hasTapestry } from '../tapestry/valley';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, RuledRow } from '../ui/controls';
@@ -223,7 +223,7 @@ export function DismissalZone({
         </Text>
         <View style={styles.cloth}>
           {artwork && weave ? (
-            // tapestry-art S02: a book with a tapestry shows its woven hanging; the cloth stays its fallback.
+            // tapestry-art S02/S03: James and Ecclesiastes show their woven hanging; the cloth stays its fallback.
             <Tapestry
               snapshot={weave.snapshot}
               accessibilityLabel={weave.label}

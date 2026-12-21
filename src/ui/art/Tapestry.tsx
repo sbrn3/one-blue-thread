@@ -1,6 +1,6 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
-import { jamesCloth } from '../../tapestry/james';
+import { tapestryCloth } from '../../tapestry/valley';
 import { H, W, drawsOf, type Gradient, type Node, type Scene, type WeaveSnapshot } from '../../tapestry/scene';
 
 // tapestry-art S02 — the woven hanging, drawn with React Native Skia: the
@@ -103,8 +103,9 @@ function pictureFor(snapshot: WeaveSnapshot): SkPicture | null {
     pictures.set(key, hit);
     return hit;
   }
-  const scene = jamesCloth(snapshot);
-  if (drawsOf(scene.root).length === 0) return null;
+  // James's coast or the Ecclesiastes valley; any other book keeps its fallback.
+  const scene = tapestryCloth(snapshot);
+  if (!scene || drawsOf(scene.root).length === 0) return null;
   const picture = record(S, scene);
   pictures.set(key, picture);
   while (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);

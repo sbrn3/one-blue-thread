@@ -36,7 +36,7 @@ const GOLD = '#ffcc6a';
 const D = ['#145c83', '#81c7bb', '#ffd18a', '#fb8234', '#042940', '#03657c', '#209b9b', '#c97721', '#fac052'] as const;
 
 /** The engraving's pigments, as print roles the renderer resolves from the reading light. */
-interface Print {
+export interface Print {
   ground: string;
   ink: string;
   accent: string;
@@ -45,7 +45,7 @@ interface Print {
   soft: string;
   shade: string;
 }
-const PRINT: Print = {
+export const PRINT: Print = {
   ground: '@ground',
   ink: '@ink',
   accent: '@accent',
@@ -69,9 +69,11 @@ const SEEDS: Readonly<Record<string, number>> = {
 /** One object's own generator: additions elsewhere never move it. */
 const rng = (object: string) => seed(objectSeed(SEEDS, SCENE_VERSION, 'james', 0, object));
 
-type R = () => number;
+export type R = () => number;
+/** A palette of nine dyes (loom.js skyDyes). */
+export type Dyes = readonly string[];
 
-function stitches(pen: Pen, curve: (x: number) => number, num: number, dy: number, col: string, weight: number, offset = 0) {
+export function stitches(pen: Pen, curve: (x: number) => number, num: number, dy: number, col: string, weight: number, offset = 0) {
   for (let i = 1; i <= num; i++) {
     pen.draw(
       pen.trace((x) => curve(x + offset * i) + i * dy + 0.56 * sin(x * 0.15 + i * 0.8), 3),
@@ -82,12 +84,12 @@ function stitches(pen: Pen, curve: (x: number) => number, num: number, dy: numbe
   }
 }
 
-function tree(pen: Pen, x: number, y: number, h: number, r: R, lit: boolean, print?: Print, id = 'tree') {
+export function tree(pen: Pen, x: number, y: number, h: number, r: R, lit: boolean, print?: Print, id = 'tree', dyes: Dyes = D) {
   const wide = h * (0.084 + r() * 0.032);
   const lean = (r() - 0.5) * h * 0.064;
   const turn = (t: number) => x + sin(5 * t) * wide * 0.085 + lean * (1 - t);
   const outer = (t: number) => wide * pow(max(0, sin(t * PI)), 0.62) * (0.48 + 0.78 * t);
-  const ground = print?.ground ?? D[4];
+  const ground = print?.ground ?? dyes[4];
   const edge = print?.ink ?? PAPER;
   const ink = lit ? ground : edge;
   const bark = lit ? edge : ground;
@@ -128,14 +130,14 @@ function tree(pen: Pen, x: number, y: number, h: number, r: R, lit: boolean, pri
 }
 
 /** The three ridges behind the water (shared by ink and cloth). */
-function hills(pen: Pen, r: R, base = 210, print?: Print) {
+export function hills(pen: Pen, r: R, base = 210, print?: Print, dyes: Dyes = D) {
   pen.layer('hills', () => {
     for (let j = 0; j < 3; j++) {
       const p = r() * 6,
         v = r() * 3,
         fn = (x: number) => base + (j - 2) * 13 + 11 * sin(x * 0.017 + p) + 6 * cos(x * 0.033 + v) + 2.3 * sin(x * 0.13 + p) + 0.88 * sin(x * 0.32);
       const ridge = pen.below(fn);
-      pen.draw(ridge, print?.ground ?? [D[6], D[5], D[4]][j], print?.ink ?? PAPER, 1.26);
+      pen.draw(ridge, print?.ground ?? [dyes[6], dyes[5], dyes[4]][j], print?.ink ?? PAPER, 1.26);
       pen.support({ id: `hills/ridge${j}`, kind: 'ridge', d: pen.trace(fn, 4, -2, W + 2, true), depth: j });
       if (j === 0) {
         // Open sky: above the farthest ridge.
@@ -262,14 +264,17 @@ function cottage(pen: Pen, r: R, print?: Print) {
   });
 }
 
-function leaf(pen: Pen, x: number, y: number, a: number, length: number, width: number, fill: string, vein: string) {
+export function leaf(pen: Pen, x: number, y: number, a: number, length: number, width: number, fill: string, vein: string): string {
+  let d = '';
   pen.place(x, y, 1, a, () => {
     const p = pen.path().moveTo(0, 0);
     p.quadraticCurveTo(length * 0.36, -width, length, 0);
     p.quadraticCurveTo(length * 0.5, width * 0.84, 0, 0);
     pen.draw(p, fill, vein, 0.75);
     pen.line(1, 0, length * 0.83, 0, vein, 0.72);
+    d = p.d;
   });
+  return d;
 }
 
 function olive(pen: Pen, x: number, y: number, k: number, r: R, print?: Print) {
@@ -566,11 +571,6 @@ export const JAMES: BookArt = {
     [0, 78, 760],
   ],
 };
-
-/** Books with a bespoke tapestry (S02: James only). */
-export function hasTapestry(book: string): boolean {
-  return book === JAMES.book;
-}
 
 let inkCache: Scene | null = null;
 /** James's ink impression: the same for every chapter, date and history. */

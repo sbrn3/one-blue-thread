@@ -103,7 +103,21 @@ export interface Group {
 }
 export type Node = Draw | Group;
 
-export type SupportKind = 'branch' | 'water' | 'bank' | 'flow' | 'field' | 'slope' | 'ledge' | 'doorway' | 'sky' | 'ridge';
+export type SupportKind =
+  | 'branch'
+  | 'water'
+  | 'bank'
+  | 'flow'
+  | 'field'
+  | 'slope'
+  | 'ledge'
+  | 'doorway'
+  | 'sky'
+  | 'ridge'
+  /** A point on a branch where a leaf, bud or blossom grows (S03 almond). */
+  | 'joint'
+  /** An authored ornamental curve (S03: the valley's dial of moons). */
+  | 'arc';
 
 export interface Support {
   id: string;
@@ -146,6 +160,11 @@ export interface Scene {
   protected: ProtectedArea[];
   /** The cloth's woven bands; empty on the ink pass and on bare warp. */
   bands: BandMask[];
+  /**
+   * Foreground shapes that may hide part of what is woven behind them (S03:
+   * the valley's boughs and groves). Absent when a scene has none.
+   */
+  occluders?: ProtectedArea[];
 }
 
 // ---------------------------------------------------------------------------
@@ -239,12 +258,17 @@ export class PathBuilder {
     this.out.push(`C${this.pt(ax, ay)} ${this.pt(bx, by)} ${this.pt(x, y)}`);
     return this;
   }
-  /** A whole circle (the study only ever arcs full turns). */
-  circle(x: number, y: number, r: number): this {
+  /**
+   * A whole circle (the study only ever arcs full turns). `reverse` winds it
+   * the other way, so inside another circle it cuts a hole under the nonzero
+   * rule both renderers fill and clip with (the crescent moon).
+   */
+  circle(x: number, y: number, r: number, reverse = false): this {
     const s = this.pen.scale;
     const [cx, cy] = this.pen.pt(x, y);
     const R = f(r * s);
-    this.out.push(`M${f(cx - r * s)} ${f(cy)}A${R} ${R} 0 1 0 ${f(cx + r * s)} ${f(cy)}A${R} ${R} 0 1 0 ${f(cx - r * s)} ${f(cy)}Z`);
+    const w = reverse ? 1 : 0;
+    this.out.push(`M${f(cx - r * s)} ${f(cy)}A${R} ${R} 0 1 ${w} ${f(cx + r * s)} ${f(cy)}A${R} ${R} 0 1 ${w} ${f(cx - r * s)} ${f(cy)}Z`);
     return this;
   }
   rect(x: number, y: number, w: number, h: number): this {
@@ -270,6 +294,7 @@ export class Pen {
   readonly root: Group;
   readonly supports: Support[] = [];
   readonly protectedAreas: ProtectedArea[] = [];
+  readonly occluders: ProtectedArea[] = [];
   private m: M6 = [1, 0, 0, 1, 0, 0];
   private stack: M6[] = [];
   private groups: Group[];
@@ -610,11 +635,21 @@ export class Pen {
       d: typeof s.d === 'string' ? s.d : s.d.d,
       ...(points ? { points } : {}),
       ...(s.width !== undefined ? { width: q16(s.width * this.scale) } : {}),
-      ...(s.tangent !== undefined ? { tangent: s.tangent + this.angle } : {}),
+      ...(s.tangent !== undefined ? { tangent: this.direction(s.tangent) } : {}),
     });
+  }
+  /** A local direction under the current transform; a reflection turns it, not just adds the rotation. */
+  private direction(t: number): number {
+    if (!this.flipped) return t + this.angle;
+    const m = this.m;
+    return atan2(m[1] * cos(t) + m[3] * sin(t), m[0] * cos(t) + m[2] * sin(t));
   }
   protect(id: string, d: PathBuilder | string): void {
     this.protectedAreas.push({ id, d: typeof d === 'string' ? d : d.d });
+  }
+  /** A foreground shape, already transformed, that hides what lies behind it. */
+  occlude(id: string, d: PathBuilder | string): void {
+    this.occluders.push({ id, d: typeof d === 'string' ? d : d.d });
   }
 }
 
@@ -668,6 +703,8 @@ export interface BookArt {
   ink: (pen: Pen) => void;
   /** [left, top, width] per chapter on Read; the last pulls back to the whole. */
   views: readonly (readonly [number, number, number])[];
+  /** The ink layer Read warms in as it opens (default 'sky/sun'). */
+  focal?: string;
 }
 
 const mix = (x: number, y: number, t: number) => x + (y - x) * t;
@@ -871,6 +908,7 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     art.plate(ghost);
     pen.supports.push(...ghost.supports);
     pen.protectedAreas.push(...ghost.protectedAreas);
+    pen.occluders.push(...ghost.occluders);
   }
   pen.layer('seams', () => {
     const byBand = new Map(bands.map((b) => [b.band, b]));
@@ -915,6 +953,7 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     supports: pen.supports,
     protected: pen.protectedAreas,
     bands,
+    ...(pen.occluders.length ? { occluders: pen.occluders } : {}),
   };
 }
 
@@ -933,6 +972,7 @@ export function inkScene(art: BookArt): Scene {
     supports: pen.supports,
     protected: pen.protectedAreas,
     bands: [],
+    ...(pen.occluders.length ? { occluders: pen.occluders } : {}),
   };
 }
 

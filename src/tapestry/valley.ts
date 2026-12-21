@@ -1,0 +1,666 @@
+// tapestry-art S03 — Ecclesiastes: the winding river, the dial of moons and
+// the almond boughs, one drawing for both media. Ported from the drawing
+// study (docs/plans/tapestry-art/loom.js: valley, almond, bough, flower and the
+// moonlit engravedSky), 760 × 504 logical units, twelve chapter windows.
+//
+// As in james.ts, the function that draws a branch, bank, field or arc also
+// emits it as a support under the same transform, in the ink and the dyed
+// pass alike; the ink pass takes no history. Unlike the study, every object
+// draws from its own seed, so the two passes register exactly and the verse
+// bloom (S11) never moves a leaf: the bough always draws its sizes, whether a
+// joint carries a bud or a blossom.
+//
+// This module also dispatches the books that have a bespoke tapestry.
+
+import {
+  JAMES,
+  PRINT,
+  hills,
+  jamesInk,
+  leaf,
+  stitches,
+  tree,
+  type Dyes,
+  type Print,
+  type R,
+} from './james';
+import {
+  SCENE_VERSION,
+  W,
+  Y0,
+  Y1,
+  clothScene,
+  inkScene,
+  objectSeed,
+  seed,
+  viewFor,
+  type BookArt,
+  type Pen,
+  type Scene,
+  type WeaveSnapshot,
+} from './scene';
+
+const { sin, cos, abs, atan2, hypot, PI } = Math;
+const TAU = PI * 2;
+
+const PAPER = '#ffdfa1';
+const SHADOW = '#0b1c44';
+const IVORY = '#fff1bd';
+const GOLD = '#ffcc6a';
+
+/** The night dyes (loom.js skyDyes[4]): the valley is woven by moonlight until S06 keeps each seal's own light. */
+const N: Dyes = ['#050f44', '#103286', '#514698', '#c2577d', '#0a1138', '#102e78', '#3756af', '#d74a54', '#f3ab57'];
+
+/** The v1 seed the plates were drawn with (loom.js fabricFor and engrave); every other object hashes its own. */
+const SEEDS: Readonly<Record<string, number>> = { sky: 156202 };
+const rng = (object: string) => seed(objectSeed(SEEDS, SCENE_VERSION, 'ecclesiastes', 0, object));
+
+// ---------------------------------------------------------------------------
+// Curves
+
+type Pt = readonly [number, number];
+/** A cubic: start, two controls, end. */
+type Cubic = readonly [Pt, Pt, Pt, Pt];
+
+function cubicAt([a, b, c, d]: Cubic, t: number): [number, number] {
+  const u = 1 - t;
+  return [
+    u * u * u * a[0] + 3 * t * u * u * b[0] + 3 * t * t * u * c[0] + t * t * t * d[0],
+    u * u * u * a[1] + 3 * t * u * u * b[1] + 3 * t * t * u * c[1] + t * t * t * d[1],
+  ];
+}
+
+/**
+ * Sample an absolute M/L/Q/C path (the curves this module draws) into
+ * polylines, one per subpath, `n` points per segment.
+ */
+export function samplePath(d: string, n = 24): [number, number][][] {
+  const out: [number, number][][] = [];
+  let cur: [number, number][] = [];
+  let at: [number, number] = [0, 0];
+  for (const seg of d.split(/(?=[MLQCZ])/)) {
+    const c = seg[0];
+    const v = seg.slice(1).trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    if (c === 'M') {
+      if (cur.length) out.push(cur);
+      at = [v[0], v[1]];
+      cur = [at];
+    } else if (c === 'L') {
+      at = [v[0], v[1]];
+      cur.push(at);
+    } else if (c === 'Q') {
+      const [x0, y0] = at;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n;
+        const u = 1 - t;
+        cur.push([u * u * x0 + 2 * t * u * v[0] + t * t * v[2], u * u * y0 + 2 * t * u * v[1] + t * t * v[3]]);
+      }
+      at = [v[2], v[3]];
+    } else if (c === 'C') {
+      const q: Cubic = [at, [v[0], v[1]], [v[2], v[3]], [v[4], v[5]]];
+      for (let i = 1; i <= n; i++) cur.push(cubicAt(q, i / n));
+      at = [v[4], v[5]];
+    } else if (c === 'Z' && cur.length) cur.push(cur[0]);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// The river (loom.js valley): two banks of four cubics, the east bank down
+// from the source and the west bank back up to it.
+
+const SOURCE: Pt = [379, 220];
+const EAST: readonly (readonly [Pt, Pt, Pt])[] = [
+  [[474, 235], [334, 237], [361, 250]],
+  [[385, 261], [537, 249], [523, 284]],
+  [[512, 316], [292, 289], [292, 326]],
+  [[290, 361], [539, 334], [573, 431]],
+];
+const MOUTH_WEST: Pt = [303, 431];
+const WEST_UP: readonly (readonly [Pt, Pt, Pt])[] = [
+  [[347, 389], [186, 379], [214, 323]],
+  [[238, 273], [493, 293], [491, 277]],
+  [[489, 262], [342, 270], [346, 252]],
+  [[351, 234], [452, 238], [373, 221]],
+];
+const p2 = (p: Pt) => `${p[0]} ${p[1]}`;
+const cubics = (from: Pt, segs: readonly (readonly [Pt, Pt, Pt])[]) => {
+  const out: Cubic[] = [];
+  let a = from;
+  for (const [b, c, d] of segs) {
+    out.push([a, b, c, d]);
+    a = d;
+  }
+  return out;
+};
+const EAST_BANK = cubics(SOURCE, EAST);
+const WEST_UP_BANK = cubics(MOUTH_WEST, WEST_UP);
+/** The west bank read downstream, like the east. */
+const WEST_BANK: Cubic[] = WEST_UP_BANK.map(([a, b, c, d]): Cubic => [d, c, b, a]).reverse();
+const curveText = (segs: readonly Cubic[]) => `M${p2(segs[0][0])}` + segs.map(([, b, c, d]) => `C${p2(b)} ${p2(c)} ${p2(d)}`).join('');
+
+/** The study's river outline, rebuilt from its two banks. */
+export const RIVER =
+  `M${p2(SOURCE)}` +
+  EAST.map(([b, c, d]) => `C${p2(b)} ${p2(c)} ${p2(d)}`).join('') +
+  `H${MOUTH_WEST[0]}` +
+  WEST_UP.map(([b, c, d]) => `C${p2(b)} ${p2(c)} ${p2(d)}`).join('') +
+  'Z';
+
+/** Even-odd point-in-polygon over a sampled outline. */
+function inside(poly: readonly Pt[], x: number, y: number): boolean {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+const nearest = (line: readonly Pt[], x: number, y: number) => {
+  let d = Infinity;
+  for (const [u, v] of line) d = Math.min(d, hypot(u - x, v - y));
+  return d;
+};
+
+let centre: [number, number][] | null = null;
+/**
+ * Where the current runs, downstream: from each east-bank sample, step into
+ * the water along the bank's normal until the west bank is as near as the
+ * east. Where the banks pinch to under two units (the far hairpin, which the
+ * bank stroke closes) no sample is taken.
+ */
+function riverCentre(): [number, number][] {
+  if (centre) return centre;
+  const sample = (segs: readonly Cubic[], n: number) => segs.flatMap((c, k) => Array.from({ length: n + (k ? 0 : 1) }, (_, i) => cubicAt(c, (i + (k ? 1 : 0)) / n)));
+  const east = sample(EAST_BANK, 48);
+  const west = sample(WEST_BANK, 48);
+  const outline = [...east, ...[...west].reverse()];
+  const out: [number, number][] = [];
+  for (let i = 0; i < east.length; i += 4) {
+    const [ex, ey] = east[i];
+    const [ax, ay] = east[Math.max(0, i - 1)];
+    const [bx, by] = east[Math.min(east.length - 1, i + 1)];
+    const len = hypot(bx - ax, by - ay) || 1;
+    let [nx, ny] = [-(by - ay) / len, (bx - ax) / len];
+    if (!inside(outline, ex + nx, ey + ny)) [nx, ny] = [-nx, -ny];
+    for (let t = 0.5; t < 160; t += 0.25) {
+      const [x, y] = [ex + nx * t, ey + ny * t];
+      if (!inside(outline, x, y)) break;
+      const de = nearest(east, x, y);
+      const dw = nearest(west, x, y);
+      if (dw <= de) {
+        if (de >= 1 && dw >= 1) out.push([x, y]);
+        break;
+      }
+    }
+  }
+  return (centre = out);
+}
+
+function river(pen: Pen, r: R, print?: Print) {
+  pen.layer('river', () => {
+    const shape = pen.draw(RIVER, print?.ground ?? '#167e99', print?.bright ?? IVORY, print ? 2.15 : 3.8);
+    pen.support({ id: 'water/river', kind: 'water', d: shape, depth: 3 });
+    pen.support({ id: 'river/bank/east', kind: 'bank', d: pen.svg(curveText(EAST_BANK)), depth: 3 });
+    pen.support({ id: 'river/bank/west', kind: 'bank', d: pen.svg(curveText(WEST_BANK)), depth: 3 });
+    const centre = riverCentre();
+    const flow = pen.path().moveTo(...centre[0]);
+    for (const p of centre.slice(1)) flow.lineTo(...p);
+    const [x0, y0] = centre[0];
+    const [x1, y1] = centre[1];
+    pen.support({ id: 'river/flow', kind: 'flow', d: flow, depth: 3, points: centre.flat(), tangent: atan2(y1 - y0, x1 - x0) });
+    pen.clip(shape, () => {
+      if (print) {
+        pen.loose(() => {
+          for (let i = 0; i < 940; i++) {
+            const x = 174 + 415 * r(),
+              y = 217 + 210 * r();
+            pen.line(x, y, x + 6 + 41 * r(), y - 0.35, i % 11 === 0 ? print.accent : print.ink + (i % 2 ? 'cb' : '70'), 0.53 + 1.05 * r());
+          }
+        });
+        return;
+      }
+      pen.rect(201, 211, 400, 223, pen.linear(210, 217, ['#ffd96c', '#008994', '#173a7a', '#0e7b92']));
+      pen.loose(() => {
+        for (let i = 0; i < 1780; i++) {
+          const x = 174 + 415 * r(),
+            y = 217 + 210 * r();
+          pen.line(x, y, x + 7 + 52 * r(), y - 0.6, i % 4 === 0 ? '#ffe09c' : i % 2 ? '#afe1c8af' : '#111e5591', 0.58 + 1.53 * r());
+        }
+      });
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The sky: the moon, its dial and the stars
+
+const MOON_X = 380;
+const MOON_Y = 130;
+/** The moon's keep-clear disc, the same in both passes (the dyed disc is 51 units, the ink 47). */
+const MOON_CLEAR = 60;
+
+/** The dyed night sky (loom.js sky, night): gradient, weft, stars, the crescent moon. */
+function nightSky(pen: Pen, r: R, x = MOON_X, y = MOON_Y, radius = 51) {
+  pen.layer('sky', () => {
+    pen.rect(0, Y0, W, Y1 - Y0, pen.linear(Y0, 210, [N[0], N[1], N[2], N[3]]));
+    pen.loose(() => {
+      for (let i = 0; i < 1300; i++) {
+        const a = W * r(),
+          b = Y0 + 205 * r();
+        pen.line(a, b, a + r() * 63, b + 0.2, r() > 0.45 ? '#fff4c934' : '#1a1d3d20', 0.36 + r());
+      }
+    });
+    pen.loose(() => {
+      for (let i = 0; i < 166; i++) {
+        const a = r() * W,
+          b = 49 + r() * 151;
+        if (hypot(x - a, y - b) < radius + 14) continue;
+        if (i % 6 === 0) pen.star(a, b, 3 + r() * 4, IVORY);
+        else pen.dot(a, b, 0.5 + r(), PAPER);
+      }
+    });
+    pen.layer('sky/moon', () => {
+      pen.light(x, y, radius * 2.54, '#7ea5ff4c');
+      pen.loose(() => {
+        for (let i = 0; i < 116; i++) {
+          const a = (i * TAU) / 116,
+            s = radius + 9,
+            t = s + (i % 4 === 0 ? 29 : i % 2 === 0 ? 16 : 7) + r() * 5;
+          pen.line(x + cos(a) * s, y + sin(a) * s, x + cos(a) * t, y + sin(a) * t, IVORY + 'd2', i % 2 ? 1.12 : 1.73);
+        }
+      });
+      pen.dot(x, y, radius + 5, null, IVORY, 1.43);
+      pen.protect('moon', pen.path().circle(MOON_X, MOON_Y, MOON_CLEAR));
+      const disk = pen.path().circle(x, y, radius);
+      pen.clip(disk, () => {
+        // The lit crescent: the disk less a reversed circle (the study's evenodd cut).
+        const crescent = pen.path().circle(x, y, radius).add(pen.path().circle(x + radius * 0.45, y - radius * 0.32, radius * 0.9, true));
+        pen.draw(crescent, pen.linear(y - radius, 2 * radius, ['#fffac9', '#ffe49a', '#ffbe59']));
+        pen.clip(crescent, () => {
+          for (let i = 0; i < radius * 2; i += 3.5) pen.line(x - radius, y - radius + i, x + radius, y - radius + i, '#b75b3266', 1.27);
+        });
+      });
+      pen.star(x + radius * 0.46, y - radius * 0.2, 10, IVORY);
+    });
+  });
+}
+
+/** The moon in ink (loom.js engravedSky, moon). */
+function engravedMoon(pen: Pen, r: R, print: Print) {
+  const { ground, accent, bright, ink } = print;
+  const cx = MOON_X,
+    cy = MOON_Y;
+  pen.layer('sky', () => {
+    pen.layer('sky/moon', () => {
+      pen.loose(() => {
+        for (let i = 0; i < 99; i++) {
+          const a = (i * TAU) / 99,
+            radius = 52 + 8 * r() + (i % 3 ? 7 : 26);
+          pen.line(cx + 51 * cos(a), cy + 51 * sin(a), cx + radius * cos(a), cy + radius * sin(a), i % 3 ? ink + '95' : accent + 'ad', i % 3 ? 0.66 : 1);
+        }
+      });
+      const disk = pen.path().circle(cx, cy, 47);
+      pen.protect('moon', pen.path().circle(MOON_X, MOON_Y, MOON_CLEAR));
+      pen.clip(disk, () => {
+        for (let j = -46; j <= 46; j += 3) pen.line(cx - 48, cy + j, cx + 48, cy + j, accent, 0.77 + (1.15 * (j + 46)) / 92);
+        pen.dot(cx + 21, cy - 15, 42, ground, accent, 1.15);
+        pen.star(cx + 22, cy - 10, 9, accent);
+      });
+      pen.draw(disk, null, accent, 1.37);
+    });
+    pen.loose(() => {
+      for (let j = 0; j < 178; j++) {
+        const x = W * r(),
+          y = 42 + r() * 145;
+        if (hypot(x - cx, y - cy) < 78) continue;
+        if (j % 13 === 0) pen.star(x, y, 2.4 + r() * 2.5, bright);
+        else pen.dot(x, y, 0.43 + r() * 0.62, ink + 'af');
+      }
+    });
+  });
+}
+
+/** The dial of sun and moon phases cut into the sky: the valley's ornamental arc. */
+const DIAL = { cx: 380, cy: 179, rx: 171, ry: 119 } as const;
+const dialAt = (t: number): [number, number] => [DIAL.cx + DIAL.rx * cos(PI * (1 + t)), DIAL.cy + DIAL.ry * sin(PI * (1 + t))];
+
+function dial(pen: Pen, ground: string, rim: string, shine: string, fleck: string) {
+  pen.layer('dial', () => {
+    const arc = pen.path().moveTo(...dialAt(0));
+    for (let i = 1; i <= 120; i++) arc.lineTo(...dialAt(i / 120));
+    pen.support({ id: 'dial/arc', kind: 'arc', d: arc, depth: 0, points: [...dialAt(0), ...dialAt(0.5), ...dialAt(1)] });
+    // The stars and flecks between the phases never overlap: one pool.
+    pen.loose(() => {
+      for (let i = 0; i < 61; i++) {
+        const [x, y] = dialAt(i / 60);
+        if (i % 10 === 0) continue;
+        if (i % 5 === 0) pen.star(x, y, 4.8, rim);
+        else pen.dot(x, y, 1.34, fleck);
+      }
+    });
+    for (let i = 0; i <= 60; i += 10) {
+      const [x, y] = dialAt(i / 60);
+      pen.dot(x, y, 9, ground, rim, 1.5);
+      pen.clip(pen.path().circle(x, y, 7), () => {
+        pen.dot(x, y, 7, shine);
+        if (i !== 30) pen.dot(x + (i < 30 ? -1 : 1) * (1 + 11 * (1 - abs(i - 30) / 30)), y, 7, ground);
+      });
+      pen.protect(`dial/phase${i / 10}`, pen.path().circle(x, y, 10));
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Fields, groves and boughs
+
+/** The five hill fields, far to near. */
+export const fieldSurface = (j: number) => (x: number) =>
+  195 + 43 * j + 39 * sin((x * PI) / W) + 8 * sin(x * 0.021 + j * 0.85) + 3 * cos(x * 0.045 - 2 * j);
+
+function fields(pen: Pen, r: R, print?: Print) {
+  const colours = [N[6], N[7], N[4], N[5], N[4]];
+  pen.layer('fields', () => {
+    for (let j = 0; j < 5; j++) {
+      const fn = fieldSurface(j);
+      pen.support({ id: `fields/${j}`, kind: 'field', d: pen.trace(fn, 4, -2, W + 2, true), depth: 3 + j });
+      if (print) {
+        pen.draw(pen.below(fn), print.ground, print.bright, 1.7);
+        stitches(pen, fn, 14, 4.2, print.ink + (j % 2 ? 'e7' : 'b6'), 1.14, 1.3);
+      } else {
+        pen.draw(pen.below(fn), colours[j], PAPER, 2.4);
+        stitches(pen, fn, 16, 3.41, j === 1 ? '#ffe589c9' : j % 2 ? '#f5bd89a1' : '#a4b9ff99', 1.24, 2);
+      }
+      // One row of slender trees per far field, pooled by paint (they stand apart).
+      if (j < 2)
+        pen.loose(() => {
+          for (let i = j; i < 12; i += 2) {
+            const x = 170 + (i % 6) * 18 + (i < 6 ? 0 : 312);
+            tree(pen, x, fn(x) + 2, 26 + 72 * r(), r, j === 1, print, `tree/field${j}-${i}`, N);
+          }
+        });
+    }
+  });
+}
+
+/** Four trees at the valley's edge. */
+function grove(pen: Pen, r: R, side: string, print?: Print) {
+  pen.layer(`grove/${side}`, () => {
+    const from = pen.protectedAreas.length;
+    pen.loose(() => {
+      for (let j = 0; j < 4; j++) tree(pen, 72 + j * 31, 328 + 11 * r(), 60 + r() * 98, r, j % 2 === 1, print, `tree/${side}${j}`, N);
+    });
+    pen.occlude(`grove/${side}`, pen.protectedAreas.slice(from).map((p) => p.d).join(''));
+  });
+}
+
+function almond(pen: Pen, x: number, y: number, k: number, angle: number, print?: Print) {
+  pen.place(x, y, k, angle, () => {
+    for (let i = 0; i < 5; i++) {
+      pen.place(0, 0, 1, (TAU * i) / 5, () => {
+        pen.draw(
+          'M0 0Q-13 -10 -5 -15Q-1 -18 0 -14Q4 -19 8 -13Q12 -6 0 0',
+          print ? (i % 2 ? print.ground : print.shade) : i % 2 ? '#ffc8ab' : '#ffedbd',
+          print?.bright ?? '#7d344b',
+          1.2,
+        );
+        pen.draw('M0 -1L-2 -10M1 -2L4 -10', null, print?.ink ?? '#cf6472', 1.1);
+      });
+    }
+  });
+}
+function almondCentre(pen: Pen, x: number, y: number, k: number, angle: number, print?: Print) {
+  pen.place(x, y, k, angle, () => {
+    pen.dot(0, 0, 5, print?.ground ?? '#a93442', print?.accent ?? GOLD, 1);
+    for (let i = 0; i < 8; i++) pen.dot(3 * cos((i * PI) / 4), 3 * sin((i * PI) / 4), 1.12, print?.bright ?? IVORY);
+    pen.dot(0, 0, 1.7, print?.accent ?? GOLD);
+  });
+}
+
+/** The bough's limbs, each one curve: the trunk's lower and upper reach, then four branches. */
+const LIMBS = [
+  'M-20 430Q22 377 29 321',
+  'M29 321C47 192 56 126 213 92',
+  'M24 354Q102 336 152 209',
+  'M84 154Q37 137 14 65',
+  'M120 267Q189 253 215 187',
+  'M75 171Q140 148 186 163',
+] as const;
+/** The study's bough stroke (the same limbs, the trunk unbroken). */
+const STEM = 'M-20 430Q22 377 29 321C47 192 56 126 213 92M24 354Q102 336 152 209M84 154Q37 137 14 65M120 267Q189 253 215 187M75 171Q140 148 186 163';
+/** Leafy joints [x, y, side, scale]: as in the study, those whose x divides by 3 blossom and the rest bud. */
+const JOINTS: readonly (readonly [number, number, number, number])[] = [
+  [34, 310, -1, 1],
+  [45, 248, 1, 1],
+  [55, 199, -1, 0.85],
+  [96, 144, 1, 0.77],
+  [147, 111, -1, 0.71],
+  [180, 102, 1, 0.55],
+  [65, 336, 1, 0.84],
+  [113, 282, -1, 0.72],
+  [136, 245, 1, 0.73],
+  [179, 234, 1, 0.67],
+  [54, 123, -1, 0.64],
+  [30, 91, 1, 0.72],
+  [142, 158, 1, 0.53],
+];
+/** Bare twig ends that only ever bud, unless the verse brings them into bloom. */
+const TIPS: readonly Pt[] = [
+  [195, 96],
+  [219, 92],
+  [159, 160],
+  [150, 211],
+  [217, 185],
+  [23, 78],
+];
+
+/** The nearest limb sample to a joint: its limb and local direction (in the bough's own frame). */
+function onLimb(x: number, y: number): { limb: number; tangent: number; gap: number } {
+  let best = { limb: 0, tangent: 0, gap: Infinity };
+  LIMBS.forEach((d, limb) => {
+    const [pts] = samplePath(d, 48);
+    for (let i = 0; i < pts.length; i++) {
+      const gap = hypot(pts[i][0] - x, pts[i][1] - y);
+      if (gap >= best.gap) continue;
+      const [a, b] = i === 0 ? [pts[0], pts[1]] : [pts[i - 1], pts[i]];
+      best = { limb, tangent: atan2(b[1] - a[1], b[0] - a[0]), gap };
+    }
+  });
+  return best;
+}
+
+function bough(pen: Pen, r: R, side: string, bloom: boolean, print?: Print) {
+  pen.layer(`bough/${side}`, () => {
+    const stem = pen.svg(STEM);
+    pen.draw(stem, null, print?.ground ?? N[4], 10);
+    pen.draw(stem, null, print?.ink ?? GOLD, 4);
+    pen.draw(stem, null, print?.ground ?? '#7b302a', 1.8);
+    LIMBS.forEach((d, i) => {
+      const nums = d.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+      pen.support({ id: `bough/${side}/limb${i}`, kind: 'branch', d: pen.svg(d), depth: 9, points: nums, width: 10 });
+    });
+    const base: [number, number, number, number][] = [];
+    const blooms: [number, number, number, number][] = [];
+    const buds: [number, number, number][] = [];
+    const leaves: string[] = [];
+    pen.loose(() => {
+      JOINTS.forEach(([x, y, dir, s], i) => {
+        for (let j = -1; j <= 1; j++) {
+          const a = -1.34 + dir * 0.97 + j * 0.56;
+          const fill = print ? (j === 0 ? print.soft : print.ground) : j === 0 ? '#178282' : '#114d58';
+          leaves.push(leaf(pen, x, y, a, (44 + r() * 27) * s, (15 + r() * 15) * s, fill, print?.ink ?? PAPER));
+        }
+        // Sizes are always drawn, so a bloom added later never moves the next leaf.
+        const k = s * (0.76 + 0.58 * r());
+        const angle = r() * 2;
+        if (x % 3 === 0) base.push([x, y, k, angle]);
+        else if (bloom) blooms.push([x, y, k, angle]);
+        else buds.push([x, y, 6]);
+        const at = onLimb(x, y);
+        pen.support({
+          id: `bough/${side}/joint${i}`,
+          kind: 'joint',
+          d: pen.path().circle(x, y, 6),
+          depth: 9,
+          points: [x, y],
+          width: 6,
+          tangent: at.tangent,
+        });
+      });
+      TIPS.forEach(([x, y], i) => {
+        const k = 0.55 + r() * 0.38;
+        const angle = r();
+        if (bloom) blooms.push([x, y, k, angle]);
+        else buds.push([x, y, 4.5]);
+        const at = onLimb(x, y);
+        pen.support({ id: `bough/${side}/tip${i}`, kind: 'joint', d: pen.path().circle(x, y, 4.5), depth: 9, points: [x, y], width: 4.5, tangent: at.tangent });
+      });
+    }, true);
+    pen.occlude(`bough/${side}`, stem.d + leaves.join(''));
+    const flowers = (list: [number, number, number, number][]) => {
+      pen.loose(() => list.forEach(([x, y, k, a]) => almond(pen, x, y, k, a, print)), true);
+      pen.loose(() => list.forEach(([x, y, k, a]) => almondCentre(pen, x, y, k, a, print)));
+    };
+    // The base blossoms and the buds. The verse bloom opens the buds (`blooms`):
+    // the ink always shows it, as the study engraves it; on the cloth it waits
+    // for the reader's almond detail (S11), which gets its own layer.
+    pen.layer(`bough/${side}/blossom`, () => {
+      flowers(bloom ? [...base, ...blooms] : base);
+      pen.loose(() => {
+        for (const [x, y, z] of buds) pen.dot(x, y, z, print?.ground ?? (z > 5 ? '#bd3c44' : '#f16148'), print?.ink ?? (z > 5 ? PAPER : GOLD), z > 5 ? 2 : 1.5);
+      });
+    });
+  });
+}
+
+function flower(pen: Pen, x: number, y: number, k: number, r: R) {
+  pen.place(x, y, k, (r() - 0.5) * 0.56, () => {
+    const q = 'M0 0Q-3 -16 0 -39M-1 -14Q-8 -29 -14 -29M-1 -8Q8 -20 11 -27';
+    pen.draw(q, null, SHADOW, 3.9);
+    pen.draw(q, null, '#ffda89', 1.62);
+    for (const s of [-1, 1]) pen.place(0, 0, s, 0, () => pen.draw('M0 -8 Q7 -19 16 -18 Q12 -9 0 -8Z M0 -20Q2 -33 9 -34Q10 -27 0 -20Z', PAPER, SHADOW, 0.9), 1);
+    for (const [a, b, z] of [
+      [-14, -30, 3.5],
+      [0, -40, 6],
+      [12, -27, 3.8],
+    ]) {
+      pen.dot(a, b, z, SHADOW);
+      for (let i = 0; i < 5; i++) pen.dot(a + cos((i * TAU) / 5) * z * 0.78, b + sin((i * TAU) / 5) * z * 0.78, z * 0.54, '#ffedb8', SHADOW, 0.42);
+      pen.dot(a, b, z * 0.47, '#fc9450', SHADOW, 0.92);
+    }
+  });
+}
+
+/** The two sides of the valley: the west as drawn, the east its mirror. */
+function sides(pen: Pen, bloom: boolean, print?: Print) {
+  for (const [side, mirror] of [
+    ['west', false],
+    ['east', true],
+  ] as const) {
+    const draw = () => {
+      grove(pen, rng(`grove/${side}`), side, print);
+      bough(pen, rng(`bough/${side}`), side, bloom, print);
+    };
+    if (mirror) pen.place(W, 0, -1, 0, draw, 1);
+    else draw();
+  }
+}
+
+/** The dyed valley (loom.js fabricFor, Ecclesiastes, by night with no gap, reread or detail). */
+function plate(pen: Pen) {
+  nightSky(pen, rng('sky'));
+  dial(pen, N[4], GOLD, IVORY, PAPER);
+  hills(pen, rng('hills'), 205, undefined, N);
+  fields(pen, rng('grove/fields'));
+  river(pen, rng('river'));
+  sides(pen, false);
+  pen.layer('flowers', () => {
+    const r = rng('flowers');
+    pen.loose(() => {
+      for (let i = 0; i < 36; i++) {
+        const x = i % 2 ? W - 207 * r() : 211 * r();
+        flower(pen, x, 431 - 27 * r(), 0.34 + 0.55 * r(), r);
+      }
+    });
+  });
+}
+
+/** The valley in ink (loom.js engrave, Ecclesiastes): the moon, the dial, the boughs in blossom. */
+function engravedValley(pen: Pen) {
+  const print = PRINT;
+  engravedMoon(pen, rng('sky'), print);
+  dial(pen, print.ground, print.accent, print.bright, print.ink);
+  hills(pen, rng('hills'), 205, print, N);
+  fields(pen, rng('grove/fields'), print);
+  river(pen, rng('river'), print);
+  sides(pen, true, print);
+}
+
+export const VALLEY: BookArt = {
+  book: 'ecclesiastes',
+  chapters: 12,
+  ripple: (x) => 11 * sin(x * 0.013 - 0.5) + 5 * cos(x * 0.029),
+  plate,
+  ink: engravedValley,
+  // Twelve windows [left, top, width]; the last pulls back to the whole valley.
+  views: [
+    [108, 43, 544],
+    [0, 123, 386],
+    [164, 45, 430],
+    [304, 154, 456],
+    [0, 69, 578],
+    [139, 118, 500],
+    [406, 78, 350],
+    [204, 62, 378],
+    [0, 144, 509],
+    [264, 52, 496],
+    [139, 205, 504],
+    [0, 45, 760],
+  ],
+  focal: 'sky/moon',
+};
+
+let inkCache: Scene | null = null;
+/** The valley's ink impression: the same for every chapter, date and history. */
+export function valleyInk(): Scene {
+  return (inkCache ??= inkScene(VALLEY));
+}
+
+/** The valley's cloth through one seal. */
+export function valleyCloth(snapshot: WeaveSnapshot): Scene {
+  return clothScene(VALLEY, snapshot);
+}
+
+// ---------------------------------------------------------------------------
+// The books with a bespoke tapestry (S03: James and Ecclesiastes)
+
+const ARTS: readonly BookArt[] = [JAMES, VALLEY];
+
+export function tapestryArt(book: string): BookArt | null {
+  return ARTS.find((a) => a.book === book) ?? null;
+}
+
+export function hasTapestry(book: string): boolean {
+  return tapestryArt(book) !== null;
+}
+
+/** A book's ink impression, or null when it has no tapestry. */
+export function tapestryInk(book: string): Scene | null {
+  if (book === JAMES.book) return jamesInk();
+  if (book === VALLEY.book) return valleyInk();
+  return null;
+}
+
+/** A book's Read window for a chapter, or null when it has no tapestry. */
+export function tapestryView(book: string, chapter: number): [number, number, number, number] | null {
+  const art = tapestryArt(book);
+  return art ? viewFor(art, chapter) : null;
+}
+
+/** A book's cloth through one seal, or null when it has no tapestry. */
+export function tapestryCloth(snapshot: WeaveSnapshot): Scene | null {
+  const art = tapestryArt(snapshot.book);
+  return art ? clothScene(art, snapshot) : null;
+}

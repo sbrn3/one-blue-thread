@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedProps, useSharedValue } from 'react-native-reanimated';
 import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
-import { hasTapestry, jamesInk, jamesView } from '../../tapestry/james';
+import { hasTapestry, tapestryArt, tapestryInk, tapestryView } from '../../tapestry/valley';
 import { printPalette, type Node as SceneNode, type PrintPalette, type Scene } from '../../tapestry/scene';
 import { useMotion } from '../motion';
 import { tokens, type Light } from '../tokens';
@@ -220,12 +220,18 @@ function sceneElements(
 
 /** The tapestry's own drawing as Read's ink impression: fixed by book and chapter, recoloured by light. */
 function InkEngraving({ reference, light = 'day', animate = false, style }: EngravingProps) {
-  const [ink, setInk] = useState<Scene | null>(null);
+  const { book } = reference;
+  const [built, setInk] = useState<Scene | null>(null);
+  // A drawing built for another book (the reader moved on) is never shown.
+  const ink = built?.book === book ? built : null;
   useEffect(() => {
     // Build after the first frame, so the reserved box paints first.
-    const id = setTimeout(() => setInk(jamesInk()), 0);
+    const id = setTimeout(() => setInk(tapestryInk(book)), 0);
     return () => clearTimeout(id);
-  }, []);
+  }, [book]);
+  // The layer warmed in as Read opens: James's sun, the valley's moon.
+  const focal = tapestryArt(book)?.focal ?? 'sky/sun';
+  const view = tapestryView(book, reference.chapter);
 
   const { reduced, to } = useMotion();
   const warm = useSharedValue(1);
@@ -253,16 +259,16 @@ function InkEngraving({ reference, light = 'day', animate = false, style }: Engr
     if (!ink) return null;
     const defs: ReactNode[] = [];
     const body = sceneElements(ink.root, palette, ids, defs, {
-      name: 'sky/sun',
+      name: focal,
       wrap: (children) => <AnimatedG animatedProps={warmProps}>{children}</AnimatedG>,
     });
     return { defs, body };
-  }, [ink, palette, ids, warmProps]);
+  }, [ink, palette, ids, warmProps, focal]);
 
   return (
     <View style={[styles.box, { backgroundColor: ground }, style]} {...DECORATIVE}>
-      {drawing && (
-        <Svg width="100%" height="100%" viewBox={jamesView(reference.chapter).join(' ')} preserveAspectRatio="xMidYMid slice">
+      {drawing && view && (
+        <Svg width="100%" height="100%" viewBox={view.join(' ')} preserveAspectRatio="xMidYMid slice">
           <Defs>{drawing.defs}</Defs>
           {drawing.body}
         </Svg>
