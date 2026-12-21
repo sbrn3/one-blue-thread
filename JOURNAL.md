@@ -5,6 +5,13 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-21 — v0.14.4 and v0.14.5: Library contrast and the What's new popup
+
+The owner put two small plans ahead of tapestry-art (paused after S02, `cf2d4d1`).
+
+- **library-contrast (`v0.14.4`, PR #98):** `ScriptureZone` defaulted to the Day palette, so Library chapters drew Day ink on Night paper (1.04 : 1); `BookIntroductions` used fixed colours. Both follow the reading light; a WCAG test holds every light's text roles to 4.5 : 1.
+- **whats-new-popup (`v0.14.5`):** the unseen releases show once in a centred card after the launch weave, sharing the existing `whats_new_seen` marker with Settings. A small boundary hides the card on a fault instead of the full-screen ErrorBoundary.
+
 ## 2026-12-20 — v0.14.3: the Pray tab
 
 Orchestrator `claude-20261220-1625` built the approved prayer-list plan (`4a7acb5`) on `feat/pray-tab` from `main` at `37d6f86` (`v0.14.2`), one fresh worker per slice.

@@ -21,6 +21,7 @@ const READER_ONLY = [
   'src/flow/DismissalZone.tsx',
   'src/flow/StudyHint.tsx',
   'src/study/VerseContextSheet.tsx',
+  'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the card after an update, in the reading light (scrim aside)
 ];
 
 /**
