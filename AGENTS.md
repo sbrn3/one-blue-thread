@@ -192,7 +192,7 @@ editing so concurrent edits are not overwritten blindly.
 short human snapshot; neither replaces the Build queue issue for live execution state.
 
 **One orchestrator.** Only the session on the `Orchestrator:` line builds, merges, tags
-and uses the emulator (AVD `edition`). Planning sessions use their own worktrees. A
+and uses the emulator (AVD `edition`), directly or through its own checker worker. Planning sessions use their own worktrees. A
 resumed or compacted orchestrator checks `Orchestrator:` against its own session ID
 before editing, using the emulator/phone, or changing GitHub. Every orchestrator also
 re-reads it before each commit, push, merge, tag and issue-body edit, because a session
@@ -241,10 +241,30 @@ disposable, so don't hold a release or ask for a manual export only to protect i
 code's own data-safety guarantees still apply). The agent writes the What's new entry
 and ships; the owner may reword it later.
 
-**Workers.** Build one slice at a time from the plan's `exec.md`, each in a fresh context:
-a subagent if your tool has one (e.g. Claude subagents, Codex subagents, Antigravity
-`invoke_subagent`), otherwise a new session given only this file, the exec protocol and
-the slice. Verify each slice as `exec.md` says before committing.
+**Workers.** Work one slice at a time from the plan's `exec.md`. Each worker runs in a
+fresh context: a subagent if your tool has one (e.g. Claude subagents, Codex subagents,
+Antigravity `invoke_subagent`), otherwise a new session given only this file, the exec
+protocol and the slice. A slice has three roles:
+
+- **Builder** (worker): builds the slice. It never commits and never checks its own work
+  on a device.
+- **Orchestrator**: reviews the diff, runs the gate, commits, edits the queue, and makes
+  the stop calls the plan reserves for the owner. It keeps its own context for judgement,
+  not for driving screens.
+- **Checker** (a separate worker): runs the slice's device check on the emulator only
+  (pin the serial, e.g. `ANDROID_SERIAL=emulator-5554`, so the owner's phone is never
+  touched), with synthetic data. It reports pass/fail per item and at most three
+  screenshot paths; the orchestrator looks at those images itself before recording the
+  result in `PROGRESS.md`. One checker uses the emulator at a time. Checkers may keep
+  local, uncommitted helper scripts (for example, one that makes a chapter today's
+  reading) so they don't re-learn the app's navigation.
+
+**When to check on a device.** The gate (`npm test` + `npm run typecheck`) passes before
+every commit. Check a slice on the device right away when it changes how things render or
+run: new native or renderer code, performance, or flow and journal layout. A slice that
+only adds more of the same content may share a later checker run; record the deferral in
+`PROGRESS.md`, as `exec.md` allows. When the orchestrator's context runs low, hand over
+through Taking over instead of continuing.
 
 ## Working rules
 
