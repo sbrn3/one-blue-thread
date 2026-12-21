@@ -14,7 +14,8 @@
 
 import type { SqlDb } from '../log/db';
 import { readWeaveEvents, type WeaveEvent } from '../log/tapestry';
-import type { WeaveSnapshot } from './scene';
+import { lightAt, type Light } from '../ui/tokens';
+import type { Dye, WeaveSnapshot } from './scene';
 
 /** The canon the cloth is woven against: the bundled WEB in the app. */
 export interface Canon {
@@ -48,6 +49,34 @@ export interface Contribution {
   fresh: number[];
   /** Of those, the ids an earlier seal already covered: a reread, never new progress. */
   repeated: number[];
+  /** S06: the local time of the seal, from its own stored ts and offset; null when they can't be trusted. */
+  sealedAt: SealTime | null;
+  /** S06: the light its fresh threads are dyed in, for good: 'unknown' (neutral) when the time is. */
+  dye: Dye;
+}
+
+/** A seal's local wall-clock time and the light of that hour. */
+export interface SealTime {
+  hour: number;
+  minute: number;
+  light: Light;
+}
+
+/** The widest real UTC offsets are −12:00 and +14:00; anything past ±14 h is corrupt. */
+const MAX_OFFSET_MIN = 14 * 60;
+
+/**
+ * tapestry-art S06 — the local time a seal was made, from its stored `ts`
+ * and east-positive `tz_offset` (minutes) alone: never the current clock or
+ * the device's current zone, so travel, DST and a later restore keep each
+ * thread's light. A malformed time is null (a neutral thread), never a guess.
+ */
+export function sealTime(ts: unknown, tzOffset: unknown): SealTime | null {
+  if (!isWhole(ts) || ts <= 0 || !isWhole(tzOffset) || Math.abs(tzOffset) > MAX_OFFSET_MIN) return null;
+  const local = new Date(ts + tzOffset * 60_000);
+  if (Number.isNaN(local.getTime())) return null;
+  const hour = local.getUTCHours();
+  return { hour, minute: local.getUTCMinutes(), light: lightAt(hour) };
 }
 
 export interface ChapterCoverage {
@@ -142,6 +171,7 @@ export function project(events: readonly WeaveEvent[], canon: Canon): History {
     const repeated = verses.filter((v) => seen.has(v));
     for (const v of fresh) seen.add(v);
     const dyed = verses.length > 0;
+    const sealedAt = sealTime(e.ts, e.tz_offset);
 
     const c: Contribution = {
       eventId: e.id,
@@ -157,6 +187,8 @@ export function project(events: readonly WeaveEvent[], canon: Canon): History {
       verses,
       fresh,
       repeated,
+      sealedAt,
+      dye: sealedAt?.light ?? 'unknown',
     };
     chapter.contributions.push(c);
     book.contributions.push(c);
@@ -172,6 +204,17 @@ export function project(events: readonly WeaveEvent[], canon: Canon): History {
   return { books, contributions, discarded };
 }
 
+/**
+ * tapestry-art S06 — the seal's own local time, as the mockup's: "6:40 am".
+ * It sits after the date line, which keeps the logical day (a seal at
+ * 1:30 am belongs to the day before). Null when the stored time is unknown.
+ */
+export function sealedClock(t: SealTime | null | undefined): string | null {
+  if (!t) return null;
+  const h = t.hour % 12 === 0 ? 12 : t.hour % 12;
+  return `${h}:${String(t.minute).padStart(2, '0')} ${t.hour < 12 ? 'am' : 'pm'}`;
+}
+
 /** What the journal shows under "Reading sealed" for the day's seal. */
 export interface JournalSummary {
   book: string;
@@ -183,6 +226,8 @@ export interface JournalSummary {
   /** The sealed chapter's own coverage, counting every part sealed so far. */
   versesWoven: number;
   verseTotal: number;
+  /** S06: the seal's own local time (the date line keeps the logical day); null when unknown. */
+  sealedAt: SealTime | null;
 }
 
 export type JournalSnapshot =
@@ -227,19 +272,33 @@ export function journalSnapshot(events: readonly WeaveEvent[], target: JournalTa
       chapterTotal: book.chapterTotal,
       versesWoven: chapter.covered.length,
       verseTotal: chapter.verseTotal,
+      sealedAt: sealTime(seal.ts, seal.tz_offset),
     },
     weave: weaveOf(book, canon),
   };
 }
 
-/** A book's coverage as the cloth weaves it: every touched chapter, its ids and what is covered. */
+/**
+ * A book's coverage as the cloth weaves it: every touched chapter, its ids,
+ * what is covered and (S06) the light of the seal that first wove each id.
+ * A reread never re-dyes a thread with its own, later hour.
+ */
 export function weaveOf(book: BookHistory, canon: Canon): WeaveSnapshot {
   return {
     book: book.book,
     chapterTotal: book.chapterTotal,
     chapters: [...book.chapters.values()]
       .sort((a, b) => a.chapter - b.chapter)
-      .map((c) => ({ chapter: c.chapter, verseIds: canon.verseIds(book.book, c.chapter), covered: [...c.covered] })),
+      .map((c) => {
+        const dyed = new Map<number, Dye>();
+        for (const k of c.contributions) for (const v of k.fresh) if (!dyed.has(v)) dyed.set(v, k.dye);
+        return {
+          chapter: c.chapter,
+          verseIds: canon.verseIds(book.book, c.chapter),
+          covered: [...c.covered],
+          light: c.covered.map((v): Dye => dyed.get(v) ?? 'unknown'),
+        };
+      }),
   };
 }
 

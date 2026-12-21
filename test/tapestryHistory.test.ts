@@ -10,6 +10,7 @@ import {
   panelsOf,
   project,
   RANGE_UNAVAILABLE,
+  sealTime,
   type Canon,
 } from '../src/tapestry/history';
 import { BundledProvider, bundledChapterCount, bundledVerseIds } from '../src/text';
@@ -244,6 +245,13 @@ describe('the journal snapshot (Requirement 1, 4, 12, 13)', () => {
     await useSession.getState().load(db, log, text, '2026-07-06');
     const s6 = useSession.getState();
     expect([s6.book, s6.chapter]).toEqual(['james', 5]);
+    // S06: each thread keeps its own seal's light, from that seal's stored ts and offset.
+    const seals = readWeaveEvents(db);
+    const lightOf = (chapter: number, v: number) => {
+      const first = seals.find((e) => e.chapter === chapter && e.verse_first! <= v && v <= e.verse_last!)!;
+      return sealTime(first.ts, first.tz_offset)!.light;
+    };
+    const last = seals[seals.length - 1];
     expect(loadJournal(db, { day: '2026-07-06', book: s6.book, chapter: s6.chapter }, canon)).toEqual({
       status: 'ready',
       summary: {
@@ -254,6 +262,7 @@ describe('the journal snapshot (Requirement 1, 4, 12, 13)', () => {
         chapterTotal: 5,
         versesWoven: 20,
         verseTotal: 20,
+        sealedAt: sealTime(last.ts, last.tz_offset),
       },
       // S02: the cloth's coverage, every chapter whole, through this seal.
       weave: {
@@ -261,7 +270,7 @@ describe('the journal snapshot (Requirement 1, 4, 12, 13)', () => {
         chapterTotal: 5,
         chapters: [27, 26, 18, 17, 20].map((n, i) => {
           const ids = Array.from({ length: n }, (_, v) => v + 1);
-          return { chapter: i + 1, verseIds: ids, covered: ids };
+          return { chapter: i + 1, verseIds: ids, covered: ids, light: ids.map((v) => lightOf(i + 1, v)) };
         }),
       },
     });

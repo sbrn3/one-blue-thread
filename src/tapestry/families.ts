@@ -22,6 +22,7 @@ import { bundledChapterCount } from '../text';
 import { MARK_GOLD, landscapePaths, type ArtLayer, type ArtPath, type Paint } from '../ui/art/geometry';
 import { baseFamilyOf, bindingFor, engravingTreatment, sceneFor, type Family, type SceneId } from '../ui/art/registry';
 import {
+  COAST_DYES,
   HEADER_RATIO,
   SCENE_VERSION,
   W,
@@ -173,9 +174,10 @@ export function worldPath(d: string, m: Mapping): string {
 }
 
 // ---------------------------------------------------------------------------
-// Dyes: the dawn palette James is woven in until S06 keeps each seal's light
+// Dyes: the dawn palette the plate is drawn in; S06 recolours each seal's own
+// threads to the light it was sealed in (COAST_DYES)
 
-const D = ['#145c83', '#81c7bb', '#ffd18a', '#fb8234', '#042940', '#03657c', '#209b9b', '#c97721', '#fac052'] as const;
+const D = COAST_DYES.dawn;
 const PAPER = '#ffdfa1';
 const SHADOW = '#0b1c44';
 const IVORY = '#fff1bd';

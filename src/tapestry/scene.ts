@@ -165,6 +165,57 @@ export interface Scene {
    * the valley's boughs and groves). Absent when a scene has none.
    */
   occluders?: ProtectedArea[];
+  /**
+   * S06: the woven area by the light each part was sealed in, in DYES order.
+   * Absent when the snapshot carries no light (a preview, the legacy dye).
+   */
+  dyes?: { dye: Dye; d: string }[];
+}
+
+// ---------------------------------------------------------------------------
+// Light kept in each band (tapestry-art S06)
+
+/**
+ * The light a thread was dyed in: the local hour of its own seal (dawn from
+ * 5, day 8, dusk 17, night 20), or 'unknown' for a seal whose stored time
+ * can't be trusted, which weaves in a neutral dye.
+ */
+export type Dye = 'dawn' | 'day' | 'dusk' | 'night' | 'unknown';
+/** The fixed order light layers are drawn in (never the order they were sealed). */
+export const DYES: readonly Dye[] = ['dawn', 'day', 'dusk', 'night', 'unknown'];
+
+/** Nine dyes in loom.js skyDyes order: sky top→horizon (0–3), dark, two waters/hills, bank, gold. */
+export type DyeSet = readonly [string, string, string, string, string, string, string, string, string];
+
+const NEUTRAL: DyeSet = ['#4a5466', '#8d939b', '#cfc6b2', '#c3ab8a', '#1e2430', '#4d5664', '#7a838f', '#9c8668', '#d9c39a'];
+
+/** The coast's light (James and every family landscape): loom.js skyDyes 0, 2, 1 and a day sky. */
+export const COAST_DYES: Readonly<Record<Dye, DyeSet>> = {
+  dawn: ['#145c83', '#81c7bb', '#ffd18a', '#fb8234', '#042940', '#03657c', '#209b9b', '#c97721', '#fac052'],
+  day: ['#2f6fa3', '#8fc3dc', '#e9e6c4', '#f6cf8a', '#0b2f4e', '#1f6f8f', '#3fa3b0', '#c98a3a', '#f9cc63'],
+  dusk: ['#933d50', '#ef8d5a', '#f9bf65', '#ffdf94', '#2c2347', '#663f70', '#9f6682', '#ce6236', '#fead4d'],
+  night: ['#101e4e', '#1d4084', '#73609c', '#f69b6c', '#101e48', '#244688', '#4e7ab1', '#bb713e', '#eab660'],
+  unknown: NEUTRAL,
+};
+/** The valley's light (Ecclesiastes): loom.js skyDyes 0, 3, 4 and a day sky. */
+export const VALLEY_DYES: Readonly<Record<Dye, DyeSet>> = {
+  dawn: COAST_DYES.dawn,
+  day: ['#2a5ea8', '#7fb0d8', '#d9e4cf', '#f2c886', '#0a1f4a', '#1d4f8f', '#4a86c0', '#c9803a', '#f6c25a'],
+  dusk: ['#181441', '#483882', '#bd4772', '#fa8846', '#151b44', '#433470', '#9c4671', '#c75635', '#ffb33d'],
+  night: ['#050f44', '#103286', '#514698', '#c2577d', '#0a1138', '#102e78', '#3756af', '#d74a54', '#f3ab57'],
+  unknown: NEUTRAL,
+};
+
+/**
+ * The recolouring that turns an art's plate from the light it is drawn in
+ * (`base`) to `dye`: each of the nine dyes maps to its counterpart. Geometry
+ * never changes, only pigment; null when nothing changes.
+ */
+export function dyeMap(dyes: Readonly<Record<Dye, DyeSet>>, base: Dye, dye: Dye): ReadonlyMap<string, string> | null {
+  if (dye === base) return null;
+  const from = dyes[base];
+  const to = dyes[dye];
+  return new Map(from.map((c, i) => [c.toLowerCase(), to[i].toLowerCase()]));
 }
 
 // ---------------------------------------------------------------------------
@@ -301,6 +352,9 @@ export class Pen {
   private buckets: (Pool | null)[] = [null];
   private fade = 1;
   private gradients = 0;
+  /** S06: the dye recolouring in force (a light layer), and its id namespace. */
+  private tint: ReadonlyMap<string, string> | null = null;
+  private ns = '';
 
   /**
    * @param coarse how much coarser than the study the drawn curves sample: the
@@ -470,6 +524,11 @@ export class Pen {
       paint = spec;
       alpha = 1;
     }
+    const tint = this.tint;
+    if (tint) {
+      if (typeof paint === 'string') paint = tint.get(paint) ?? paint;
+      else paint = { ...paint, stops: paint.stops.map((s) => ({ ...s, color: tint.get(s.color) ?? s.color })) };
+    }
     alpha *= this.fade;
     let w = style === 'stroke' ? width * this.scale : 0;
     if (loose) {
@@ -577,12 +636,27 @@ export class Pen {
   /** Children drawn inside a clip; the clip is in logical units. */
   clip(shape: PathBuilder | string, draw: () => void, id?: string): void {
     const d = typeof shape === 'string' ? shape : shape.d;
-    const g: Group = { kind: 'group', id: id ?? `${this.group.id}/clip${this.group.items.length}`, clip: d, items: [] };
+    const g: Group = { kind: 'group', id: id !== undefined ? this.ns + id : `${this.group.id}/clip${this.group.items.length}`, clip: d, items: [] };
     this.nest(g, draw);
   }
   /** A named layer (renderers can find, hide or animate it). Ids are stable: a parent's id and position. */
   layer(id: string, draw: () => void): void {
-    this.nest({ kind: 'group', id, items: [] }, draw);
+    this.nest({ kind: 'group', id: this.ns + id, items: [] }, draw);
+  }
+  /**
+   * S06: draw in another light. Every '#rrggbb' paint (and gradient stop) in
+   * `tint` is recoloured and every named group id is prefixed with `ns`, so
+   * the same geometry can be woven again under another mask.
+   */
+  dyed(tint: ReadonlyMap<string, string> | null, ns: string, draw: () => void): void {
+    const was = [this.tint, this.ns] as const;
+    this.tint = tint;
+    this.ns = ns;
+    try {
+      draw();
+    } finally {
+      [this.tint, this.ns] = was;
+    }
   }
   private nest(g: Group, draw: () => void) {
     this.group.items.push(g);
@@ -681,6 +755,11 @@ export interface WovenChapter {
   verseIds: readonly number[];
   /** The ids some seal covered, through the seal on screen. */
   covered: readonly number[];
+  /**
+   * S06: parallel to `covered`, the light of the seal that first wove each id.
+   * Absent: the art's own fixed dye (previews and older callers).
+   */
+  light?: readonly Dye[];
 }
 
 /** What the cloth is woven from: a book's coverage through one seal. */
@@ -710,6 +789,9 @@ export interface BookArt {
   views: readonly (readonly [number, number, number])[];
   /** The ink layer Read warms in as it opens (default 'sky/sun'). */
   focal?: string;
+  /** S06: the art's dyes by light, and the light its plate is drawn in. Default: the coast, at dawn. */
+  dyes?: Readonly<Record<Dye, DyeSet>>;
+  dye?: Dye;
 }
 
 const mix = (x: number, y: number, t: number) => x + (y - x) * t;
@@ -772,6 +854,35 @@ export function bandMasks(art: BookArt, snapshot: WeaveSnapshot, pen = new Pen()
       };
     })
     .filter((m) => m.intervals.length > 0);
+}
+
+/**
+ * S06: the panel's woven polygons grouped by the light each verse was sealed
+ * in, in DYES order; null when no chapter on the panel carries light (the
+ * legacy fixed dye). A verse keeps the light of the seal that first wove it:
+ * a later seal never repaints it, whatever its hour.
+ */
+export function dyeMasks(art: BookArt, snapshot: WeaveSnapshot, pen = new Pen()): { dye: Dye; d: string }[] | null {
+  const first = art.first ?? 1;
+  const base = art.dye ?? 'dawn';
+  const chapters = [...snapshot.chapters]
+    .filter((c) => c.chapter >= first && c.chapter < first + art.chapters)
+    .sort((a, b) => a.chapter - b.chapter);
+  if (!chapters.some((c) => c.light)) return null;
+  const out = new Map<Dye, string>();
+  for (const c of chapters) {
+    const band = c.chapter - first + 1;
+    const dyeOf = (i: number): Dye => (c.light ? (c.light[i] ?? 'unknown') : base);
+    for (const dye of DYES) {
+      const covered = c.covered.filter((_, i) => dyeOf(i) === dye);
+      if (covered.length === 0) continue;
+      const d = intervalsOf({ ...c, covered })
+        .map(([x0, x1]) => bandPolygon(pen, art, band, x0, x1))
+        .join('');
+      if (d) out.set(dye, (out.get(dye) ?? '') + d);
+    }
+  }
+  return DYES.filter((dye) => out.has(dye)).map((dye) => ({ dye, d: out.get(dye)! }));
 }
 
 /** [x0, x1] runs of `a` not covered by `b`. */
@@ -909,10 +1020,26 @@ function grain(pen: Pen) {
 export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
   const pen = new Pen('cloth', CLOTH_COARSE);
   const bands = bandMasks(art, snapshot, pen);
+  const layers = dyeMasks(art, snapshot, pen);
+  const dyes = art.dyes ?? COAST_DYES;
+  const base = art.dye ?? 'dawn';
   warp(pen);
   const woven = bands.map((b) => b.d).join('');
-  if (woven) pen.clip(woven, () => pen.clip(pen.path().rect(0, Y0, W, Y1 - Y0), () => art.plate(pen), 'plate'), 'woven');
-  else {
+  const area = () => pen.path().rect(0, Y0, W, Y1 - Y0);
+  if (woven && (!layers || layers.length === 1)) {
+    // One light: the plate as it always was, recoloured if the light isn't its own.
+    const tint = dyeMap(dyes, base, layers?.[0].dye ?? base);
+    pen.clip(woven, () => pen.clip(area(), () => pen.dyed(tint, '', () => art.plate(pen)), 'plate'), 'woven');
+  } else if (woven && layers) {
+    // S06: several lights. The same plate, once per light, each under the mask
+    // of the threads sealed in it; placement facts come from the first pass only.
+    layers.forEach(({ dye, d }, k) => {
+      const kept = [pen.supports.length, pen.protectedAreas.length, pen.occluders.length];
+      const tint = dyeMap(dyes, base, dye);
+      pen.clip(d, () => pen.clip(area(), () => pen.dyed(tint, `${dye}:`, () => art.plate(pen)), `plate/${dye}`), `woven/${dye}`);
+      if (k > 0) [pen.supports.length, pen.protectedAreas.length, pen.occluders.length] = kept;
+    });
+  } else {
     // Bare warp: the plate's geometry still exists for placement, never its paint.
     const ghost = new Pen('ghost', CLOTH_COARSE);
     art.plate(ghost);
@@ -964,6 +1091,7 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     protected: pen.protectedAreas,
     bands,
     ...(pen.occluders.length ? { occluders: pen.occluders } : {}),
+    ...(layers ? { dyes: layers } : {}),
   };
 }
 
@@ -1050,6 +1178,26 @@ export function panelViews(
     out.push([left, Math.floor(top * 16) / 16, span]);
   }
   return out;
+}
+
+/**
+ * The identity of one drawn cloth (S06), for the renderer's picture cache:
+ * scene version, surface, book, panel and every contribution's coverage and
+ * light. The same history always maps to the same key; any change to it
+ * (a new seal, a restore that brings another history) maps to another. The
+ * picture is recorded in logical units and scaled when drawn, so the render
+ * scale never needs a picture of its own.
+ */
+export function clothKey(s: WeaveSnapshot, chapter = 1, surface: 'journal' = 'journal'): string {
+  const panel = panelOf(Math.min(Math.max(1, chapter), Math.max(1, s.chapterTotal)));
+  return JSON.stringify([
+    SCENE_VERSION,
+    surface,
+    s.book,
+    s.chapterTotal,
+    panel,
+    s.chapters.map((c) => [c.chapter, c.verseIds.length, c.covered, c.light ?? null]),
+  ]);
 }
 
 // ---------------------------------------------------------------------------

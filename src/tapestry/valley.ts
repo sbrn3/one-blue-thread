@@ -30,6 +30,7 @@ import { bandOf, familyArt, landmarkOf } from './families';
 import {
   PANEL_CHAPTERS,
   SCENE_VERSION,
+  VALLEY_DYES,
   W,
   Y0,
   Y1,
@@ -53,8 +54,11 @@ const SHADOW = '#0b1c44';
 const IVORY = '#fff1bd';
 const GOLD = '#ffcc6a';
 
-/** The night dyes (loom.js skyDyes[4]): the valley is woven by moonlight until S06 keeps each seal's own light. */
-const N: Dyes = ['#050f44', '#103286', '#514698', '#c2577d', '#0a1138', '#102e78', '#3756af', '#d74a54', '#f3ab57'];
+/**
+ * The night dyes (loom.js skyDyes[4]) the valley's plate is drawn in; S06
+ * recolours each seal's own threads to the light it was sealed in (VALLEY_DYES).
+ */
+const N: Dyes = VALLEY_DYES.night;
 
 /** The v1 seed the plates were drawn with (loom.js fabricFor and engrave); every other object hashes its own. */
 const SEEDS: Readonly<Record<string, number>> = { sky: 156202 };
@@ -625,6 +629,8 @@ export const VALLEY: BookArt = {
     [0, 45, 760],
   ],
   focal: 'sky/moon',
+  dyes: VALLEY_DYES,
+  dye: 'night',
 };
 
 let inkCache: Scene | null = null;

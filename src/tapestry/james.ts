@@ -9,6 +9,7 @@
 // ink and the dyed pass. The ink pass takes no history at all.
 
 import {
+  COAST_DYES,
   SCENE_VERSION,
   W,
   Y0,
@@ -32,8 +33,11 @@ const SHADOW = '#0b1c44';
 const IVORY = '#fff1bd';
 const GOLD = '#ffcc6a';
 
-/** The dawn dyes (loom.js skyDyes[0]) the cloth is woven in until S06 keeps each seal's own light. */
-const D = ['#145c83', '#81c7bb', '#ffd18a', '#fb8234', '#042940', '#03657c', '#209b9b', '#c97721', '#fac052'] as const;
+/**
+ * The dawn dyes (loom.js skyDyes[0]) the plate is drawn in; S06 recolours
+ * each seal's own threads to the light it was sealed in (COAST_DYES).
+ */
+const D = COAST_DYES.dawn;
 
 /** The engraving's pigments, as print roles the renderer resolves from the reading light. */
 export interface Print {

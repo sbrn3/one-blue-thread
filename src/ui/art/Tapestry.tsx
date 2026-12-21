@@ -1,7 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { tapestryCloth } from '../../tapestry/valley';
-import { H, W, drawsOf, panelOf, type Gradient, type Node, type Scene, type WeaveSnapshot } from '../../tapestry/scene';
+import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type WeaveSnapshot } from '../../tapestry/scene';
 
 // tapestry-art S02 — the woven hanging, drawn with React Native Skia: the
 // scene's commands (src/tapestry/scene.ts) recorded once into a Skia picture
@@ -34,13 +34,20 @@ export const MAX_PICTURES = 4;
 const pictures = new Map<string, SkPicture>();
 
 /**
- * A history's identity on one panel: the same coverage always maps to the same
- * picture. A long book hangs in panels of twenty chapters (S05), so the panel
- * holding `chapter` is part of the key.
+ * A history's identity on one panel: the same coverage and light always map
+ * to the same picture (S06: `clothKey` — scene version, surface, book, panel,
+ * every chapter's coverage and the light of each thread). A long book hangs
+ * in panels of twenty chapters (S05), so the panel holding `chapter` is part
+ * of the key. Each picture holds at most five light layers (dawn, day, dusk,
+ * night, unknown), each the plate once under its own interval mask.
  */
 export function snapshotKey(s: WeaveSnapshot, chapter = 1): string {
-  const panel = panelOf(Math.min(Math.max(1, chapter), Math.max(1, s.chapterTotal)));
-  return JSON.stringify([s.book, s.chapterTotal, panel, s.chapters.map((c) => [c.chapter, c.verseIds.length, c.covered])]);
+  return clothKey(s, chapter);
+}
+
+/** Forget every derived picture (a replaced database or history). Nothing was ever written anywhere. */
+export function clearTapestryPictures(): void {
+  pictures.clear();
 }
 
 function record(S: SkiaModule, scene: Scene): SkPicture {

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
 import type { Passage } from '../log/types';
-import type { JournalSnapshot, JournalSummary } from '../tapestry/history';
+import { sealedClock, type JournalSnapshot, type JournalSummary } from '../tapestry/history';
 import { planAdmission, type AdmissionPlan } from '../memory/queue';
 import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
@@ -236,11 +236,17 @@ export function DismissalZone({
         }
       : null;
 
+  // S06: the sealed time, only for the day's own seal of this passage.
+  const clock = journal?.status === 'ready' && journal.summary.book === book ? sealedClock(journal.summary.sealedAt) : null;
+
   return (
     <View style={styles.zone}>
       {/* interface-audit S14: completion first, the moment the seal commits. */}
       <View style={styles.completion}>
-        <Text style={[styles.eyebrow, { color: palette.muted }]}>{journalDate(day)}</Text>
+        <Text style={[styles.eyebrow, { color: palette.muted }]}>
+          {journalDate(day)}
+          {clock ? ` · ${clock}` : null}
+        </Text>
         <Text style={[styles.title, { color: palette.ink }]} accessibilityRole="header">
           {readingLabel}
         </Text>
