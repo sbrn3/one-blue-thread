@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedProps, useSharedValue } from 'react-native-reanimated';
-import Svg, { G, Path } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
+import { hasTapestry, jamesInk, jamesView } from '../../tapestry/james';
+import { printPalette, type Node as SceneNode, type PrintPalette, type Scene } from '../../tapestry/scene';
 import { useMotion } from '../motion';
 import { tokens, type Light } from '../tokens';
 import {
@@ -94,7 +96,15 @@ export interface EngravingProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export function Engraving({ reference, light = 'day', cloth, detail = 'full', animate = false, style }: EngravingProps) {
+export function Engraving(props: EngravingProps) {
+  // tapestry-art S02: a book with a tapestry opens on the same drawing in ink,
+  // cropped to the chapter. The cloth, cover and plain paths stay as they were.
+  const { reference, cloth, detail = 'full' } = props;
+  if (!cloth && detail === 'full' && hasTapestry(reference.book)) return <InkEngraving {...props} />;
+  return <SceneEngraving {...props} />;
+}
+
+function SceneEngraving({ reference, light = 'day', cloth, detail = 'full', animate = false, style }: EngravingProps) {
   const scene = sceneFor(reference);
   const key = `${scene}:${detail}`;
   const [built, setBuilt] = useState<{ key: string; art: Art } | null>(null);
@@ -160,6 +170,106 @@ export function Engraving({ reference, light = 'day', cloth, detail = 'full', an
 }
 
 export { DECORATIVE };
+
+/** Scene commands → react-native-svg elements; clips become defs; one named layer may be wrapped. */
+function sceneElements(
+  node: SceneNode,
+  palette: PrintPalette,
+  ids: string,
+  defs: ReactNode[],
+  live?: { name: string; wrap: (children: ReactNode) => ReactNode },
+): ReactNode {
+  if (node.kind === 'draw') {
+    if (typeof node.paint !== 'string') return null; // the ink pass has no gradients
+    const colour = node.paint.startsWith('#') ? node.paint : palette[node.paint as keyof PrintPalette];
+    const alpha = node.alpha === 1 ? undefined : node.alpha;
+    return node.style === 'fill' ? (
+      <Path key={node.id} d={node.d} fill={colour} fillOpacity={alpha} />
+    ) : (
+      <Path
+        key={node.id}
+        d={node.d}
+        fill="none"
+        stroke={colour}
+        strokeOpacity={alpha}
+        strokeWidth={node.width}
+        strokeDasharray={node.dash ? [node.dash[0], node.dash[1]] : undefined}
+        strokeDashoffset={node.dash?.[2]}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    );
+  }
+  const kids = node.items.map((it) => sceneElements(it, palette, ids, defs, live));
+  let clip: string | undefined;
+  if (node.clip) {
+    const id = `${ids}c${defs.length}`;
+    defs.push(
+      <ClipPath key={id} id={id}>
+        <Path d={node.clip} />
+      </ClipPath>,
+    );
+    clip = `url(#${id})`;
+  }
+  return (
+    <G key={node.id} clipPath={clip}>
+      {live?.name === node.id ? live.wrap(kids) : kids}
+    </G>
+  );
+}
+
+/** The tapestry's own drawing as Read's ink impression: fixed by book and chapter, recoloured by light. */
+function InkEngraving({ reference, light = 'day', animate = false, style }: EngravingProps) {
+  const [ink, setInk] = useState<Scene | null>(null);
+  useEffect(() => {
+    // Build after the first frame, so the reserved box paints first.
+    const id = setTimeout(() => setInk(jamesInk()), 0);
+    return () => clearTimeout(id);
+  }, []);
+
+  const { reduced, to } = useMotion();
+  const warm = useSharedValue(1);
+  const played = useRef(false);
+  useEffect(() => {
+    if (!ink) return;
+    if (played.current || !animate || reduced) {
+      warm.value = 1;
+      return;
+    }
+    played.current = true;
+    warm.value = 0;
+    warm.value = to(1, 'arrivalWeftMs', 'outCubic');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ink, animate, reduced]);
+  const warmProps = useAnimatedProps(() => ({ opacity: warm.value }));
+
+  const ground = engravingGround(light);
+  const palette = useMemo(
+    () => printPalette(ground, ENGRAVING_INK[light].ink, ENGRAVING_INK[light].sun, light === 'night'),
+    [ground, light],
+  );
+  const ids = `ink${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const drawing = useMemo(() => {
+    if (!ink) return null;
+    const defs: ReactNode[] = [];
+    const body = sceneElements(ink.root, palette, ids, defs, {
+      name: 'sky/sun',
+      wrap: (children) => <AnimatedG animatedProps={warmProps}>{children}</AnimatedG>,
+    });
+    return { defs, body };
+  }, [ink, palette, ids, warmProps]);
+
+  return (
+    <View style={[styles.box, { backgroundColor: ground }, style]} {...DECORATIVE}>
+      {drawing && (
+        <Svg width="100%" height="100%" viewBox={jamesView(reference.chapter).join(' ')} preserveAspectRatio="xMidYMid slice">
+          <Defs>{drawing.defs}</Defs>
+          {drawing.body}
+        </Svg>
+      )}
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   box: { width: '100%', aspectRatio: LANDSCAPE_ASPECT, overflow: 'hidden' },

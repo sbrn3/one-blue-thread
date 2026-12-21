@@ -4,7 +4,7 @@ Approved by the owner on 21 December 2026. Implementation has yet to start. File
 
 S01 done | files 7 | focused 87/87 | suite 1229 passed, 1 todo | types clean | gap device render, TalkBack, large text and screen-journal/j-half compare unverified (checked with S02 on the dev client) | Canon object instead of bare fn; field chapterTotal (ui-contracts bans chapterCount in DismissalZone)
 
-S02 planned | files 8 | focused pending | suite pending | types pending | gap awaiting implementation
+S02 code done, device gate PENDING | files 10 | focused 123/123 | suite 1249 passed, 1 todo | types clean | gap dev-client rebuild, Skia render/perf on device, plate compare; journal sealed/count row deferred; dawn dyes until S06; history.ts gained a weave field (outside list) | Skia 2.6.2, no config plugin
 
 S03 planned | files 6 | focused pending | suite pending | types pending | gap awaiting implementation
 

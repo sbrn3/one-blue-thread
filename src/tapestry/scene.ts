@@ -1,0 +1,983 @@
+// tapestry-art S02 — the scene: immutable, versioned draw commands for a
+// book's tapestry and its Read engraving, in the drawing study's fixed logical
+// grid (docs/plans/tapestry-art/loom.js: 760 × 504, woven area y 41…420).
+//
+// Pure data, no renderer: Skia (src/ui/art/Tapestry.tsx) and react-native-svg
+// (src/ui/art/Engraving.tsx) both draw these same commands, and the suite
+// checks them in Node. Nothing here reads the clock, the log or Math.random():
+// every object draws from its own fixed integer seed, so the same history
+// always makes the same cloth.
+//
+// What the scene carries besides paint:
+// - supports: the branch, water, bank, field, slope, ledge, doorway and open
+//   sky each drawing function emitted under the very transform it drew with,
+//   for the placement rules of later slices (exec.md → Placement rules);
+// - protected areas: sun, buildings, border and counting row;
+// - band masks: each canonical chapter clips its own band, bottom up, and only
+//   the recorded horizontal verse intervals inside it are woven.
+
+export const SCENE_VERSION = 1;
+export const W = 760;
+export const H = 504;
+export const Y0 = 41;
+export const Y1 = 420;
+/** Read's header strip is 760:292 of the drawing (loom.js engrave). */
+export const HEADER_RATIO = 292 / 760;
+
+const { sin, cos, PI, sqrt, atan2, abs, round } = Math;
+
+// ---------------------------------------------------------------------------
+// Seeds
+
+/** The mockup's PRNG (an LCG), ported exactly so the drawing registers with the plates. */
+export function seed(n: number): () => number {
+  let i = n >>> 0;
+  return () => {
+    i = (Math.imul(1664525, i) + 1013904223) >>> 0;
+    return i / 4294967296;
+  };
+}
+
+/** FNV-1a over a string, for seeds no table names. */
+function hash(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/**
+ * The fixed integer seed of one object of one panel of one book, for one
+ * scene version. `table` holds the v1 values the plates were drawn with; any
+ * other object or detail gets a stable hash, never a time or a random draw.
+ */
+export function objectSeed(
+  table: Readonly<Record<string, number>>,
+  version: number,
+  book: string,
+  panel: number,
+  object: string,
+  detail = 0,
+): number {
+  const fixed = table[object];
+  if (version === SCENE_VERSION && panel === 0 && detail === 0 && fixed !== undefined) return fixed;
+  return hash(`${version}|${book}|${panel}|${object}|${detail}`);
+}
+
+// ---------------------------------------------------------------------------
+// Commands
+
+export type Role = 'ground' | 'ink' | 'accent' | 'bright' | 'mid' | 'soft' | 'shade';
+/** The engraving's pigments, resolved by the renderer from the reading light. */
+export type PrintPalette = Record<Role, string>;
+
+export interface Stop {
+  at: number;
+  color: string;
+  alpha: number;
+}
+export type Gradient =
+  | { kind: 'linear'; id: string; x0: number; y0: number; x1: number; y1: number; stops: Stop[] }
+  | { kind: 'radial'; id: string; cx: number; cy: number; r: number; stops: Stop[] };
+
+export interface Draw {
+  kind: 'draw';
+  id: string;
+  style: 'fill' | 'stroke';
+  /** '#rrggbb', a print Role, or a gradient. */
+  paint: string | Gradient;
+  alpha: number;
+  width: number;
+  /** [on, off, phase] for a dashed stroke. */
+  dash?: [number, number, number];
+  d: string;
+}
+
+export interface Group {
+  kind: 'group';
+  id: string;
+  clip?: string;
+  items: Node[];
+}
+export type Node = Draw | Group;
+
+export type SupportKind = 'branch' | 'water' | 'bank' | 'flow' | 'field' | 'slope' | 'ledge' | 'doorway' | 'sky' | 'ridge';
+
+export interface Support {
+  id: string;
+  kind: SupportKind;
+  /** The support's outline or curve, in logical units. */
+  d: string;
+  /** 0 is the far distance; larger is nearer. */
+  depth: number;
+  /** Key points under the same transform: a branch is [start, control, end]. */
+  points?: number[];
+  /** Local thickness (a branch's stroke), in logical units. */
+  width?: number;
+  /** Local direction in radians (flow, branch tip). */
+  tangent?: number;
+}
+
+export interface ProtectedArea {
+  id: string;
+  d: string;
+}
+
+export interface BandMask {
+  chapter: number;
+  /** 1-based, bottom up. */
+  band: number;
+  /** Woven horizontal runs [x0, x1] in logical units. */
+  intervals: [number, number][];
+  complete: boolean;
+  d: string;
+}
+
+export interface Scene {
+  version: number;
+  book: string;
+  pass: 'ink' | 'cloth';
+  width: number;
+  height: number;
+  root: Group;
+  supports: Support[];
+  protected: ProtectedArea[];
+  /** The cloth's woven bands; empty on the ink pass and on bare warp. */
+  bands: BandMask[];
+}
+
+// ---------------------------------------------------------------------------
+// Numbers and colours
+
+/** Quantise to 1/16 unit (Placement rules → Geometry). */
+export function q16(v: number): number {
+  const q = round(v * 16) / 16;
+  return q === 0 ? 0 : q;
+}
+const f = (v: number) => String(q16(v));
+
+const ROLES: readonly Role[] = ['ground', 'ink', 'accent', 'bright', 'mid', 'soft', 'shade'];
+const ROLE_PAINT = /^@(ground|ink|accent|bright|mid|soft|shade)([0-9a-f]{2})?$/;
+
+/** '#rrggbb[aa]' or '@role[aa]' → a paint and its alpha. */
+export function parsePaint(spec: string): { paint: string; alpha: number } {
+  if (spec.startsWith('#')) {
+    if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(spec)) throw new Error(`bad colour ${spec}`);
+    return { paint: spec.slice(0, 7).toLowerCase(), alpha: spec.length === 9 ? parseInt(spec.slice(7), 16) / 255 : 1 };
+  }
+  const m = ROLE_PAINT.exec(spec);
+  if (!m || !(ROLES as readonly string[]).includes(m[1])) throw new Error(`bad paint ${spec}`);
+  return { paint: m[1], alpha: m[2] ? parseInt(m[2], 16) / 255 : 1 };
+}
+
+const hex2 = (n: number) => Math.max(0, Math.min(255, round(n))).toString(16).padStart(2, '0');
+
+/** Mix two '#rrggbb' colours: t = 0 is `a`. */
+export function mixHex(a: string, b: string, t: number): string {
+  const ch = (s: string, i: number) => parseInt(s.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return `#${[0, 1, 2].map((i) => hex2(ch(a, i) + (ch(b, i) - ch(a, i)) * t)).join('')}`;
+}
+
+/** Lift a '#rrggbb' colour toward full light by t. */
+export function lighten(a: string, t: number): string {
+  const ch = (i: number) => parseInt(a.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return `#${[0, 1, 2].map((i) => hex2(ch(i) + (255 - ch(i)) * t)).join('')}`;
+}
+
+/**
+ * The engraving's seven pigments from the reading light's paper, ink and sun
+ * (the study's light and dark prints, derived instead of fixed).
+ */
+export function printPalette(ground: string, ink: string, accent: string, dark: boolean): PrintPalette {
+  return {
+    ground,
+    ink,
+    accent,
+    bright: dark ? lighten(ink, 0.4) : ink,
+    mid: mixHex(ink, ground, dark ? 0.25 : 0.62),
+    soft: mixHex(ground, ink, dark ? 0.12 : 0.1),
+    shade: mixHex(ground, ink, dark ? 0.06 : 0.04),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The pen: a canvas-like recorder that emits transformed, batched commands.
+
+type M6 = [number, number, number, number, number, number];
+const mul = (m: M6, n: M6): M6 => [
+  m[0] * n[0] + m[2] * n[1],
+  m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3],
+  m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4],
+  m[1] * n[4] + m[3] * n[5] + m[5],
+];
+
+/** A path under construction, in local coordinates, emitted already transformed. */
+export class PathBuilder {
+  private out: string[] = [];
+  constructor(private readonly pen: Pen) {}
+  private pt(x: number, y: number): string {
+    const [u, v] = this.pen.pt(x, y);
+    return `${f(u)} ${f(v)}`;
+  }
+  moveTo(x: number, y: number): this {
+    this.out.push(`M${this.pt(x, y)}`);
+    return this;
+  }
+  lineTo(x: number, y: number): this {
+    this.out.push(`L${this.pt(x, y)}`);
+    return this;
+  }
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): this {
+    this.out.push(`Q${this.pt(cx, cy)} ${this.pt(x, y)}`);
+    return this;
+  }
+  bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number): this {
+    this.out.push(`C${this.pt(ax, ay)} ${this.pt(bx, by)} ${this.pt(x, y)}`);
+    return this;
+  }
+  /** A whole circle (the study only ever arcs full turns). */
+  circle(x: number, y: number, r: number): this {
+    const s = this.pen.scale;
+    const [cx, cy] = this.pen.pt(x, y);
+    const R = f(r * s);
+    this.out.push(`M${f(cx - r * s)} ${f(cy)}A${R} ${R} 0 1 0 ${f(cx + r * s)} ${f(cy)}A${R} ${R} 0 1 0 ${f(cx - r * s)} ${f(cy)}Z`);
+    return this;
+  }
+  rect(x: number, y: number, w: number, h: number): this {
+    return this.moveTo(x, y).lineTo(x + w, y).lineTo(x + w, y + h).lineTo(x, y + h).closePath();
+  }
+  closePath(): this {
+    this.out.push('Z');
+    return this;
+  }
+  /** Append another path (Path2D.addPath). */
+  add(other: PathBuilder | string): this {
+    this.out.push(typeof other === 'string' ? other : other.d);
+    return this;
+  }
+  get d(): string {
+    return this.out.join('');
+  }
+}
+
+const SVG_TOKEN = /[MmLlHhVvQqTtCcSsAaZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g;
+
+export class Pen {
+  readonly root: Group;
+  readonly supports: Support[] = [];
+  readonly protectedAreas: ProtectedArea[] = [];
+  private m: M6 = [1, 0, 0, 1, 0, 0];
+  private stack: M6[] = [];
+  private groups: Group[];
+  private buckets: (Pool | null)[] = [null];
+  private fade = 1;
+  private gradients = 0;
+
+  /**
+   * @param coarse how much coarser than the study the drawn curves sample: the
+   * study draws at twice design resolution; a phone shows about one logical
+   * unit per point, so smooth curves keep their shape with fewer vertices.
+   */
+  constructor(id = 'root', readonly coarse = 1) {
+    this.root = { kind: 'group', id, items: [] };
+    this.groups = [this.root];
+  }
+
+  pt(x: number, y: number): [number, number] {
+    const m = this.m;
+    return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  }
+  get scale(): number {
+    const m = this.m;
+    return sqrt(abs(m[0] * m[3] - m[1] * m[2]));
+  }
+  get flipped(): boolean {
+    const m = this.m;
+    return m[0] * m[3] - m[1] * m[2] < 0;
+  }
+  get angle(): number {
+    return atan2(this.m[1], this.m[0]);
+  }
+
+  /** loom.js place(): translate, rotate, then scale (k may be negative to reflect). */
+  place(x: number, y: number, k: number, angle: number, draw: () => void, ky = k): void {
+    this.stack.push(this.m);
+    const c = cos(angle);
+    const s = sin(angle);
+    this.m = mul(mul(mul(this.m, [1, 0, 0, 1, x, y]), [c, s, -s, c, 0, 0]), [k, 0, 0, ky, 0, 0]);
+    try {
+      draw();
+    } finally {
+      this.m = this.stack.pop()!;
+    }
+  }
+
+  path(): PathBuilder {
+    return new PathBuilder(this);
+  }
+
+  /** Parse an SVG path in local coordinates and emit it under the current transform. */
+  svg(d: string): PathBuilder {
+    const p = this.path();
+    const tok = d.match(SVG_TOKEN) ?? [];
+    let i = 0;
+    let cmd = '';
+    let x = 0;
+    let y = 0;
+    let sx = 0;
+    let sy = 0;
+    let qx = 0;
+    let qy = 0;
+    let cx2 = 0;
+    let cy2 = 0;
+    let prev = '';
+    const num = () => Number(tok[i++]);
+    while (i < tok.length) {
+      if (/[a-z]/i.test(tok[i])) cmd = tok[i++];
+      const rel = cmd === cmd.toLowerCase();
+      const C = cmd.toUpperCase();
+      const ox = rel ? x : 0;
+      const oy = rel ? y : 0;
+      switch (C) {
+        case 'M':
+          x = ox + num();
+          y = oy + num();
+          sx = x;
+          sy = y;
+          p.moveTo(x, y);
+          cmd = rel ? 'l' : 'L';
+          break;
+        case 'L':
+          x = ox + num();
+          y = oy + num();
+          p.lineTo(x, y);
+          break;
+        case 'H':
+          x = ox + num();
+          p.lineTo(x, y);
+          break;
+        case 'V':
+          y = oy + num();
+          p.lineTo(x, y);
+          break;
+        case 'Q':
+          qx = ox + num();
+          qy = oy + num();
+          x = ox + num();
+          y = oy + num();
+          p.quadraticCurveTo(qx, qy, x, y);
+          break;
+        case 'T':
+          if (prev === 'Q' || prev === 'T') {
+            qx = 2 * x - qx;
+            qy = 2 * y - qy;
+          } else {
+            qx = x;
+            qy = y;
+          }
+          x = ox + num();
+          y = oy + num();
+          p.quadraticCurveTo(qx, qy, x, y);
+          break;
+        case 'C': {
+          const ax = ox + num();
+          const ay = oy + num();
+          cx2 = ox + num();
+          cy2 = oy + num();
+          x = ox + num();
+          y = oy + num();
+          p.bezierCurveTo(ax, ay, cx2, cy2, x, y);
+          break;
+        }
+        case 'S': {
+          const ax = prev === 'C' || prev === 'S' ? 2 * x - cx2 : x;
+          const ay = prev === 'C' || prev === 'S' ? 2 * y - cy2 : y;
+          cx2 = ox + num();
+          cy2 = oy + num();
+          x = ox + num();
+          y = oy + num();
+          p.bezierCurveTo(ax, ay, cx2, cy2, x, y);
+          break;
+        }
+        case 'A': {
+          const rx = num();
+          const ry = num();
+          const rot = num();
+          const large = num();
+          let sweep = num();
+          x = ox + num();
+          y = oy + num();
+          const s = this.scale;
+          const deg = rot + (this.angle * 180) / PI;
+          if (this.flipped) sweep = 1 - sweep;
+          const [u, v] = this.pt(x, y);
+          p.add(`A${f(rx * s)} ${f(ry * s)} ${f(deg)} ${large} ${sweep} ${f(u)} ${f(v)}`);
+          break;
+        }
+        case 'Z':
+          p.closePath();
+          x = sx;
+          y = sy;
+          break;
+        default:
+          throw new Error(`unsupported path command ${cmd}`);
+      }
+      prev = C;
+    }
+    return p;
+  }
+
+  private get group(): Group {
+    return this.groups[this.groups.length - 1];
+  }
+
+  private emit(style: 'fill' | 'stroke', spec: string | Gradient, width: number, d: string, dash?: [number, number, number]) {
+    if (!d) return;
+    const loose = this.buckets[this.buckets.length - 1];
+    let paint: string | Gradient;
+    let alpha: number;
+    if (typeof spec === 'string') ({ paint, alpha } = parsePaint(spec));
+    else {
+      paint = spec;
+      alpha = 1;
+    }
+    alpha *= this.fade;
+    let w = style === 'stroke' ? width * this.scale : 0;
+    if (loose) {
+      if (style === 'stroke') w = Math.max(0.25, round(w * 4) / 4);
+      alpha = round(alpha * 64) / 64;
+    } else {
+      w = round(w * 1000) / 1000;
+      alpha = round(alpha * 1000) / 1000;
+    }
+    const key =
+      typeof paint === 'string' ? `${style}|${paint}|${alpha}|${w}|${dash ? dash.join(',') : ''}` : `gradient|${paint.id}`;
+    const group = (style === 'fill' ? loose?.fills : loose?.strokes) ?? this.group;
+    if (loose) {
+      const hit = loose.map.get(key);
+      if (hit) {
+        hit.d += d;
+        return;
+      }
+    } else {
+      const last = group.items[group.items.length - 1];
+      if (last && last.kind === 'draw' && keyOf(last) === key) {
+        last.d += d;
+        return;
+      }
+    }
+    const draw: Draw = { kind: 'draw', id: `${group.id}:${group.items.length}`, style, paint, alpha, width: w, d };
+    if (dash) draw.dash = dash;
+    group.items.push(draw);
+    loose?.map.set(key, draw);
+  }
+
+  /** loom.js path(): fill, then stroke. */
+  draw(shape: PathBuilder | string, fill?: string | Gradient | null, stroke?: string | null, width = 1): PathBuilder {
+    const p = typeof shape === 'string' ? this.svg(shape) : shape;
+    if (fill) this.emit('fill', fill, 0, p.d);
+    if (stroke) this.emit('stroke', stroke, width, p.d);
+    return p;
+  }
+  line(x: number, y: number, u: number, v: number, col: string, w = 1, dash?: [number, number, number]): void {
+    this.emit('stroke', col, w, this.path().moveTo(x, y).lineTo(u, v).d, dash);
+  }
+  rect(x: number, y: number, w: number, h: number, col: string | Gradient): void {
+    this.emit('fill', col, 0, this.path().rect(x, y, w, h).d);
+  }
+  /** A tiny axis-aligned fleck in relative form (grain): the shortest path text. */
+  fleck(x: number, y: number, w: number, h: number, col: string): void {
+    const [u, v] = this.pt(x, y);
+    const s = this.scale;
+    this.emit('fill', col, 0, `M${f(u)} ${f(v)}h${f(w * s)}v${f(h * s)}h${f(-w * s)}Z`);
+  }
+  dot(x: number, y: number, r: number, fill?: string | null, stroke?: string | null, w = 1): void {
+    this.draw(this.path().circle(x, y, r), fill, stroke, w);
+  }
+  diamond(x: number, y: number, w: number, h: number, col?: string | null, edge?: string | null, l = 1): void {
+    const p = this.path().moveTo(x, y - h).lineTo(x + w, y).lineTo(x, y + h).lineTo(x - w, y).closePath();
+    this.draw(p, col, edge, l);
+  }
+  star(x: number, y: number, r: number, col: string, w = 0.64): void {
+    const p = this.path().moveTo(x, y - r);
+    p.quadraticCurveTo(x + r * 0.065, y - r * 0.09, x + r * w, y);
+    p.quadraticCurveTo(x + r * 0.065, y + r * 0.09, x, y + r);
+    p.quadraticCurveTo(x - r * 0.065, y + r * 0.09, x - r * w, y);
+    p.quadraticCurveTo(x - r * 0.065, y - r * 0.09, x, y - r);
+    this.draw(p, col);
+  }
+  linear(y: number, h: number, colours: string[]): Gradient {
+    const [x0, y0] = this.pt(0, y);
+    const [x1, y1] = this.pt(0, y + h);
+    return { kind: 'linear', id: `g${this.gradients++}`, x0, y0, x1, y1, stops: stops(colours) };
+  }
+  /** loom.js light(): a radial glow fading to transparent. */
+  light(x: number, y: number, r: number, col: string): void {
+    const { paint, alpha } = parsePaint(col);
+    const [cx, cy] = this.pt(x, y);
+    const g: Gradient = {
+      kind: 'radial',
+      id: `g${this.gradients++}`,
+      cx,
+      cy,
+      r: r * this.scale,
+      stops: [
+        { at: 0, color: paint, alpha },
+        { at: 1, color: paint, alpha: 0 },
+      ],
+    };
+    this.rect(x - r, y - r, 2 * r, 2 * r, g);
+  }
+  /**
+   * loom.js trace(). Drawn curves sample at `step × coarse` (the pass's
+   * sampling, see the constructor); `exact` traces (supports) never coarsen,
+   * so both passes register the same geometry.
+   */
+  trace(fn: (x: number) => number, step = 2, start = -2, end = W + 2, exact = false): PathBuilder {
+    const by = exact ? step : step * this.coarse;
+    const p = this.path().moveTo(start, fn(start));
+    let last = start;
+    for (let i = start + by; i <= end; i += by) p.lineTo((last = i), fn(i));
+    if (end - last > 1e-6) p.lineTo(end, fn(end));
+    return p;
+  }
+  below(fn: (x: number) => number, step = 2): PathBuilder {
+    return this.trace(fn, step).lineTo(W + 2, Y1 + 3).lineTo(-2, Y1 + 3).closePath();
+  }
+
+  /** Children drawn inside a clip; the clip is in logical units. */
+  clip(shape: PathBuilder | string, draw: () => void, id?: string): void {
+    const d = typeof shape === 'string' ? shape : shape.d;
+    const g: Group = { kind: 'group', id: id ?? `${this.group.id}/clip${this.group.items.length}`, clip: d, items: [] };
+    this.nest(g, draw);
+  }
+  /** A named layer (renderers can find, hide or animate it). Ids are stable: a parent's id and position. */
+  layer(id: string, draw: () => void): void {
+    this.nest({ kind: 'group', id, items: [] }, draw);
+  }
+  private nest(g: Group, draw: () => void) {
+    this.group.items.push(g);
+    this.groups.push(g);
+    this.buckets.push(null);
+    try {
+      draw();
+    } finally {
+      this.groups.pop();
+      this.buckets.pop();
+    }
+  }
+  alpha(a: number, draw: () => void): void {
+    const was = this.fade;
+    this.fade *= a;
+    try {
+      draw();
+    } finally {
+      this.fade = was;
+    }
+  }
+  /**
+   * Strokes and fills whose mutual order doesn't show (hatching, glints, grain)
+   * are pooled by paint so thousands of threads become a handful of paths.
+   */
+  loose(draw: () => void, layered = false): void {
+    const at = this.buckets.length - 1;
+    const was = this.buckets[at];
+    if (was) return draw(); // already pooling: nested pools share it
+    const pool: Pool = { map: new Map() };
+    if (layered) {
+      // Every fill under every outline: overlapping leaves keep their edges.
+      const id = `${this.group.id}/pool${this.group.items.length}`;
+      pool.fills = { kind: 'group', id: `${id}/fills`, items: [] };
+      pool.strokes = { kind: 'group', id: `${id}/strokes`, items: [] };
+      this.group.items.push(pool.fills, pool.strokes);
+    }
+    this.buckets[at] = pool;
+    try {
+      draw();
+    } finally {
+      this.buckets[at] = was;
+    }
+  }
+
+  support(s: Omit<Support, 'd' | 'points'> & { d: PathBuilder | string; points?: number[] }): void {
+    const points = s.points ? s.points.flatMap((_, i, a) => (i % 2 ? [] : this.pt(a[i], a[i + 1]).map(q16))) : undefined;
+    this.supports.push({
+      ...s,
+      d: typeof s.d === 'string' ? s.d : s.d.d,
+      ...(points ? { points } : {}),
+      ...(s.width !== undefined ? { width: q16(s.width * this.scale) } : {}),
+      ...(s.tangent !== undefined ? { tangent: s.tangent + this.angle } : {}),
+    });
+  }
+  protect(id: string, d: PathBuilder | string): void {
+    this.protectedAreas.push({ id, d: typeof d === 'string' ? d : d.d });
+  }
+}
+
+interface Pool {
+  map: Map<string, Draw>;
+  fills?: Group;
+  strokes?: Group;
+}
+
+function keyOf(d: Draw): string {
+  return typeof d.paint === 'string'
+    ? `${d.style}|${d.paint}|${d.alpha}|${d.width}|${d.dash ? d.dash.join(',') : ''}`
+    : `gradient|${d.paint.id}`;
+}
+
+function stops(colours: string[]): Stop[] {
+  return colours.map((c, i) => {
+    const { paint, alpha } = parsePaint(c);
+    return { at: colours.length === 1 ? 0 : i / (colours.length - 1), color: paint, alpha };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The weave
+
+export interface WovenChapter {
+  chapter: number;
+  /** The chapter's canonical verse ids, in order (left to right across the band). */
+  verseIds: readonly number[];
+  /** The ids some seal covered, through the seal on screen. */
+  covered: readonly number[];
+}
+
+/** What the cloth is woven from: a book's coverage through one seal. */
+export interface WeaveSnapshot {
+  book: string;
+  chapterTotal: number;
+  chapters: readonly WovenChapter[];
+}
+
+/** One book's art: its bands, plate, engraving and Read windows. */
+export interface BookArt {
+  book: string;
+  /** Chapters on the panel (bands, bottom up). */
+  chapters: number;
+  /** The band edge's ripple at x. */
+  ripple: (x: number) => number;
+  /** The landscape, dyed, in the woven area (drawn inside the band mask). */
+  plate: (pen: Pen) => void;
+  /** The landscape as a fixed ink impression: no history input. */
+  ink: (pen: Pen) => void;
+  /** [left, top, width] per chapter on Read; the last pulls back to the whole. */
+  views: readonly (readonly [number, number, number])[];
+}
+
+const mix = (x: number, y: number, t: number) => x + (y - x) * t;
+
+/** The top edge of band `count` (0 is the foot of the woven area). */
+export function boundary(art: BookArt, count: number, x: number): number {
+  const t = count / art.chapters;
+  return mix(Y1, Y0, t) + sin(t * PI) * art.ripple(x);
+}
+
+/** Runs of covered verse indices → [x0, x1] in logical units. */
+export function intervalsOf(c: WovenChapter): [number, number][] {
+  const total = c.verseIds.length;
+  if (total === 0) return [];
+  const covered = new Set(c.covered);
+  const out: [number, number][] = [];
+  let start = -1;
+  for (let i = 0; i <= total; i++) {
+    const on = i < total && covered.has(c.verseIds[i]);
+    if (on && start < 0) start = i;
+    if (!on && start >= 0) {
+      out.push([q16((start / total) * W), q16((i / total) * W)]);
+      start = -1;
+    }
+  }
+  return out;
+}
+
+function bandPolygon(pen: Pen, art: BookArt, band: number, x0: number, x1: number): string {
+  const a = x0 <= 0 ? -2 : x0;
+  const b = x1 >= W ? W + 2 : x1;
+  const p = pen.path().moveTo(a, boundary(art, band, a));
+  for (let x = Math.ceil(a / 2) * 2; x < b; x += 2) if (x > a) p.lineTo(x, boundary(art, band, x));
+  p.lineTo(b, boundary(art, band, b));
+  const foot = (x: number) => (band === 1 ? Y1 + 3 : boundary(art, band - 1, x));
+  p.lineTo(b, foot(b));
+  for (let x = Math.floor(b / 2) * 2; x > a; x -= 2) if (x < b) p.lineTo(x, foot(x));
+  p.lineTo(a, foot(a));
+  return p.closePath().d;
+}
+
+/** Each chapter's band clipped to its own woven intervals, bottom up. */
+export function bandMasks(art: BookArt, snapshot: WeaveSnapshot, pen = new Pen()): BandMask[] {
+  return [...snapshot.chapters]
+    .filter((c) => c.chapter >= 1 && c.chapter <= art.chapters)
+    .sort((a, b) => a.chapter - b.chapter)
+    .map((c) => {
+      const intervals = intervalsOf(c);
+      return {
+        chapter: c.chapter,
+        band: c.chapter,
+        intervals,
+        complete: intervals.length === 1 && intervals[0][0] === 0 && intervals[0][1] === W,
+        d: intervals.map(([x0, x1]) => bandPolygon(pen, art, c.chapter, x0, x1)).join(''),
+      };
+    })
+    .filter((m) => m.intervals.length > 0);
+}
+
+/** [x0, x1] runs of `a` not covered by `b`. */
+function subtract(a: [number, number][], b: [number, number][]): [number, number][] {
+  let out = a.map(([x, y]) => [x, y] as [number, number]);
+  for (const [u, v] of b) {
+    out = out.flatMap(([x, y]): [number, number][] => {
+      if (v <= x || u >= y) return [[x, y]];
+      const parts: [number, number][] = [];
+      if (u > x) parts.push([x, u]);
+      if (v < y) parts.push([v, y]);
+      return parts;
+    });
+  }
+  return out.filter(([x, y]) => y - x > 0.5);
+}
+
+// The border, warp and grain of every hanging (loom.js border, warp, grain).
+const PAPER = '#ffdfa1';
+const SHADOW = '#0b1c44';
+const IVORY = '#fff1bd';
+
+/** Specks of loose fibre over the cloth; the study's 49,000 thinned for phone scale. */
+export const GRAIN_SPECKS = 9000;
+/** Drawn-curve sampling per pass (see Pen): the journal cloth, and Read's ink. */
+export const CLOTH_COARSE = 1.5;
+export const INK_COARSE = 2.5;
+
+function warp(pen: Pen) {
+  pen.clip(pen.path().rect(0, Y0, W, Y1 - Y0), () => {
+    pen.rect(0, Y0, W, Y1 - Y0, pen.linear(Y0, Y1 - Y0, ['#142443', '#253f59', '#142448']));
+    pen.loose(() => {
+      for (let x = 1; x < 760; x += 4) {
+        pen.line(x, Y0, x, Y1, '#080e2266', 2.2);
+        pen.line(x + 1, Y0, x + 1, Y1, x % 12 === 1 ? '#f2d49b88' : '#e3b98251', 1.46);
+      }
+    });
+  }, 'warp');
+}
+
+function border(pen: Pen) {
+  const r = seed(194);
+  const pitch = W / 23;
+  pen.layer('fringe', () =>
+    pen.loose(() => {
+      for (let i = 0; i < 76; i++) {
+        const x = 5 + i * 10;
+        const h = 22 + 10 * r();
+        const s = (r() - 0.5) * 6;
+        for (let j = 0; j < 6; j++) {
+          const z = x + (j - 2.5) * 1.55;
+          const v = 456 + h + r() * 10;
+          const p = pen.path().moveTo(z, 451);
+          p.quadraticCurveTo(x, 464, z + s, v);
+          pen.draw(p, null, '#0b142b', 2.5);
+          pen.draw(p, null, ['#d9b77e', '#8e7760', '#f6d6a2', '#c3a682'][j % 4], 1.34 + r() * 0.62);
+        }
+        for (let j = 0; j < 3; j++) pen.line(x - 2.7, 459 + j * 1.25, x + 2.8, 460 + j * 1.23, j % 2 ? '#ca9d5d' : PAPER, 0.9);
+      }
+    }),
+  );
+  pen.layer('border', () => {
+    for (const top of [true, false]) {
+      const y = top ? 22 : 439;
+      pen.rect(0, y - 19, W, 38, top ? '#10224b' : '#172e61');
+      pen.protect(top ? 'border/top' : 'border/bottom', pen.path().rect(0, y - 19, W, 38));
+      for (const s of [-1, 1]) {
+        pen.line(0, y + 18 * s, W, y + 18 * s, '#ffda94', 1.9);
+        pen.line(0, y + 15.5 * s, W, y + 15.5 * s, '#f2d08f', 0.74);
+        pen.line(0, y + 14 * s, W, y + 14 * s, '#7ea1cb', 0.93);
+      }
+      pen.loose(() => {
+        for (let j = 0; j < 23; j++) {
+          const x = (j + 0.5) * pitch;
+          if (top) {
+            pen.diamond(x, y, pitch / 2, 12.6, null, PAPER, 1.77);
+            pen.diamond(x, y, pitch / 2 - 4.4, 9, null, '#bd945b', 0.89);
+            if (j % 2 === 1) {
+              pen.star(x, y, 7.2, PAPER, 1);
+              pen.diamond(x, y, 2.5, 2.42, SHADOW);
+            } else {
+              pen.diamond(x, y, 5.8, 3.4, PAPER);
+              pen.line(x - 2.5, y, x + 2.5, y, SHADOW, 1);
+            }
+            pen.diamond(x + pitch / 2, y - 9, 3, 3, PAPER);
+            pen.diamond(x + pitch / 2, y + 9, 3, 3, PAPER);
+          } else {
+            pen.diamond(x, y, pitch / 2, 12, null, '#ddad70', 1.5);
+            pen.diamond(x, y, 12, 8, null, '#8995ae', 0.82);
+            for (const s of [-1, 1]) {
+              pen.line(x + 1, y + 12.5 * s, x + pitch / 2, y + 12.5 * s, PAPER, 1);
+              pen.line(x - 1, y + 12.5 * s, x - pitch / 2, y + 12.5 * s, PAPER, 1);
+              pen.diamond(x + pitch / 2, y + s * 8, 3, 3, '#e6bd80');
+            }
+          }
+        }
+      });
+    }
+    pen.loose(() => {
+      for (let i = 0; i < 380; i++) pen.line(i * 2, 456, i * 2, 458, i % 3 === 0 ? '#ffd990' : '#b79161', 1.47);
+    });
+  });
+}
+
+function grain(pen: Pen) {
+  const r = seed(566);
+  pen.layer('grain', () =>
+    pen.loose(() => {
+      // Two-ply warp. Highlights alternate over and under each crossing.
+      for (let i = 0; i < 330; i++) {
+        const x = 1.15 + i * 2.31;
+        pen.line(x, 3, x, 456, '#040d2f42', 1.18);
+        pen.line(x + 0.77, 3, x + 0.77, 456, '#ffe6af30', 0.63);
+        pen.line(x, 3, x, 456, '#ffecc040', 1.14, [1.92, 2.7, i % 2 ? 0 : 2.31]);
+      }
+      for (let i = 0; i < 196; i++) {
+        const y = 3 + i * 2.31;
+        pen.line(0, y, W, y, '#060d2238', 0.9);
+        pen.line(0, y + 0.83, W, y + 0.83, '#ffebb523', 0.88);
+      }
+      for (let i = 0; i < GRAIN_SPECKS; i++) {
+        const x = r() * W;
+        const y = 4 + 450 * r();
+        pen.fleck(x, y, 0.54 + r() * 1.4, 0.54 + r(), r() > 0.48 ? '#ffedc22d' : '#0808192c');
+      }
+    }),
+  );
+}
+
+/**
+ * The tapestry for one book through one seal: bare warp, the dyed plate
+ * revealed only through the woven band intervals, the seams at an unwoven
+ * edge, border, counting diamonds and grain.
+ */
+export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
+  const pen = new Pen('cloth', CLOTH_COARSE);
+  const bands = bandMasks(art, snapshot, pen);
+  warp(pen);
+  const woven = bands.map((b) => b.d).join('');
+  if (woven) pen.clip(woven, () => pen.clip(pen.path().rect(0, Y0, W, Y1 - Y0), () => art.plate(pen), 'plate'), 'woven');
+  else {
+    // Bare warp: the plate's geometry still exists for placement, never its paint.
+    const ghost = new Pen('ghost', CLOTH_COARSE);
+    art.plate(ghost);
+    pen.supports.push(...ghost.supports);
+    pen.protectedAreas.push(...ghost.protectedAreas);
+  }
+  pen.layer('seams', () => {
+    const byBand = new Map(bands.map((b) => [b.band, b]));
+    for (const b of bands) {
+      if (b.band >= art.chapters) continue;
+      const open = subtract(b.intervals, byBand.get(b.band + 1)?.intervals ?? []);
+      for (const [x0, x1] of open) {
+        const edge = pen.trace((x) => boundary(art, b.band, x), 2, x0 <= 0 ? -2 : x0, x1 >= W ? W + 2 : x1);
+        pen.draw(edge, null, SHADOW, 4.5);
+        pen.draw(edge, null, PAPER, 2);
+      }
+      if (!b.complete) {
+        // The shuttle's resting place: the end of the last woven run.
+        const [, x] = b.intervals[b.intervals.length - 1];
+        if (x < W) {
+          const y = (boundary(art, b.band, x) + boundary(art, b.band - 1, x)) / 2;
+          pen.light(x, y, 40, '#ffc853e3');
+          pen.star(x, y, 13, IVORY, 1);
+        }
+      }
+    }
+  });
+  border(pen);
+  pen.layer('count', () => {
+    const done = new Set(bands.filter((b) => b.complete).map((b) => b.band));
+    for (let i = 0; i < art.chapters; i++) {
+      const x = (W * (i + 0.5)) / art.chapters;
+      pen.diamond(x, 439, 17, 12, done.has(i + 1) ? '#ce7738' : SHADOW, PAPER, 2);
+      pen.diamond(x, 439, 11, 8, SHADOW, IVORY, 1.5);
+      if (done.has(i + 1)) pen.star(x, 439, 6.4, IVORY, 1);
+      pen.protect(`count/${i + 1}`, pen.path().moveTo(x, 427).lineTo(x + 17, 439).lineTo(x, 451).lineTo(x - 17, 439).closePath());
+    }
+  });
+  pen.alpha(0.53, () => grain(pen));
+  return {
+    version: SCENE_VERSION,
+    book: art.book,
+    pass: 'cloth',
+    width: W,
+    height: H,
+    root: pen.root,
+    supports: pen.supports,
+    protected: pen.protectedAreas,
+    bands,
+  };
+}
+
+/** The fixed ink impression of the whole landscape (Read crops it per chapter). */
+export function inkScene(art: BookArt): Scene {
+  const pen = new Pen('ink', INK_COARSE);
+  pen.rect(0, 0, W, H, '@ground');
+  art.ink(pen);
+  return {
+    version: SCENE_VERSION,
+    book: art.book,
+    pass: 'ink',
+    width: W,
+    height: H,
+    root: pen.root,
+    supports: pen.supports,
+    protected: pen.protectedAreas,
+    bands: [],
+  };
+}
+
+/** A chapter's Read window [x, y, width, height] in logical units, at the header's 760:292. */
+export function viewFor(art: BookArt, chapter: number): [number, number, number, number] {
+  const i = Math.min(Math.max(1, Math.floor(chapter)), art.views.length) - 1;
+  const [left, top, span] = art.views[i];
+  return [left, top, span, q16(span * HEADER_RATIO)];
+}
+
+// ---------------------------------------------------------------------------
+// Inspection helpers (tests, budgets)
+
+export function drawsOf(node: Node): Draw[] {
+  return node.kind === 'draw' ? [node] : node.items.flatMap(drawsOf);
+}
+
+export function groupsOf(node: Node): Group[] {
+  return node.kind === 'draw' ? [] : [node, ...node.items.flatMap(groupsOf)];
+}
+
+/** Every coordinate pair of a path we emitted (absolute commands only). */
+export function pointsOf(d: string): [number, number][] {
+  const out: [number, number][] = [];
+  for (const seg of d.split(/(?=[MLQCAZhv])/)) {
+    const c = seg[0];
+    // Relative h/v only ever follow a fleck's absolute M (grain).
+    if (c === 'Z' || c === 'h' || c === 'v' || !c) continue;
+    const n = seg.slice(1).trim().split(/[\s,]+/).map(Number);
+    if (c === 'A') out.push([n[5], n[6]]);
+    else for (let i = 0; i + 1 < n.length; i += 2) out.push([n[i], n[i + 1]]);
+  }
+  return out;
+}
+
+export function boundsOf(d: string): { x0: number; y0: number; x1: number; y1: number } {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [x, y] of pointsOf(d)) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
+}

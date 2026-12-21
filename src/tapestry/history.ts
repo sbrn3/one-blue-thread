@@ -14,6 +14,7 @@
 
 import type { SqlDb } from '../log/db';
 import { readWeaveEvents, type WeaveEvent } from '../log/tapestry';
+import type { WeaveSnapshot } from './scene';
 
 /** The canon the cloth is woven against: the bundled WEB in the app. */
 export interface Canon {
@@ -185,7 +186,8 @@ export interface JournalSummary {
 }
 
 export type JournalSnapshot =
-  | { status: 'ready'; summary: JournalSummary }
+  /** `weave` (S02): the book's coverage through this seal, for the cloth. */
+  | { status: 'ready'; summary: JournalSummary; weave: WeaveSnapshot }
   /** No seal for this day and passage in the log: show nothing, never rewind the seal. */
   | { status: 'missing' }
   | { status: 'error'; message: string };
@@ -226,6 +228,18 @@ export function journalSnapshot(events: readonly WeaveEvent[], target: JournalTa
       versesWoven: chapter.covered.length,
       verseTotal: chapter.verseTotal,
     },
+    weave: weaveOf(book, canon),
+  };
+}
+
+/** A book's coverage as the cloth weaves it: every touched chapter, its ids and what is covered. */
+export function weaveOf(book: BookHistory, canon: Canon): WeaveSnapshot {
+  return {
+    book: book.book,
+    chapterTotal: book.chapterTotal,
+    chapters: [...book.chapters.values()]
+      .sort((a, b) => a.chapter - b.chapter)
+      .map((c) => ({ chapter: c.chapter, verseIds: canon.verseIds(book.book, c.chapter), covered: [...c.covered] })),
   };
 }
 

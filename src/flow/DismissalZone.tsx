@@ -7,6 +7,8 @@ import { planAdmission, type AdmissionPlan } from '../memory/queue';
 import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
+import { Tapestry } from '../ui/art/Tapestry';
+import { hasTapestry } from '../tapestry/james';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, RuledRow } from '../ui/controls';
@@ -205,6 +207,11 @@ export function DismissalZone({
     else onFinishPromotion();
   };
   const bookEndOffer = justFinishedBook !== null && candidates.length > 0 && !promotionResolved;
+  // The sealed book's own coverage, through the day's seal (S01), when it has a tapestry.
+  const weave =
+    journal?.status === 'ready' && journal.weave.book === book && hasTapestry(book)
+      ? { snapshot: journal.weave, label: `${bookName(book)} tapestry, ${chaptersWovenLine(journal.summary)}` }
+      : null;
 
   return (
     <View style={styles.zone}>
@@ -215,7 +222,14 @@ export function DismissalZone({
           {readingLabel}
         </Text>
         <View style={styles.cloth}>
-          {artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
+          {artwork && weave ? (
+            // tapestry-art S02: a book with a tapestry shows its woven hanging; the cloth stays its fallback.
+            <Tapestry
+              snapshot={weave.snapshot}
+              accessibilityLabel={weave.label}
+              fallback={<BookCloth book={book} chapter={chapter} />}
+            />
+          ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
         </View>
         <Text style={[styles.sealedHeading, { color: palette.ink }]} accessibilityRole="header">
           Reading sealed

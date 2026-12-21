@@ -255,6 +255,15 @@ describe('the journal snapshot (Requirement 1, 4, 12, 13)', () => {
         versesWoven: 20,
         verseTotal: 20,
       },
+      // S02: the cloth's coverage, every chapter whole, through this seal.
+      weave: {
+        book: 'james',
+        chapterTotal: 5,
+        chapters: [27, 26, 18, 17, 20].map((n, i) => {
+          const ids = Array.from({ length: n }, (_, v) => v + 1);
+          return { chapter: i + 1, verseIds: ids, covered: ids };
+        }),
+      },
     });
   });
 
