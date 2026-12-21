@@ -177,6 +177,39 @@ export interface Scene {
   dyes?: { dye: Dye; d: string }[];
   /** S07: each placed repair of the days away, in the order it was laid. Absent when there are none. */
   repairs?: SceneRepair[];
+  /** S08: each intersecting reread band rendered with capped darkening and seam embroidery. Absent when none. */
+  repeats?: SceneRepeat[];
+}
+
+/** S08: facts from an earlier seal that originally covered repeated verses. */
+export interface PreviousSealFact {
+  eventId: number;
+  localDate: string;
+  dye: Dye;
+}
+
+/** S08: intersecting reread coverage on one chapter, with a bounded repeat count and previous seal facts. */
+export interface WovenRepeat {
+  chapter: number;
+  /** Canonical verse ids covered by more than one seal (intersecting known coverage only). */
+  verses: readonly number[];
+  /** Bounded repeat count (1..3) parallel to `verses`. */
+  counts: readonly number[];
+  /** Highest bounded repeat count on this chapter. */
+  count: number;
+  /** Earlier seals whose coverage intersected, capped. */
+  previous: readonly PreviousSealFact[];
+}
+
+/** S08: one rendered repeat overlay: its band, intersecting intervals, capped wash and previous facts. */
+export interface SceneRepeat {
+  chapter: number;
+  band: number;
+  intervals: [number, number][];
+  count: number;
+  washAlpha: number;
+  d: string;
+  previous: readonly PreviousSealFact[];
 }
 
 /** S07: one laid repair: its facts, where it lies and the exact undyed mask (also the tap region). */
@@ -583,10 +616,16 @@ export class Pen {
   }
 
   /** loom.js path(): fill, then stroke. */
-  draw(shape: PathBuilder | string, fill?: string | Gradient | null, stroke?: string | null, width = 1): PathBuilder {
+  draw(
+    shape: PathBuilder | string,
+    fill?: string | Gradient | null,
+    stroke?: string | null,
+    width = 1,
+    dash?: [number, number, number],
+  ): PathBuilder {
     const p = typeof shape === 'string' ? this.svg(shape) : shape;
     if (fill) this.emit('fill', fill, 0, p.d);
-    if (stroke) this.emit('stroke', stroke, width, p.d);
+    if (stroke) this.emit('stroke', stroke, width, p.d, dash);
     return p;
   }
   line(x: number, y: number, u: number, v: number, col: string, w = 1, dash?: [number, number, number]): void {
@@ -814,6 +853,8 @@ export interface WeaveSnapshot {
   /** S07: the days away this cloth shows; absent when there were none. */
   repairs?: readonly WovenRepair[];
   fades?: readonly WovenFade[];
+  /** S08: intersecting reread coverage on this book; absent when none. */
+  repeats?: readonly WovenRepeat[];
 }
 
 /** One book's art: its bands, plate, engraving and Read windows. */
@@ -1095,6 +1136,7 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     pen.occluders.push(...ghost.occluders);
   }
   const repairs = snapshot.repairs?.length || snapshot.fades?.length ? daysAway(pen, art, snapshot, bands) : [];
+  const repeats = snapshot.repeats?.length ? rereads(pen, art, snapshot, bands, repairs) : [];
   pen.layer('seams', () => {
     const byBand = new Map(bands.map((b) => [b.band, b]));
     for (const b of bands) {
@@ -1141,7 +1183,140 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     ...(pen.occluders.length ? { occluders: pen.occluders } : {}),
     ...(layers ? { dyes: layers } : {}),
     ...(repairs.length ? { repairs } : {}),
+    ...(repeats.length ? { repeats } : {}),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Deepened rereads and running embroidery (tapestry-art S08)
+
+/** Maximum darkening wash alpha applied over intersecting reread fibres. */
+export const MAX_REPEAT_WASH = 0.36;
+const REPEAT_WASH_COLOR = '#3a1a4e';
+const REPEAT_SEAM_SHADOW = '#17214699';
+const REPEAT_GOLD = '#ffcc6a';
+
+/**
+ * Capped wash alpha for a bounded repeat count: never grows unbounded, and
+ * zero when there is no intersection.
+ */
+export function repeatWashAlpha(count: number): number {
+  if (!(count > 0)) return 0;
+  return Math.min(MAX_REPEAT_WASH, 0.06 + 0.1 * Math.min(3, Math.floor(count)));
+}
+
+/**
+ * Darken only intersecting fibres with a capped wash, and add running
+ * embroidery with small gold ornaments along the actual curved seam of each
+ * repeated interval. Preserves linen repair patches, protected shapes and
+ * foreground occluders via clip exclusion.
+ */
+function rereads(
+  pen: Pen,
+  art: BookArt,
+  snapshot: WeaveSnapshot,
+  bands: BandMask[],
+  repairs: SceneRepair[],
+): SceneRepeat[] {
+  const first = art.first ?? 1;
+  const onPanel = (chapter: number) => chapter >= first && chapter < first + art.chapters;
+  const chapterByNum = new Map(snapshot.chapters.map((c) => [c.chapter, c]));
+  const masks = new Map(bands.map((b) => [b.chapter, b]));
+  const dyes = (art.dyes ?? COAST_DYES)[art.dye ?? 'dawn'];
+  const exclude =
+    [...pen.protectedAreas, ...pen.occluders, ...repairs].map((p) => p.d).join('') || undefined;
+  const out: SceneRepeat[] = [];
+
+  pen.layer('repeats', () => {
+    for (const rep of snapshot.repeats ?? []) {
+      if (!onPanel(rep.chapter) || !masks.has(rep.chapter) || rep.verses.length === 0) continue;
+      const ch = chapterByNum.get(rep.chapter);
+      if (!ch) continue;
+      const coveredSet = new Set(ch.covered);
+      const countByVerse = new Map<number, number>();
+      rep.verses.forEach((v, i) => {
+        if (coveredSet.has(v)) {
+          const c = Math.max(1, Math.min(3, Math.floor(rep.counts[i] ?? rep.count)));
+          countByVerse.set(v, c);
+        }
+      });
+      if (countByVerse.size === 0) continue;
+
+      const band = rep.chapter - first + 1;
+      const activeVerses = ch.verseIds.filter((v) => countByVerse.has(v));
+      const allIntervals = intervalsOf({ ...ch, covered: activeVerses });
+      if (allIntervals.length === 0) continue;
+      const fullD = allIntervals.map(([x0, x1]) => bandPolygon(pen, art, band, x0, x1)).join('');
+      const maxCount = Math.max(...countByVerse.values());
+      const washAlpha = repeatWashAlpha(maxCount);
+
+      // Partition wash by exact bounded depth so overlapping intervals never stack darker than the cap.
+      const depths = [...new Set(countByVerse.values())].sort((a, b) => a - b);
+      for (const depth of depths) {
+        const levelVerses = activeVerses.filter((v) => countByVerse.get(v) === depth);
+        const levelD = intervalsOf({ ...ch, covered: levelVerses })
+          .map(([x0, x1]) => bandPolygon(pen, art, band, x0, x1))
+          .join('');
+        if (!levelD) continue;
+        const alpha = repeatWashAlpha(depth);
+        pen.clip(
+          levelD,
+          () => pen.alpha(alpha, () => pen.rect(0, Y0, W, Y1 - Y0, REPEAT_WASH_COLOR)),
+          `repeat/wash/${rep.chapter}/${depth}`,
+          exclude,
+        );
+      }
+
+      // Running embroidery along the actual curved seam of each intersecting run,
+      // kept inside the woven area and excluding linen patches, protected areas and occluders.
+      const r = seed(hash(`${SCENE_VERSION}|repeat|${art.book}|${rep.chapter}`));
+      const seamY = (x: number) => Math.max(Y0 + 6, Math.min(Y1 - 6, boundary(art, band, x) + 5));
+      pen.clip(
+        fullD,
+        () => {
+          for (const [x0, x1] of allIntervals) {
+            const a = x0 <= 0 ? -2 : x0;
+            const b = x1 >= W ? W + 2 : x1;
+            const seam = pen.trace(seamY, 2, a, b);
+            pen.draw(seam, null, REPEAT_SEAM_SHADOW, 3.6);
+            pen.draw(seam, null, IVORY, 2.3, [5, 3, 0]);
+            const span = x1 - x0;
+            if (span >= 16) {
+              const positions: number[] = [];
+              if (span < 64) {
+                positions.push((x0 + x1) / 2);
+              } else {
+                const start = x0 + 18 + r() * Math.min(24, span * 0.2);
+                for (let x = start; x <= x1 - 12; x += 54) positions.push(x);
+                if (positions.length === 0) positions.push((x0 + x1) / 2);
+              }
+              for (const x of positions) {
+                const k = 0.6 + r() * 0.37;
+                pen.place(x, seamY(x), k, 0, () => {
+                  pen.diamond(0, 0, 11, 8, dyes[4], REPEAT_GOLD, 2);
+                  pen.star(0, 0, 6, PAPER);
+                });
+              }
+            }
+          }
+        },
+        `repeat/embroidery/${rep.chapter}`,
+        exclude,
+      );
+
+      out.push({
+        chapter: rep.chapter,
+        band,
+        intervals: allIntervals,
+        count: maxCount,
+        washAlpha,
+        d: fullD,
+        previous: rep.previous,
+      });
+    }
+  });
+
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -1345,6 +1520,8 @@ export function clothKey(s: WeaveSnapshot, chapter = 1, surface: 'journal' = 'jo
     s.chapters.map((c) => [c.chapter, c.verseIds.length, c.covered, c.light ?? null]),
     // S07: the days away, only when there are any (an unbroken history keeps its key).
     ...(s.repairs?.length || s.fades?.length ? [s.repairs ?? [], s.fades ?? []] : []),
+    // S08: intersecting rereads, only when there are any (keeps keys stable without repeats).
+    ...(s.repeats?.length ? [{ repeats: s.repeats }] : []),
   ]);
 }
 

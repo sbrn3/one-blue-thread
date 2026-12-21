@@ -1,0 +1,447 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { Log } from '../src/log/log';
+import { migrate } from '../src/log/schema';
+import { readWeaveEvents, type WeaveEvent } from '../src/log/tapestry';
+import {
+  MAX_PREVIOUS_FACTS,
+  MAX_REPEAT_COUNT,
+  awayFor,
+  daysAway,
+  journalSnapshot,
+  project,
+  weaveOf,
+  type Canon,
+} from '../src/tapestry/history';
+import { jamesCloth } from '../src/tapestry/james';
+import {
+  MAX_REPLAY_MS,
+  MAX_REPLAY_STEPS,
+  SEAL_GAP_PAUSE_MS,
+  SEAL_REVEAL_MS,
+  createReplayHistory,
+  initialReplayState,
+  previewAt,
+  reduceReplay,
+  replayDurationMs,
+  replayFromHistory,
+  replayFromSnapshot,
+  replayProgressText,
+} from '../src/tapestry/replay';
+import {
+  MAX_REPEAT_WASH,
+  clothKey,
+  clothScene,
+  drawsOf,
+  groupsOf,
+  repeatWashAlpha,
+  type Scene,
+} from '../src/tapestry/scene';
+import { VALLEY, valleyCloth } from '../src/tapestry/valley';
+import { bundledChapterCount, bundledVerseIds } from '../src/text';
+import { openTestDb } from './util/testDb';
+
+// tapestry-art S08 — see the story again.
+// Verifies partial repeat vs adjacent split sitting, capped wash and running
+// seam embroidery (preserving linen repairs), exact prefix & final replay
+// state, open gap before repair, long-history bounds, state transitions
+// (stopped/paused/resumed/complete), reduced motion, and zero event writes.
+
+const canon: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledChapterCount };
+const ROOT = join(__dirname, '..');
+
+let nextId = 1;
+function ev(
+  date: string,
+  chapter: number,
+  range: [number, number] | null,
+  book = 'james',
+  sitting = 0,
+  hour = 7,
+): WeaveEvent {
+  return {
+    id: nextId++,
+    ts: Date.parse(`${date}T${String(hour).padStart(2, '0')}:15:00Z`),
+    tz_offset: 0,
+    local_date: date,
+    book,
+    chapter,
+    sitting,
+    verse_first: range ? range[0] : null,
+    verse_last: range ? range[1] : null,
+  };
+}
+
+function makeScene(events: readonly WeaveEvent[], book = 'james', chapter = 1): Scene {
+  const h = project(events, canon);
+  const b = h.books.get(book)!;
+  const w = weaveOf(b, canon, awayFor(b, h, daysAway(events)));
+  const scene = book === 'ecclesiastes' ? valleyCloth(w) : jamesCloth(w);
+  expect(scene).not.toBeNull();
+  return scene!;
+}
+
+describe('repeat classification: intersecting coverage vs split sitting (S08)', () => {
+  it('never mistakes the second sitting of a split chapter for a second reading', () => {
+    const events = [
+      ev('2026-12-01', 1, [1, 12], 'james', 0),
+      ev('2026-12-02', 1, [13, 27], 'james', 1),
+    ];
+    const h = project(events, canon);
+    const james = h.books.get('james')!;
+    const [first, second] = james.contributions;
+
+    expect(first.repeated).toEqual([]);
+    expect(first.repeatCount).toBe(0);
+    expect(first.previous).toEqual([]);
+
+    expect(second.repeated).toEqual([]);
+    expect(second.repeatCount).toBe(0);
+    expect(second.previous).toEqual([]);
+    expect(second.fresh).toHaveLength(15);
+
+    const w = weaveOf(james, canon);
+    expect(w.repeats).toBeUndefined();
+    const scene = jamesCloth(w);
+    expect(scene.repeats).toBeUndefined();
+    expect(groupsOf(scene.root).some((g) => g.id === 'repeats')).toBe(false);
+  });
+
+  it('classifies only intersecting known verse coverage as repeat and keeps previous facts', () => {
+    const events = [
+      ev('2026-12-01', 1, [1, 15], 'james', 0, 6), // dawn
+      ev('2026-12-02', 1, null, 'james', 0, 12), // unknown range: never a repeat
+      ev('2026-12-03', 1, [10, 27], 'james', 1, 21), // partial overlap: 10..15 repeat, 16..27 fresh
+    ];
+    const h = project(events, canon);
+    const james = h.books.get('james')!;
+    const [a, unknown, b] = james.contributions;
+
+    expect(unknown.kind).toBe('unavailable');
+    expect(unknown.repeated).toEqual([]);
+    expect(unknown.repeatCount).toBe(0);
+    expect(unknown.previous).toEqual([]);
+
+    expect(b.repeated).toEqual([10, 11, 12, 13, 14, 15]);
+    expect(b.fresh).toEqual(Array.from({ length: 12 }, (_, i) => 16 + i));
+    expect(b.repeatCount).toBe(1);
+    expect(b.previous).toEqual([{ eventId: a.eventId, localDate: '2026-12-01', dye: 'dawn' }]);
+
+    const w = weaveOf(james, canon);
+    expect(w.repeats).toHaveLength(1);
+    expect(w.repeats![0]).toEqual({
+      chapter: 1,
+      verses: [10, 11, 12, 13, 14, 15],
+      counts: [1, 1, 1, 1, 1, 1],
+      count: 1,
+      previous: [{ eventId: a.eventId, localDate: '2026-12-01', dye: 'dawn' }],
+    });
+  });
+
+  it('bounds repeat count and previous seal facts even after many rereads', () => {
+    const events: WeaveEvent[] = [];
+    for (let i = 0; i < 14; i++) {
+      const day = String(1 + i).padStart(2, '0');
+      events.push(ev(`2026-12-${day}`, 1, [1, 10], 'james', 0, 8));
+    }
+    const h = project(events, canon);
+    const james = h.books.get('james')!;
+    const last = james.contributions[james.contributions.length - 1];
+    expect(last.repeatCount).toBe(MAX_REPEAT_COUNT);
+    expect(last.previous.length).toBeLessThanOrEqual(MAX_PREVIOUS_FACTS);
+
+    const w = weaveOf(james, canon);
+    expect(w.repeats![0].count).toBe(MAX_REPEAT_COUNT);
+    expect(w.repeats![0].counts.every((c) => c === MAX_REPEAT_COUNT)).toBe(true);
+    expect(w.repeats![0].previous.length).toBeLessThanOrEqual(MAX_PREVIOUS_FACTS);
+  });
+});
+
+describe('repeat darkening wash and seam embroidery (S08)', () => {
+  it('darkens only intersecting fibres with a capped wash and adds dashed seam embroidery', () => {
+    const partial = [
+      ev('2026-12-01', 1, [1, 27]),
+      ev('2026-12-02', 1, [1, 13]), // roughly left half only
+    ];
+    const scene = makeScene(partial, 'james');
+    expect(scene.repeats).toHaveLength(1);
+    const rep = scene.repeats![0];
+    expect(rep.chapter).toBe(1);
+    expect(rep.count).toBe(1);
+    expect(rep.washAlpha).toBeCloseTo(repeatWashAlpha(1), 6);
+    expect(rep.washAlpha).toBeLessThanOrEqual(MAX_REPEAT_WASH);
+
+    // Horizontal interval stays strictly inside the repeated left half.
+    expect(rep.intervals).toHaveLength(1);
+    expect(rep.intervals[0][0]).toBe(0);
+    expect(rep.intervals[0][1]).toBeLessThan(400);
+
+    // Embroidery has running dashed stitches along the seam and gold ornaments.
+    const groups = groupsOf(scene.root);
+    const embroidery = groups.find((g) => g.id === 'repeat/embroidery/1');
+    expect(embroidery).toBeDefined();
+    const draws = drawsOf(embroidery!);
+    expect(draws.some((d) => d.style === 'stroke' && d.dash && d.dash[0] === 5 && d.dash[1] === 3)).toBe(true);
+    expect(draws.some((d) => d.style === 'stroke' && d.paint === '#ffcc6a')).toBe(true);
+  });
+
+  it('caps the wash alpha across repeated passes', () => {
+    expect(repeatWashAlpha(0)).toBe(0);
+    expect(repeatWashAlpha(1)).toBeGreaterThan(0);
+    expect(repeatWashAlpha(2)).toBeGreaterThan(repeatWashAlpha(1));
+    expect(repeatWashAlpha(3)).toBe(MAX_REPEAT_WASH);
+    expect(repeatWashAlpha(99)).toBe(MAX_REPEAT_WASH);
+  });
+
+  it('preserves linen repair shapes and dates by excluding repairs from repeat wash and embroidery', () => {
+    const events = [
+      ev('2026-12-01', 1, [1, 27]),
+      // 3-day gap: 2026-12-02 .. 2026-12-04
+      ev('2026-12-05', 2, [1, 26]),
+      // Partial reread of chapter 1
+      ev('2026-12-06', 1, [1, 20]),
+    ];
+    const scene = makeScene(events, 'james');
+    expect(scene.repairs).toHaveLength(1);
+    expect(scene.repeats).toHaveLength(1);
+
+    const repair = scene.repairs![0];
+    const groups = groupsOf(scene.root);
+    const washGroup = groups.find((g) => g.id === 'repeat/wash/1/1');
+    const embroideryGroup = groups.find((g) => g.id === 'repeat/embroidery/1');
+    expect(washGroup?.exclude).toContain(repair.d);
+    expect(embroideryGroup?.exclude).toContain(repair.d);
+    // Repair facts remain untouched.
+    expect(repair.from).toBe('2026-12-02');
+    expect(repair.to).toBe('2026-12-04');
+    expect(repair.days).toBe(3);
+    expect(repair.open).toBe(false);
+  });
+
+  it('works identically for Ecclesiastes valley and changes clothKey when repeats appear', () => {
+    const first = [ev('2026-12-01', 1, [1, 18], VALLEY.book)];
+    const withRepeat = [...first, ev('2026-12-02', 1, [1, 9], VALLEY.book)];
+    const s1 = makeScene(first, VALLEY.book);
+    const s2 = makeScene(withRepeat, VALLEY.book);
+    expect(s1.repeats).toBeUndefined();
+    expect(s2.repeats).toHaveLength(1);
+
+    const h1 = project(first, canon);
+    const h2 = project(withRepeat, canon);
+    const k1 = clothKey(weaveOf(h1.books.get(VALLEY.book)!, canon), 1);
+    const k2 = clothKey(weaveOf(h2.books.get(VALLEY.book)!, canon), 1);
+    expect(k2).not.toBe(k1);
+  });
+});
+
+describe('replay timeline: previewAt, open gap before repair, exact final state (S08)', () => {
+  it('shows recorded intervals in order including the open gap before its repair, and final equals normal projection', () => {
+    const events = [
+      ev('2026-12-01', 1, [1, 12], 'james', 0),
+      ev('2026-12-02', 1, [13, 27], 'james', 1),
+      // 3 missed days: 2026-12-03 .. 2026-12-05
+      ev('2026-12-06', 2, [1, 26], 'james', 0),
+      ev('2026-12-07', 1, [1, 12], 'james', 0), // reread half ch 1
+    ];
+    const replay = createReplayHistory(events, 'james', canon);
+    expect(replay.steps.map((s) => s.phase)).toEqual(['weave', 'weave', 'open-gap', 'repair', 'repeat']);
+
+    // Bare warp at t = 0
+    const start = previewAt(replay, 0);
+    expect(start.phase).toBe('warp');
+    expect(start.weave.chapters).toEqual([]);
+    expect(start.isFinal).toBe(false);
+    expect(Object.isFrozen(start)).toBe(true);
+    expect(Object.isFrozen(start.weave)).toBe(true);
+
+    // Step 1: ch 1 verses 1..12 only
+    const f1 = previewAt(replay, 0.05);
+    expect(f1.phase).toBe('weave');
+    expect(f1.weave.chapters[0].covered).toHaveLength(12);
+    expect(f1.weave.repeats).toBeUndefined();
+
+    // Step 2: ch 1 complete, still NO repeat (split sitting!)
+    const f2 = previewAt(replay, 0.25);
+    expect(f2.phase).toBe('weave');
+    expect(f2.weave.chapters[0].covered).toHaveLength(27);
+    expect(f2.weave.repeats).toBeUndefined();
+    expect(f2.weave.repairs).toBeUndefined();
+
+    // Step 3: open-gap BEFORE repair closes
+    const f3 = previewAt(replay, 0.45);
+    expect(f3.phase).toBe('open-gap');
+    expect(f3.hasOpenGap).toBe(true);
+    expect(f3.weave.repairs).toHaveLength(1);
+    expect(f3.weave.repairs![0]).toMatchObject({ from: '2026-12-03', to: '2026-12-05', days: 3, open: true });
+    expect(f3.weave.chapters).toHaveLength(1);
+
+    // Step 4: returning seal closes the repair as undyed linen
+    const f4 = previewAt(replay, 0.65);
+    expect(f4.phase).toBe('repair');
+    expect(f4.weave.repairs).toHaveLength(1);
+    expect(f4.weave.repairs![0].open).toBe(false);
+    expect(f4.weave.chapters).toHaveLength(2);
+
+    // Step 5: reread deepens only ch 1 verses 1..12
+    const f5 = previewAt(replay, 0.85);
+    expect(f5.phase).toBe('repeat');
+    expect(f5.isRepeat).toBe(true);
+    expect(f5.weave.repeats![0].verses).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+
+    // Final frame EXACTLY equals normal journal projection
+    const normal = journalSnapshot(events, { day: '2026-12-07', book: 'james', chapter: 1 }, canon);
+    expect(normal.status).toBe('ready');
+    const final = previewAt(replay, 1);
+    expect(final.isFinal).toBe(true);
+    expect(final.weave).toEqual(normal.status === 'ready' ? normal.weave : null);
+
+    // Clamping out-of-range inputs
+    expect(previewAt(replay, -5).t).toBe(0);
+    expect(previewAt(replay, Number.NaN).t).toBe(0);
+    expect(previewAt(replay, 42).isFinal).toBe(true);
+  });
+
+  it('bounds step count and total playback duration for long histories (e.g. 150 chapters)', () => {
+    const events: WeaveEvent[] = [];
+    let d = Date.parse('2026-01-01T12:00:00Z');
+    for (let ch = 1; ch <= 150; ch++) {
+      const date = new Date(d).toISOString().slice(0, 10);
+      events.push(ev(date, ch, [1, 999], 'psalms', 0, 9));
+      d += 86_400_000;
+    }
+    const replay = createReplayHistory(events, 'psalms', canon);
+    expect(replay.rawStepCount).toBe(150);
+    expect(replay.steps.length).toBeLessThanOrEqual(MAX_REPLAY_STEPS);
+    expect(replay.durationMs).toBeLessThanOrEqual(MAX_REPLAY_MS);
+
+    const normal = project(events, canon);
+    const psalms = normal.books.get('psalms')!;
+    const expected = weaveOf(psalms, canon, awayFor(psalms, normal, daysAway(events)));
+    expect(previewAt(replay, 1).weave).toEqual(expected);
+
+    expect(replayDurationMs(1, 0, 'seal')).toBe(SEAL_REVEAL_MS);
+    expect(replayDurationMs(1, 1, 'seal')).toBe(SEAL_REVEAL_MS + SEAL_GAP_PAUSE_MS);
+    expect(replayDurationMs(500, 50, 'replay')).toBeLessThanOrEqual(MAX_REPLAY_MS);
+  });
+
+  it('builds a matching replay timeline from a History or WeaveSnapshot alone', () => {
+    const events = [
+      ev('2026-12-01', 1, [1, 27], 'james'),
+      ev('2026-12-05', 2, [1, 26], 'james'),
+      ev('2026-12-06', 1, [1, 10], 'james'),
+    ];
+    const h = project(events, canon);
+    const fromHist = replayFromHistory(h, 'james', canon);
+    expect(previewAt(fromHist, 1).weave).toEqual(
+      weaveOf(h.books.get('james')!, canon, awayFor(h.books.get('james')!, h, daysAway(events))),
+    );
+
+    const snap = weaveOf(h.books.get('james')!, canon, awayFor(h.books.get('james')!, h, daysAway(events)));
+    const fromSnap = replayFromSnapshot(snap, 2);
+    expect(fromSnap.steps.some((s) => s.phase === 'open-gap')).toBe(true);
+    expect(fromSnap.steps.some((s) => s.phase === 'repeat')).toBe(true);
+    expect(previewAt(fromSnap, 1).weave).toEqual(snap);
+  });
+
+  it('does not create a false gap when another book was sealed on the intervening day', () => {
+    const events = [
+      ev('2026-12-01', 1, [1, 27], 'james'),
+      ev('2026-12-02', 1, [1, 18], 'ecclesiastes'),
+      ev('2026-12-03', 2, [1, 26], 'james'),
+    ];
+    const replay = createReplayHistory(events, 'james', canon);
+    expect(replay.steps.some((s) => s.phase === 'open-gap')).toBe(false);
+    expect(previewAt(replay, 1).weave.repairs).toBeUndefined();
+  });
+});
+
+describe('replay state machine: stopped, paused, resumed, complete & reduced motion (S08)', () => {
+  it('supports start → pause (freeze) → resume → complete, and stop cancels to rest', () => {
+    let s = initialReplayState(false);
+    expect(s).toEqual({ status: 'stopped', progress: 1, mode: 'replay', reduced: false });
+
+    s = reduceReplay(s, { type: 'start', mode: 'replay' });
+    expect(s.status).toBe('resumed');
+    expect(s.progress).toBe(0);
+
+    s = reduceReplay(s, { type: 'tick', deltaMs: 2500, durationMs: 5000 });
+    expect(s.status).toBe('resumed');
+    expect(s.progress).toBeCloseTo(0.5, 6);
+
+    // Pause freezes progress.
+    s = reduceReplay(s, { type: 'pause' });
+    expect(s.status).toBe('paused');
+    const frozenAt = s.progress;
+    s = reduceReplay(s, { type: 'tick', deltaMs: 4000, durationMs: 5000 });
+    expect(s.status).toBe('paused');
+    expect(s.progress).toBe(frozenAt);
+
+    // Resume continues from frozen progress.
+    s = reduceReplay(s, { type: 'resume' });
+    expect(s.status).toBe('resumed');
+    expect(s.progress).toBe(frozenAt);
+
+    // Interrupting with stop resets to complete/rest.
+    const stopped = reduceReplay(s, { type: 'stop' });
+    expect(stopped.status).toBe('stopped');
+    expect(stopped.progress).toBe(1);
+
+    // Completing from resumed finishes at 1.
+    s = reduceReplay(s, { type: 'tick', deltaMs: 3000, durationMs: 5000 });
+    expect(s.status).toBe('complete');
+    expect(s.progress).toBe(1);
+  });
+
+  it('skips playback immediately under reduced motion and formats static progress', () => {
+    const start = reduceReplay(initialReplayState(true), { type: 'start', mode: 'replay' });
+    expect(start).toEqual({ status: 'complete', progress: 1, mode: 'replay', reduced: true });
+
+    const resumed = reduceReplay({ status: 'paused', progress: 0.4, mode: 'replay', reduced: false }, { type: 'resume', reduced: true });
+    expect(resumed.status).toBe('complete');
+    expect(resumed.progress).toBe(1);
+
+    const replay = createReplayHistory([ev('2026-12-01', 1, [1, 27], 'james')], 'james', canon);
+    expect(replayProgressText(previewAt(replay, 1))).toBe('1 of 1 · Complete');
+  });
+});
+
+describe('safety invariants: stable event counts and zero side effects (S08)', () => {
+  it('replaying and projecting leave the SQLite event count unchanged', () => {
+    const db = openTestDb();
+    migrate(db);
+    const log = new Log({ db, buildSha: 'test-sha', now: () => Date.parse('2026-12-01T12:00:00Z') });
+    log.write({ type: 'seal', book: 'james', chapter: 1, sitting: 0, verse_first: 1, verse_last: 12 });
+    log.write({ type: 'seal', book: 'james', chapter: 1, sitting: 1, verse_first: 13, verse_last: 27 });
+    log.write({ type: 'seal', book: 'james', chapter: 1, sitting: 0, verse_first: 1, verse_last: 10 });
+
+    const before = db.all<{ c: number }>('SELECT COUNT(*) AS c FROM events')[0].c;
+    const events = readWeaveEvents(db);
+    const replay = createReplayHistory(events, 'james', canon);
+    for (const t of [0, 0.2, 0.5, 0.8, 1]) {
+      const f = previewAt(replay, t);
+      jamesCloth(f.weave);
+    }
+    const after = db.all<{ c: number }>('SELECT COUNT(*) AS c FROM events')[0].c;
+    expect(after).toBe(before);
+    expect(before).toBe(3);
+  });
+
+  it('Tapestry.tsx and DismissalZone.tsx wire useMotion, Reanimated and optional callbacks with no side effects', () => {
+    const tapestrySrc = readFileSync(join(ROOT, 'src/ui/art/Tapestry.tsx'), 'utf8');
+    expect(tapestrySrc).toMatch(/useMotion\(/);
+    expect(tapestrySrc).toMatch(/react-native-reanimated/);
+    expect(tapestrySrc).toMatch(/cancelAnimation\(/);
+    expect(tapestrySrc).not.toMatch(/expo-haptics|expo-notifications|log\.write|\.seal\(/);
+
+    const dismissalSrc = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
+    expect(dismissalSrc).toMatch(/Replay the weaving/);
+    expect(dismissalSrc).toMatch(/Pause replay/);
+    expect(dismissalSrc).toMatch(/Resume replay/);
+    expect(dismissalSrc).toMatch(/Stop replay/);
+    expect(dismissalSrc).toMatch(/onReplayComplete\?:/);
+    expect(dismissalSrc).toMatch(/onReplayCancel\?:/);
+    expect(dismissalSrc).toMatch(/animateCloth/);
+    expect(dismissalSrc).not.toMatch(/expo-haptics|expo-notifications|log\.write|\.seal\(/);
+  });
+});

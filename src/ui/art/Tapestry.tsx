@@ -1,17 +1,35 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
-import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { gapFacts } from '../../tapestry/history';
 import { inspectTargets } from '../../tapestry/linen';
-import { tapestryCloth } from '../../tapestry/valley';
+import {
+  REPLAY_GAP_PAUSE_MS,
+  SEAL_GAP_PAUSE_MS,
+  SEAL_REVEAL_MS,
+  previewAt,
+  replayFromSnapshot,
+  type ReplayFrame,
+  type ReplayHistory,
+  type ReplayStatus,
+} from '../../tapestry/replay';
 import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type SceneRepair, type WeaveSnapshot } from '../../tapestry/scene';
+import { tapestryCloth } from '../../tapestry/valley';
 import { IconButton } from '../controls';
+import { easing, useMotion } from '../motion';
 
-// tapestry-art S02 — the woven hanging, drawn with React Native Skia: the
+// tapestry-art S02–S08 — the woven hanging, drawn with React Native Skia: the
 // scene's commands (src/tapestry/scene.ts) recorded once into a Skia picture
 // in logical 760 × 504 units, then replayed at the column's width. No JS runs
 // per thread per frame: strokes arrive already pooled by paint, the picture
 // is cached for a bounded number of histories, and its box is reserved at the
 // cloth's aspect ratio before anything is drawn.
+//
+// S08: reveal and replay animate a Reanimated clip mask over cached Skia
+// pictures, honouring both OS and in-app reduced motion via `useMotion`.
+// Pause freezes the shared value and timer, resume continues from where it
+// paused, and leaving resets to complete and releases derived state. No
+// haptics, prompts, log writes or notifications ever fire here.
 //
 // Safety: Skia is loaded lazily. A dev client built before the dependency, a
 // failed build or a failed draw shows `fallback` (the existing BookCloth)
@@ -83,7 +101,7 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
             canvas.clipPath(clip, ClipOp.Intersect, true);
           }
           if (node.exclude) {
-            // S07: protected shapes and nearer foliage stay whole over a repair.
+            // S07/S08: protected shapes, nearer foliage and linen patches stay whole.
             const cut = Skia.Path.MakeFromSVGString(node.exclude);
             if (!cut) throw new Error(`exclude ${node.id}`);
             canvas.clipPath(cut, ClipOp.Difference, true);
@@ -129,10 +147,6 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number): Drawn | null {
     pictures.set(key, hit);
     return hit;
   }
-  // James's coast, the Ecclesiastes valley or (S04, S05) the panel of a family
-  // book's landscape that holds the sealed chapter: one to twenty bands in the
-  // same frame, aspect and finish. A history the bundled book disagrees with
-  // keeps its fallback.
   const scene = tapestryCloth(snapshot, chapter);
   if (!scene || drawsOf(scene.root).length === 0) return null;
   const drawn = { picture: record(S, scene), repairs: scene.repairs ?? [] };
@@ -141,12 +155,22 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number): Drawn | null {
   return drawn;
 }
 
+function safePictureFor(snapshot: WeaveSnapshot, chapter: number): Drawn | null {
+  try {
+    return pictureFor(snapshot, chapter);
+  } catch {
+    return null;
+  }
+}
+
 /** The accessible name of one tap target: the facts of every repair it opens. */
 export function inspectLabel(repairs: readonly SceneRepair[]): string {
-  return repairs.map((r) => {
-    const f = gapFacts(r);
-    return `${f.line.replace(' · ', ', ')}, ${f.material.toLowerCase()}`;
-  }).join('; ');
+  return repairs
+    .map((r) => {
+      const f = gapFacts(r);
+      return `${f.line.replace(' · ', ', ')}, ${f.material.toLowerCase()}`;
+    })
+    .join('; ');
 }
 
 /** A render failure in Skia falls back rather than taking the journal down. */
@@ -179,51 +203,282 @@ export interface TapestryProps {
   onInspect?: (repairs: SceneRepair[] | null) => void;
   /** The id of the first repair whose facts are showing, for the selected state. */
   inspecting?: string | null;
+  /** S08: optional event-accurate replay timeline. Falls back to snapshot steps when omitted. */
+  replayHistory?: ReplayHistory | null;
+  /** S08: controlled playback status ('stopped' | 'paused' | 'resumed' | 'complete'). */
+  replayStatus?: ReplayStatus;
+  /** S08: 'seal' reveals only the newest step once; 'replay' walks from bare warp to complete. */
+  replayMode?: 'seal' | 'replay';
+  /** S08: increments on each explicit replay request so reopening never auto-replays. */
+  replayRunId?: number;
+  /** S08: reported on each frame step (and once immediately under reduced motion). */
+  onReplayProgress?: (frame: ReplayFrame) => void;
+  /** S08: called once when a reveal or replay reaches its final frame. */
+  onReplayComplete?: (mode: 'seal' | 'replay') => void;
+  /** S08: called when a reveal or replay is cancelled or unmounted mid-flight. */
+  onReplayCancel?: (mode: 'seal' | 'replay') => void;
 }
 
-export function Tapestry({ snapshot, chapter = 1, width, fallback, accessibilityLabel, style, onInspect, inspecting = null }: TapestryProps) {
+interface ActiveStep {
+  prevDrawn: Drawn | null;
+  nextDrawn: Drawn;
+  stepIndex: number;
+  totalSteps: number;
+  stepMs: number;
+  remainingMs: number;
+  startedAt: number;
+  frame: ReplayFrame;
+}
+
+export function Tapestry({
+  snapshot,
+  chapter = 1,
+  width,
+  fallback,
+  accessibilityLabel,
+  style,
+  onInspect,
+  inspecting = null,
+  replayHistory = null,
+  replayStatus = 'stopped',
+  replayMode = 'replay',
+  replayRunId = 0,
+  onReplayProgress,
+  onReplayComplete,
+  onReplayCancel,
+}: TapestryProps) {
+  const { reduced } = useMotion();
   const [measured, setMeasured] = useState(0);
   const [state, setState] = useState<{ key: string; drawn: Drawn | null } | null>(null);
+  const [active, setActive] = useState<ActiveStep | null>(null);
+
   const key = snapshotKey(snapshot, chapter);
+  const needsTimeline = replayHistory !== null || replayStatus !== 'stopped' || replayRunId > 0;
+  const timeline = useMemo(
+    () => (needsTimeline ? (replayHistory ?? replayFromSnapshot(snapshot, chapter)) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [needsTimeline, replayHistory, key, chapter],
+  );
+
+  // Reanimated shared value driving the horizontal clip mask over cached Skia pictures.
+  const maskProgress = useSharedValue(1);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeRef = useRef<ActiveStep | null>(null);
+  activeRef.current = active;
+  const runKeyRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  const callbacksRef = useRef({ onReplayProgress, onReplayComplete, onReplayCancel });
+  callbacksRef.current = { onReplayProgress, onReplayComplete, onReplayCancel };
+  const modeRef = useRef<'seal' | 'replay'>(replayMode);
+  modeRef.current = replayMode;
+  const statusRef = useRef<ReplayStatus>(replayStatus);
+  statusRef.current = replayStatus;
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
   useEffect(() => {
-    // Build after the first frame, so the reserved box paints first.
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimer();
+      cancelAnimation(maskProgress);
+      const wasActive = statusRef.current === 'resumed' || statusRef.current === 'paused';
+      if (wasActive) callbacksRef.current.onReplayCancel?.(modeRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Build the final complete picture after the first frame so the reserved box paints first.
+  useEffect(() => {
     const id = setTimeout(() => {
-      let drawn: Drawn | null = null;
-      try {
-        drawn = pictureFor(snapshot, chapter);
-      } catch {
-        drawn = null;
-      }
-      setState({ key, drawn });
+      const drawn = safePictureFor(snapshot, chapter);
+      if (mountedRef.current) setState({ key, drawn });
     }, 0);
     return () => clearTimeout(id);
-    // The key is the snapshot's identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, chapter]);
 
   const S = loadSkia();
   const ready = state?.key === key ? state : null;
-  if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
   const w = width ?? measured;
+  const finalDrawn = ready?.drawn && w > 0 ? ready.drawn : null;
+
+  // Step runner: schedules one step at a time over cached pictures.
+  const runStep = (stepIndex: number, fromProgress: number, overrideRemaining?: number) => {
+    if (!mountedRef.current || !finalDrawn || !timeline || timeline.steps.length === 0) return;
+    const steps = timeline.steps;
+
+    if (stepIndex >= steps.length) {
+      clearTimer();
+      cancelAnimation(maskProgress);
+      maskProgress.value = 1;
+      setActive(null);
+      callbacksRef.current.onReplayProgress?.(previewAt(timeline, 1));
+      callbacksRef.current.onReplayComplete?.(modeRef.current);
+      return;
+    }
+
+    const total = steps.length;
+    const step = steps[stepIndex];
+    const isLast = stepIndex === total - 1;
+    const nextSnap = isLast ? timeline.finalWeave : step.weave;
+    const prevSnap = stepIndex === 0 ? timeline.startWeave : steps[stepIndex - 1].weave;
+    const nextDrawn = isLast ? finalDrawn : (safePictureFor(nextSnap, chapter) ?? finalDrawn);
+    const prevDrawn = safePictureFor(prevSnap, chapter);
+
+    const baseStepMs =
+      modeRef.current === 'seal'
+        ? step.kind === 'open-gap'
+          ? SEAL_GAP_PAUSE_MS
+          : SEAL_REVEAL_MS
+        : step.kind === 'open-gap'
+          ? REPLAY_GAP_PAUSE_MS
+          : Math.max(250, Math.round(timeline.durationMs / Math.max(1, total)));
+    const remainingMs = Math.max(16, overrideRemaining ?? Math.round(baseStepMs * (1 - fromProgress)));
+
+    const frame = previewAt(timeline, (stepIndex + 0.5) / total);
+    const nextActive: ActiveStep = {
+      prevDrawn,
+      nextDrawn,
+      stepIndex,
+      totalSteps: total,
+      stepMs: baseStepMs,
+      remainingMs,
+      startedAt: Date.now(),
+      frame,
+    };
+    setActive(nextActive);
+    callbacksRef.current.onReplayProgress?.(frame);
+
+    maskProgress.value = fromProgress;
+    maskProgress.value = withTiming(1, { duration: remainingMs, easing: easing('linear') });
+
+    clearTimer();
+    timerRef.current = setTimeout(() => {
+      if (!mountedRef.current || statusRef.current !== 'resumed') return;
+      runStep(stepIndex + 1, 0);
+    }, remainingMs);
+  };
+
+  // Drive playback state transitions: stopped, paused, resumed, complete.
+  useEffect(() => {
+    const runToken = `${key}|${replayMode}|${replayRunId}`;
+
+    if (replayStatus === 'stopped' || replayStatus === 'complete') {
+      clearTimer();
+      cancelAnimation(maskProgress);
+      maskProgress.value = 1;
+      setActive(null);
+      if (replayStatus === 'stopped') runKeyRef.current = null;
+      return;
+    }
+
+    if (!finalDrawn || !timeline) return;
+
+    // Under reduced motion (OS or in-app): skip animation immediately and emit static final progress.
+    if (reduced) {
+      clearTimer();
+      cancelAnimation(maskProgress);
+      maskProgress.value = 1;
+      setActive(null);
+      if (runKeyRef.current !== runToken) {
+        runKeyRef.current = runToken;
+        callbacksRef.current.onReplayProgress?.(previewAt(timeline, 1));
+        callbacksRef.current.onReplayComplete?.(replayMode);
+      }
+      return;
+    }
+
+    if (replayStatus === 'paused') {
+      clearTimer();
+      cancelAnimation(maskProgress);
+      const cur = activeRef.current;
+      if (cur) {
+        const elapsed = Math.max(0, Date.now() - cur.startedAt);
+        const remainingMs = Math.max(16, cur.remainingMs - elapsed);
+        setActive({ ...cur, remainingMs, startedAt: Date.now() });
+      }
+      return;
+    }
+
+    // replayStatus === 'resumed'
+    const cur = activeRef.current;
+    if (cur && runKeyRef.current === runToken) {
+      // Resume directly from the frozen shared value and remaining step duration.
+      const frac = Math.min(1, Math.max(0, 1 - cur.remainingMs / Math.max(1, cur.stepMs)));
+      runStep(cur.stepIndex, frac, cur.remainingMs);
+      return;
+    }
+
+    // Fresh run: seal reveals only the newest interval (plus its open gap if any);
+    // replay walks the entire bounded history from bare warp.
+    runKeyRef.current = runToken;
+    const total = timeline.steps.length;
+    if (total === 0) {
+      callbacksRef.current.onReplayProgress?.(previewAt(timeline, 1));
+      callbacksRef.current.onReplayComplete?.(replayMode);
+      return;
+    }
+    let startIndex = 0;
+    if (replayMode === 'seal') {
+      startIndex = total - 1;
+      if (total >= 2 && timeline.steps[total - 2].kind === 'open-gap') startIndex = total - 2;
+    }
+    runStep(startIndex, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replayStatus, replayMode, replayRunId, reduced, key, finalDrawn !== null]);
+
+  const maskStyle = useAnimatedStyle(() => ({
+    width: `${Math.max(0, Math.min(1, maskProgress.value)) * 100}%`,
+  }));
+
+  if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
+
   const { Canvas, Group, Picture } = S;
-  const drawn = ready?.drawn && w > 0 ? ready.drawn : null;
+  const h = w > 0 ? (w * H) / W : 0;
+  const animating = active !== null && (replayStatus === 'resumed' || replayStatus === 'paused') && !reduced;
   // S07: each patch of linen is tappable at its own measured place, grown to
   // the 44-point floor; crowded patches share one target that opens them all.
-  const repairs = drawn?.repairs ?? [];
+  const repairs = !animating ? (finalDrawn?.repairs ?? []) : [];
   const targets = onInspect && repairs.length ? inspectTargets(repairs.map((r) => r.bounds), w, W, H) : [];
+
   return (
     <View
       style={[{ width: width ?? '100%', aspectRatio: W / H }, style]}
       onLayout={width ? undefined : (e: LayoutChangeEvent) => setMeasured(e.nativeEvent.layout.width)}
     >
       <View style={{ width: '100%', height: '100%' }} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
-        {drawn ? (
+        {finalDrawn ? (
           <Guard fallback={fallback}>
-            <Canvas style={{ width: w, height: (w * H) / W }} pointerEvents="none">
-              <Group transform={[{ scale: w / W }]}>
-                <Picture picture={drawn.picture} />
-              </Group>
-            </Canvas>
+            {animating ? (
+              <View style={{ width: w, height: h }}>
+                {active.prevDrawn ? (
+                  <Canvas style={{ width: w, height: h }} pointerEvents="none">
+                    <Group transform={[{ scale: w / W }]}>
+                      <Picture picture={active.prevDrawn.picture} />
+                    </Group>
+                  </Canvas>
+                ) : null}
+                <Animated.View style={[styles.maskOverlay, { height: h }, maskStyle]} pointerEvents="none">
+                  <Canvas style={{ width: w, height: h }} pointerEvents="none">
+                    <Group transform={[{ scale: w / W }]}>
+                      <Picture picture={active.nextDrawn.picture} />
+                    </Group>
+                  </Canvas>
+                </Animated.View>
+              </View>
+            ) : (
+              <Canvas style={{ width: w, height: h }} pointerEvents="none">
+                <Group transform={[{ scale: w / W }]}>
+                  <Picture picture={finalDrawn.picture} />
+                </Group>
+              </Canvas>
+            )}
           </Guard>
         ) : null}
       </View>
@@ -250,3 +505,12 @@ export function Tapestry({ snapshot, chapter = 1, width, fallback, accessibility
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  maskOverlay: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    overflow: 'hidden',
+  },
+});

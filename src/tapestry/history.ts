@@ -16,7 +16,7 @@ import type { SqlDb } from '../log/db';
 import { readWeaveEvents, type WeaveEvent } from '../log/tapestry';
 import { addDays, daysBetweenInclusive } from '../log/time';
 import { lightAt, type Light } from '../ui/tokens';
-import type { Dye, WeaveSnapshot, WovenFade, WovenRepair } from './scene';
+import type { Dye, PreviousSealFact, WeaveSnapshot, WovenFade, WovenRepair, WovenRepeat } from './scene';
 
 /** The canon the cloth is woven against: the bundled WEB in the app. */
 export interface Canon {
@@ -30,6 +30,11 @@ export interface Canon {
 export const PANEL_CHAPTERS = 20;
 
 export const RANGE_UNAVAILABLE = 'Range unavailable';
+
+/** Bounded number of repeat passes tracked for deepening (first reading is pass 0, repeats cap at 3). */
+export const MAX_REPEAT_COUNT = 3;
+/** Maximum number of prior seal facts retained per repeated contribution or chapter. */
+export const MAX_PREVIOUS_FACTS = 8;
 
 export interface Contribution {
   eventId: number;
@@ -50,6 +55,10 @@ export interface Contribution {
   fresh: number[];
   /** Of those, the ids an earlier seal already covered: a reread, never new progress. */
   repeated: number[];
+  /** S08: bounded repeat count (0 when no verse intersects an earlier seal; 1..MAX_REPEAT_COUNT otherwise). */
+  repeatCount: number;
+  /** S08: earlier seals whose known coverage intersected this contribution, capped and ordered by id. */
+  previous: PreviousSealFact[];
   /** S06: the local time of the seal, from its own stored ts and offset; null when they can't be trusted. */
   sealedAt: SealTime | null;
   /** S06: the light its fresh threads are dyed in, for good: 'unknown' (neutral) when the time is. */
@@ -138,6 +147,10 @@ export function project(events: readonly WeaveEvent[], canon: Canon): History {
   const books = new Map<string, BookHistory>();
   const contributions: Contribution[] = [];
   const coveredSets = new Map<string, Set<number>>();
+  // S08: per-verse prior seals and pass counts, to classify only intersecting
+  // known coverage as repeat without confusing split sittings for rereads.
+  const versePassCounts = new Map<string, Map<number, number>>();
+  const verseOwners = new Map<string, Map<number, PreviousSealFact[]>>();
   let discarded = 0;
 
   for (const e of ordered) {
@@ -170,9 +183,39 @@ export function project(events: readonly WeaveEvent[], canon: Canon): History {
     const verses = range ? ids.filter((v) => v >= range.first && v <= range.last) : [];
     const fresh = verses.filter((v) => !seen.has(v));
     const repeated = verses.filter((v) => seen.has(v));
-    for (const v of fresh) seen.add(v);
+    const passMap = versePassCounts.get(key) ?? new Map<number, number>();
+    versePassCounts.set(key, passMap);
+    const ownerMap = verseOwners.get(key) ?? new Map<number, PreviousSealFact[]>();
+    verseOwners.set(key, ownerMap);
+
+    let repeatCount = 0;
+    const prevById = new Map<number, PreviousSealFact>();
+    for (const v of repeated) {
+      const priorPasses = passMap.get(v) ?? 1;
+      repeatCount = Math.max(repeatCount, Math.min(MAX_REPEAT_COUNT, priorPasses));
+      for (const p of ownerMap.get(v) ?? []) {
+        if (!prevById.has(p.eventId)) prevById.set(p.eventId, p);
+      }
+    }
+    const previous = [...prevById.values()]
+      .sort((a, b) => a.eventId - b.eventId)
+      .slice(-MAX_PREVIOUS_FACTS);
+
     const dyed = verses.length > 0;
     const sealedAt = sealTime(e.ts, e.tz_offset);
+    const dye: Dye = sealedAt?.light ?? 'unknown';
+
+    for (const v of fresh) seen.add(v);
+    if (dyed) {
+      const fact: PreviousSealFact = { eventId: e.id, localDate: e.local_date, dye };
+      for (const v of verses) {
+        passMap.set(v, (passMap.get(v) ?? 0) + 1);
+        const list = ownerMap.get(v) ?? [];
+        list.push(fact);
+        if (list.length > MAX_PREVIOUS_FACTS) list.splice(0, list.length - MAX_PREVIOUS_FACTS);
+        ownerMap.set(v, list);
+      }
+    }
 
     const c: Contribution = {
       eventId: e.id,
@@ -188,8 +231,10 @@ export function project(events: readonly WeaveEvent[], canon: Canon): History {
       verses,
       fresh,
       repeated,
+      repeatCount,
+      previous,
       sealedAt,
-      dye: sealedAt?.light ?? 'unknown',
+      dye,
     };
     chapter.contributions.push(c);
     book.contributions.push(c);
@@ -284,23 +329,45 @@ export function journalSnapshot(events: readonly WeaveEvent[], target: JournalTa
  * A reread never re-dyes a thread with its own, later hour.
  */
 export function weaveOf(book: BookHistory, canon: Canon, away?: BookAway): WeaveSnapshot {
+  const chaptersSorted = [...book.chapters.values()].sort((a, b) => a.chapter - b.chapter);
+  const repeats: WovenRepeat[] = [];
+  for (const c of chaptersSorted) {
+    const counts = new Map<number, number>();
+    const prevById = new Map<number, PreviousSealFact>();
+    for (const k of c.contributions) {
+      if (k.repeated.length === 0) continue;
+      for (const v of k.repeated) counts.set(v, Math.min(MAX_REPEAT_COUNT, (counts.get(v) ?? 0) + 1));
+      for (const p of k.previous) if (!prevById.has(p.eventId)) prevById.set(p.eventId, p);
+    }
+    if (counts.size === 0) continue;
+    const ids = canon.verseIds(book.book, c.chapter);
+    const verses = ids.filter((v) => counts.has(v));
+    if (verses.length === 0) continue;
+    const verseCounts = verses.map((v) => counts.get(v)!);
+    repeats.push({
+      chapter: c.chapter,
+      verses,
+      counts: verseCounts,
+      count: Math.max(...verseCounts),
+      previous: [...prevById.values()].sort((a, b) => a.eventId - b.eventId).slice(-MAX_PREVIOUS_FACTS),
+    });
+  }
   return {
     ...(away && away.repairs.length ? { repairs: away.repairs } : {}),
     ...(away && away.fades.length ? { fades: away.fades } : {}),
+    ...(repeats.length ? { repeats } : {}),
     book: book.book,
     chapterTotal: book.chapterTotal,
-    chapters: [...book.chapters.values()]
-      .sort((a, b) => a.chapter - b.chapter)
-      .map((c) => {
-        const dyed = new Map<number, Dye>();
-        for (const k of c.contributions) for (const v of k.fresh) if (!dyed.has(v)) dyed.set(v, k.dye);
-        return {
-          chapter: c.chapter,
-          verseIds: canon.verseIds(book.book, c.chapter),
-          covered: [...c.covered],
-          light: c.covered.map((v): Dye => dyed.get(v) ?? 'unknown'),
-        };
-      }),
+    chapters: chaptersSorted.map((c) => {
+      const dyed = new Map<number, Dye>();
+      for (const k of c.contributions) for (const v of k.fresh) if (!dyed.has(v)) dyed.set(v, k.dye);
+      return {
+        chapter: c.chapter,
+        verseIds: canon.verseIds(book.book, c.chapter),
+        covered: [...c.covered],
+        light: c.covered.map((v): Dye => dyed.get(v) ?? 'unknown'),
+      };
+    }),
   };
 }
 

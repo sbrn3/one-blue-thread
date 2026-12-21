@@ -1,8 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
 import type { Passage } from '../log/types';
 import { gapFacts, sealedClock, type JournalSnapshot, type JournalSummary } from '../tapestry/history';
+import {
+  replayProgressText,
+  type ReplayFrame,
+  type ReplayHistory,
+  type ReplayStatus,
+} from '../tapestry/replay';
 import { planAdmission, type AdmissionPlan } from '../memory/queue';
 import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
@@ -13,6 +19,7 @@ import { PANEL_CHAPTERS, type SceneRepair, type WeaveSnapshot } from '../tapestr
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, RuledRow } from '../ui/controls';
+import { useMotion } from '../ui/motion';
 import { Ornament } from '../ui/Ornament';
 import { OverviewLink } from '../ui/OverviewLink';
 import { tokens } from '../ui/tokens';
@@ -66,6 +73,12 @@ interface DismissalZoneProps {
   journal?: JournalSnapshot | null;
   /** Reload the journal's facts after a failed read, on the same day. */
   onRetryJournal?: () => void;
+  /** tapestry-art S08 — optional event-accurate replay history for the sealed book. */
+  replayHistory?: ReplayHistory | null;
+  /** tapestry-art S08 — called when a fresh-seal reveal or replay reaches its final frame. */
+  onReplayComplete?: (mode: 'seal' | 'replay') => void;
+  /** tapestry-art S08 — called when a fresh-seal reveal or replay is stopped or cancelled. */
+  onReplayCancel?: (mode: 'seal' | 'replay') => void;
   /** What else the seal opened (the monthly questions, the year review): offers beside completion, never before it. */
   children?: ReactNode;
 }
@@ -182,9 +195,13 @@ export function DismissalZone({
   pendingReading,
   journal = null,
   onRetryJournal,
+  replayHistory = null,
+  onReplayComplete,
+  onReplayCancel,
   children,
 }: DismissalZoneProps) {
   const { palette, artwork } = useAppearance(); // the reading light (S11b)
+  const { reduced } = useMotion();
   const label = [styles.promoteLabel, { color: palette.muted }];
   const [pending, setPending] = useState<string | null>(null);
   // interface-audit S09: pick any number, then start them. Over the suggested
@@ -242,6 +259,88 @@ export function DismissalZone({
   const [inspected, setInspected] = useState<SceneRepair[] | null>(null);
   useEffect(() => setInspected(null), [journal]);
 
+  // S08: reveal once on a real fresh seal (animateCloth), and let the reader
+  // replay, pause, resume or stop without resubmitting a seal or firing any
+  // haptic/prompt/log/notification side effect.
+  const [replayStatus, setReplayStatus] = useState<ReplayStatus>('stopped');
+  const [replayMode, setReplayMode] = useState<'seal' | 'replay'>('replay');
+  const [replayRunId, setReplayRunId] = useState(0);
+  const [replayFrame, setReplayFrame] = useState<ReplayFrame | null>(null);
+  const revealedForRef = useRef<string | null>(null);
+  const sealKey = `${day}|${book}|${chapter}`;
+  const hasTapestry = artwork && weave !== null;
+
+  useEffect(() => {
+    if (!hasTapestry || !animateCloth || revealedForRef.current === sealKey) return;
+    revealedForRef.current = sealKey;
+    if (reduced) {
+      setReplayMode('seal');
+      setReplayStatus('complete');
+      onReplayComplete?.('seal');
+      return;
+    }
+    setReplayMode('seal');
+    setReplayRunId((n) => n + 1);
+    setReplayStatus('resumed');
+  }, [hasTapestry, animateCloth, sealKey, reduced, onReplayComplete]);
+
+  const handleReplay = useCallback(() => {
+    setInspected(null);
+    setReplayMode('replay');
+    setReplayRunId((n) => n + 1);
+    if (reduced) {
+      setReplayStatus('complete');
+      onReplayComplete?.('replay');
+      return;
+    }
+    setReplayStatus('resumed');
+  }, [reduced, onReplayComplete]);
+
+  const handlePause = useCallback(() => {
+    setReplayStatus((prev) => (prev === 'resumed' ? 'paused' : prev));
+  }, []);
+
+  const handleResume = useCallback(() => {
+    if (reduced) {
+      setReplayStatus('complete');
+      onReplayComplete?.('replay');
+      return;
+    }
+    setReplayStatus((prev) => (prev === 'paused' ? 'resumed' : prev));
+  }, [reduced, onReplayComplete]);
+
+  const handleStop = useCallback(() => {
+    if (replayStatus === 'resumed' || replayStatus === 'paused') {
+      onReplayCancel?.(replayMode);
+    }
+    setReplayStatus('stopped');
+    setReplayFrame(null);
+  }, [replayStatus, onReplayCancel, replayMode]);
+
+  const handleReplayDone = useCallback(
+    (mode: 'seal' | 'replay') => {
+      setReplayStatus('complete');
+      onReplayComplete?.(mode);
+    },
+    [onReplayComplete],
+  );
+
+  const handleReplayCancelled = useCallback(
+    (mode: 'seal' | 'replay') => {
+      setReplayStatus('stopped');
+      setReplayFrame(null);
+      onReplayCancel?.(mode);
+    },
+    [onReplayCancel],
+  );
+
+  const isAnimating = replayStatus === 'resumed' || replayStatus === 'paused';
+  const progressLine = replayFrame
+    ? replayProgressText(replayFrame)
+    : reduced && replayStatus === 'complete' && journal?.status === 'ready'
+      ? chaptersWovenLine(journal.summary)
+      : null;
+
   // S06: the sealed time, only for the day's own seal of this passage.
   const clock = journal?.status === 'ready' && journal.summary.book === book ? sealedClock(journal.summary.sealedAt) : null;
 
@@ -258,7 +357,7 @@ export function DismissalZone({
         </Text>
         <View style={styles.cloth}>
           {artwork && weave ? (
-            // tapestry-art S02–S05: a book with a woven hanging shows it (a long book, the
+            // tapestry-art S02–S08: a book with a woven hanging shows it (a long book, the
             // sealed chapter's panel); the cloth stays its fallback.
             <Tapestry
               snapshot={weave.snapshot}
@@ -267,9 +366,37 @@ export function DismissalZone({
               fallback={<BookCloth book={book} chapter={chapter} />}
               onInspect={setInspected}
               inspecting={inspected?.[0]?.id ?? null}
+              replayHistory={replayHistory}
+              replayStatus={replayStatus}
+              replayMode={replayMode}
+              replayRunId={replayRunId}
+              onReplayProgress={setReplayFrame}
+              onReplayComplete={handleReplayDone}
+              onReplayCancel={handleReplayCancelled}
             />
           ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
         </View>
+        {hasTapestry ? (
+          <View style={styles.replayControls}>
+            {isAnimating ? (
+              <>
+                {replayStatus === 'resumed' ? (
+                  <ActionButton label="Pause replay" variant="link" onPress={handlePause} />
+                ) : (
+                  <ActionButton label="Resume replay" variant="link" onPress={handleResume} />
+                )}
+                <ActionButton label="Stop replay" variant="link" onPress={handleStop} />
+              </>
+            ) : (
+              <ActionButton label="Replay the weaving" variant="link" onPress={handleReplay} />
+            )}
+            {progressLine && (isAnimating || (reduced && replayStatus === 'complete')) ? (
+              <Text style={[styles.replayProgress, { color: palette.muted }]} accessibilityLiveRegion="polite">
+                {progressLine}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         <Text style={[styles.sealedHeading, { color: palette.ink }]} accessibilityRole="header">
           Reading sealed
         </Text>
@@ -464,6 +591,18 @@ const styles = StyleSheet.create({
     marginTop: tokens.space[1],
   },
   cloth: { alignSelf: 'stretch', alignItems: 'center', marginTop: tokens.space[3], marginBottom: tokens.space[4] },
+  replayControls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.space[2],
+    marginBottom: tokens.space[1],
+  },
+  replayProgress: {
+    fontFamily: tokens.font.mono,
+    fontSize: 12,
+    lineHeight: 18,
+  },
   memoryLink: { alignSelf: 'flex-start' },
   sealedHeading: {
     fontFamily: tokens.font.scriptureDisplay,
