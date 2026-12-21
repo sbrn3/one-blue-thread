@@ -17,7 +17,7 @@
 //   the recorded horizontal verse intervals inside it are woven.
 
 import { layLinen, lanesFor, linenColumns, picksFor } from './linen';
-import { choose, type Box, type Candidate, type Reservation } from './placement';
+import { choose, type Box, type Candidate, type FutureSubject, type Reservation } from './placement';
 
 export const SCENE_VERSION = 1;
 export const W = 760;
@@ -225,6 +225,8 @@ export interface SceneRepair {
   band: number;
   d: string;
   bounds: Box;
+  /** The strip as the columns it holds (linenColumns): what later verse details must stay out of. */
+  boxes: readonly Box[];
 }
 
 // ---------------------------------------------------------------------------
@@ -880,6 +882,11 @@ export interface BookArt {
   /** S06: the art's dyes by light, and the light its plate is drawn in. Default: the coast, at dawn. */
   dyes?: Readonly<Record<Dye, DyeSet>>;
   dye?: Dye;
+  /**
+   * The panel's verse-detail sites (frozen v1 index, as data): a repair takes
+   * the bounded stretch of its band that leaves the most of them open.
+   */
+  detailSites?: readonly FutureSubject[];
 }
 
 const mix = (x: number, y: number, t: number) => x + (y - x) * t;
@@ -1325,6 +1332,29 @@ function rereads(
 const LINEN_PALE = '#f6db9f';
 /** The narrowest woven run a repair may span: shorter runs can't show a pick. */
 const MIN_REPAIR_RUN = 12;
+/** A repair is a bounded patch, never the band's whole width: a day 96 units wide, a week 192. */
+export function repairSpan(picks: number): number {
+  return 96 + 16 * (Math.max(1, Math.min(7, picks)) - 1);
+}
+/** Where a patch may start along its run, every this many units. */
+const REPAIR_STEP = 8;
+
+/**
+ * The bounded windows a patch of `span` may take on the run [x0, x1], ordered
+ * from the run's centre outward (left first on a tie): the sample order that
+ * breaks the last tie. A run no wider than the span is one window, the run.
+ */
+export function repairWindows(x0: number, x1: number, span: number): [number, number][] {
+  if (x1 - x0 <= span) return [[x0, x1]];
+  const starts: number[] = [];
+  for (let s = x0; s < x1 - span; s += REPAIR_STEP) starts.push(q16(s));
+  starts.push(q16(x1 - span));
+  const mid = (x0 + x1 - span) / 2;
+  return starts
+    .map((s, i) => ({ s, i }))
+    .sort((p, q) => Math.abs(p.s - mid) - Math.abs(q.s - mid) || p.i - q.i)
+    .map(({ s }) => [s, q16(s + span)]);
+}
 /** The wash a returning band is woven under, paler at first. */
 const UNDYED = '#ffebbc';
 
@@ -1377,14 +1407,19 @@ function daysAway(pen: Pen, art: BookArt, snapshot: WeaveSnapshot, bands: BandMa
       const band = site.chapter - first + 1;
       const runs = runsOf(site.chapter, site.verses).filter(([x0, x1]) => x1 - x0 >= MIN_REPAIR_RUN);
       if (runs.length === 0) return;
-      // The longest run of the site, the leftmost on a tie.
-      const [x0, x1] = runs.reduce((best, r) => (r[1] - r[0] > best[1] - best[0] ? r : best));
+      // The longest run of the site, the leftmost on a tie; the patch is a bounded window of it.
+      const [r0, r1] = runs.reduce((best, r) => (r[1] - r[0] > best[1] - best[0] ? r : best));
+      const windows = repairWindows(r0, r1, repairSpan(picks));
       lanesFor(picks).forEach(([a, b], l) => {
-        const boxes = linenColumns({ top: top(band), foot: foot(band), x0, x1, a, b });
-        candidates.push({ id: `${s}/${l}`, boxes, quality: s * 10 + l, data: { chapter: site.chapter, band, x0, x1, a, b } });
+        windows.forEach(([x0, x1], w) => {
+          const boxes = linenColumns({ top: top(band), foot: foot(band), x0, x1, a, b });
+          const sample = String(w).padStart(3, '0');
+          candidates.push({ id: `${s}/${l}/${sample}`, boxes, quality: s * 10 + l, data: { chapter: site.chapter, band, x0, x1, a, b } });
+        });
       });
     });
-    const placed = choose(candidates, reserved);
+    // Equally good windows: the one leaving the most verse-detail sites open (Room for later chapters).
+    const placed = choose(candidates, reserved, art.detailSites ?? []);
     if (!placed) continue;
     const { chapter, band, x0, x1, a, b } = placed.data;
     reserved.push({ id, boxes: placed.reserved });
@@ -1411,7 +1446,19 @@ function daysAway(pen: Pen, art: BookArt, snapshot: WeaveSnapshot, bands: BandMa
       `linen/${id}`,
       exclude,
     );
-    out.push({ id, from: repair.from, to: repair.to, days: repair.days, picks, open: repair.open, chapter, band, d: laid.d, bounds: laid.bounds });
+    out.push({
+      id,
+      from: repair.from,
+      to: repair.to,
+      days: repair.days,
+      picks,
+      open: repair.open,
+      chapter,
+      band,
+      d: laid.d,
+      bounds: laid.bounds,
+      boxes: placed.boxes,
+    });
   }
   return out;
 }

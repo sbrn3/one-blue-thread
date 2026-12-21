@@ -458,6 +458,42 @@ interface PoseCandidateData {
   readonly accessibilityLabel: string;
 }
 
+const MOTH_POSES = [
+  { poseId: 'primary', x: 321, y: 128, scale: 1, angle: 0, q: 0, desc: 'in open sky above the hills' },
+  { poseId: 'sky-high', x: 321, y: 92, scale: 0.85, angle: 0, q: 1, desc: 'in the upper sky pocket' },
+] as const;
+const mothBox = (p: (typeof MOTH_POSES)[number]) =>
+  boxFrom(p.x - 56 * p.scale, p.y - 44 * p.scale, p.x + 68 * p.scale, p.y + 38 * p.scale);
+const WHEAT_FOOT = 420;
+const wheatBox = (sx: number) => boxFrom(sx - 96, 304, sx + 96, WHEAT_FOOT);
+const DOOR_BOX = boxFrom(292, 232, 412, 332);
+const FLASK_AT = { x: 541, y: 367 } as const;
+const FLASK_BOX = boxFrom(FLASK_AT.x - 48, FLASK_AT.y - 72, FLASK_AT.x + 52, FLASK_AT.y + 8);
+const RAIN_POSES = [
+  { poseId: 'full-sky', box: boxFrom(20, 46, 130, 196), q: 0, desc: 'falling across the woven sky' },
+  { poseId: 'upper-sky', box: boxFrom(20, 46, 128, 118), q: 1, desc: 'falling across the upper woven sky' },
+] as const;
+
+/**
+ * Every authored pose box of one catalogue entry, independent of any scene:
+ * this panel's finite verse-detail sites (Room for later chapters). Repairs
+ * use them to leave the verse details room (placement.ts futureCost).
+ */
+export function detailSites(spec: DetailSpec): readonly Box[] {
+  switch (spec.symbol) {
+    case 'moths':
+      return MOTH_POSES.map(mothBox);
+    case 'wheat':
+      return [wheatBox(spec.swatch[0])];
+    case 'door':
+      return [DOOR_BOX];
+    case 'flask':
+      return [FLASK_BOX];
+    case 'rain':
+      return RAIN_POSES.map((p) => p.box);
+  }
+}
+
 function candidatesFor(
   spec: DetailSpec,
   scene: Scene,
@@ -469,12 +505,8 @@ function candidatesFor(
   if (spec.symbol === 'moths') {
     const sky = findSupport(scene, 'sky/open');
     if (!sky) return out;
-    const poses: { poseId: string; x: number; y: number; scale: number; angle: number; q: number; desc: string }[] = [
-      { poseId: 'primary', x: 321, y: 128, scale: 1, angle: 0, q: 0, desc: 'in open sky above the hills' },
-      { poseId: 'sky-high', x: 321, y: 92, scale: 0.85, angle: 0, q: 1, desc: 'in the upper sky pocket' },
-    ];
-    for (const p of poses) {
-      const box = boxFrom(p.x - 56 * p.scale, p.y - 44 * p.scale, p.x + 68 * p.scale, p.y + 38 * p.scale);
+    for (const p of MOTH_POSES) {
+      const box = mothBox(p);
       if (!boxInsideMask(box, wovenPolys)) continue;
       if (boxHitsProtected(box, scene, new Set())) continue;
       out.push({
@@ -506,8 +538,8 @@ function candidatesFor(
     const slope = findSupport(scene, 'harvest/slope');
     if (!slope) return out;
     const x = sx;
-    const y = 420;
-    const box = boxFrom(x - 96, 304, x + 96, y);
+    const y = WHEAT_FOOT;
+    const box = wheatBox(sx);
     if (!boxInsideMask(box, wovenPolys)) return out;
     if (boxHitsProtected(box, scene, new Set(['harvest/slope']))) return out;
     out.push({
@@ -539,7 +571,7 @@ function candidatesFor(
     if (!doorway) return out;
     const x = 358;
     const y = 263;
-    const box = boxFrom(292, 232, 412, 332);
+    const box = DOOR_BOX;
     if (!boxInsideMask(box, wovenPolys)) return out;
     // Named in-place change to the cottage doorway itself.
     if (boxHitsProtected(box, scene, new Set(['cottage', 'cypress/0', 'cypress/1', 'cypress/2']))) return out;
@@ -570,9 +602,8 @@ function candidatesFor(
   if (spec.symbol === 'flask') {
     const field = findSupport(scene, 'field/2') ?? findSupport(scene, 'field/1') ?? findSupport(scene, 'cottage/ledge');
     if (!field) return out;
-    const x = 541;
-    const y = 367;
-    const box = boxFrom(x - 48, y - 72, x + 52, y + 8);
+    const { x, y } = FLASK_AT;
+    const box = FLASK_BOX;
     if (!boxInsideMask(box, wovenPolys)) return out;
     if (boxHitsProtected(box, scene, new Set())) return out;
     out.push({
@@ -602,10 +633,7 @@ function candidatesFor(
   if (spec.symbol === 'rain') {
     const sky = findSupport(scene, 'sky/open');
     if (!sky) return out;
-    const poses: { poseId: string; box: Box; cx: number; cy: number; q: number; desc: string }[] = [
-      { poseId: 'full-sky', box: boxFrom(20, 46, 130, 196), cx: sx, cy: sy, q: 0, desc: 'falling across the woven sky' },
-      { poseId: 'upper-sky', box: boxFrom(20, 46, 128, 118), cx: sx, cy: 84, q: 1, desc: 'falling across the upper woven sky' },
-    ];
+    const poses = RAIN_POSES.map((p) => ({ ...p, cx: sx, cy: p.poseId === 'full-sky' ? sy : 84 }));
     for (const p of poses) {
       if (!boxInsideMask(p.box, wovenPolys)) continue;
       if (boxHitsProtected(p.box, scene, new Set())) continue;
@@ -674,7 +702,8 @@ export function resolveDetail(
   const wovenD = scene.bands.map((b) => b.d).join('');
   if (!wovenD) return null;
   const wovenPolys = sampleSubpaths(wovenD, 8);
-  const repairRes: Reservation[] = (scene.repairs ?? []).map((r) => ({ id: `repair:${r.id}`, boxes: [r.bounds] }));
+  // Each repair's strip as the columns it holds (its exact shape, not one box over its whole run).
+  const repairRes: Reservation[] = (scene.repairs ?? []).map((r) => ({ id: `repair:${r.id}`, boxes: r.boxes ?? [r.bounds] }));
   const allReserved = [...repairRes, ...reservations];
 
   const cands = candidatesFor(spec, scene, wovenPolys);

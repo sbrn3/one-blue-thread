@@ -24,6 +24,7 @@ import {
   type Scene,
   type WeaveSnapshot,
 } from './scene';
+import { repairIndex } from './choices';
 
 const { sin, cos, abs, floor, round, min, max, pow, PI } = Math;
 const TAU = PI * 2;
@@ -574,6 +575,8 @@ export const JAMES: BookArt = {
     [32, 53, 590],
     [0, 78, 760],
   ],
+  // S09: linen leaves the verse details room (one panel: James has five chapters).
+  detailSites: repairIndex('james'),
 };
 
 let inkCache: Scene | null = null;

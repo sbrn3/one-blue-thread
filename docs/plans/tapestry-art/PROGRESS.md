@@ -30,3 +30,5 @@ S12 planned | files 4 | focused pending | suite pending | types pending | gap aw
 S13 planned | files 8 | focused pending | suite pending | types pending | gap awaiting implementation
 
 S14 planned | files 5 | focused pending | suite pending | types pending | gap awaiting implementation
+
+S09 fix (gap offer) | files 6 | focused 91/91 | suite 1399 passed, 1 todo (1 unnamed flake in 4 runs) | types clean | linen now a bounded patch (96–192 units) placed by futureCost against the frozen j05 pose index; details avoid repair columns | gap not checked on device; S10 must keep the repair index frozen or old repairs move | turns used: 30 (approx). Orchestrator gate: suite clean once in two runs per round; the only failures were 5–30 s timeouts in slow tests (tapestryPick, tapestryScene, cueTermsFastPath) while the swiftshader emulator held the CPU at ~87%; tapestryScene ran as slowly on a032966 (10.1 s alone), so not a regression; S09 and scene test timeouts raised to 60 s / 90 s

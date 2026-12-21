@@ -26,7 +26,8 @@ import {
 } from '../src/tapestry/details';
 import { awayFor, daysAway, project, weaveOf, type Canon } from '../src/tapestry/history';
 import { jamesCloth } from '../src/tapestry/james';
-import { drawsOf, groupsOf, type Scene } from '../src/tapestry/scene';
+import { drawsOf, groupsOf, pointsOf, type Scene } from '../src/tapestry/scene';
+import { overlaps } from '../src/tapestry/placement';
 import { bundledChapterCount, bundledVerseIds, BundledProvider } from '../src/text';
 import type { BundledBible } from '../src/text/provider';
 import { openTestDb } from './util/testDb';
@@ -112,7 +113,7 @@ function pickCount(db: SqlDb): number {
   return db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE type = 'tapestry_pick'`)?.n ?? 0;
 }
 
-describe('tapestry-art S09 — choices, details, savePick, replay & backup', () => {
+describe('tapestry-art S09 — choices, details, savePick, replay & backup', { timeout: 60_000 }, () => {
   it('offers all five James 5 motifs on a full James 1–5 cloth with exact WEB excerpts and source labels', async () => {
     const f = makeFixture({ withJames1to4: true });
     await sealJames5ViaSession(f, '2026-12-05');
@@ -520,4 +521,48 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', () 
     // Smoke check scene helper compiles with scene.ts
     expect(sceneForJames([]).width).toBe(760);
   });
+
+  // Device regression: day gaps laid full-width linen across bands, so every
+  // James 5 detail collided with a repair and no offer appeared.
+  for (const [name, days] of [
+    ['one day gap', ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-08']],
+    ['two day gaps', ['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-09']],
+  ] as const) {
+    it(`still offers James 5 details clear of the linen after a history with a ${name}`, () => {
+      const db = openTestDb();
+      migrate(db);
+      let nowMs = 0;
+      const log = new Log({ db, buildSha: 'test-sha', now: () => nowMs });
+      days.forEach((day, i) => {
+        const ids = bundledVerseIds('james', i + 1);
+        nowMs = utc(day, 8, 0);
+        log.write({ type: 'seal', book: 'james', chapter: i + 1, sitting: 0, before_nudge: 1, verses_count: ids.length, verse_first: ids[0], verse_last: ids[ids.length - 1] });
+        deriveDayRow(db, log, day);
+      });
+      const state = loadSealPickState(db, CANON, { day: days[4], book: 'james', chapter: 5 })!;
+      const repairs = state.preChoiceScene.repairs ?? [];
+      expect(repairs.length).toBe(name === 'one day gap' ? 1 : 2);
+      for (const r of repairs) expect(r.bounds.x1 - r.bounds.x0).toBeLessThan(760);
+      const choices = eligibleChoices({
+        book: 'james',
+        chapter: 5,
+        sittingIds: bundledVerseIds('james', 5),
+        range: state.expectedSeal.range,
+        scene: state.preChoiceScene,
+        reservations: state.preChoiceReservations,
+        coveredInPanel: state.coveredInPanel,
+        activeTranslation: 'web',
+      });
+      expect(choices.length).toBeGreaterThanOrEqual(1);
+      expect(choices.map((c) => c.verse)).toEqual([2, 7, 9, 14, 18]);
+      for (const c of choices) {
+        const b = c.placement.bounds;
+        for (const r of repairs) {
+          // Clear of the strip's columns and of every point of its exact undyed outline.
+          expect(r.boxes.some((col) => overlaps(col, b)), `${c.verse} vs ${r.id}`).toBe(false);
+          for (const [x, y] of pointsOf(r.d)) expect(x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1).toBe(false);
+        }
+      }
+    });
+  }
 });

@@ -11,8 +11,8 @@
 
 import { bundledPassage, bundledVerseIds } from '../text';
 import { verseReference } from '../text/canon';
-import { resolveDetail, type DetailSpec, type ResolvedDetail } from './details';
-import type { FutureSubject, Reservation } from './placement';
+import { detailSites, resolveDetail, type DetailSpec, type ResolvedDetail } from './details';
+import type { Box, FutureSubject, Reservation } from './placement';
 import { panelOf, type Scene } from './scene';
 
 /** Frozen v1 catalogue identifier. Never mutate released entries in place. */
@@ -69,6 +69,25 @@ export const J05_CATALOGUE: readonly DetailSpec[] = Object.freeze([
 
 /** All frozen v1 catalogue entries registered so far (S09: j05). */
 export const V1_CATALOGUE: readonly DetailSpec[] = J05_CATALOGUE;
+
+/**
+ * The frozen v1 verse-detail poses of one book, as a panel index for the
+ * days away (scene.ts): each authored pose of each chapter–motif pair is
+ * counted on its own, so a repair breaks ties between equally good windows
+ * by keeping clear of as many poses as it can, the primary ones included.
+ * Built from the frozen v1 catalogue only, so an old repair never moves.
+ */
+export function repairIndex(book: string): readonly FutureSubject[] {
+  const out: FutureSubject[] = [];
+  const seen = new Set<string>();
+  for (const entry of V1_CATALOGUE) {
+    const pair = `${entry.chapter}:${entry.symbol}`;
+    if (entry.book !== book || seen.has(pair)) continue;
+    seen.add(pair);
+    detailSites(entry).forEach((site: Box, k) => out.push(Object.freeze({ id: `${pair}/${k}`, sites: Object.freeze([site]) })));
+  }
+  return Object.freeze(out);
+}
 
 /** Catalogue entries for one book and chapter. Empty when none are registered. */
 export function catalogueFor(book: string, chapter: number): readonly DetailSpec[] {

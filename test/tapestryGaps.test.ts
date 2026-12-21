@@ -17,7 +17,7 @@ import {
 import { JAMES, jamesCloth } from '../src/tapestry/james';
 import { MAX_PICKS, coursesFor, inspectTargets, lanesFor, linenBounds, linenColumns, picksFor } from '../src/tapestry/linen';
 import { breathing, choose, futureCost, grow, overlaps, roomOf, type Box, type Candidate } from '../src/tapestry/placement';
-import { W, H, Y0, Y1, boundary, clothKey, drawsOf, groupsOf, pointsOf, type Group, type Scene, type SceneRepair, type WeaveSnapshot } from '../src/tapestry/scene';
+import { W, H, Y0, Y1, boundary, clothKey, drawsOf, groupsOf, pointsOf, repairSpan, type Group, type Scene, type SceneRepair, type WeaveSnapshot } from '../src/tapestry/scene';
 import { valleyCloth } from '../src/tapestry/valley';
 import { bundledChapterCount, bundledVerseIds } from '../src/text';
 import { openTestDb } from './util/testDb';
@@ -352,7 +352,10 @@ describe('linen in the scene (S07)', () => {
     expect(two.repairs![0].bounds).toEqual(one.repairs![0].bounds);
     expect(two.repairs![0].d).toBe(one.repairs![0].d);
     const [a, b] = two.repairs!;
-    expect(b.chapter).toBe(3);
+    // Bounded patches: the later one finds room beside the earlier one in its preferred band.
+    expect(b.chapter).toBe(2);
+    expect(a.bounds.x1 - a.bounds.x0).toBe(repairSpan(1));
+    expect(b.bounds.x1 - b.bounds.x0).toBe(repairSpan(2));
     expect(columnsClash(a, b)).toBe(false);
     // A third that fits nowhere is omitted, never squeezed in.
     const crowd = Array.from({ length: 6 }, (_, i) => repair(`2026-11-0${i + 1}`, `2026-11-0${i + 1}`, 7, 1));

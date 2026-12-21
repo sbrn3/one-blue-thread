@@ -95,7 +95,7 @@ describe('the scene is fixed by its inputs', () => {
     expect(objectSeed(table, SCENE_VERSION + 1, 'james', 0, 'olive')).not.toBe(31);
   });
 
-  it('emits only finite, quantised coordinates, valid paints and unique stable ids', { timeout: 30_000 }, () => {
+  it('emits only finite, quantised coordinates, valid paints and unique stable ids', { timeout: 90_000 }, () => {
     for (const s of [jamesInk(), jamesCloth(FULL), jamesCloth(EMPTY)]) {
       const all = [...groupsOf(s.root).map((g) => g.id), ...drawsOf(s.root).map((d) => d.id)];
       expect(new Set(all).size).toBe(all.length);
@@ -396,7 +396,7 @@ describe('the valley is fixed by its inputs', () => {
     expect(objectSeed({}, SCENE_VERSION, 'ecclesiastes', 0, 'bough/west')).not.toBe(objectSeed({}, SCENE_VERSION, 'ecclesiastes', 0, 'bough/east'));
   });
 
-  it('emits only finite, quantised coordinates, valid paints and unique stable ids', { timeout: 30_000 }, () => {
+  it('emits only finite, quantised coordinates, valid paints and unique stable ids', { timeout: 90_000 }, () => {
     for (const s of [valleyInk(), valleyCloth(EFULL), valleyCloth(EEMPTY)]) {
       const all = [...groupsOf(s.root).map((g) => g.id), ...drawsOf(s.root).map((d) => d.id)];
       expect(new Set(all).size).toBe(all.length);
