@@ -144,6 +144,14 @@ export const ARTWORK_SAMPLES: readonly ArtRef[] = (
   ] as const
 ).map(([book, chapter]) => ({ book, chapter }));
 
+/**
+ * A book's own family, before any chapter override (tapestry-art S04): the
+ * landscape its whole hanging is woven in. Null for a book outside the canon.
+ */
+export function baseFamilyOf(book: string): Family | null {
+  return BY_BOOK[book] ?? null;
+}
+
 /** The plate a chapter is drawn with: its override, else its book's family, else peaks. */
 export function familyOf(ref: ArtRef): Plate {
   return PLATES[`${ref.book}.${ref.chapter}`] ?? BY_BOOK[ref.book] ?? 'peaks';

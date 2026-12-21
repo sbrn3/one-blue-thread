@@ -10,7 +10,8 @@
 // bloom (S11) never moves a leaf: the bough always draws its sizes, whether a
 // joint carries a bud or a blossom.
 //
-// This module also dispatches the books that have a bespoke tapestry.
+// This module also dispatches every book that has a tapestry (S04: the
+// family landscapes of ./families).
 
 import {
   JAMES,
@@ -24,7 +25,11 @@ import {
   type Print,
   type R,
 } from './james';
+import { bundledChapterCount } from '../text';
+import { sceneFor } from '../ui/art/registry';
+import { bandOf, familyArt, textileFamily } from './families';
 import {
+  PANEL_CHAPTERS,
   SCENE_VERSION,
   W,
   Y0,
@@ -32,6 +37,7 @@ import {
   clothScene,
   inkScene,
   objectSeed,
+  panelOf,
   seed,
   viewFor,
   type BookArt,
@@ -634,33 +640,78 @@ export function valleyCloth(snapshot: WeaveSnapshot): Scene {
 }
 
 // ---------------------------------------------------------------------------
-// The books with a bespoke tapestry (S03: James and Ecclesiastes)
+// Every book with a tapestry: James and Ecclesiastes have their own; S04
+// weaves the river, sea, fields, desert and peaks books from their family's
+// landscape, one panel per twenty chapters.
 
 const ARTS: readonly BookArt[] = [JAMES, VALLEY];
 
-export function tapestryArt(book: string): BookArt | null {
-  return ARTS.find((a) => a.book === book) ?? null;
+/** The art of the panel holding `chapter`; a dedicated book takes precedence over its family. */
+export function tapestryArt(book: string, chapter = 1): BookArt | null {
+  return ARTS.find((a) => a.book === book) ?? familyArt(book, chapter);
 }
 
 export function hasTapestry(book: string): boolean {
   return tapestryArt(book) !== null;
 }
 
-/** A book's ink impression, or null when it has no tapestry. */
-export function tapestryInk(book: string): Scene | null {
+/**
+ * Whether Read draws this chapter from its book's tapestry. A chapter with a
+ * picture of its own (Psalm 23's relief, Exodus 14's sea, Mark 11's city…)
+ * keeps it until S05 weaves those landmarks in.
+ */
+export function tapestryCovers(ref: { book: string; chapter: number }): boolean {
+  if (ARTS.some((a) => a.book === ref.book)) return true;
+  const family = textileFamily(ref.book);
+  return family !== null && hasTapestry(ref.book) && sceneFor(ref) === family;
+}
+
+const MAX_INKS = 4;
+const inks = new Map<string, Scene>();
+
+/** A book's ink impression for the panel holding `chapter`, or null when it has no tapestry. */
+export function tapestryInk(book: string, chapter = 1): Scene | null {
   if (book === JAMES.book) return jamesInk();
   if (book === VALLEY.book) return valleyInk();
-  return null;
+  const art = familyArt(book, chapter);
+  if (!art) return null;
+  // One per book and panel, a handful kept at once.
+  const key = `${book}|${tapestryPanel(book, chapter)}`;
+  let ink = inks.get(key);
+  if (ink) inks.delete(key);
+  else ink = inkScene(art);
+  inks.set(key, ink);
+  while (inks.size > MAX_INKS) inks.delete(inks.keys().next().value!);
+  return ink;
+}
+
+/** The 0-based panel a chapter hangs on (clamped to the book). */
+export function tapestryPanel(book: string, chapter: number): number {
+  const total = bundledChapterCount(book);
+  return panelOf(Math.min(Math.max(1, Math.floor(chapter) || 1), Math.max(1, total)));
 }
 
 /** A book's Read window for a chapter, or null when it has no tapestry. */
 export function tapestryView(book: string, chapter: number): [number, number, number, number] | null {
-  const art = tapestryArt(book);
-  return art ? viewFor(art, chapter) : null;
+  const art = tapestryArt(book, chapter);
+  if (!art) return null;
+  return viewFor(art, ARTS.includes(art) ? chapter : bandOf(book, chapter));
+}
+
+/**
+ * Whether the journal can weave this history: James, Ecclesiastes and the
+ * family books that fit one panel. Longer books keep their cloth until S05
+ * hangs them panel by panel.
+ */
+export function hasCloth(snapshot: Pick<WeaveSnapshot, 'book' | 'chapterTotal'>): boolean {
+  if (ARTS.some((a) => a.book === snapshot.book)) return true;
+  const art = familyArt(snapshot.book, 1);
+  return art !== null && snapshot.chapterTotal >= 1 && snapshot.chapterTotal <= PANEL_CHAPTERS && art.chapters === snapshot.chapterTotal;
 }
 
 /** A book's cloth through one seal, or null when it has no tapestry. */
 export function tapestryCloth(snapshot: WeaveSnapshot): Scene | null {
+  if (!hasCloth(snapshot)) return null;
   const art = tapestryArt(snapshot.book);
   return art ? clothScene(art, snapshot) : null;
 }

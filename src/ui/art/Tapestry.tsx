@@ -103,7 +103,9 @@ function pictureFor(snapshot: WeaveSnapshot): SkPicture | null {
     pictures.set(key, hit);
     return hit;
   }
-  // James's coast or the Ecclesiastes valley; any other book keeps its fallback.
+  // James's coast, the Ecclesiastes valley or (S04) a one-panel family book's
+  // landscape, all through the same surface, clipping and finish; any other
+  // book keeps its fallback.
   const scene = tapestryCloth(snapshot);
   if (!scene || drawsOf(scene.root).length === 0) return null;
   const picture = record(S, scene);

@@ -216,12 +216,15 @@ describe('Read’s five windows', () => {
     }
   });
 
-  it('James and Ecclesiastes have a tapestry; every other book keeps its fallback', () => {
+  it('James and Ecclesiastes have a tapestry; a book outside the woven families keeps its fallback', () => {
     expect(hasTapestry('james')).toBe(true);
     expect(hasTapestry('ecclesiastes')).toBe(true);
-    expect(hasTapestry('psalms')).toBe(false);
-    expect(tapestryInk('psalms')).toBeNull();
-    expect(tapestryView('psalms', 1)).toBeNull();
+    // S04 weaves the river, sea, fields, desert and peaks families; Genesis (stars) waits for S05.
+    expect(hasTapestry('genesis')).toBe(false);
+    expect(tapestryInk('genesis')).toBeNull();
+    expect(tapestryView('genesis', 1)).toBeNull();
+    expect(tapestryCloth({ book: 'genesis', chapterTotal: 50, chapters: [] })).toBeNull();
+    // A family book longer than one panel keeps its cloth until S05 hangs it panel by panel.
     expect(tapestryCloth({ book: 'psalms', chapterTotal: 150, chapters: [] })).toBeNull();
     expect(tapestryInk('james')).toBe(jamesInk());
     expect(tapestryView('james', 3)).toEqual(jamesView(3));

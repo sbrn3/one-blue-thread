@@ -8,7 +8,7 @@ import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { Tapestry } from '../ui/art/Tapestry';
-import { hasTapestry } from '../tapestry/valley';
+import { hasCloth } from '../tapestry/valley';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, RuledRow } from '../ui/controls';
@@ -207,9 +207,11 @@ export function DismissalZone({
     else onFinishPromotion();
   };
   const bookEndOffer = justFinishedBook !== null && candidates.length > 0 && !promotionResolved;
-  // The sealed book's own coverage, through the day's seal (S01), when it has a tapestry.
+  // The sealed book's own coverage, through the day's seal (S01), when it has a
+  // woven hanging: James, Ecclesiastes and (S04) the one-panel books of the
+  // river, sea, fields, desert and peaks families. Every other book keeps its cloth.
   const weave =
-    journal?.status === 'ready' && journal.weave.book === book && hasTapestry(book)
+    journal?.status === 'ready' && journal.weave.book === book && hasCloth(journal.weave)
       ? { snapshot: journal.weave, label: `${bookName(book)} tapestry, ${chaptersWovenLine(journal.summary)}` }
       : null;
 
@@ -223,7 +225,7 @@ export function DismissalZone({
         </Text>
         <View style={styles.cloth}>
           {artwork && weave ? (
-            // tapestry-art S02/S03: James and Ecclesiastes show their woven hanging; the cloth stays its fallback.
+            // tapestry-art S02–S04: a book with a woven hanging shows it; the cloth stays its fallback.
             <Tapestry
               snapshot={weave.snapshot}
               accessibilityLabel={weave.label}

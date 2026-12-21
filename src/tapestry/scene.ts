@@ -710,7 +710,7 @@ export interface BookArt {
 const mix = (x: number, y: number, t: number) => x + (y - x) * t;
 
 /** The top edge of band `count` (0 is the foot of the woven area). */
-export function boundary(art: BookArt, count: number, x: number): number {
+export function boundary(art: Pick<BookArt, 'chapters' | 'ripple'>, count: number, x: number): number {
   const t = count / art.chapters;
   return mix(Y1, Y0, t) + sin(t * PI) * art.ripple(x);
 }
@@ -981,6 +981,61 @@ export function viewFor(art: BookArt, chapter: number): [number, number, number,
   const i = Math.min(Math.max(1, Math.floor(chapter)), art.views.length) - 1;
   const [left, top, span] = art.views[i];
   return [left, top, span, q16(span * HEADER_RATIO)];
+}
+
+// ---------------------------------------------------------------------------
+// Panels (tapestry-art S04): a book hangs in panels of at most twenty chapters.
+
+/** The most chapters one panel holds. */
+export const PANEL_CHAPTERS = 20;
+
+/** The 0-based panel a chapter hangs on. */
+export function panelOf(chapter: number): number {
+  const c = Number.isFinite(chapter) ? Math.max(1, Math.floor(chapter)) : 1;
+  return Math.floor((c - 1) / PANEL_CHAPTERS);
+}
+
+/** How many chapters panel `panel` of a `total`-chapter book holds (0 past the end). */
+export function panelSize(total: number, panel: number): number {
+  return Math.max(0, Math.min(PANEL_CHAPTERS, total - PANEL_CHAPTERS * panel));
+}
+
+/**
+ * The fixed seed of one panel of one book for one scene version: never the
+ * reading light, the date or the reading order.
+ */
+export function panelSeed(book: string, panel: number, version = SCENE_VERSION): number {
+  return hash(`${version}|${book}|panel|${panel}`);
+}
+
+/**
+ * Read's windows [left, top, width] for a panel of `chapters` bands: each
+ * chapter frames its own band, swept across the panel by a fixed seed, never
+ * so high that it holds only sky (every window reaches down to `horizon`);
+ * the last chapter pulls back to the whole panel.
+ */
+export function panelViews(
+  art: Pick<BookArt, 'chapters' | 'ripple'>,
+  r: () => number,
+  horizon: number,
+): [number, number, number][] {
+  const spans = [404, 468, 384, 520, 440];
+  const phase = r();
+  const out: [number, number, number][] = [];
+  for (let c = 1; c <= art.chapters; c++) {
+    if (c === art.chapters) {
+      out.push([0, q16(Y1 - W * HEADER_RATIO), W]);
+      break;
+    }
+    const span = spans[(c - 1) % spans.length];
+    const h = q16(span * HEADER_RATIO);
+    const left = q16((W - span) * ((phase + c * 0.618034) % 1));
+    const cx = left + span / 2;
+    const yc = (boundary(art, c - 1, cx) + boundary(art, c, cx)) / 2;
+    const top = Math.min(Math.max(yc - h / 2, Y0, horizon - h), Y1 - h);
+    out.push([left, Math.floor(top * 16) / 16, span]);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
