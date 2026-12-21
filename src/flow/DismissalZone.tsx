@@ -1,15 +1,15 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
 import type { Passage } from '../log/types';
-import { sealedClock, type JournalSnapshot, type JournalSummary } from '../tapestry/history';
+import { gapFacts, sealedClock, type JournalSnapshot, type JournalSummary } from '../tapestry/history';
 import { planAdmission, type AdmissionPlan } from '../memory/queue';
 import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { Tapestry } from '../ui/art/Tapestry';
 import { hasCloth, panelProgress } from '../tapestry/valley';
-import { PANEL_CHAPTERS, type WeaveSnapshot } from '../tapestry/scene';
+import { PANEL_CHAPTERS, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, RuledRow } from '../ui/controls';
@@ -236,6 +236,12 @@ export function DismissalZone({
         }
       : null;
 
+  // S07: the days away. Tapping a patch of linen switches the caption under
+  // the sealed line to its facts, in place; tapping it again (or Hide the
+  // dates) restores the caption. A new journal starts on the caption.
+  const [inspected, setInspected] = useState<SceneRepair[] | null>(null);
+  useEffect(() => setInspected(null), [journal]);
+
   // S06: the sealed time, only for the day's own seal of this passage.
   const clock = journal?.status === 'ready' && journal.summary.book === book ? sealedClock(journal.summary.sealedAt) : null;
 
@@ -259,15 +265,32 @@ export function DismissalZone({
               chapter={chapter}
               accessibilityLabel={weave.label}
               fallback={<BookCloth book={book} chapter={chapter} />}
+              onInspect={setInspected}
+              inspecting={inspected?.[0]?.id ?? null}
             />
           ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
         </View>
         <Text style={[styles.sealedHeading, { color: palette.ink }]} accessibilityRole="header">
           Reading sealed
         </Text>
-        <Text style={[styles.sealedNote, { color: palette.muted }]}>
-          One more row in your cloth. You can come back to this passage at any time.
-        </Text>
+        {inspected ? (
+          <View style={styles.gapFacts} accessibilityLiveRegion="polite">
+            {inspected.map((r) => {
+              const facts = gapFacts(r);
+              return (
+                <View key={r.id} style={styles.gapFact}>
+                  <Text style={[styles.gapLine, { color: palette.ink }]}>{facts.line}</Text>
+                  <Text style={[styles.gapMaterial, { color: palette.muted }]}>{facts.material}</Text>
+                </View>
+              );
+            })}
+            <ActionButton label="Hide the dates" variant="link" onPress={() => setInspected(null)} style={styles.gapHide} />
+          </View>
+        ) : (
+          <Text style={[styles.sealedNote, { color: palette.muted }]}>
+            One more row in your cloth. You can come back to this passage at any time.
+          </Text>
+        )}
         {journal ? <JournalSummaryBlock journal={journal} onRetry={onRetryJournal} /> : null}
       </View>
       {justFinishedBook ? (
@@ -456,6 +479,19 @@ const styles = StyleSheet.create({
     textAlign: 'left',
   },
   offers: { alignSelf: 'stretch', gap: tokens.space[4] },
+  // S07: the facts of a pause, as the mockup's: an italic line, then the material in small capitals.
+  gapFacts: { alignSelf: 'stretch', alignItems: 'center', gap: tokens.space[2] },
+  gapFact: { alignItems: 'center', gap: tokens.space[1] },
+  gapLine: { fontFamily: tokens.font.scriptureDisplay, fontStyle: 'italic', fontSize: 20, lineHeight: 26, textAlign: 'center' },
+  gapMaterial: {
+    fontFamily: tokens.font.display,
+    fontWeight: '600',
+    fontSize: 11,
+    lineHeight: 16,
+    letterSpacing: 1.3,
+    textTransform: 'uppercase',
+  },
+  gapHide: { alignSelf: 'center' },
   journal: { alignSelf: 'stretch', gap: tokens.space[1], marginTop: tokens.space[2] },
   journalPassage: { fontFamily: tokens.font.scriptureDisplay, fontSize: 16, lineHeight: 22 },
   journalLine: { fontFamily: tokens.font.mono, fontSize: 12, lineHeight: 18 },

@@ -14,8 +14,9 @@
 
 import type { SqlDb } from '../log/db';
 import { readWeaveEvents, type WeaveEvent } from '../log/tapestry';
+import { addDays, daysBetweenInclusive } from '../log/time';
 import { lightAt, type Light } from '../ui/tokens';
-import type { Dye, WeaveSnapshot } from './scene';
+import type { Dye, WeaveSnapshot, WovenFade, WovenRepair } from './scene';
 
 /** The canon the cloth is woven against: the bundled WEB in the app. */
 export interface Canon {
@@ -255,10 +256,8 @@ export function journalSnapshot(events: readonly WeaveEvent[], target: JournalTa
     .filter((e) => e.local_date === target.day && e.book === target.book && e.chapter === target.chapter)
     .sort((a, b) => b.id - a.id)[0];
   if (!seal) return { status: 'missing' };
-  const history = project(
-    events.filter((e) => e.id <= seal.id),
-    canon,
-  );
+  const prefix = events.filter((e) => e.id <= seal.id);
+  const history = project(prefix, canon);
   const book = history.books.get(target.book);
   const chapter = book?.chapters.get(target.chapter);
   if (!book || !chapter) return { status: 'missing' };
@@ -274,7 +273,8 @@ export function journalSnapshot(events: readonly WeaveEvent[], target: JournalTa
       verseTotal: chapter.verseTotal,
       sealedAt: sealTime(seal.ts, seal.tz_offset),
     },
-    weave: weaveOf(book, canon),
+    // S07: the days away, from every seal through this one (all books), never the clock.
+    weave: weaveOf(book, canon, awayFor(book, history, daysAway(prefix))),
   };
 }
 
@@ -283,8 +283,10 @@ export function journalSnapshot(events: readonly WeaveEvent[], target: JournalTa
  * what is covered and (S06) the light of the seal that first wove each id.
  * A reread never re-dyes a thread with its own, later hour.
  */
-export function weaveOf(book: BookHistory, canon: Canon): WeaveSnapshot {
+export function weaveOf(book: BookHistory, canon: Canon, away?: BookAway): WeaveSnapshot {
   return {
+    ...(away && away.repairs.length ? { repairs: away.repairs } : {}),
+    ...(away && away.fades.length ? { fades: away.fades } : {}),
     book: book.book,
     chapterTotal: book.chapterTotal,
     chapters: [...book.chapters.values()]
@@ -299,6 +301,155 @@ export function weaveOf(book: BookHistory, canon: Canon): WeaveSnapshot {
           light: c.covered.map((v): Dye => dyed.get(v) ?? 'unknown'),
         };
       }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The days away (tapestry-art S07)
+
+/** A run of whole logical days with no seal anywhere, between two sealed days. */
+export interface Gap {
+  /** The first and last missed logical day, inclusive. */
+  from: string;
+  to: string;
+  days: number;
+  /** The last seal before the pause: the work left open. */
+  afterEventId: number;
+  /** The seal that ended it; null while the warp is still open (no return yet). */
+  returnEventId: number | null;
+}
+
+export interface DaysAway {
+  /** Closed gaps in seal order, then at most one open tail. */
+  gaps: Gap[];
+  /** The distinct accepted sealed days, ascending. */
+  dates: string[];
+}
+
+const ISO_DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
+/** A real calendar day, exactly YYYY-MM-DD (no 2026-02-30, no "Invalid Date"). */
+export function isLogicalDay(d: unknown): d is string {
+  if (typeof d !== 'string' || !ISO_DAY.test(d)) return false;
+  const t = Date.parse(`${d}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d;
+}
+
+/**
+ * tapestry-art S07 — the complete days with no seal anywhere, from the stored
+ * logical dates of every seal (any book: reading another book is never an
+ * absence). Both sealed endpoints are excluded, nothing is counted before the
+ * first seal, and a seal whose date is malformed or earlier than one already
+ * seen (a corrupt row, a restored clock) is ignored rather than trusted. With
+ * `today`, the days between the last seal and today (today itself is still
+ * open, so never counted) are an open tail until a real return. Pure: no
+ * event is written for a missed day.
+ */
+export function daysAway(events: readonly WeaveEvent[], today?: string): DaysAway {
+  const ordered = [...events].sort((a, b) => a.id - b.id);
+  const gaps: Gap[] = [];
+  const dates: string[] = [];
+  let last: { date: string; id: number } | null = null;
+  for (const e of ordered) {
+    if (!isLogicalDay(e.local_date)) continue;
+    const date = e.local_date;
+    if (last && date < last.date) continue; // backwards: never a gap, never a new endpoint
+    if (last && date === last.date) {
+      last = { date, id: e.id };
+      continue;
+    }
+    if (last) {
+      const missed = daysBetweenInclusive(last.date, date) - 2;
+      if (missed > 0) gaps.push({ from: addDays(last.date, 1), to: addDays(date, -1), days: missed, afterEventId: last.id, returnEventId: e.id });
+    }
+    dates.push(date);
+    last = { date, id: e.id };
+  }
+  if (last && today !== undefined && isLogicalDay(today) && today > last.date) {
+    const missed = daysBetweenInclusive(last.date, today) - 2;
+    if (missed > 0) gaps.push({ from: addDays(last.date, 1), to: addDays(today, -1), days: missed, afterEventId: last.id, returnEventId: null });
+  }
+  return { gaps, dates };
+}
+
+/** What one book's cloth shows of the days away: linen repairs and the pale bands after a return. */
+export interface BookAway {
+  repairs: WovenRepair[];
+  fades: WovenFade[];
+}
+
+/** How pale the returning band starts (loom.js: 0.18 + 0.1 a day, at most 0.6), before the 0.65 wash. */
+function startFade(days: number): number {
+  return Math.min(0.6, 0.18 + 0.1 * Math.min(days, 7));
+}
+/** Each later sealed day recovers this much dye; after two it is whole again. */
+const RECOVERY = 0.22;
+const RECOVERY_DAYS = 2;
+
+/**
+ * tapestry-art S07 — a book's share of the days away. A closed gap belongs
+ * once, to the seal that ended it, so only the returning seal's book shows
+ * it; an open tail belongs to the book of the last work. Where it goes, in
+ * order of preference: the last work before the pause (already woven, and
+ * the same place an open tail showed), then the returning seal's own new
+ * verses. The returning seal and the next two sealed days start pale.
+ */
+export function awayFor(book: BookHistory, history: History, away: DaysAway): BookAway {
+  const byId = new Map(history.contributions.map((c) => [c.eventId, c]));
+  const site = (c: Contribution | undefined, own = false) =>
+    c && c.book === book.book && c.kind === 'dyed'
+      ? [{ chapter: c.chapter, verses: own && c.fresh.length > 0 ? [...c.fresh] : [...c.verses] }]
+      : [];
+  const repairs: WovenRepair[] = [];
+  const fades = new Map<number, number>();
+  const dateIndex = new Map(away.dates.map((d, i) => [d, i]));
+  for (const g of away.gaps) {
+    const before = byId.get(g.afterEventId);
+    const back = g.returnEventId === null ? undefined : byId.get(g.returnEventId);
+    const owner = g.returnEventId === null ? before : back;
+    if (!owner || owner.book !== book.book) continue;
+    const sites = [...site(before), ...(back ? site(back, true) : [])];
+    repairs.push({ from: g.from, to: g.to, days: g.days, open: g.returnEventId === null, sites });
+    if (!back) continue;
+    const at = dateIndex.get(back.localDate);
+    if (at === undefined) continue;
+    const start = startFade(g.days);
+    for (const c of book.contributions) {
+      if (c.eventId < back.eventId || c.fresh.length === 0) continue;
+      const k = (dateIndex.get(c.localDate) ?? -1) - at;
+      if (k < 0 || k > RECOVERY_DAYS) continue;
+      const alpha = Math.round(Math.max(0, start - RECOVERY * k) * 0.65 * 64) / 64;
+      if (alpha > 0) fades.set(c.eventId, Math.max(fades.get(c.eventId) ?? 0, alpha));
+    }
+  }
+  const fadeList: WovenFade[] = book.contributions
+    .filter((c) => fades.has(c.eventId))
+    .map((c) => ({ chapter: c.chapter, verses: [...c.fresh], alpha: fades.get(c.eventId)! }));
+  return { repairs, fades: fadeList };
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function dayMonth(d: string): { day: number; month: string; year: number } {
+  const [y, m, day] = d.split('-').map(Number);
+  return { day, month: MONTHS[m - 1], year: y };
+}
+
+/** "12 December", "12–14 December", "30 November – 2 December", "30 December 2026 – 2 January 2027". */
+export function gapDates(from: string, to: string): string {
+  const a = dayMonth(from);
+  const b = dayMonth(to);
+  if (from === to) return `${a.day} ${a.month}`;
+  if (a.year !== b.year) return `${a.day} ${a.month} ${a.year} – ${b.day} ${b.month} ${b.year}`;
+  if (a.month !== b.month) return `${a.day} ${a.month} – ${b.day} ${b.month}`;
+  return `${a.day}–${b.day} ${a.month}`;
+}
+
+/** The facts of one pause, as plain text: never a score, never a reproach. */
+export function gapFacts(g: Pick<WovenRepair, 'from' | 'to' | 'days' | 'open'>): { line: string; material: string } {
+  return {
+    line: `${g.days} ${g.days === 1 ? 'day' : 'days'} away · ${gapDates(g.from, g.to)}`,
+    material: g.open ? 'Open warp' : 'Undyed linen',
   };
 }
 

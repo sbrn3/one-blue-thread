@@ -16,6 +16,9 @@
 // - band masks: each canonical chapter clips its own band, bottom up, and only
 //   the recorded horizontal verse intervals inside it are woven.
 
+import { layLinen, lanesFor, linenColumns, picksFor } from './linen';
+import { choose, type Box, type Candidate, type Reservation } from './placement';
+
 export const SCENE_VERSION = 1;
 export const W = 760;
 export const H = 504;
@@ -99,6 +102,8 @@ export interface Group {
   kind: 'group';
   id: string;
   clip?: string;
+  /** S07: areas cut out of the clip (protected shapes, nearer foliage): nothing inside draws. */
+  exclude?: string;
   items: Node[];
 }
 export type Node = Draw | Group;
@@ -170,6 +175,23 @@ export interface Scene {
    * Absent when the snapshot carries no light (a preview, the legacy dye).
    */
   dyes?: { dye: Dye; d: string }[];
+  /** S07: each placed repair of the days away, in the order it was laid. Absent when there are none. */
+  repairs?: SceneRepair[];
+}
+
+/** S07: one laid repair: its facts, where it lies and the exact undyed mask (also the tap region). */
+export interface SceneRepair {
+  /** Stable: the first missed day. */
+  id: string;
+  from: string;
+  to: string;
+  days: number;
+  picks: number;
+  open: boolean;
+  chapter: number;
+  band: number;
+  d: string;
+  bounds: Box;
 }
 
 // ---------------------------------------------------------------------------
@@ -634,9 +656,10 @@ export class Pen {
   }
 
   /** Children drawn inside a clip; the clip is in logical units. */
-  clip(shape: PathBuilder | string, draw: () => void, id?: string): void {
+  clip(shape: PathBuilder | string, draw: () => void, id?: string, exclude?: string): void {
     const d = typeof shape === 'string' ? shape : shape.d;
     const g: Group = { kind: 'group', id: id !== undefined ? this.ns + id : `${this.group.id}/clip${this.group.items.length}`, clip: d, items: [] };
+    if (exclude) g.exclude = exclude;
     this.nest(g, draw);
   }
   /** A named layer (renderers can find, hide or animate it). Ids are stable: a parent's id and position. */
@@ -762,11 +785,35 @@ export interface WovenChapter {
   light?: readonly Dye[];
 }
 
+/**
+ * S07: one pause in reading (whole days with no seal anywhere), as this
+ * book's cloth shows it. `sites` are where it may lie, in order of
+ * preference, each a chapter and verse ids already woven.
+ */
+export interface WovenRepair {
+  from: string;
+  to: string;
+  days: number;
+  /** No return yet: open warp. */
+  open: boolean;
+  sites: readonly { chapter: number; verses: readonly number[] }[];
+}
+
+/** S07: a seal's new threads woven paler after a return (alpha of the undyed wash). */
+export interface WovenFade {
+  chapter: number;
+  verses: readonly number[];
+  alpha: number;
+}
+
 /** What the cloth is woven from: a book's coverage through one seal. */
 export interface WeaveSnapshot {
   book: string;
   chapterTotal: number;
   chapters: readonly WovenChapter[];
+  /** S07: the days away this cloth shows; absent when there were none. */
+  repairs?: readonly WovenRepair[];
+  fades?: readonly WovenFade[];
 }
 
 /** One book's art: its bands, plate, engraving and Read windows. */
@@ -1047,6 +1094,7 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     pen.protectedAreas.push(...ghost.protectedAreas);
     pen.occluders.push(...ghost.occluders);
   }
+  const repairs = snapshot.repairs?.length || snapshot.fades?.length ? daysAway(pen, art, snapshot, bands) : [];
   pen.layer('seams', () => {
     const byBand = new Map(bands.map((b) => [b.band, b]));
     for (const b of bands) {
@@ -1092,7 +1140,105 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     bands,
     ...(pen.occluders.length ? { occluders: pen.occluders } : {}),
     ...(layers ? { dyes: layers } : {}),
+    ...(repairs.length ? { repairs } : {}),
   };
+}
+
+// ---------------------------------------------------------------------------
+// The days away (tapestry-art S07)
+
+const LINEN_PALE = '#f6db9f';
+/** The narrowest woven run a repair may span: shorter runs can't show a pick. */
+const MIN_REPAIR_RUN = 12;
+/** The wash a returning band is woven under, paler at first. */
+const UNDYED = '#ffebbc';
+
+/** Seed of one repair: its first missed day, never a time or a random draw. */
+function repairSeed(id: string): number {
+  return hash(`${SCENE_VERSION}|repair|${id}`) % 100_000;
+}
+
+/**
+ * The pale bands of a return and the linen of each pause, over the woven
+ * plate and under the seams. Repairs are laid in order, each holding its
+ * reservation, so a later one routes around an earlier one and never moves
+ * it; one that finds no room is omitted from the picture (its dates stay in
+ * the history). Protected shapes and nearer foliage are cut out of the
+ * strip, so the sun, buildings and boughs stay whole.
+ */
+function daysAway(pen: Pen, art: BookArt, snapshot: WeaveSnapshot, bands: BandMask[]): SceneRepair[] {
+  const first = art.first ?? 1;
+  const onPanel = (chapter: number) => chapter >= first && chapter < first + art.chapters;
+  const verseIds = new Map(snapshot.chapters.map((c) => [c.chapter, c]));
+  const masks = new Map(bands.map((b) => [b.chapter, b]));
+  const top = (band: number) => (x: number) => boundary(art, band, x);
+  const foot = (band: number) => (x: number) => (band === 1 ? Y1 : boundary(art, band - 1, x));
+  const runsOf = (chapter: number, verses: readonly number[]): [number, number][] => {
+    const c = verseIds.get(chapter);
+    if (!c) return [];
+    const covered = new Set(c.covered);
+    return intervalsOf({ ...c, covered: verses.filter((v) => covered.has(v)) });
+  };
+
+  (snapshot.fades ?? []).forEach((fade, i) => {
+    if (!onPanel(fade.chapter) || !(fade.alpha > 0)) return;
+    const band = fade.chapter - first + 1;
+    const d = runsOf(fade.chapter, fade.verses)
+      .map(([x0, x1]) => bandPolygon(pen, art, band, x0, x1))
+      .join('');
+    if (d) pen.clip(d, () => pen.alpha(fade.alpha, () => pen.rect(0, Y0, W, Y1 - Y0, UNDYED)), `fade/${i}`);
+  });
+
+  const exclude = [...pen.protectedAreas, ...pen.occluders].map((p) => p.d).join('') || undefined;
+  const dyes = (art.dyes ?? COAST_DYES)[art.dye ?? 'dawn'];
+  const reserved: Reservation[] = [];
+  const out: SceneRepair[] = [];
+  for (const repair of snapshot.repairs ?? []) {
+    const picks = picksFor(repair.days);
+    const id = repair.from;
+    const candidates: Candidate<{ chapter: number; band: number; x0: number; x1: number; a: number; b: number }>[] = [];
+    repair.sites.forEach((site, s) => {
+      if (!onPanel(site.chapter) || !masks.has(site.chapter)) return;
+      const band = site.chapter - first + 1;
+      const runs = runsOf(site.chapter, site.verses).filter(([x0, x1]) => x1 - x0 >= MIN_REPAIR_RUN);
+      if (runs.length === 0) return;
+      // The longest run of the site, the leftmost on a tie.
+      const [x0, x1] = runs.reduce((best, r) => (r[1] - r[0] > best[1] - best[0] ? r : best));
+      lanesFor(picks).forEach(([a, b], l) => {
+        const boxes = linenColumns({ top: top(band), foot: foot(band), x0, x1, a, b });
+        candidates.push({ id: `${s}/${l}`, boxes, quality: s * 10 + l, data: { chapter: site.chapter, band, x0, x1, a, b } });
+      });
+    });
+    const placed = choose(candidates, reserved);
+    if (!placed) continue;
+    const { chapter, band, x0, x1, a, b } = placed.data;
+    reserved.push({ id, boxes: placed.reserved });
+    let laid = { d: '', bounds: placed.box };
+    pen.clip(
+      masks.get(chapter)!.d,
+      () => {
+        laid = layLinen(pen, {
+          id,
+          picks,
+          open: repair.open,
+          x0,
+          x1,
+          top: top(band),
+          foot: foot(band),
+          a,
+          b,
+          seed: repairSeed(id),
+          ground: dyes[5],
+          ink: dyes[4],
+          pale: LINEN_PALE,
+        });
+      },
+      `linen/${id}`,
+      exclude,
+    );
+    out.push({ id, from: repair.from, to: repair.to, days: repair.days, picks, open: repair.open, chapter, band, d: laid.d, bounds: laid.bounds });
+  }
+  return out;
 }
 
 /** The fixed ink impression of the whole landscape (Read crops it per chapter). */
@@ -1197,6 +1343,8 @@ export function clothKey(s: WeaveSnapshot, chapter = 1, surface: 'journal' = 'jo
     s.chapterTotal,
     panel,
     s.chapters.map((c) => [c.chapter, c.verseIds.length, c.covered, c.light ?? null]),
+    // S07: the days away, only when there are any (an unbroken history keeps its key).
+    ...(s.repairs?.length || s.fades?.length ? [s.repairs ?? [], s.fades ?? []] : []),
   ]);
 }
 

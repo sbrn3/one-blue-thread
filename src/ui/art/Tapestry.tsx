@@ -1,7 +1,10 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { gapFacts } from '../../tapestry/history';
+import { inspectTargets } from '../../tapestry/linen';
 import { tapestryCloth } from '../../tapestry/valley';
-import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type WeaveSnapshot } from '../../tapestry/scene';
+import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type SceneRepair, type WeaveSnapshot } from '../../tapestry/scene';
+import { IconButton } from '../controls';
 
 // tapestry-art S02 — the woven hanging, drawn with React Native Skia: the
 // scene's commands (src/tapestry/scene.ts) recorded once into a Skia picture
@@ -31,7 +34,12 @@ function loadSkia(): SkiaModule | null {
 
 /** The most woven pictures kept in memory at once (never written anywhere). */
 export const MAX_PICTURES = 4;
-const pictures = new Map<string, SkPicture>();
+/** A recorded cloth and (S07) the repairs laid in it, whose bounds place the tap targets. */
+interface Drawn {
+  picture: SkPicture;
+  repairs: SceneRepair[];
+}
+const pictures = new Map<string, Drawn>();
 
 /**
  * A history's identity on one panel: the same coverage and light always map
@@ -74,6 +82,12 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
             if (!clip) throw new Error(`clip ${node.id}`);
             canvas.clipPath(clip, ClipOp.Intersect, true);
           }
+          if (node.exclude) {
+            // S07: protected shapes and nearer foliage stay whole over a repair.
+            const cut = Skia.Path.MakeFromSVGString(node.exclude);
+            if (!cut) throw new Error(`exclude ${node.id}`);
+            canvas.clipPath(cut, ClipOp.Difference, true);
+          }
           node.items.forEach(draw);
           canvas.restore();
           return;
@@ -105,7 +119,7 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
 }
 
 /** Build (or reuse) the picture for a history; null when Skia is unavailable or the build fails. */
-function pictureFor(snapshot: WeaveSnapshot, chapter: number): SkPicture | null {
+function pictureFor(snapshot: WeaveSnapshot, chapter: number): Drawn | null {
   const S = loadSkia();
   if (!S) return null;
   const key = snapshotKey(snapshot, chapter);
@@ -121,10 +135,18 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number): SkPicture | null 
   // keeps its fallback.
   const scene = tapestryCloth(snapshot, chapter);
   if (!scene || drawsOf(scene.root).length === 0) return null;
-  const picture = record(S, scene);
-  pictures.set(key, picture);
+  const drawn = { picture: record(S, scene), repairs: scene.repairs ?? [] };
+  pictures.set(key, drawn);
   while (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
-  return picture;
+  return drawn;
+}
+
+/** The accessible name of one tap target: the facts of every repair it opens. */
+export function inspectLabel(repairs: readonly SceneRepair[]): string {
+  return repairs.map((r) => {
+    const f = gapFacts(r);
+    return `${f.line.replace(' · ', ', ')}, ${f.material.toLowerCase()}`;
+  }).join('; ');
 }
 
 /** A render failure in Skia falls back rather than taking the journal down. */
@@ -149,22 +171,30 @@ export interface TapestryProps {
   /** What the cloth shows, for screen readers (the art itself carries no text). */
   accessibilityLabel: string;
   style?: StyleProp<ViewStyle>;
+  /**
+   * S07: called with the repairs under a tapped patch of linen (one, or several
+   * where crowded marks share one target), or null when the same patch is
+   * tapped again. Without it, the patches are not interactive.
+   */
+  onInspect?: (repairs: SceneRepair[] | null) => void;
+  /** The id of the first repair whose facts are showing, for the selected state. */
+  inspecting?: string | null;
 }
 
-export function Tapestry({ snapshot, chapter = 1, width, fallback, accessibilityLabel, style }: TapestryProps) {
+export function Tapestry({ snapshot, chapter = 1, width, fallback, accessibilityLabel, style, onInspect, inspecting = null }: TapestryProps) {
   const [measured, setMeasured] = useState(0);
-  const [state, setState] = useState<{ key: string; picture: SkPicture | null } | null>(null);
+  const [state, setState] = useState<{ key: string; drawn: Drawn | null } | null>(null);
   const key = snapshotKey(snapshot, chapter);
   useEffect(() => {
     // Build after the first frame, so the reserved box paints first.
     const id = setTimeout(() => {
-      let picture: SkPicture | null = null;
+      let drawn: Drawn | null = null;
       try {
-        picture = pictureFor(snapshot, chapter);
+        drawn = pictureFor(snapshot, chapter);
       } catch {
-        picture = null;
+        drawn = null;
       }
-      setState({ key, picture });
+      setState({ key, drawn });
     }, 0);
     return () => clearTimeout(id);
     // The key is the snapshot's identity.
@@ -173,26 +203,50 @@ export function Tapestry({ snapshot, chapter = 1, width, fallback, accessibility
 
   const S = loadSkia();
   const ready = state?.key === key ? state : null;
-  if (!S || (ready && !ready.picture)) return <>{fallback}</>;
+  if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
   const w = width ?? measured;
   const { Canvas, Group, Picture } = S;
+  const drawn = ready?.drawn && w > 0 ? ready.drawn : null;
+  // S07: each patch of linen is tappable at its own measured place, grown to
+  // the 44-point floor; crowded patches share one target that opens them all.
+  const repairs = drawn?.repairs ?? [];
+  const targets = onInspect && repairs.length ? inspectTargets(repairs.map((r) => r.bounds), w, W, H) : [];
   return (
     <View
       style={[{ width: width ?? '100%', aspectRatio: W / H }, style]}
       onLayout={width ? undefined : (e: LayoutChangeEvent) => setMeasured(e.nativeEvent.layout.width)}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={accessibilityLabel}
     >
-      {ready?.picture && w > 0 ? (
-        <Guard fallback={fallback}>
-          <Canvas style={{ width: w, height: (w * H) / W }} pointerEvents="none">
-            <Group transform={[{ scale: w / W }]}>
-              <Picture picture={ready.picture} />
-            </Group>
-          </Canvas>
-        </Guard>
-      ) : null}
+      <View style={{ width: '100%', height: '100%' }} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+        {drawn ? (
+          <Guard fallback={fallback}>
+            <Canvas style={{ width: w, height: (w * H) / W }} pointerEvents="none">
+              <Group transform={[{ scale: w / W }]}>
+                <Picture picture={drawn.picture} />
+              </Group>
+            </Canvas>
+          </Guard>
+        ) : null}
+      </View>
+      {targets.map((t) => {
+        const under = t.repairs.map((i) => repairs[i]);
+        const selected = inspecting !== null && under.some((r) => r.id === inspecting);
+        return (
+          <IconButton
+            key={under.map((r) => r.id).join('|')}
+            accessibilityLabel={inspectLabel(under)}
+            accessibilityHint={selected ? 'Shows the reading caption again' : 'Shows these dates under the cloth'}
+            selected={selected}
+            onPress={() => onInspect?.(selected ? null : under)}
+            // The linen stays visible under a selected target: an outline, never a fill.
+            style={[
+              { position: 'absolute', left: t.left, top: t.top, width: t.width, height: t.height, borderRadius: 4 },
+              selected ? { backgroundColor: 'transparent', borderWidth: 2 } : null,
+            ]}
+          >
+            {null}
+          </IconButton>
+        );
+      })}
     </View>
   );
 }
