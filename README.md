@@ -14,8 +14,8 @@ telemetry. The network is used only for a licensed translation (NIV or ESV) you
 add your own free key for, and for links you choose to open.
 
 **[Try the demo →](https://sbrn3.github.io/one-blue-thread/)**
-a browser preview of the daily flow — arrival, recall and the probe, scripture
-with study notes, the seal, the weave, the knot, headnotes, and the book end.
+a browser preview of the daily flow — scripture with study notes, the seal, the
+weave, headnotes, and the book end.
 Nothing to install.
 
 **[Get the app →](https://github.com/sbrn3/one-blue-thread/releases/latest)**
@@ -26,23 +26,22 @@ no account, no telemetry.
 
 First run is three pages: a title page, a book, and a chapter to start from.
 Choose them and the first reading opens. It asks for no permission and no
-account. Your routine (the cue, "After ___, I read in ___."), a reminder, a
-licensed translation, a reading partner and backups are all optional, and all
-live in Settings.
+account. A reminder, a sitting length, a licensed translation and backups are
+all optional, and all live in Settings.
 
 After that it's the same each day: open Read, read, then hold to seal. Memory
-reviews wait in their own tab. Miss a day and nothing happens: no streak, no
+reviews and prayer points wait in their own tabs. Miss a day and nothing happens: no streak, no
 catch-up. The only irreversible thing in the app is a deliberate, held-down
 reset that starts you over from scratch.
 
 ## What's in it
 
-- **Three tabs: Read · Memory · Library.** Each keeps its place when you
-  switch away and come back.
-- **Read.** Today's chapter opens under an engraved opening, back at the line
-  you left. Sometimes a check-in after a lapse or a next-day probe on a few
-  verses you read comes first. Then the Scripture itself, the seal, the weave,
-  and dismissal ("Now close the app.").
+- **Four tabs: Read · Memory · Pray · Library.** Each keeps its place when you
+  switch away and come back. Settings opens from the gear in each tab's header.
+- **Read.** Today's sitting opens under an engraved opening, back at the line
+  you left: the Scripture itself, then the seal, the weave, and the Reading
+  journal. Choose how much to read each day in Settings → Sitting length:
+  short, standard, long or the whole chapter.
 - **Scripture as the voice.** One paragraph per verse. Tap a verse to study
   it: Tyndale study notes, Add to Memory, Later, a bookmark or a note of your
   own. A dotted word opens the Bible dictionary. Book introductions and the
@@ -55,11 +54,14 @@ reset that starts you over from scratch.
   default), and the rest can wait in Later, which holds verses you are not
   learning yet. Undo takes back the last rating, and a card can be paused,
   buried until tomorrow or reviewed early.
+- **Pray.** One-line prayer points, each with a timing: every morning, for a
+  while, up to a date, or monthly. Today's points come first; All and Past
+  lists hold the rest. Prayer points are in backups and erased by the full
+  reset.
 - **Library.** Every book as an illustrated cloth cover, its chapters and
   readings, search, your bookmarks, verse notes and headnotes, and the study
   library.
-- **The seal.** Hold to seal the day along the fell line, or switch to two
-  taps in Settings.
+- **The seal.** Hold to seal the day along the fell line; two taps work too.
 - **The weave.** Each book is a bolt of cloth: one warp thread per chapter,
   one weft pass per day read, and gaps that stay visible without counting
   against you.
@@ -71,12 +73,15 @@ reset that starts you over from scratch.
   BibleProject's video overview of it (opened in the browser, never embedded).
 - **The book end.** When you finish a book: learn any of the verses you
   marked, then pick what's next.
-- **Settings** (the gear). One index, each row a page with Back: reading
-  appearance and light, Translation (WEB bundled; NIV or ESV with your own
-  key, with a short guide), your routine and reminder, Sealing, Partner,
-  Adaptive policy, Safekeeping (backups and on-device recovery snapshots),
-  Starting over (hold to unravel), What's new, Sources, Origin story, and
-  Support.
+- **Settings** (the gear). A full-screen index, each row a page with Back:
+  reading appearance and light (Auto, Dawn, Day, Dusk or Night), Bible
+  translation (WEB bundled; NIV or ESV with your own key, with a short guide),
+  Reminder (a time you set; it fires only if you haven't read), Sitting
+  length, Suggested batch size, Safekeeping (backups and on-device recovery
+  snapshots), Erase and start over (hold to unravel), What's new, Sources and
+  licences, Origin story, and Support.
+- **What's new.** After an update, a card lists what changed, once. Every
+  release note stays in Settings → What's new.
 - **Moving to the illustrated edition.** The first launch of this version
   saves a recovery copy of everything as it was, called "Before the
   illustrated edition", before Memory changes. Only after that copy is safely
@@ -95,10 +100,6 @@ reset that starts you over from scratch.
   its passphrase. A backup from an older version restores into this one. A
   file from a newer version, or a damaged one, is refused and nothing is
   changed.
-- **The lab.** Dormant for your first year, then it learns quietly which kind
-  of reminder gets you back — only whether and when it nudges, never what or
-  how much you read. One tap freezes it. See
-  [what the app asks you](https://sbrn3.github.io/one-blue-thread/what-thread-asks-you.html).
 
 Curious how it's built, or want to run it yourself? Read on.
 
@@ -125,6 +126,8 @@ npm run typecheck  # tsc --noEmit, strict
   /onboarding  First run: title page, book, chapter
   /flow      Read: opening · Scripture · Seal · Weave · Dismissal      (W3–W6a)
   /knot      Settings (one index of pages) and the Memory tab
+  /prayer    The Pray tab: prayer points, timing rules, store
+  /headnote  Optional one-line headnotes and each book's contents page
   /review    The review card: reveal, four ratings
   /library   The Library tab: shelf, book pages, search, entries
   /reminder  Optional daily reminder scheduling preference
@@ -136,6 +139,8 @@ npm run typecheck  # tsc --noEmit, strict
              legacy (Leitner) import                                   (W1 ✓ / W6a)
   /backup    On-device recovery snapshots + external export/restore    (W11 ✓)
   /support   Local diagnostics summary (zero telemetry)
+  /startup   Launch sequence and splash
+  /services  Wires stores and providers together for the app
   /reset     The unravel: erase everything, back to first run
   /whatsNew  Bundled release notes, keyed by tag
   /brand     Numbers 15:37–41 origin, shown in full
@@ -158,12 +163,12 @@ npm run typecheck  # tsc --noEmit, strict
 
 Every push to `main` builds `one-blue-thread.apk` in GitHub Actions (Actions → latest
 run → Artifacts). Tagging a version publishes it under **Releases** — the
-link this README's "Get the app" points people to. Latest is `v0.10.0`; bump
+link this README's "Get the app" points people to. Latest is `v0.14.5`; bump
 the patch/minor number for the next one, and add its What's new entry first
 (see `AGENTS.md`):
 
 ```sh
-git tag v0.10.1 && git push --tags
+git tag v0.14.6 && git push --tags
 ```
 
 The signing key is stable across builds, so updates install over the old
