@@ -5,10 +5,10 @@
 //
 // As in james.ts, the function that draws a branch, bank, field or arc also
 // emits it as a support under the same transform, in the ink and the dyed
-// pass alike; the ink pass takes no history. Unlike the study, every object
-// draws from its own seed, so the two passes register exactly and the verse
-// bloom (S11) never moves a leaf: the bough always draws its sizes, whether a
-// joint carries a bud or a blossom.
+// pass alike; the ink pass takes no history. The study draws the whole valley
+// from one random stream; each object here starts from the state that stream
+// had reached (STUDY), so it stands where the plates show it and still never
+// moves when another object changes.
 //
 // This module also dispatches every book that has a tapestry (S04: the
 // family landscapes of ./families).
@@ -29,21 +29,23 @@ import { bundledChapterCount } from '../text';
 import { bandOf, familyArt, landmarkOf } from './families';
 import {
   PANEL_CHAPTERS,
-  SCENE_VERSION,
   VALLEY_DYES,
   W,
   Y0,
   Y1,
   clothScene,
   inkScene,
-  objectSeed,
+  dyeMasks,
   panelOf,
   seed,
   viewFor,
   type BookArt,
+  type Dye,
+  type DyeSet,
   type Pen,
   type Scene,
   type WeaveSnapshot,
+  type WovenChapter,
 } from './scene';
 
 const { sin, cos, abs, atan2, hypot, PI } = Math;
@@ -60,9 +62,53 @@ const GOLD = '#ffcc6a';
  */
 const N: Dyes = VALLEY_DYES.night;
 
-/** The v1 seed the plates were drawn with (loom.js fabricFor and engrave); every other object hashes its own. */
-const SEEDS: Readonly<Record<string, number>> = { sky: 156202 };
-const rng = (object: string) => seed(objectSeed(SEEDS, SCENE_VERSION, 'ecclesiastes', 0, object));
+/**
+ * The day dyes, read off plate e-day: loom.js has no day preset, and the
+ * blues VALLEY_DYES proposes leave the plate's teal hills and fields blue.
+ */
+const DAY_DYES: DyeSet = ['#3f77a5', '#79c9da', '#fff5bf', '#f2c886', '#193b52', '#187985', '#58969b', '#c9803a', '#f6c25a'];
+
+/** The seed the study's one stream starts from, at the sky (loom.js fabricFor and engrave). */
+const SKY_SEED = 156202;
+
+type Side = 'west' | 'east';
+/** Whose sky a cloth shows: the study hangs its crescent and stars at night only, the sun and birds otherwise. */
+type SkyBody = 'moon' | 'sun';
+/** One drawing of the valley's land: the generator state each object starts from. */
+interface Land {
+  hills: number;
+  fields: number;
+  river: number;
+  grove: Readonly<Record<Side, number>>;
+  bough: Readonly<Record<Side, number>>;
+  /** The cloth's meadow; the engraving has none. */
+  flowers: number;
+}
+
+/**
+ * The study's stream (loom.js seed, from SKY_SEED) as each object begins.
+ * What a sky draws before the land differs (stars at night, birds by day, the
+ * engraving's own), so the plates have three lands: the engraving's, the
+ * night cloth's and the day cloth's. A blossom draws a size where a bud draws
+ * none, so the east side and the meadow also differ once the boughs bloom.
+ * test/tapestryValleyStudy.test.ts reads every number back out of loom.js.
+ */
+const NIGHT = { hills: 2708611859, fields: 1354083649, river: 891284560 } as const;
+const DAY = { hills: 929597790, fields: 963499892, river: 3000551650 } as const;
+export const STUDY: Readonly<Record<'ink' | `${SkyBody}/${'bud' | 'bloom'}`, Land>> = {
+  ink: {
+    hills: 1597288714,
+    fields: 4097866432,
+    river: 3074664014,
+    grove: { west: 3730499134, east: 3536031080 },
+    bough: { west: 1893018564, east: 4252620029 },
+    flowers: 0,
+  },
+  'moon/bud': { ...NIGHT, grove: { west: 1706350432, east: 3300961157 }, bough: { west: 3653466435, east: 1830938578 }, flowers: 2103352716 },
+  'moon/bloom': { ...NIGHT, grove: { west: 1706350432, east: 2858041751 }, bough: { west: 3653466435, east: 3291615110 }, flowers: 1369571274 },
+  'sun/bud': { ...DAY, grove: { west: 1069420146, east: 1499619276 }, bough: { west: 969500690, east: 2478529067 }, flowers: 3353115565 },
+  'sun/bloom': { ...DAY, grove: { west: 1069420146, east: 1912950806 }, bough: { west: 969500690, east: 3501927994 }, flowers: 461351614 },
+};
 
 // ---------------------------------------------------------------------------
 // Curves
@@ -244,15 +290,16 @@ function river(pen: Pen, r: R, print?: Print) {
 }
 
 // ---------------------------------------------------------------------------
-// The sky: the moon, its dial and the stars
+// The sky: the moon or the sun, the dial and the stars
 
 const MOON_X = 380;
 const MOON_Y = 130;
 /** The moon's keep-clear disc, the same in both passes (the dyed disc is 51 units, the ink 47). */
 const MOON_CLEAR = 60;
 
-/** The dyed night sky (loom.js sky, night): gradient, weft, stars, the crescent moon. */
-function nightSky(pen: Pen, r: R, x = MOON_X, y = MOON_Y, radius = 51) {
+/** The dyed sky (loom.js sky): gradient and weft, then stars and the crescent at night, or the sun and four birds. */
+function dyedSky(pen: Pen, r: R, body: SkyBody, x = MOON_X, y = MOON_Y, radius = 51) {
+  const night = body === 'moon';
   pen.layer('sky', () => {
     pen.rect(0, Y0, W, Y1 - Y0, pen.linear(Y0, 210, [N[0], N[1], N[2], N[3]]));
     pen.loose(() => {
@@ -262,7 +309,7 @@ function nightSky(pen: Pen, r: R, x = MOON_X, y = MOON_Y, radius = 51) {
         pen.line(a, b, a + r() * 63, b + 0.2, r() > 0.45 ? '#fff4c934' : '#1a1d3d20', 0.36 + r());
       }
     });
-    pen.loose(() => {
+    if (night) pen.loose(() => {
       for (let i = 0; i < 166; i++) {
         const a = r() * W,
           b = 49 + r() * 151;
@@ -271,8 +318,8 @@ function nightSky(pen: Pen, r: R, x = MOON_X, y = MOON_Y, radius = 51) {
         else pen.dot(a, b, 0.5 + r(), PAPER);
       }
     });
-    pen.layer('sky/moon', () => {
-      pen.light(x, y, radius * 2.54, '#7ea5ff4c');
+    pen.layer(`sky/${body}`, () => {
+      pen.light(x, y, radius * 2.54, night ? '#7ea5ff4c' : '#ffde85c2');
       pen.loose(() => {
         for (let i = 0; i < 116; i++) {
           const a = (i * TAU) / 116,
@@ -282,17 +329,26 @@ function nightSky(pen: Pen, r: R, x = MOON_X, y = MOON_Y, radius = 51) {
         }
       });
       pen.dot(x, y, radius + 5, null, IVORY, 1.43);
-      pen.protect('moon', pen.path().circle(MOON_X, MOON_Y, MOON_CLEAR));
+      pen.protect(body, pen.path().circle(MOON_X, MOON_Y, MOON_CLEAR));
       const disk = pen.path().circle(x, y, radius);
       pen.clip(disk, () => {
-        // The lit crescent: the disk less a reversed circle (the study's evenodd cut).
-        const crescent = pen.path().circle(x, y, radius).add(pen.path().circle(x + radius * 0.45, y - radius * 0.32, radius * 0.9, true));
-        pen.draw(crescent, pen.linear(y - radius, 2 * radius, ['#fffac9', '#ffe49a', '#ffbe59']));
-        pen.clip(crescent, () => {
+        // By night the lit crescent: the disk less a reversed circle (the study's evenodd cut).
+        const lit = pen.path().circle(x, y, radius);
+        if (night) lit.add(pen.path().circle(x + radius * 0.45, y - radius * 0.32, radius * 0.9, true));
+        pen.draw(lit, pen.linear(y - radius, 2 * radius, ['#fffac9', '#ffe49a', '#ffbe59']));
+        pen.clip(lit, () => {
           for (let i = 0; i < radius * 2; i += 3.5) pen.line(x - radius, y - radius + i, x + radius, y - radius + i, '#b75b3266', 1.27);
         });
       });
-      pen.star(x + radius * 0.46, y - radius * 0.2, 10, IVORY);
+      if (night) pen.star(x + radius * 0.46, y - radius * 0.2, 10, IVORY);
+    });
+    if (night) return;
+    pen.layer('sky/birds', () => {
+      for (let i = 0; i < 4; i++) {
+        pen.place(x + 99 + 38 * i, 108 + 21 * cos(i * 2.4) + r() * 16, 0.75 + r() * 0.48, r() * 0.4 - 0.22, () =>
+          pen.draw('M-15 -5Q-5 -6 0 0Q5 -6 18 -5Q6 -3 0 5Q-6 -2 -15 -5', N[4]),
+        );
+      }
     });
   });
 }
@@ -314,7 +370,10 @@ function engravedMoon(pen: Pen, r: R, print: Print) {
       const disk = pen.path().circle(cx, cy, 47);
       pen.protect('moon', pen.path().circle(MOON_X, MOON_Y, MOON_CLEAR));
       pen.clip(disk, () => {
-        for (let j = -46; j <= 46; j += 3) pen.line(cx - 48, cy + j, cx + 48, cy + j, accent, 0.77 + (1.15 * (j + 46)) / 92);
+        // Pooled by width (quarter units): the hatching never overlaps, and Read's path budget is tight.
+        pen.loose(() => {
+          for (let j = -46; j <= 46; j += 3) pen.line(cx - 48, cy + j, cx + 48, cy + j, accent, 0.77 + (1.15 * (j + 46)) / 92);
+        });
         pen.dot(cx + 21, cy - 15, 42, ground, accent, 1.15);
         pen.star(cx + 22, cy - 10, 9, accent);
       });
@@ -341,15 +400,17 @@ function dial(pen: Pen, ground: string, rim: string, shine: string, fleck: strin
     const arc = pen.path().moveTo(...dialAt(0));
     for (let i = 1; i <= 120; i++) arc.lineTo(...dialAt(i / 120));
     pen.support({ id: 'dial/arc', kind: 'arc', d: arc, depth: 0, points: [...dialAt(0), ...dialAt(0.5), ...dialAt(1)] });
-    // The stars and flecks between the phases never overlap: one pool.
-    pen.loose(() => {
-      for (let i = 0; i < 61; i++) {
-        const [x, y] = dialAt(i / 60);
-        if (i % 10 === 0) continue;
-        if (i % 5 === 0) pen.star(x, y, 4.8, rim);
-        else pen.dot(x, y, 1.34, fleck);
-      }
-    });
+    // The study walks the arc in order: the fleck after a phase lies over its rim, every other under or clear of it.
+    const flecks = (which: (i: number) => boolean) =>
+      pen.loose(() => {
+        for (let i = 0; i < 61; i++) {
+          if (i % 10 === 0 || !which(i)) continue;
+          const [x, y] = dialAt(i / 60);
+          if (i % 5 === 0) pen.star(x, y, 4.8, rim);
+          else pen.dot(x, y, 1.34, fleck);
+        }
+      });
+    flecks((i) => i % 10 !== 1);
     for (let i = 0; i <= 60; i += 10) {
       const [x, y] = dialAt(i / 60);
       pen.dot(x, y, 9, ground, rim, 1.5);
@@ -359,6 +420,7 @@ function dial(pen: Pen, ground: string, rim: string, shine: string, fleck: strin
       });
       pen.protect(`dial/phase${i / 10}`, pen.path().circle(x, y, 10));
     }
+    flecks((i) => i % 10 === 1);
   });
 }
 
@@ -503,11 +565,8 @@ function bough(pen: Pen, r: R, side: string, bloom: boolean, print?: Print) {
           const fill = print ? (j === 0 ? print.soft : print.ground) : j === 0 ? '#178282' : '#114d58';
           leaves.push(leaf(pen, x, y, a, (44 + r() * 27) * s, (15 + r() * 15) * s, fill, print?.ink ?? PAPER));
         }
-        // Sizes are always drawn, so a bloom added later never moves the next leaf.
-        const k = s * (0.76 + 0.58 * r());
-        const angle = r() * 2;
-        if (x % 3 === 0) base.push([x, y, k, angle]);
-        else if (bloom) blooms.push([x, y, k, angle]);
+        // As in the study, only a blossom draws a size and a turn.
+        if (bloom || x % 3 === 0) (x % 3 === 0 ? base : blooms).push([x, y, s * (0.76 + 0.58 * r()), r() * 2]);
         else buds.push([x, y, 6]);
         const at = onLimb(x, y);
         pen.support({
@@ -521,9 +580,7 @@ function bough(pen: Pen, r: R, side: string, bloom: boolean, print?: Print) {
         });
       });
       TIPS.forEach(([x, y], i) => {
-        const k = 0.55 + r() * 0.38;
-        const angle = r();
-        if (bloom) blooms.push([x, y, k, angle]);
+        if (bloom) blooms.push([x, y, 0.55 + r() * 0.38, r()]);
         else buds.push([x, y, 4.5]);
         const at = onLimb(x, y);
         pen.support({ id: `bough/${side}/tip${i}`, kind: 'joint', d: pen.path().circle(x, y, 4.5), depth: 9, points: [x, y], width: 4.5, tangent: at.tangent });
@@ -565,30 +622,34 @@ function flower(pen: Pen, x: number, y: number, k: number, r: R) {
 }
 
 /** The two sides of the valley: the west as drawn, the east its mirror. */
-function sides(pen: Pen, bloom: boolean, print?: Print) {
+function sides(pen: Pen, land: Land, bloom: boolean, print?: Print) {
   for (const [side, mirror] of [
     ['west', false],
     ['east', true],
   ] as const) {
     const draw = () => {
-      grove(pen, rng(`grove/${side}`), side, print);
-      bough(pen, rng(`bough/${side}`), side, bloom, print);
+      grove(pen, seed(land.grove[side]), side, print);
+      bough(pen, seed(land.bough[side]), side, bloom, print);
     };
     if (mirror) pen.place(W, 0, -1, 0, draw, 1);
     else draw();
   }
 }
 
-/** The dyed valley (loom.js fabricFor, Ecclesiastes, by night with no gap, reread or detail). */
-function plate(pen: Pen) {
-  nightSky(pen, rng('sky'));
+/**
+ * The dyed valley (loom.js fabricFor, Ecclesiastes, with no gap, reread or
+ * detail): the sky of this pass's own light over the cloth's one land.
+ */
+function plate(pen: Pen, sky: SkyBody = 'moon', body: SkyBody = 'moon', bloom = false) {
+  const land = STUDY[`${body}/${bloom ? 'bloom' : 'bud'}`];
+  dyedSky(pen, seed(SKY_SEED), sky);
   dial(pen, N[4], GOLD, IVORY, PAPER);
-  hills(pen, rng('hills'), 205, undefined, N);
-  fields(pen, rng('grove/fields'));
-  river(pen, rng('river'));
-  sides(pen, false);
+  hills(pen, seed(land.hills), 205, undefined, N);
+  fields(pen, seed(land.fields));
+  river(pen, seed(land.river));
+  sides(pen, land, bloom);
   pen.layer('flowers', () => {
-    const r = rng('flowers');
+    const r = seed(land.flowers);
     pen.loose(() => {
       for (let i = 0; i < 36; i++) {
         const x = i % 2 ? W - 207 * r() : 211 * r();
@@ -601,19 +662,20 @@ function plate(pen: Pen) {
 /** The valley in ink (loom.js engrave, Ecclesiastes): the moon, the dial, the boughs in blossom. */
 function engravedValley(pen: Pen) {
   const print = PRINT;
-  engravedMoon(pen, rng('sky'), print);
+  const land = STUDY.ink;
+  engravedMoon(pen, seed(SKY_SEED), print);
   dial(pen, print.ground, print.accent, print.bright, print.ink);
-  hills(pen, rng('hills'), 205, print, N);
-  fields(pen, rng('grove/fields'), print);
-  river(pen, rng('river'), print);
-  sides(pen, true, print);
+  hills(pen, seed(land.hills), 205, print, N);
+  fields(pen, seed(land.fields), print);
+  river(pen, seed(land.river), print);
+  sides(pen, land, true, print);
 }
 
 export const VALLEY: BookArt = {
   book: 'ecclesiastes',
   chapters: 12,
   ripple: (x) => 11 * sin(x * 0.013 - 0.5) + 5 * cos(x * 0.029),
-  plate,
+  plate: (pen) => plate(pen),
   ink: engravedValley,
   // Twelve windows [left, top, width]; the last pulls back to the whole valley.
   views: [
@@ -631,7 +693,7 @@ export const VALLEY: BookArt = {
     [0, 45, 760],
   ],
   focal: 'sky/moon',
-  dyes: VALLEY_DYES,
+  dyes: { ...VALLEY_DYES, day: DAY_DYES },
   dye: 'night',
   // S07: the study lays its linen on the middle field (loom.js valley, j = 2), under the river; later pauses take the next.
   terrace: { surface: fieldSurface, strips: [2, 3, 1, 0, 4], hidden: underRiver },
@@ -650,9 +712,32 @@ export function valleyInk(): Scene {
   return (inkCache ??= inkScene(VALLEY));
 }
 
-/** The valley's cloth through one seal. */
-export function valleyCloth(snapshot: WeaveSnapshot): Scene {
-  return clothScene(VALLEY, snapshot);
+/** The crescent hangs in the night dye only (and in the neutral one, whose hour is unknown: the book's own plate is moonlit). */
+const skyOf = (dye: Dye): SkyBody => (dye === 'night' || dye === 'unknown' ? 'moon' : 'sun');
+
+/**
+ * The valley's cloth through one seal. Each light weaves its own sky, as the
+ * study draws one hour's plate per light (j-mixed: a moonlit band over a sunny
+ * one). The land is one drawing across the whole cloth, so no ridge or
+ * cypress breaks at a band's edge: that of the light the lowest woven verse
+ * was sealed in, which later chapters never change.
+ *
+ * `bloom` opens every bud, with the land the study draws beside open boughs.
+ * Nothing in the app asks for it yet: S11 weaves Ecclesiastes 12:5.
+ */
+export function valleyCloth(snapshot: WeaveSnapshot, bloom = false): Scene {
+  // clothScene draws the plate once per light, in this order.
+  const lights = dyeMasks(VALLEY, snapshot)?.map((l) => l.dye) ?? [];
+  const lowest = snapshot.chapters.filter((c) => c.covered.length > 0).sort((a, b) => a.chapter - b.chapter)[0];
+  const body = skyOf(lowest?.light ? (firstLight(lowest) ?? 'unknown') : 'night');
+  let pass = 0;
+  return clothScene({ ...VALLEY, plate: (pen) => plate(pen, skyOf(lights[pass++] ?? 'night'), body, bloom) }, snapshot);
+}
+
+/** The light of a chapter's first woven verse. */
+function firstLight(c: WovenChapter): Dye | undefined {
+  const at = c.covered.indexOf(c.verseIds.find((v) => c.covered.includes(v)) ?? -1);
+  return c.light?.[at];
 }
 
 // ---------------------------------------------------------------------------
@@ -744,6 +829,7 @@ export function hasCloth(snapshot: Pick<WeaveSnapshot, 'book' | 'chapterTotal'>)
  */
 export function tapestryCloth(snapshot: WeaveSnapshot, chapter = 1): Scene | null {
   if (!hasCloth(snapshot)) return null;
+  if (snapshot.book === VALLEY.book) return valleyCloth(snapshot);
   const art = tapestryArt(snapshot.book, chapter);
   return art ? clothScene(art, snapshot) : null;
 }
