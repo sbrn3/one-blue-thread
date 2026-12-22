@@ -453,14 +453,21 @@ function emitFlask(pen: Pen, x: number, y: number, scale: number, angle: number)
   });
 }
 
-function emitRain(pen: Pen, bounds: Box, chapter: number, sunX: number, sunY: number, sunR: number) {
+/**
+ * loom.js rain: 112 streaks started anywhere across the panel's width and the
+ * sky's depth (y 47–197), each falling 12–29 units at the loom's slant, none
+ * starting on the sun's disc. The pose's reserved box never bounds the
+ * drawing, so rain over the whole sky holds only that box against other
+ * details and later chapters (placement is unchanged). The cloth's woven mask
+ * still clips it (applyDetailsToScene).
+ */
+function emitRain(pen: Pen, chapter: number, sunX: number, sunY: number, sunR: number) {
   const r = seed(789 + chapter * 37);
   pen.loose(() => {
     for (let i = 0; i < 112; i++) {
       const x = r() * W;
       const y = 47 + r() * 150;
       if (hypot(x - sunX, y - sunY) < sunR) continue;
-      if (x < bounds.x0 || x > bounds.x1 || y < bounds.y0 || y > bounds.y1 - 8) continue;
       const length = 12 + 17 * r();
       const u = x - length * 0.39;
       const v = y + length;
@@ -506,9 +513,12 @@ const wheatBox = (sx: number) => boxFrom(sx - 96, 304, sx + 96, WHEAT_FOOT);
 const DOOR_BOX = boxFrom(292, 232, 412, 332);
 const FLASK_AT = { x: 541, y: 367 } as const;
 const FLASK_BOX = boxFrom(FLASK_AT.x - 48, FLASK_AT.y - 72, FLASK_AT.x + 52, FLASK_AT.y + 8);
+// A pose's `box` is only what rain reserves and must find woven (placement,
+// detailSites, held). It never bounds the drawing: whichever pose is held,
+// the streaks fall across the whole sky as loom.js draws them (emitRain).
 const RAIN_POSES = [
   { poseId: 'full-sky', box: boxFrom(20, 46, 130, 196), q: 0, desc: 'falling across the woven sky' },
-  { poseId: 'upper-sky', box: boxFrom(20, 46, 128, 118), q: 1, desc: 'falling across the upper woven sky' },
+  { poseId: 'upper-sky', box: boxFrom(20, 46, 128, 118), q: 1, desc: 'falling across the woven sky' },
 ] as const;
 
 /**
@@ -705,7 +715,7 @@ function candidatesFor(
   return out;
 }
 
-function emitNodes(spec: DetailSpec, data: PoseCandidateData, bounds: Box, scene: Scene): Node[] {
+function emitNodes(spec: DetailSpec, data: PoseCandidateData, scene: Scene): Node[] {
   const pen = new Pen(`detail/${spec.key}`, 1.25);
   if (isFitted(spec.symbol)) {
     emitFitted(pen, spec.symbol, data, spec.chapter, scene);
@@ -725,7 +735,7 @@ function emitNodes(spec: DetailSpec, data: PoseCandidateData, bounds: Box, scene
       emitFlask(pen, data.x, data.y, data.scale, data.angle);
       break;
     case 'rain':
-      emitRain(pen, bounds, spec.chapter, 174, 136, 62);
+      emitRain(pen, spec.chapter, 174, 136, 62);
       break;
   }
   return pen.root.items;
@@ -784,7 +794,7 @@ function resolveDetailNow(
 
   const data = picked.data;
   const bounds = picked.box;
-  const nodes = emitNodes(spec, data, bounds, scene);
+  const nodes = emitNodes(spec, data, scene);
   if (nodes.length === 0) return null;
 
   const previewKey = buildPreviewKey(spec, data.poseId, data.supportId, data, data.crop, bounds, scene);

@@ -11,7 +11,7 @@ import {
 import { applyDetailsToScene, detailSites, isFitted, resolveDetail, type ResolvedDetail } from '../src/tapestry/details';
 import { JAMES, jamesCloth } from '../src/tapestry/james';
 import { overlaps, type Reservation } from '../src/tapestry/placement';
-import { groupsOf, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
+import { W, drawsOf, groupsOf, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
 import { bundledVerseIds } from '../src/text';
 
 // tapestry-art S10 — Keep details across James: the sixteen James verse
@@ -172,5 +172,56 @@ describe('tapestry-art S10 — James verse details', { timeout: 90_000 }, () => 
         if (second) expect(second.bounds && first.reserved.some((r) => overlaps(r, second.bounds))).toBe(false);
       }
     }
+  });
+});
+
+describe('James 5:18 rain covers the whole sky (loom.js rain, plates j05-v18 and j-gap*)', () => {
+  // loom.js: 112 streaks, x = r()·W, y = 47 + r()·150, none starting on the
+  // sun's disc (174, 136, r 62), each 12–29 long at a 0.39 slant.
+  const rain = catalogueEntry('james', 5, 18)!;
+  const streaks = (d: ResolvedDetail) =>
+    drawsOf({ kind: 'group', id: 'r', items: [...d.nodes] })
+      .filter((n) => n.style === 'stroke' && n.paint === '#fffad4')
+      .flatMap((n) => [...n.d.matchAll(/M(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)/g)].map((m) => m.slice(1).map(Number)));
+
+  it('falls across the width and depth of the sky, clear of the sun, at the loom slant', () => {
+    // The sun's disc rules out the full-sky box, so James 1–5 holds the upper-sky pose;
+    // the drawing is the loom's whole-sky rain either way.
+    const placed = resolveDetail(rain, cloth('prefix5', prefix(5)))!;
+    expect(placed.poseId).toBe('upper-sky');
+    const s = streaks(placed);
+    // Every loom streak off the sun is drawn: none is lost to the pose box.
+    expect(s.length).toBeGreaterThanOrEqual(95);
+    expect(s.length).toBeLessThanOrEqual(112);
+    const xs = s.map(([x]) => x);
+    const ys = s.map(([, y]) => y);
+    // Starts reach both edges of the sky and its full depth (random starts, so
+    // within 5% of each edge), and every eighth of the width and third of the
+    // depth has rain: the sun edge, sea, hills and olive crown, not one corner.
+    expect(Math.min(...xs)).toBeLessThan(0.05 * W);
+    expect(Math.max(...xs)).toBeGreaterThan(0.95 * W);
+    expect(Math.min(...ys)).toBeLessThan(47 + 0.05 * 150);
+    expect(Math.max(...ys)).toBeGreaterThan(197 - 0.05 * 150);
+    for (let c = 0; c < 8; c++) expect(xs.filter((x) => x >= (c * W) / 8 && x < ((c + 1) * W) / 8).length, `column ${c}`).toBeGreaterThanOrEqual(3);
+    for (let k = 0; k < 3; k++) expect(ys.filter((y) => y >= 47 + k * 50 && y < 97 + k * 50).length, `row ${k}`).toBeGreaterThanOrEqual(10);
+    for (const [x, y, u, v] of s) {
+      expect(Math.hypot(x - 174, y - 136)).toBeGreaterThanOrEqual(62);
+      expect(y).toBeGreaterThanOrEqual(47);
+      expect(y).toBeLessThanOrEqual(197);
+      const len = v - y;
+      expect(len).toBeGreaterThanOrEqual(12 - 0.01);
+      expect(len).toBeLessThanOrEqual(29 + 0.01);
+      expect((x - u) / len).toBeCloseTo(0.39, 2);
+    }
+  });
+
+  it('reserves only its pose box: the drawing never widens what it holds against other details', () => {
+    const placed = resolveDetail(rain, cloth('prefix5', prefix(5)))!;
+    // The upper-sky box (20, 46)–(128, 118) with placement's margin, as before the fix.
+    expect(placed.reserved).toEqual([{ x0: 12.8, y0: 38.8, x1: 135.2, y1: 125.2 }]);
+    expect(detailSites(rain)).toEqual([
+      { x0: 20, y0: 46, x1: 130, y1: 196 },
+      { x0: 20, y0: 46, x1: 128, y1: 118 },
+    ]);
   });
 });
