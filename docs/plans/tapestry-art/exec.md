@@ -37,6 +37,13 @@ Use the local write-tests workflow or equivalent per seam. Red test, smallest gr
 
 Use /plates relative to this folder and atlas.json for checks. Designs are synthetic. Every art slice renders the same versioned scene commands on Read, journal, preview and thumbnail where applicable. Preserve the current four primary tabs, art-off preference, accessible labels, reduced motion and large text. Use app tokens, Sheet and shared controls. Project boundaries and append-only log apply throughout. No edits to backup crypto, scheduling or headnote storage. Stop if a migration, unstated dependency or destructive change appears necessary.
 
+**Mockup fidelity, every art slice (owner, 2026-12-22).** The plates are the standard for whether the output is good enough, never earlier app screenshots.
+- **Builder, before coding:** view each plate on the slice's **Compare.** line and read its atlas.json entry.
+- **Builder, while coding:** where atlas.json or loom.js fixes a position, size, count or crop, add a test that holds the scene commands to it within the 2% registration rule.
+- **Builder, report:** any deliberate departure from a plate (a moved, rescaled or omitted element) is a decision for the coordinator, with the plate id, the offset and the reason. Never make one silently.
+- **Checker:** gives each Compare plate PASS, FAIL or CANNOT-REPRODUCE under the reference rules below, and records it in checks.json and PROGRESS.md. CANNOT-REPRODUCE never counts as a pass.
+- **Done:** a slice is done only when every Compare plate has a verdict and each FAIL is fixed or the owner has accepted it.
+
 ## Standing decisions
 
 - Execution baseline inspected at origin/main dcebd6e. This planning worktree predates the current journal and Pray. At build time the orchestrator brings approved documents onto a fresh sibling build branch based on updated main, reconciles any intervening file moves, then runs one outcome per ordered commit. Use one build worktree at a time. Preserve unrelated uncommitted edits. The planning session hands off the approved documents via issue #84. Apply the current queue and release rules in AGENTS.md.
