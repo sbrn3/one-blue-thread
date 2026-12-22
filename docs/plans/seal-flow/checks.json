@@ -1,0 +1,123 @@
+[
+  {
+    "id": "T01",
+    "kind": "auto",
+    "ask": "Change the gesture and reopen against a new DB handle.",
+    "expect": "Two taps persists. Missing and invalid values fall back to Hold. A failed switch preserves the prior value.",
+    "test": "test/sealGesture.test.ts"
+  },
+  {
+    "id": "T02",
+    "kind": "auto",
+    "ask": "Exercise both preferences with direct activation on and off.",
+    "expect": "Default direct activation works. The explicit two-tap route arms once and clears on Cancel or lost identity.",
+    "test": "test/sealGesture.test.ts"
+  },
+  {
+    "id": "T03",
+    "kind": "auto",
+    "ask": "Inspect the Reading settings route and seal controls.",
+    "expect": "The ruled row, choices and guarded action exist. The old link and old pre-seal cloth mount are absent.",
+    "test": "test/ui-contracts.test.ts"
+  },
+  {
+    "id": "T04",
+    "kind": "auto",
+    "ask": "Sample the drawing at 0, 300, 600, 900 and 1,200 ms.",
+    "expect": "The guide is continuous and bounded. The button is centred. Pose endpoints, clamp, drift and unwind values match the drawing.",
+    "test": "test/sealFlight.test.ts"
+  },
+  {
+    "id": "T05",
+    "kind": "auto",
+    "ask": "Try a simultaneous, stale, failed or cross-day seal.",
+    "expect": "At most one success. Failed writes preserve the original state. No incorrect logical day is sealed.",
+    "test": "test/session.test.ts"
+  },
+  {
+    "id": "T06",
+    "kind": "auto",
+    "ask": "Feed a real commit or refusal into the page model.",
+    "expect": "Only fresh visible success enters the journal. Reopen, late completion or restored sealed data never produce a second reveal.",
+    "test": "test/sealPage.test.ts"
+  },
+  {
+    "id": "T07",
+    "kind": "auto",
+    "ask": "Check a new interval with and without a gap.",
+    "expect": "Only the newest coverage grows for 1,650 ms. Gap handling uses the existing 240 ms pause. Replay stays distinct.",
+    "test": "test/tapestryReplay.test.ts"
+  },
+  {
+    "id": "T08",
+    "kind": "auto",
+    "ask": "Interrupt a fresh reveal with a sheet, tab change, reduction or replacement reading.",
+    "expect": "The settled page owns input. Hidden or outdated callbacks cannot produce a new offer.",
+    "test": "test/sealPage.test.ts"
+  },
+  {
+    "id": "T09",
+    "kind": "auto",
+    "ask": "Choose, change, remove and retry a detail in the same sitting.",
+    "expect": "Choices match the current seal and legal placement. An unsuccessful edit does not change the sealed day.",
+    "test": "test/tapestryPick.test.ts"
+  },
+  {
+    "id": "T10",
+    "kind": "auto",
+    "ask": "Read with an unknown, zero, one or multiple due count.",
+    "expect": "Only a positive count opens Memory. Singular and plural match the badge. Read again is last on the daily page.",
+    "test": "test/sealPage.test.ts"
+  },
+  {
+    "id": "T11",
+    "kind": "auto",
+    "ask": "Exercise the existing upgrade, reading and restore journey.",
+    "expect": "A previously sealed day stays sealed. Existing marks and reading state remain usable.",
+    "test": "test/editionJourney.test.ts"
+  },
+  {
+    "id": "T12",
+    "kind": "auto",
+    "ask": "Check the release entry at the real tag.",
+    "expect": "The entry follows the existing order, length and version rules.",
+    "test": "test/whatsNew.test.ts"
+  },
+  {
+    "id": "I01",
+    "kind": "in_use",
+    "ask": "Compare the 50 references with the equivalent dev scenarios.",
+    "expect": "The correct target, article, bounds, ribbon and artwork are visible at each landmark.",
+    "observe": "Report matches, failures and unavailable states per ID and device size. Record comparison conditions and sample sizes."
+  },
+  {
+    "id": "I02",
+    "kind": "in_use",
+    "ask": "Try holding, moving, releasing and returning to Read while a save is outstanding.",
+    "expect": "Immediate feedback, scroll unlock and a single completion. No extra vibration on retry, cancellation or return.",
+    "observe": "Record attempts per route, cancellations, frame delays, duplicates and haptic gaps. An emulator cannot establish physical feel."
+  },
+  {
+    "id": "I03",
+    "kind": "in_use",
+    "ask": "Use TalkBack, large text, artwork off and both reduction settings.",
+    "expect": "The selected action is spoken once, confirmation remains reachable and the destination takes focus.",
+    "observe": "Count attempts, clipped labels, traps and repeated announcements by setting."
+  },
+  {
+    "id": "I04",
+    "kind": "in_use",
+    "ask": "Show a first-time reader the passage without the desktop hints when possible.",
+    "expect": "They notice the target, understand the sustained press and can tell when the reading is saved.",
+    "observe": "Record only the number of unprompted successes and attempts. Zero observations leave discoverability unverified."
+  },
+  {
+    "id": "Y01",
+    "kind": "you",
+    "ask": "At the end of James 3 in the dev app, try sealing the reading without the demo beside it.",
+    "expect": "The button is easy to recognise and the thread leads naturally into the journal.",
+    "why": "The prominence of the button and the pace of the ending are design judgements.",
+    "pass": "The action is clear at a glance and the reading feels complete before the optional verse appears.",
+    "fail": "The action still looks decorative, the transition feels rushed, or the verse feels required."
+  }
+]

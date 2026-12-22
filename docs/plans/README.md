@@ -8,6 +8,7 @@ Created by `/plan`; retained by `/save-plan`.
 
 | Slug | Intent | Status | Next action |
 |------|--------|--------|-------------|
+| [seal-flow](seal-flow/plan.html) | Seal with the swallow and thread, keep the gesture in Reading settings and reveal the new cloth in the journal | 📋 Approved 2026-12-22 | C3, S01–S05 after tapestry art and page transitions in #84. [50 reference pictures](seal-flow/pictures.html#B02). |
 | tyndale-open-resources | Offline study context, dictionary cues/search, and passage remembering | ✅ shipped | Merged to `main`, tagged v0.3.0 then v0.3.1 (corpus-size fix). |
 | aesthetic-thread-textile | Icon, palette, and the weave zone become woven cloth ("The Loom") | ✅ shipped | Merged as PRs #1–#7. Open: device checks for Psalms/Jude widths and the warp colour. |
 | account-reset | Erase everything and return to first run, as an unravel of the current bolt | ✅ shipped | Implemented directly from the grill; no plan.html. Decision is in `JOURNAL.md`. |
