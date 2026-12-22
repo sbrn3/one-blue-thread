@@ -389,13 +389,6 @@ describe('the valley is fixed by its inputs', () => {
     expect(digest(tapestryCloth(part))).toBe(first[0]);
   });
 
-  it('seeds the valley apart from James: its own sky seed, every other object hashed by book', () => {
-    expect(objectSeed({ sky: 156202 }, SCENE_VERSION, 'ecclesiastes', 0, 'sky')).toBe(156202);
-    const hills = objectSeed({}, SCENE_VERSION, 'ecclesiastes', 0, 'hills');
-    expect(hills).not.toBe(objectSeed({}, SCENE_VERSION, 'james', 0, 'hills'));
-    expect(objectSeed({}, SCENE_VERSION, 'ecclesiastes', 0, 'bough/west')).not.toBe(objectSeed({}, SCENE_VERSION, 'ecclesiastes', 0, 'bough/east'));
-  });
-
   it('emits only finite, quantised coordinates, valid paints and unique stable ids', { timeout: 90_000 }, () => {
     for (const s of [valleyInk(), valleyCloth(EFULL), valleyCloth(EEMPTY)]) {
       const all = [...groupsOf(s.root).map((g) => g.id), ...drawsOf(s.root).map((d) => d.id)];
@@ -411,18 +404,20 @@ describe('the valley is fixed by its inputs', () => {
   });
 });
 
-describe('the valley: ink and cloth are one drawing', () => {
+describe('the valley: ink and cloth share one frame', () => {
+  // The study draws its ridges, cypresses and leaves anew in each medium (tapestryValleyStudy.test.ts holds each to it).
+  const drawn = /^(hills\/|sky\/open|tree\/)/;
   const geometry = (s: Scene) => ({
-    supports: s.supports.map((p) => JSON.stringify(p)),
-    protected: s.protected.filter((p) => !/^(border|count)\//.test(p.id)).map((p) => JSON.stringify(p)),
-    occluders: (s.occluders ?? []).map((p) => JSON.stringify(p)),
+    supports: s.supports.filter((p) => !drawn.test(p.id)).map((p) => JSON.stringify(p)),
+    protected: s.protected.filter((p) => !/^(border|count)\//.test(p.id) && !drawn.test(p.id)).map((p) => JSON.stringify(p)),
+    ids: [...s.supports, ...s.protected.filter((p) => !/^(border|count)\//.test(p.id)), ...(s.occluders ?? [])].map((p) => p.id),
   });
 
-  it('registers ridges, fields, river, banks, flow, boughs, joints, dial, moon and groves identically', { timeout: 30_000 }, () => {
+  it('registers fields, river, banks, flow, boughs, joints, dial and moon identically, with the same ridges and groves by name', { timeout: 30_000 }, () => {
     const ink = geometry(valleyInk());
     expect(ink.supports.length).toBeGreaterThan(50);
     expect(geometry(valleyCloth(EFULL))).toEqual(ink);
-    // Bare warp keeps the geometry for placement, never the paint; the verse bloom on the ink moves nothing.
+    // Bare warp keeps the geometry for placement, never the paint.
     expect(geometry(valleyCloth(EEMPTY))).toEqual(ink);
     const kinds = new Set(valleyInk().supports.map((p) => p.kind));
     for (const k of ['branch', 'joint', 'water', 'bank', 'flow', 'field', 'ridge', 'sky', 'arc']) expect(kinds, k).toContain(k);

@@ -287,7 +287,11 @@ describe('the cloth: one plate, its geometry fixed, dyed per contribution', () =
     expect(colours(plateOf(scene, 'night'))).toContain(VALLEY_DYES.night[0]);
     expect(colours(plateOf(scene, 'dawn'))).toContain(VALLEY_DYES.dawn[0]);
     expect(colours(plateOf(scene, 'dawn'))).not.toContain(VALLEY_DYES.night[0]);
-    expect(drawsOf(plateOf(scene, 'dawn')).map(geometry)).toEqual(drawsOf(plateOf(scene, 'night')).map(geometry));
+    // One land across the cloth, whatever the lights; only the sky differs (tapestryValleyStudy.test.ts).
+    for (const id of ['dial', 'hills', 'fields', 'river', 'grove/west', 'bough/west', 'grove/east', 'bough/east', 'flowers']) {
+      const land = (dye: 'dawn' | 'night') => drawsOf(groupsOf(plateOf(scene, dye)).find((g) => g.id === `${dye}:${id}`)!).map(geometry);
+      expect(land('dawn'), id).toEqual(land('night'));
+    }
   });
 
   it('a family landscape keeps its geometry across lights too (Amos, a river panel)', { timeout: 60_000 }, () => {
