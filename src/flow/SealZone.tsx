@@ -215,6 +215,31 @@ export function SealZone({
     }
   }, [sealed, reducedMotion, ringProgress, sealFade]);
 
+  // The pill leaves the tree once its fade has had its time (at once under
+  // reduced motion). A JS timer, not the fade's own callback, so a stalled UI
+  // thread or a dropped animated frame can never leave "Hold to seal" showing.
+  const [pillGone, setPillGone] = useState(sealed);
+  const scrollLockRef = useRef(onScrollLock);
+  scrollLockRef.current = onScrollLock;
+  useEffect(() => {
+    if (!sealed) {
+      setPillGone(false);
+      return;
+    }
+    const leave = () => {
+      setPillGone(true);
+      // An unmounted gesture may never report its release: free the scroll.
+      setHolding(false);
+      scrollLockRef.current(false);
+    };
+    if (reducedMotion) {
+      leave();
+      return;
+    }
+    const id = setTimeout(leave, FADE_MS);
+    return () => clearTimeout(id);
+  }, [sealed, reducedMotion]);
+
   const pillStyle = useAnimatedStyle(() => {
     const holding = ringProgress.value > 0 && sealFade.value === 0;
     return {
@@ -268,7 +293,7 @@ export function SealZone({
           />
         </Svg>
 
-        {interactive ? (
+        {pillGone ? null : interactive ? (
           <Pressable
             onPress={triggerSuccess}
             disabled={sealed || !canSeal || busy}

@@ -627,16 +627,17 @@ export function Tapestry({
       <View style={{ width: '100%', height: '100%' }} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
         {finalDrawn ? (
           <Guard fallback={fallback}>
-            {animating ? (
-              <View style={{ width: w, height: h }}>
-                {active.prevDrawn ? <ClothCanvas picture={active.prevDrawn.picture} width={w} height={h} /> : null}
-                <Animated.View style={[styles.maskOverlay, { height: h }, maskStyle]} pointerEvents="none">
-                  <ClothCanvas picture={active.nextDrawn.picture} width={w} height={h} />
-                </Animated.View>
-              </View>
-            ) : (
-              <ClothCanvas picture={finalDrawn.picture} width={w} height={h} />
-            )}
+            {/* One tree shape at rest and in motion: the top Canvas keeps its
+                place, so the end of a reveal never remounts a GL surface (a new
+                SurfaceTexture just as the offer sheet's window opens). At rest
+                the mask is full width; the seal's last step already shows the
+                final picture, so finishing re-presents nothing. */}
+            <View style={{ width: w, height: h }}>
+              {animating && active.prevDrawn ? <ClothCanvas picture={active.prevDrawn.picture} width={w} height={h} /> : null}
+              <Animated.View style={[styles.maskOverlay, { height: h }, maskStyle]} pointerEvents="none">
+                <ClothCanvas picture={animating ? active.nextDrawn.picture : finalDrawn.picture} width={w} height={h} />
+              </Animated.View>
+            </View>
           </Guard>
         ) : null}
       </View>

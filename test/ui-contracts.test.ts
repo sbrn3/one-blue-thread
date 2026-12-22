@@ -1121,6 +1121,15 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(seal).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,120}\{error\}/);
   });
 
+  it('once sealed, the hold pill leaves the tree on a JS timer, not only by an animated fade', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    expect(seal).toMatch(/const \[pillGone, setPillGone\] = useState\(sealed\)/);
+    expect(seal).toMatch(/if \(reducedMotion\) \{\s*leave\(\);\s*return;\s*\}\s*const id = setTimeout\(leave, FADE_MS\)/);
+    expect(seal).toMatch(/\{pillGone \? null : interactive \? \(/);
+    // An unsealed day brings it back.
+    expect(seal).toMatch(/if \(!sealed\) \{\s*setPillGone\(false\);/);
+  });
+
   it('the end of a reading offers a note, learning, reading again, contents, the next book and Done', () => {
     const zone = read('src/flow/DismissalZone.tsx');
     for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of', 'Done']) {

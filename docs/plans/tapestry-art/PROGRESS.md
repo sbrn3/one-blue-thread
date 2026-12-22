@@ -40,3 +40,5 @@ S09 device | 0dc1cc6 checker (emulator, swiftshader): offer lists 5:2/5:9/5:18 w
 S09 surfaces | files 4 | focused 284/284 | suite 1410 passed, 1 todo (x2) | types clean | offer thumbnails rasterised once on a CPU Skia surface (Surface.Make) to PNG data URIs in RN Image: no GL surface in the sheet; journal Canvas memoised on picture and size | device frame timing not rechecked | turns used: 14 (approx)
 
 S09 device 2 | emulator exhausted: -gpu host froze display before seal (HWComposer BadLayer); ANGLE on 2f8325d: sheet +14 s, blank thumbnails, frames ~15 s apart, then black; ANGLE on a5451c4 (RN Image thumbnails, memoised cloth): sheet +12 s, doorway thumbnail +14 s, rain blank, display froze +16 s, app idle, no ANR, RNSkia 'EGLConsumer is not attached' as the modal opened. Pill lingered. Speed undecided: needs a real device
+
+S09 freeze | files 4 | focused 199/199 | suite 1412 passed, 1 todo (x2) | types clean | reveal end no longer remounts the cloth Canvas (new SurfaceTexture as the sheet's window opened); sealed pill unmounts on a JS timer | sheet still a Modal window; freeze unconfirmed on device | turns used: 18 (approx)

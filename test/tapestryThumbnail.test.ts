@@ -147,6 +147,14 @@ describe('surfaces in the offer sheet and journal (source contract)', () => {
     expect(src).toMatch(/a\.picture === b\.picture && a\.width === b\.width && a\.height === b\.height/);
   });
 
+  it('the end of a reveal keeps the top cloth Canvas in place (no new GL surface as the offer opens)', () => {
+    const body = src.slice(src.indexOf('<Guard fallback={fallback}>'), src.indexOf('</Guard>'));
+    // One shape at rest and in motion: the mask view and its Canvas are always there.
+    expect(body).not.toMatch(/\{animating \? \(/);
+    expect(body).toMatch(/<Animated\.View style=\{\[styles\.maskOverlay[\s\S]*picture=\{animating \? active\.nextDrawn\.picture : finalDrawn\.picture\}/);
+    expect(body.match(/<ClothCanvas\b/g)).toHaveLength(2);
+  });
+
   it('the offer sheet renders thumbnails only through TapestryThumbnail', () => {
     const dz = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
     expect(dz).not.toMatch(/react-native-skia|<Canvas\b/);
