@@ -271,7 +271,10 @@ symptom, stop guessing causes. Take the problem apart instead:
 - **Bisect.** Remove pieces (for example images, the art behind, an animation) until the
   fault stops, then add them back one at a time.
 - **Run variants in parallel.** Give each its own worktree, Metro port and emulator
-  instance (`-read-only -port 5556` runs a second copy of the AVD), never sharing one.
+  instance, never sharing one. For a second emulator, copy the AVD (for example
+  `edition_varb`), run the copy with `-port 5556` and delete it afterwards. `-read-only`
+  only works when every instance of the same AVD is read-only. Point the copy at its
+  Metro through `10.0.2.2:<port>`: the release bundle can time out over `adb reverse`.
   Two emulators is the usual ceiling on this machine.
 - **Read alongside.** A read-only code reader ranks likely causes to choose the next
   variants. Only a device run confirms one.
