@@ -266,6 +266,24 @@ only adds more of the same content may share a later checker run; record the def
 `PROGRESS.md`, as `exec.md` allows. When the orchestrator's context runs low, hand over
 through Taking over instead of continuing.
 
+**When a device failure won't yield.** After two fix-and-recheck rounds fail on the same
+symptom, stop guessing causes. Take the problem apart instead:
+- **Bisect.** Remove pieces (for example images, the art behind, an animation) until the
+  fault stops, then add them back one at a time.
+- **Run variants in parallel.** Give each its own worktree, Metro port and emulator
+  instance (`-read-only -port 5556` runs a second copy of the AVD), never sharing one.
+  Two emulators is the usual ceiling on this machine.
+- **Read alongside.** A read-only code reader ranks likely causes to choose the next
+  variants. Only a device run confirms one.
+- **Use a fast trigger.** A temporary dev-only shortcut reaches the failing screen in
+  seconds, not through a full reading or a clock change. Remove it before committing.
+- **Set a deadline.** If the cause isn't found when the variants report, ship the
+  smallest working fallback and add the full fix to the slice's deferred checks in
+  `PROGRESS.md`.
+
+Exhaust the emulator and these steps before asking the owner for the phone. A fault that
+changes when the app's code changes is an app bug, not an emulator quirk.
+
 ## Working rules
 
 - Preserve unrelated pre-existing changes in the working tree.
