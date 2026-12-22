@@ -8,12 +8,11 @@ import {
   GLINT_GLOW_FADE,
   GLINT_GLOW_R,
   GLINT_STAR,
-  fellAt,
-  fellLine,
   glintStarPath,
 } from '../../tapestry/glint';
 import { gapFacts } from '../../tapestry/history';
 import { coverTargets, inspectTargets } from '../../tapestry/linen';
+import { fellRuns, revealOf, revealShape, shuttleAt, type Reveal } from '../../tapestry/reveal';
 import {
   REPLAY_GAP_PAUSE_MS,
   SEAL_GAP_PAUSE_MS,
@@ -24,7 +23,7 @@ import {
   type ReplayHistory,
   type ReplayStatus,
 } from '../../tapestry/replay';
-import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type SceneRepair, type WeaveSnapshot } from '../../tapestry/scene';
+import { H, PAPER, SHADOW, W, Y0, Y1, clothKey, drawsOf, type Gradient, type Node, type Scene, type SceneRepair, type WeaveSnapshot } from '../../tapestry/scene';
 import { IconButton } from '../controls';
 import { afterDrawnFrame } from '../frames';
 import { easing, useMotion } from '../motion';
@@ -38,7 +37,7 @@ import { clearThumbnailImages, pictureToDataUri, queueThumbnail, thumbnailImage 
 // is cached for a bounded number of histories, and its box is reserved at the
 // cloth's aspect ratio before anything is drawn.
 //
-// S08: reveal and replay animate a Reanimated clip mask over cached Skia
+// S08: reveal and replay animate a Reanimated clip (reveal.ts) over cached Skia
 // pictures, honouring both OS and in-app reduced motion via `useMotion`.
 // Pause freezes the shared value and timer, resume continues from where it
 // paused, and leaving resets to complete and releases derived state. No
@@ -432,27 +431,40 @@ const ClothCanvas = memo(
     width,
     height,
     progress,
-    fell,
+    weaving,
   }: {
     picture: SkPicture;
-    /** A reveal or replay step is running: `picture` is clipped from the left over `prev`. */
+    /** A reveal or replay step is running: the woven part of `picture` (reveal.ts) lies over `prev`. */
     revealing: boolean;
     /** The previous picture under the reveal (none from bare warp). */
     prev: SkPicture | null;
     width: number;
     height: number;
-    /** 0..1: how much of `picture` is revealed from the left over `prev`. */
+    /** 0..1: how far this step is woven. */
     progress: SharedValue<number>;
-    /** The fell line of the band being woven (glint.ts), or null for no shuttle glint. */
-    fell: readonly number[] | null;
+    /** How the step's band is woven in (reveal.ts), or null for a plain wipe with no shuttle. */
+    weaving: Reveal | null;
   }) {
-    const { Canvas, Circle, Group, Path, Picture, RadialGradient, rect, vec } = loadSkia()!;
-    const clip = useDerivedValue(() => rect(0, 0, Math.max(0, Math.min(1, progress.value)) * W, H));
-    // fidelity (plate e-return1): the shuttle's glint rides the fell line at the
-    // reveal's edge, hidden before the first pick and once the band is whole.
+    const { Canvas, Circle, Group, Path, Picture, RadialGradient, rect, usePathValue, vec } = loadSkia()!;
+    // fidelity (plates e-return1, j-return1): the fell line rises across the
+    // whole width while the picks lower down change behind the shuttle. Only
+    // these two small paths and the glint move; both pictures stay as recorded.
+    const clip = usePathValue((path) => {
+      'worklet';
+      for (const polygon of revealShape(weaving, progress.value)) path.addPoly(polygon, true);
+    });
+    // Whole until the step is woven, then gone: the last frame is the next cloth
+    // alone, with none of the earlier one through the gaps in its fringe.
+    const under = useDerivedValue(() => (progress.value >= 1 ? rect(0, 0, 0, 0) : rect(0, 0, W, H)));
+    const fell = usePathValue((path) => {
+      'worklet';
+      for (const run of fellRuns(weaving, progress.value)) path.addPoly(run, false);
+    });
+    // The shuttle's glint rides that line, hidden before the first pick and once
+    // the band is whole. Both stay under the border, as loom.js stamps its edge last.
     const shuttle = useDerivedValue(() => {
-      const p = Math.max(0, Math.min(1, progress.value));
-      return [{ translateX: p * W }, { translateY: fell ? fellAt(fell, p) : 0 }];
+      const at = weaving ? shuttleAt(weaving, progress.value) : { x: 0, y: 0 };
+      return [{ translateX: at.x }, { translateY: at.y }];
     });
     const glintOpacity = useDerivedValue(() => (progress.value > 0.004 && progress.value < 0.996 ? 1 : 0));
     return (
@@ -460,21 +472,29 @@ const ClothCanvas = memo(
         <Group transform={[{ scale: width / W }]}>
           {revealing ? (
             <>
-              {prev ? <Picture picture={prev} /> : null}
+              {prev ? (
+                <Group clip={under}>
+                  <Picture picture={prev} />
+                </Group>
+              ) : null}
               <Group clip={clip}>
                 <Picture picture={picture} />
               </Group>
-              {fell ? (
-                <Group transform={shuttle} opacity={glintOpacity}>
-                  <Circle cx={0} cy={0} r={GLINT_GLOW_R}>
-                    <RadialGradient
-                      c={vec(0, 0)}
-                      r={GLINT_GLOW_R}
-                      colors={[GLINT_GLOW, GLINT_GLOW_FADE]}
-                      positions={[0, 1]}
-                    />
-                  </Circle>
-                  <Path path={STAR_PATH} color={GLINT_STAR} />
+              {weaving ? (
+                <Group clip={rect(0, Y0, W, Y1 - Y0)}>
+                  <Path path={fell} style="stroke" strokeWidth={4.5} strokeCap="round" strokeJoin="round" color={SHADOW} />
+                  <Path path={fell} style="stroke" strokeWidth={2} strokeCap="round" strokeJoin="round" color={PAPER} />
+                  <Group transform={shuttle} opacity={glintOpacity}>
+                    <Circle cx={0} cy={0} r={GLINT_GLOW_R}>
+                      <RadialGradient
+                        c={vec(0, 0)}
+                        r={GLINT_GLOW_R}
+                        colors={[GLINT_GLOW, GLINT_GLOW_FADE]}
+                        positions={[0, 1]}
+                      />
+                    </Circle>
+                    <Path path={STAR_PATH} color={GLINT_STAR} />
+                  </Group>
                 </Group>
               ) : null}
             </>
@@ -492,7 +512,7 @@ const ClothCanvas = memo(
     a.width === b.width &&
     a.height === b.height &&
     a.progress === b.progress &&
-    a.fell === b.fell,
+    a.weaving === b.weaving,
 );
 
 /** The glint's star outline, centred on the shuttle (built once). */
@@ -512,8 +532,8 @@ interface ActiveStep {
   stepMs: number;
   remainingMs: number;
   frame: ReplayFrame;
-  /** The fell line of the band this step weaves (null: a pause, or no art): the shuttle's glint. */
-  fell: number[] | null;
+  /** How this step's band is woven in (null: a pause, or no art). */
+  weaving: Reveal | null;
 }
 
 export function Tapestry({
@@ -552,7 +572,7 @@ export function Tapestry({
     [needsTimeline, replayHistory, key, chapter],
   );
 
-  // Reanimated shared value driving the horizontal clip mask over cached Skia pictures.
+  // Reanimated shared value driving the woven clip over cached Skia pictures.
   const maskProgress = useSharedValue(1);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** When the running step's clock started; null while it waits for its first drawn frame, or is paused. */
@@ -658,7 +678,7 @@ export function Tapestry({
     const handoff = handoffRef.current ? beforeRef.current : null;
     handoffRef.current = false;
     const prevDrawn = keepPrev !== undefined ? keepPrev : (handoff ?? safePictureFor(prevSnap, chapter));
-    const fell = step.kind === 'contribution' ? fellLine(snapshot.book, chapter, step.chapter) : null;
+    const weaving = step.kind === 'contribution' ? revealOf(prevSnap, nextSnap, chapter, step.chapter) : null;
 
     const baseStepMs =
       modeRef.current === 'seal'
@@ -679,7 +699,7 @@ export function Tapestry({
       stepMs: baseStepMs,
       remainingMs,
       frame,
-      fell,
+      weaving,
     };
     setActive(nextActive);
     callbacksRef.current.onReplayProgress?.(frame);
@@ -833,7 +853,7 @@ export function Tapestry({
               width={w}
               height={h}
               progress={maskProgress}
-              fell={animating ? active.fell : null}
+              weaving={animating ? active.weaving : null}
             />
           </Guard>
         ) : null}

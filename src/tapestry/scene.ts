@@ -1058,8 +1058,8 @@ function subtract(a: [number, number][], b: [number, number][]): [number, number
 }
 
 // The border, warp and grain of every hanging (loom.js border, warp, grain).
-const PAPER = '#ffdfa1';
-const SHADOW = '#0b1c44';
+export const PAPER = '#ffdfa1';
+export const SHADOW = '#0b1c44';
 const IVORY = '#fff1bd';
 
 /** Specks of loose fibre over the cloth; the study's 49,000 thinned for phone scale. */

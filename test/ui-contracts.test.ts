@@ -1986,17 +1986,27 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(tapestry).toMatch(/const elapsed = clockRef\.current === null \? 0 : Math\.max\(0, Date\.now\(\) - clockRef\.current\);\s*clearTimer\(\);/);
   });
 
-  // Plate e-return1: the shuttle's glint at the top of the band being woven.
-  it('a reveal draws the shuttle glint on the fell line at the reveal edge, on the same Canvas', () => {
+  // Plates e-return1 and j-return1: the fell line rises across the whole width
+  // with the glint on it (geometry: test/tapestryReveal.test.ts).
+  it('a reveal clips the next picture to the rising band and draws the fell line and glint, on the same Canvas', () => {
     const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
     const canvas = tapestry.slice(tapestry.indexOf('const ClothCanvas = memo('), tapestry.indexOf('const STAR_PATH'));
-    expect(canvas).toMatch(/\{ translateX: p \* W \}, \{ translateY: fell \? fellAt\(fell, p\) : 0 \}/);
-    expect(canvas).toMatch(/\{fell \? \(\s*<Group transform=\{shuttle\} opacity=\{glintOpacity\}>/);
+    // Per frame: two small paths and the glint's place, as worklets. Never a picture.
+    expect(canvas).toMatch(/const clip = usePathValue\(\(path\) => \{\s*'worklet';\s*for \(const polygon of revealShape\(weaving, progress\.value\)\) path\.addPoly\(polygon, true\);/);
+    expect(canvas).toMatch(/const fell = usePathValue\(\(path\) => \{\s*'worklet';\s*for \(const run of fellRuns\(weaving, progress\.value\)\) path\.addPoly\(run, false\);/);
+    expect(canvas).toMatch(/shuttleAt\(weaving, progress\.value\)/);
+    expect(canvas).toMatch(/const under = useDerivedValue\(\(\) => \(progress\.value >= 1 \? rect\(0, 0, 0, 0\) : rect\(0, 0, W, H\)\)\);/);
+    expect(canvas).not.toMatch(/record\(|pictureFor|createPicture/);
+    // The earlier picture whole, then the woven part of the next, then line and glint inside the border.
+    expect(canvas).toMatch(/\{prev \? \(\s*<Group clip=\{under\}>\s*<Picture picture=\{prev\} \/>\s*<\/Group>\s*\) : null\}\s*<Group clip=\{clip\}>\s*<Picture picture=\{picture\} \/>\s*<\/Group>\s*\{weaving \? \(\s*<Group clip=\{rect\(0, Y0, W, Y1 - Y0\)\}>/);
+    expect(canvas).toMatch(/<Path path=\{fell\}[^>]*strokeWidth=\{4\.5\}[^>]*color=\{SHADOW\} \/>\s*<Path path=\{fell\}[^>]*strokeWidth=\{2\}[^>]*color=\{PAPER\} \/>/);
+    expect(canvas).toMatch(/<Group transform=\{shuttle\} opacity=\{glintOpacity\}>/);
     expect(canvas).toMatch(/<Circle cx=\{0\} cy=\{0\} r=\{GLINT_GLOW_R\}>/);
     expect(canvas).toMatch(/<Path path=\{STAR_PATH\} color=\{GLINT_STAR\} \/>/);
     expect(canvas.match(/<Canvas\b/g)).toHaveLength(1);
-    expect(canvas).toMatch(/a\.fell === b\.fell/);
-    expect(tapestry).toMatch(/const fell = step\.kind === 'contribution' \? fellLine\(snapshot\.book, chapter, step\.chapter\) : null;/);
-    expect(tapestry).toMatch(/fell=\{animating \? active\.fell : null\}/);
+    expect(canvas).toMatch(/a\.weaving === b\.weaving/);
+    expect(tapestry).toMatch(/const weaving = step\.kind === 'contribution' \? revealOf\(prevSnap, nextSnap, chapter, step\.chapter\) : null;/);
+    expect(tapestry).toMatch(/weaving=\{animating \? active\.weaving : null\}/);
   });
+
 });
