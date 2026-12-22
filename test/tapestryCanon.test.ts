@@ -2,9 +2,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { CANON } from '../src/text/canon';
 import { bundledChapterCount, bundledVerseIds } from '../src/text';
-import { PLATES, baseFamilyOf, bindingFor, familyOf, sceneFor } from '../src/ui/art/registry';
-import { MAX_ART_PATHS } from '../src/ui/art/geometry';
-import { TEXTILE_FAMILIES, bandOf, familyArt, landmarkOf, textileFamily, thin, worldPath } from '../src/tapestry/families';
+import { PLATES, SCENES, baseFamilyOf, bindingFor, engravingTreatment, familyOf, sceneFor, type SceneId } from '../src/ui/art/registry';
+import { LANDSCAPE_ASPECT, MAX_ART_PATHS } from '../src/ui/art/geometry';
+import {
+  HEADER_GLOW,
+  HEADER_H,
+  HEADER_VIEW,
+  TEXTILE_FAMILIES,
+  bandOf,
+  familyArt,
+  headerInk,
+  headerSceneOf,
+  landmarkOf,
+  textileFamily,
+  thin,
+  worldPath,
+} from '../src/tapestry/families';
 import {
   hasCloth,
   hasTapestry,
@@ -573,5 +586,136 @@ describe('cost', () => {
       expect(Math.abs(drawsOf(part.root).length - n), family).toBeLessThanOrEqual(8);
       expect(JSON.stringify(group(part, 'grain'))).toBe(JSON.stringify(group(full, 'grain')));
     }
+  });
+});
+
+// Fidelity (exec.md "Mockup fidelity"): Read's header for a family book is
+// held to plates/family-*.png, each the chapter's engraving whole at
+// 780 × 268 under Night light. Plate positions below were measured on the
+// plates and converted to the header's 760-unit width; each must register
+// within 2% of that width.
+describe('Read headers against the family plates', () => {
+  const TOL = 0.02 * W;
+  const HEADERS = SCENES;
+  /** Centre of the circle a moon's first arc lies on (SVG endpoint parameterisation). */
+  function arcCentre(d: string): [number, number, number] {
+    const m = /M(-?[\d.]+) (-?[\d.]+)A([\d.]+) ([\d.]+) [\d.]+ (\d) (\d) (-?[\d.]+) (-?[\d.]+)/.exec(d)!;
+    const [x1, y1, r, , fa, fs, x2, y2] = m.slice(1).map(Number);
+    const mx = (x1 - x2) / 2;
+    const my = (y1 - y2) / 2;
+    const k = Math.sqrt(Math.max(0, (r * r - mx * mx - my * my) / (mx * mx + my * my))) * (fa === fs ? -1 : 1);
+    return [k * my + (x1 + x2) / 2, -k * mx + (y1 + y2) / 2, r];
+  }
+  const drawsIn = (s: Scene, id: string) => drawsOf(group(s, id) ?? { kind: 'group', id, items: [] });
+  const centreX = (b: { x0: number; x1: number }) => (b.x0 + b.x1) / 2;
+
+  it('draws every chapter of a family book from its own scene, whole and full-bleed', { timeout: 60_000 }, () => {
+    // The header's window is the whole engraving at the header box's own aspect: nothing is cropped.
+    expect(HEADER_VIEW).toEqual([0, 0, W, HEADER_H]);
+    expect(W / HEADER_H).toBeCloseTo(LANDSCAPE_ASPECT, 3);
+    for (const b of CANON) {
+      const family = textileFamily(b.id);
+      for (const c of [1, 2, 20, 21, bundledChapterCount(b.id)]) {
+        if (c > bundledChapterCount(b.id)) continue;
+        expect(headerSceneOf(b.id, c), `${b.id} ${c}`).toBe(family ? sceneFor({ book: b.id, chapter: c }) : null);
+      }
+    }
+    expect(headerSceneOf('psalms', 119)).toBe('lamp');
+    expect(headerSceneOf('genesis', 1)).toBe('first-waters');
+    expect(headerSceneOf('psalms', 23)).toBe('relief');
+    expect(headerSceneOf('revelation', 22)).toBe('river-of-life');
+    expect(headerSceneOf('james', 1)).toBeNull();
+    expect(headerSceneOf('nowhere', 1)).toBeNull();
+    for (const s of HEADERS) {
+      const ink = headerInk(s);
+      expect([ink.width, ink.height], s).toEqual([W, HEADER_H]);
+      // No cartouche, no inner frame: the landmark is the header.
+      expect(groupsOf(ink.root).some((g) => g.id.includes('landmark') || g.clip), s).toBe(false);
+      // The far ridge runs edge to edge, and the land reaches the foot of the header.
+      const hills = boundsOf(drawsIn(ink, 'hills').map((d) => d.d).join(''));
+      expect(hills.x0, s).toBeLessThanOrEqual(0);
+      expect(hills.x1, s).toBeGreaterThanOrEqual(W);
+      const all = boundsOf(drawsOf(ink.root).map((d) => d.d).join(''));
+      expect(all.y1, s).toBeGreaterThanOrEqual(HEADER_H);
+      expect(drawsOf(ink.root).length, s).toBeLessThanOrEqual(MAX_ART_PATHS);
+      // Same scene, same commands.
+      expect(digest(headerInk(s))).toBe(digest(ink));
+    }
+  });
+
+  it('shows a crescent moon and a field of stars under Night, the sun by day, never clipped', () => {
+    // [moon centre x on the plate, in header units]
+    const PLATE_MOON: Partial<Record<SceneId, number>> = { river: 472, desert: 481, 'first-waters': 481, lamp: 231, sea: 234, stars: 481, relief: 515 };
+    for (const s of HEADERS) {
+      const night = engravingTreatment(s, 'night');
+      expect(night.hidden, s).toContain('sun');
+      expect(night.hidden, s).not.toContain('moon');
+      expect(night.hidden, s).not.toContain('constellation');
+      expect(engravingTreatment(s, 'day').hidden, s).toContain('moon');
+      const ink = headerInk(s);
+      const moon = drawsIn(ink, 'sky/moon');
+      expect(moon.length, s).toBeGreaterThan(0);
+      expect(moon.every((d) => d.paint === 'accent'), s).toBe(true);
+      const [cx, cy, r] = arcCentre(moon[0].d);
+      // Whole inside the header: never cut by its top or sides.
+      expect(cx - r, s).toBeGreaterThanOrEqual(0);
+      expect(cx + r, s).toBeLessThanOrEqual(W);
+      expect(cy - r, s).toBeGreaterThanOrEqual(0);
+      if (PLATE_MOON[s] !== undefined) expect(Math.abs(cx - PLATE_MOON[s]!), s).toBeLessThanOrEqual(TOL);
+      // The stars: dozens of points scattered across the sky.
+      const stars = drawsIn(ink, 'sky/constellation');
+      expect(stars.reduce((n, d) => n + (d.d.match(/M/g) ?? []).length, 0), s).toBeGreaterThanOrEqual(40);
+      // The day's sun sits in the same column, whole too.
+      const sun = boundsOf(drawsIn(ink, 'sky/sun').filter((d) => d.style === 'fill').map((d) => d.d).join(''));
+      expect(Math.abs(centreX(sun) - cx), s).toBeLessThanOrEqual(TOL);
+    }
+  });
+
+  it('keeps each plate’s named elements, registered within 2%', () => {
+    // family-river: the bend of water and the right-hand group of cypresses.
+    const river = headerInk('river');
+    expect(drawsIn(river, 'valley/water').length).toBeGreaterThan(0);
+    const cypresses = drawsIn(river, 'valley').filter((d) => d.style === 'fill' && d.paint === 'ink').map((d) => boundsOf(d.d));
+    expect(cypresses.filter((b) => centreX(b) > 0.66 * W && b.x1 < W).length).toBeGreaterThanOrEqual(3);
+    expect(cypresses.filter((b) => centreX(b) < 0.25 * W).length).toBeGreaterThanOrEqual(3);
+    // family-desert: the small right-hand palm, its crown about x 602 on the plate.
+    const fronds = drawsIn(headerInk('desert'), 'valley').filter((d) => d.style === 'fill' && d.paint === 'ground' && boundsOf(d.d).x0 > 0.7 * W);
+    expect(fronds.length).toBeGreaterThan(0);
+    expect(Math.abs(centreX(boundsOf(fronds.map((d) => d.d).join(''))) - 602)).toBeLessThanOrEqual(TOL);
+    // family-lamp: the lamp on the right-hand hill, about x 468–648 on the plate, its flame lit.
+    const lamp = drawsIn(headerInk('lamp'), 'foreground');
+    const vessel = boundsOf(lamp.filter((d) => d.paint === 'ground').map((d) => d.d).join(''));
+    expect(Math.abs(centreX(vessel) - 557)).toBeLessThanOrEqual(TOL);
+    expect(lamp.some((d) => d.style === 'fill' && d.paint === 'accent')).toBe(true);
+    // family-first-waters: the streaming firmament and the moon's path on the water.
+    const waters = headerInk('first-waters');
+    expect(drawsIn(waters, 'sky/firmament').length).toBeGreaterThan(0);
+    expect(drawsIn(waters, 'waters/water').length).toBeGreaterThan(0);
+  });
+
+  it('lays the light’s glow in the sky as the plates do: none by day, the night’s at mid-height', () => {
+    expect(HEADER_GLOW.day).toBeNull();
+    const night = HEADER_GLOW.night!;
+    const peak = night.reduce((a, b) => (b.alpha > a.alpha ? b : a));
+    expect([peak.color, peak.at, peak.alpha]).toEqual(['#303971', 0.48, 1]);
+    for (const l of ['dawn', 'dusk', 'night'] as const) {
+      const g = HEADER_GLOW[l]!;
+      expect(g[0].alpha, l).toBe(0);
+      expect(g[g.length - 1].alpha, l).toBe(0);
+    }
+  });
+
+  it('weaves fibre into even one thin band of water (plate panel-next)', { timeout: 60_000 }, () => {
+    const ids = bundledVerseIds('psalms', 21);
+    const cloth = tapestryCloth({ book: 'psalms', chapterTotal: 150, chapters: [{ chapter: 21, verseIds: ids, covered: ids, light: ids.map(() => 'night' as const) }] }, 21)!;
+    const art = familyArt('psalms', 21)!;
+    // Below the first band's upper edge, with room for its ripple.
+    const top = Y1 - (Y1 - Y0) / art.chapters - 20;
+    // Picks in the water's pale and deep threads, inside the first band.
+    const picks = drawsOf(cloth.root)
+      .filter((d) => d.style === 'stroke' && (d.paint === '#afe1c8' || d.paint === '#111e55'))
+      .flatMap((d) => d.d.split('M').slice(1))
+      .filter((m) => Number(m.split(/[ L]/)[1]) > top);
+    expect(picks.length).toBeGreaterThanOrEqual(30);
   });
 });

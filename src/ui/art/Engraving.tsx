@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedProps, useSharedValue } from 'react-native-reanimated';
-import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { tapestryCovers, tapestryFocal, tapestryInk, tapestryPanel, tapestryView } from '../../tapestry/valley';
+import { HEADER_GLOW, HEADER_SCALE, HEADER_VIEW, headerInk, headerSceneOf } from '../../tapestry/families';
 import { printPalette, type Node as SceneNode, type PrintPalette, type Scene } from '../../tapestry/scene';
 import { useMotion } from '../motion';
 import { tokens, type Light } from '../tokens';
@@ -98,11 +99,11 @@ export interface EngravingProps {
 
 export function Engraving(props: EngravingProps) {
   // tapestry-art S02/S04/S05: a book with a tapestry opens on the same drawing
-  // in ink, cropped to the chapter (a family book: its panel's landscape). A
+  // in ink. James and Ecclesiastes crop theirs to the chapter; a family book
+  // shows its chapter's engraving whole and full-bleed (plates family-*), a
   // chapter with a picture of its own (Psalm 23's relief, Psalm 119's lamp…)
-  // opens on that picture, set as a landmark into the panel, framed by its own
-  // window. The cloth, cover and plain (compact) paths stay as they were,
-  // drawn from the reference alone.
+  // that picture. The cloth, cover and plain (compact) paths stay as they
+  // were, drawn from the reference alone.
   const { reference, cloth, detail = 'full' } = props;
   if (!cloth && detail === 'full' && tapestryCovers(reference)) return <InkEngraving {...props} />;
   return <SceneEngraving {...props} />;
@@ -182,6 +183,7 @@ function sceneElements(
   ids: string,
   defs: ReactNode[],
   live?: { name: string; wrap: (children: ReactNode) => ReactNode },
+  treat?: { treatment: Treatment; scale: number },
 ): ReactNode {
   if (node.kind === 'draw') {
     if (typeof node.paint !== 'string') return null; // the ink pass has no gradients
@@ -204,7 +206,12 @@ function sceneElements(
       />
     );
   }
-  const kids = node.items.map((it) => sceneElements(it, palette, ids, defs, live));
+  // A header's sky by the reading light: the sun or the moon, the stars or none (layer names, as in the edition).
+  const name = node.id.slice(node.id.lastIndexOf('/') + 1);
+  if (treat?.treatment.hidden.includes(name)) return null;
+  const kids = node.items.map((it) => sceneElements(it, palette, ids, defs, live, treat));
+  const offset = treat?.treatment.offset[name];
+  const opacity = treat?.treatment.opacity[name];
   let clip: string | undefined;
   if (node.clip) {
     const id = `${ids}c${defs.length}`;
@@ -216,31 +223,44 @@ function sceneElements(
     clip = `url(#${id})`;
   }
   return (
-    <G key={node.id} clipPath={clip}>
+    <G
+      key={node.id}
+      clipPath={clip}
+      opacity={opacity}
+      transform={offset ? `translate(${offset[0] * treat!.scale} ${offset[1] * treat!.scale})` : undefined}
+    >
       {live?.name === node.id ? live.wrap(kids) : kids}
     </G>
   );
 }
 
-/** The tapestry's own drawing as Read's ink impression: fixed by book and chapter, recoloured by light. */
+/**
+ * The tapestry's own drawing as Read's ink impression: fixed by book and
+ * chapter, recoloured by light. A family book shows its chapter's engraving
+ * whole, full-bleed (plates family-*), with the sun, moon and stars the light
+ * calls for; James and Ecclesiastes show their own drawing cropped to the chapter.
+ */
 function InkEngraving({ reference, light = 'day', animate = false, style }: EngravingProps) {
   const { book, chapter } = reference;
-  // A family book hangs in panels of twenty chapters, each its own drawing.
-  const panel = tapestryPanel(book, chapter);
-  const key = `${book}|${panel}`;
+  const header = headerSceneOf(book, chapter);
+  // A family book's header depends on the chapter's scene alone; James's and
+  // the valley's ink on the book (and panel) only, never the chapter within it.
+  const key = header ? `header|${header}` : `${book}|${tapestryPanel(book, chapter)}`;
   const [built, setInk] = useState<{ key: string; scene: Scene | null } | null>(null);
   // A drawing built for another book or panel (the reader moved on) is never shown.
   const ink = built?.key === key ? built.scene : null;
   useEffect(() => {
     // Build after the first frame, so the reserved box paints first.
-    const id = setTimeout(() => setInk({ key, scene: tapestryInk(book, chapter) }), 0);
+    const id = setTimeout(() => setInk({ key, scene: header ? headerInk(header) : tapestryInk(book, chapter) }), 0);
     return () => clearTimeout(id);
-    // The drawing depends on the book and panel only, never the chapter within it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  // The layer warmed in as Read opens: James's sun, the valley's moon, or a chapter's own landmark.
-  const focal = tapestryFocal(book, chapter);
-  const view = tapestryView(book, reference.chapter);
+  const treatment = header ? engravingTreatment(header, light) : null;
+  // The layer warmed in as Read opens: the header's sun or moon, James's sun, the valley's moon.
+  const focal = treatment ? (treatment.hidden.includes('sun') ? 'sky/moon' : 'sky/sun') : tapestryFocal(book, chapter);
+  const view = header ? HEADER_VIEW : tapestryView(book, reference.chapter);
+  // The light's glow in the header's sky, under the engraving (plates family-*).
+  const glow = header ? HEADER_GLOW[light] : null;
 
   const { reduced, to } = useMotion();
   const warm = useSharedValue(1);
@@ -267,18 +287,34 @@ function InkEngraving({ reference, light = 'day', animate = false, style }: Engr
   const drawing = useMemo(() => {
     if (!ink) return null;
     const defs: ReactNode[] = [];
-    const body = sceneElements(ink.root, palette, ids, defs, {
-      name: focal,
-      wrap: (children) => <AnimatedG animatedProps={warmProps}>{children}</AnimatedG>,
-    });
+    const body = sceneElements(
+      ink.root,
+      palette,
+      ids,
+      defs,
+      { name: focal, wrap: (children) => <AnimatedG animatedProps={warmProps}>{children}</AnimatedG> },
+      treatment ? { treatment, scale: HEADER_SCALE } : undefined,
+    );
     return { defs, body };
-  }, [ink, palette, ids, warmProps, focal]);
+    // The treatment follows the header's scene and the light.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ink, palette, ids, warmProps, focal, header, light]);
 
   return (
     <View style={[styles.box, { backgroundColor: ground }, style]} {...DECORATIVE}>
       {drawing && view && (
         <Svg width="100%" height="100%" viewBox={view.join(' ')} preserveAspectRatio="xMidYMid slice">
-          <Defs>{drawing.defs}</Defs>
+          <Defs>
+            {drawing.defs}
+            {glow && (
+              <LinearGradient id={`${ids}glow`} x1="0" y1="0" x2="0" y2="1">
+                {glow.map((s, i) => (
+                  <Stop key={i} offset={s.at} stopColor={s.color} stopOpacity={s.alpha} />
+                ))}
+              </LinearGradient>
+            )}
+          </Defs>
+          {glow && <Rect x={view[0]} y={view[1]} width={view[2]} height={view[3]} fill={`url(#${ids}glow)`} />}
           {drawing.body}
         </Svg>
       )}

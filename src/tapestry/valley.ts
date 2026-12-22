@@ -663,9 +663,10 @@ export function hasTapestry(book: string): boolean {
 
 /**
  * Whether Read draws this chapter from its book's tapestry: every chapter of
- * a book with one (S05). A chapter with a picture of its own (Psalm 23's
- * relief, Exodus 14's sea, Mark 11's city…) shows it as a landmark set into
- * the landscape, framed by its own window.
+ * a book with one (S05). A family book's header is its chapter's engraving
+ * whole (families headerInk); a chapter with a picture of its own (Psalm 23's
+ * relief, Exodus 14's sea, Mark 11's city…) shows that picture, while its
+ * cloth keeps it as a landmark set into the landscape.
  */
 export function tapestryCovers(ref: { book: string; chapter: number }): boolean {
   return hasTapestry(ref.book);
@@ -708,7 +709,7 @@ export function tapestryPanel(book: string, chapter: number): number {
   return panelOf(Math.min(Math.max(1, Math.floor(chapter) || 1), Math.max(1, total)));
 }
 
-/** A book's Read window for a chapter, or null when it has no tapestry. */
+/** A chapter's window on its panel's ink (Read's crop for James and Ecclesiastes), or null when it has no tapestry. */
 export function tapestryView(book: string, chapter: number): [number, number, number, number] | null {
   const art = tapestryArt(book, chapter);
   if (!art) return null;

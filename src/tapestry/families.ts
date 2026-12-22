@@ -19,6 +19,7 @@
 // log or Math.random().
 
 import { bundledChapterCount } from '../text';
+import type { Light } from '../ui/tokens';
 import { MARK_GOLD, landscapePaths, type ArtLayer, type ArtPath, type Paint } from '../ui/art/geometry';
 import { baseFamilyOf, bindingFor, engravingTreatment, sceneFor, type Family, type SceneId } from '../ui/art/registry';
 import {
@@ -39,6 +40,7 @@ import {
   q16,
   seed,
   type BookArt,
+  type Scene,
   Pen,
   type SupportKind,
 } from './scene';
@@ -437,16 +439,26 @@ function openSky(ridge: string): string {
   return `${d}L${W + 2} ${f(crest[crest.length - 1][1] * SY + TOP)}L${W + 2} ${Y0}L-2 ${Y0}Z`;
 }
 
-/** Light caught on open water, clipped to its banks. */
+/**
+ * The water's weft, clipped to its banks (loom.js valley river): dense
+ * horizontal picks of pale teal and deep blue with a gold glint in every
+ * fourth, so even one thin band of water shows its fibre (plate panel-next).
+ */
 function glints(pen: Pen, water: string, r: () => number, family: TextileFamily) {
+  const b = boundsOf(water);
+  const x0 = Math.max(-40, b.x0 - 40);
+  const x1 = Math.min(W, b.x1);
+  const y0 = Math.max(Y0, b.y0);
+  const y1 = Math.min(Y1 + 2, b.y1);
+  if (!(x1 > x0 && y1 > y0)) return;
+  // The study's density: 1,780 picks over its 415 × 210 river.
+  const n = Math.round((x1 - x0) * (y1 - y0) * (1780 / (415 * 210)) * (family === 'sea' ? 1.2 : 1));
   pen.clip(water, () =>
     pen.loose(() => {
-      const n = family === 'sea' ? 320 : 140;
       for (let i = 0; i < n; i++) {
-        const x = r() * W;
-        const y = TOP + 76 * SY + r() * (Y1 - TOP - 76 * SY);
-        const lit = r() > 0.55;
-        pen.line(x, y, x + 4 + r() * 16, y - 0.4, lit ? IVORY + 'c8' : '#00173766', 0.5 + r() * 1.3);
+        const x = x0 + r() * (x1 - x0);
+        const y = y0 + r() * (y1 - y0);
+        pen.line(x, y, x + 7 + 52 * r(), y - 0.6, i % 4 === 0 ? '#ffe09c' : i % 2 ? '#afe1c8af' : '#111e5591', 0.58 + 1.53 * r());
       }
     }),
   );
@@ -793,6 +805,102 @@ function makeArt(book: string, family: TextileFamily, panel: number, chapters: n
   const views = panelViews(shape, rng('views'), HORIZON, skyline(engraving.root));
   for (const lm of landmarks) views[lm.band - 1] = landmarkView(lm);
   return { book, chapters, first, ripple, plate, ink, views, focal: 'sky/sun', landmarks };
+}
+
+// ---------------------------------------------------------------------------
+// Read's header (plates family-*): the chapter's own engraving, whole
+
+/**
+ * The header shows the chapter's engraving whole and full-bleed, at its own
+ * 390 × 134 proportions, as the plates draw it: the same paths the panel
+ * weaves, widened to the loom's 760 (so every landmark keeps the x it has on
+ * the cloth) but never stretched taller. Every sky layer is drawn, sun and
+ * moon and stars alike; the reading light chooses between them as Read
+ * renders (registry engravingTreatment, by layer name), so the commands
+ * depend on the scene alone. A chapter with a picture of its own (Psalm 119's
+ * lamp, Genesis 1's first waters…) shows that picture, not a cartouche.
+ */
+export const HEADER_H = q16(ART_H * SX);
+/** The header's window [x, y, width, height]: the whole engraving, edge to edge. */
+export const HEADER_VIEW: readonly [number, number, number, number] = [0, 0, W, HEADER_H];
+/** How the header maps engraving units into its own: one scale on both axes. */
+export const HEADER_SCALE = SX;
+const TRUE: Mapping = { kx: SX, ky: SX, dy: 0 };
+
+/** The scene Read's header draws for a chapter of a family book, or null for a dedicated or unknown book. */
+export function headerSceneOf(book: string, chapter: number): SceneId | null {
+  if (!textileFamily(book)) return null;
+  const total = Math.max(1, bundledChapterCount(book));
+  const c = Math.min(Math.max(1, Math.floor(chapter) || 1), total);
+  return sceneFor({ book, chapter: c });
+}
+
+/**
+ * The glow of the light in the header's sky, as the plates lay it under the
+ * engraving (edition mockup .light-N .panorama): a vertical band of colour
+ * over the paper, from the top of the header down. None by day.
+ */
+export const HEADER_GLOW: Readonly<Record<Light, readonly { at: number; color: string; alpha: number }[] | null>> = {
+  dawn: [
+    { at: 0.01, color: '#ebbdac', alpha: 0 },
+    { at: 0.38, color: '#ebbdac', alpha: 0x72 / 255 },
+    { at: 0.72, color: '#ebbdac', alpha: 0 },
+  ],
+  day: null,
+  dusk: [
+    { at: 0, color: '#e29660', alpha: 0 },
+    { at: 0.33, color: '#e29660', alpha: 0x69 / 255 },
+    { at: 0.7, color: '#e29660', alpha: 0 },
+  ],
+  night: [
+    { at: 0, color: '#303971', alpha: 0 },
+    { at: 0.48, color: '#303971', alpha: 1 },
+    { at: 0.68, color: '#303971', alpha: 0 },
+  ],
+};
+
+const MAX_HEADERS = 4;
+const headers = new Map<SceneId, Scene>();
+
+/** The header's ink commands for one scene, cached (a handful kept at once). */
+export function headerInk(scene: SceneId): Scene {
+  let ink = headers.get(scene);
+  if (ink) headers.delete(scene);
+  else ink = drawHeader(scene);
+  headers.set(scene, ink);
+  while (headers.size > MAX_HEADERS) headers.delete(headers.keys().next().value!);
+  return ink;
+}
+
+function drawHeader(scene: SceneId): Scene {
+  // No ground of its own: Read lays the paper and the light's glow beneath (HEADER_GLOW).
+  const pen = new Pen('ink');
+  const visit = (l: ArtLayer) =>
+    pen.layer(l.key, () => {
+      for (const it of l.items) {
+        if ('items' in it) {
+          visit(it);
+          continue;
+        }
+        // Exactly the edition's engraving: each path's opacity on fill and stroke alike.
+        const fill = it.fill === 'none' ? null : withRole(it.fill, it.opacity);
+        const stroke = it.stroke === 'none' ? null : withRole(it.stroke, it.opacity);
+        const dash = it.dash && it.dash.length >= 2 ? ([it.dash[0] * SX, it.dash[1] * SX, 0] as [number, number, number]) : undefined;
+        pen.draw(worldPath(it.d, TRUE), fill, stroke, it.width * SX, dash);
+      }
+    });
+  for (const it of landscapePaths(scene).root.items) if ('items' in it) visit(it);
+  return {
+    version: SCENE_VERSION,
+    book: `header:${scene}`,
+    pass: 'ink',
+    width: W,
+    height: HEADER_H,
+    root: pen.root,
+    supports: [],
+    protected: [],
+    bands: [],
+  };
 }
 
 const arts = new Map<string, FamilyArt>();
