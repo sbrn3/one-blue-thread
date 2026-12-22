@@ -1,5 +1,5 @@
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Image, PixelRatio, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { applyDetailsToScene, cropScene, type ResolvedDetail } from '../../tapestry/details';
 import { gapFacts } from '../../tapestry/history';
@@ -18,6 +18,7 @@ import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type Sce
 import { tapestryCloth } from '../../tapestry/valley';
 import { IconButton } from '../controls';
 import { easing, useMotion } from '../motion';
+import { clearThumbnailImages, pictureToDataUri, thumbnailImage } from './thumbnailImage';
 
 // tapestry-art S02–S09 — the woven hanging, drawn with React Native Skia: the
 // scene's commands (src/tapestry/scene.ts) recorded once into a Skia picture
@@ -34,9 +35,14 @@ import { easing, useMotion } from '../motion';
 //
 // S09: committed verse details render strictly under the final grain pass.
 // A thumbnail records the same committed scene culled to its crop
-// (`cropScene`: the original commands that reach it, nothing redrawn), kept
-// in its own small cache so the offer sheet never evicts the journal's
-// cloth, and built one per frame so five offers never block in one burst.
+// (`cropScene`: the original commands that reach it, nothing redrawn),
+// rasterises it once on a CPU surface into a PNG data URI shown by RN's own
+// <Image> (thumbnailImage.ts), so the offer sheet adds no live GL surface.
+// Thumbnails are kept in their own small cache so the sheet never evicts the
+// journal's cloth, and built one per frame so five offers never block in one
+// burst. The journal's Canvas is memoised on picture and size: a parent
+// re-render (replay progress, the sheet opening, a thumbnail arriving) never
+// re-presents a static cloth.
 //
 // Safety: Skia is loaded lazily. A dev client built before the dependency, a
 // failed build or a failed draw shows `fallback` (the existing BookCloth)
@@ -81,7 +87,7 @@ export function snapshotKey(s: WeaveSnapshot, chapter = 1, details?: readonly Re
 /** Forget every derived picture (a replaced database, history, or saved pick). Nothing was ever written anywhere. */
 export function clearTapestryPictures(): void {
   pictures.clear();
-  thumbnails.clear();
+  clearThumbnailImages();
   lastCloth = null;
 }
 
@@ -165,39 +171,50 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly
   return drawn;
 }
 
-/** The most offer thumbnails kept in memory, apart from the journal's pictures. */
-export const MAX_THUMBNAILS = 8;
-const thumbnails = new Map<string, SkPicture | null>();
+export { MAX_THUMBNAILS } from './thumbnailImage';
 let lastCloth: { key: string; scene: Scene | null } | null = null;
 
-/** The committed scene culled to one crop, recorded; reused for the same history, details and crop. */
+/** Thumbnail cache key: the history, its details, the crop and the drawn box. */
+function thumbnailKey(
+  snapshot: WeaveSnapshot,
+  chapter: number,
+  details: readonly ResolvedDetail[] | undefined,
+  crop: readonly [number, number, number, number],
+  width: number,
+  height: number,
+): string {
+  return JSON.stringify([snapshotKey(snapshot, chapter, details), crop, width, height]);
+}
+
+/**
+ * The committed scene culled to one crop, recorded, then rasterised once off
+ * screen into a PNG data URI; reused for the same history, details, crop and
+ * box. Null (the fallback) when Skia, the cloth or the CPU surface is missing.
+ */
 function thumbnailFor(
   snapshot: WeaveSnapshot,
   chapter: number,
   details: readonly ResolvedDetail[] | undefined,
   crop: readonly [number, number, number, number],
-): SkPicture | null {
+  width: number,
+  height: number,
+): string | null {
   const S = loadSkia();
   if (!S) return null;
-  const key = JSON.stringify([snapshotKey(snapshot, chapter, details), crop]);
-  if (thumbnails.has(key)) {
-    const hit = thumbnails.get(key)!;
-    thumbnails.delete(key);
-    thumbnails.set(key, hit);
-    return hit;
-  }
-  // The offers share one history: weave its cloth once, then add each offer's details.
-  const clothId = clothKey(snapshot, chapter);
-  if (lastCloth?.key !== clothId) lastCloth = { key: clothId, scene: tapestryCloth(snapshot, chapter) };
-  const base = lastCloth.scene;
-  let picture: SkPicture | null = null;
-  if (base && drawsOf(base.root).length > 0) {
+  return thumbnailImage(thumbnailKey(snapshot, chapter, details, crop, width, height), () => {
+    // The offers share one history: weave its cloth once, then add each offer's details.
+    const clothId = clothKey(snapshot, chapter);
+    if (lastCloth?.key !== clothId) lastCloth = { key: clothId, scene: tapestryCloth(snapshot, chapter) };
+    const base = lastCloth.scene;
+    if (!base || drawsOf(base.root).length === 0) return null;
     const scene = details && details.length > 0 ? applyDetailsToScene(base, details) : base;
-    picture = record(S, cropScene(scene, crop));
-  }
-  thumbnails.set(key, picture);
-  while (thumbnails.size > MAX_THUMBNAILS) thumbnails.delete(thumbnails.keys().next().value!);
-  return picture;
+    const picture = record(S, cropScene(scene, crop));
+    try {
+      return pictureToDataUri(S, picture, crop, width, height, PixelRatio.get());
+    } finally {
+      picture.dispose?.();
+    }
+  });
 }
 
 // One thumbnail build per frame: the sheet appears at once and fills in.
@@ -313,8 +330,8 @@ export function TapestryThumbnail({
   fallback = null,
   style,
 }: TapestryThumbnailProps) {
-  const key = JSON.stringify([snapshotKey(snapshot, chapter, details), crop]);
-  const [state, setState] = useState<{ key: string; picture: SkPicture | null } | null>(null);
+  const key = thumbnailKey(snapshot, chapter, details, crop, width, height);
+  const [state, setState] = useState<{ key: string; uri: string | null } | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -326,26 +343,21 @@ export function TapestryThumbnail({
 
   useEffect(() => {
     return queueThumbnail(() => {
-      let picture: SkPicture | null = null;
+      let uri: string | null = null;
       try {
-        picture = thumbnailFor(snapshot, chapter, details, crop);
+        uri = thumbnailFor(snapshot, chapter, details, crop, width, height);
       } catch {
-        picture = null;
+        uri = null;
       }
-      if (mountedRef.current) setState({ key, picture });
+      if (mountedRef.current) setState({ key, uri });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const S = loadSkia();
   const ready = state?.key === key ? state : null;
-  if (!S || (ready && !ready.picture)) return <>{fallback}</>;
+  if (!loadSkia() || (ready && !ready.uri)) return <>{fallback}</>;
 
-  const { Canvas, Group, Picture } = S;
-  const [cx, cy, cw, ch] = crop;
-  const sx = cw > 0 ? width / cw : 1;
-  const sy = ch > 0 ? height / ch : 1;
-
+  // No Skia Canvas here: the offer sheet must add no live GL surface.
   return (
     <View
       style={[{ width, height, overflow: 'hidden', borderRadius: 4 }, style]}
@@ -353,18 +365,31 @@ export function TapestryThumbnail({
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
     >
-      {ready?.picture ? (
-        <Guard fallback={fallback}>
-          <Canvas style={{ width, height }} pointerEvents="none">
-            <Group transform={[{ scaleX: sx }, { scaleY: sy }, { translateX: -cx }, { translateY: -cy }]}>
-              <Picture picture={ready.picture} />
-            </Group>
-          </Canvas>
-        </Guard>
+      {ready?.uri ? (
+        <Image source={{ uri: ready.uri, width, height }} style={{ width, height }} resizeMode="stretch" fadeDuration={0} />
       ) : null}
     </View>
   );
 }
+
+/**
+ * One woven picture on one Skia Canvas (a live GL surface). Memoised on the
+ * picture and box alone, so a re-render of the journal around it (replay
+ * progress, the offer sheet, inspect state) never redraws or re-presents it.
+ */
+const ClothCanvas = memo(
+  function ClothCanvas({ picture, width, height }: { picture: SkPicture; width: number; height: number }) {
+    const { Canvas, Group, Picture } = loadSkia()!;
+    return (
+      <Canvas style={{ width, height }} pointerEvents="none">
+        <Group transform={[{ scale: width / W }]}>
+          <Picture picture={picture} />
+        </Group>
+      </Canvas>
+    );
+  },
+  (a, b) => a.picture === b.picture && a.width === b.width && a.height === b.height,
+);
 
 interface ActiveStep {
   prevDrawn: Drawn | null;
@@ -587,7 +612,6 @@ export function Tapestry({
 
   if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
 
-  const { Canvas, Group, Picture } = S;
   const h = w > 0 ? (w * H) / W : 0;
   const animating = active !== null && (replayStatus === 'resumed' || replayStatus === 'paused') && !reduced;
   // S07: each patch of linen is tappable at its own measured place, grown to
@@ -605,27 +629,13 @@ export function Tapestry({
           <Guard fallback={fallback}>
             {animating ? (
               <View style={{ width: w, height: h }}>
-                {active.prevDrawn ? (
-                  <Canvas style={{ width: w, height: h }} pointerEvents="none">
-                    <Group transform={[{ scale: w / W }]}>
-                      <Picture picture={active.prevDrawn.picture} />
-                    </Group>
-                  </Canvas>
-                ) : null}
+                {active.prevDrawn ? <ClothCanvas picture={active.prevDrawn.picture} width={w} height={h} /> : null}
                 <Animated.View style={[styles.maskOverlay, { height: h }, maskStyle]} pointerEvents="none">
-                  <Canvas style={{ width: w, height: h }} pointerEvents="none">
-                    <Group transform={[{ scale: w / W }]}>
-                      <Picture picture={active.nextDrawn.picture} />
-                    </Group>
-                  </Canvas>
+                  <ClothCanvas picture={active.nextDrawn.picture} width={w} height={h} />
                 </Animated.View>
               </View>
             ) : (
-              <Canvas style={{ width: w, height: h }} pointerEvents="none">
-                <Group transform={[{ scale: w / W }]}>
-                  <Picture picture={finalDrawn.picture} />
-                </Group>
-              </Canvas>
+              <ClothCanvas picture={finalDrawn.picture} width={w} height={h} />
             )}
           </Guard>
         ) : null}

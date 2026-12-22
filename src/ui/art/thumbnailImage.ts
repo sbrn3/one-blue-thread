@@ -1,0 +1,101 @@
+// tapestry-art S09 (surfaces) — offer thumbnails without a live GL surface.
+//
+// Each Skia <Canvas> is its own GL surface. With the journal cloth plus five
+// thumbnail canvases mounted at once, the emulator's frames slowed to ~15 s
+// apart. So a thumbnail is rasterised ONCE on a CPU surface (Skia.Surface.Make:
+// no GL context, no window), encoded to a PNG data URI and shown by React
+// Native's own <Image>. The picture drawn is the committed scene culled to the
+// offer's crop (cropScene), the same commands the cloth draws.
+//
+// The URIs live only in this bounded in-memory map: nothing is ever written
+// anywhere, and clearThumbnailImages() forgets them with the cloth's pictures.
+
+/** The slice of React Native Skia used here (structural, so tests can stand in for it). */
+export interface RasterSkia {
+  Skia: { Surface: { Make(width: number, height: number): RasterSurface | null } };
+  ImageFormat: { PNG: number };
+}
+interface RasterSurface {
+  getCanvas(): {
+    scale(sx: number, sy: number): void;
+    translate(dx: number, dy: number): void;
+    drawPicture(picture: never): void;
+  };
+  flush(): void;
+  makeImageSnapshot(): { encodeToBase64(fmt?: number, quality?: number): string; dispose?(): void };
+  dispose?(): void;
+}
+
+/** Device pixels are capped so five offers never cost more than a small, fixed amount of memory. */
+export const MAX_THUMBNAIL_PIXEL_RATIO = 3;
+
+/**
+ * Rasterise `picture` (recorded in logical 760 × 504 units) through the crop
+ * [left, top, width, height] into a width × height point box at the device's
+ * pixel ratio. Returns a PNG data URI, or null when there is nothing to draw
+ * or the CPU surface can't be made.
+ */
+export function pictureToDataUri<P>(
+  S: RasterSkia,
+  picture: P,
+  crop: readonly [number, number, number, number],
+  width: number,
+  height: number,
+  pixelRatio = 1,
+): string | null {
+  const [cx, cy, cw, ch] = crop;
+  if (!(cw > 0 && ch > 0 && width > 0 && height > 0)) return null;
+  const ratio = Math.min(MAX_THUMBNAIL_PIXEL_RATIO, Math.max(1, pixelRatio || 1));
+  const pw = Math.max(1, Math.round(width * ratio));
+  const ph = Math.max(1, Math.round(height * ratio));
+  const surface = S.Skia.Surface.Make(pw, ph);
+  if (!surface) return null;
+  try {
+    const canvas = surface.getCanvas();
+    canvas.scale(pw / cw, ph / ch);
+    canvas.translate(-cx, -cy);
+    canvas.drawPicture(picture as never);
+    surface.flush();
+    const image = surface.makeImageSnapshot();
+    try {
+      const base64 = image.encodeToBase64(S.ImageFormat.PNG, 100);
+      return base64 ? `data:image/png;base64,${base64}` : null;
+    } finally {
+      image.dispose?.();
+    }
+  } finally {
+    surface.dispose?.();
+  }
+}
+
+/** The most offer thumbnails kept in memory, apart from the journal's pictures. */
+export const MAX_THUMBNAILS = 8;
+const images = new Map<string, string | null>();
+
+/**
+ * The thumbnail for `key`, built once and reused (least recently used first
+ * to go). A build that throws is remembered as null, so the offer shows its
+ * fallback rather than retrying every render.
+ */
+export function thumbnailImage(key: string, build: () => string | null): string | null {
+  if (images.has(key)) {
+    const hit = images.get(key)!;
+    images.delete(key);
+    images.set(key, hit);
+    return hit;
+  }
+  let uri: string | null = null;
+  try {
+    uri = build();
+  } catch {
+    uri = null;
+  }
+  images.set(key, uri);
+  while (images.size > MAX_THUMBNAILS) images.delete(images.keys().next().value!);
+  return uri;
+}
+
+/** Forget every thumbnail (a replaced database, history, or saved pick). */
+export function clearThumbnailImages(): void {
+  images.clear();
+}

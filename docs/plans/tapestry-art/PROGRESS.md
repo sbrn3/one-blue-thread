@@ -36,3 +36,5 @@ S09 fix (gap offer) | files 6 | focused 91/91 | suite 1399 passed, 1 todo (1 unn
 S09 thumbnails | files 3 | focused 270/270 | suite 1401 passed, 1 todo (x2) | types clean | offer thumbnails record the committed scene culled to their crop (5:14 paths 21,952 to 1,394), own LRU, one build per frame | not rechecked on device | turns used: 22 (approx)
 
 S09 device | 0dc1cc6 checker (emulator, swiftshader): offer lists 5:2/5:9/5:18 with bounded linen; choose, switch, remove, persist across relaunch (one seal), skip all PASS; first sheet ~5 min then ANRs (glTexSubImage2D). 2f8325d re-check FAIL: sheet never shown in 22 min, ANRs, three Skia surfaces ~15 s per frame (eglSwapBuffers). Emulator software GPU can't judge Skia speed; real-device timing needed before S09 closes. Pill lingered once (22 Jan), not on 23 Jan
+
+S09 surfaces | files 4 | focused 284/284 | suite 1410 passed, 1 todo (x2) | types clean | offer thumbnails rasterised once on a CPU Skia surface (Surface.Make) to PNG data URIs in RN Image: no GL surface in the sheet; journal Canvas memoised on picture and size | device frame timing not rechecked | turns used: 14 (approx)
