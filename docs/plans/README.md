@@ -37,3 +37,4 @@ Keep this table and `STATUS.md`'s Active Plans table in sync.
 | [whats-new-popup](whats-new-popup/plan.html) | Show unseen release notes once after an update | ✅ shipped `v0.14.5` | C2, issue #93. |
 | [library-contrast](library-contrast/plan.md) | Library chapters and introductions follow the reading light | ✅ shipped `v0.14.4` | C1, issue #91. |
 | prayer-list | A Pray tab for prayer points, included in backups and the full reset | ✅ shipped `v0.14.3` | C4. Outcome in `OUTCOME.md`. |
+| [memory-one-tap](memory-one-tap/plan.md) | Add to Memory from the verse sheet in one tap, with Undo (#111) | 📋 queued | C1. Build after save-merge (#95). Approved 2026-12-23. |
