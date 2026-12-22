@@ -766,9 +766,11 @@ function resolveDetailNow(
   const wovenD = scene.bands.map((b) => b.d).join('');
   if (!wovenD) return null;
   const wovenPolys = sampleSubpaths(wovenD, 8);
-  // Each repair's strip as the columns it holds (its exact shape, not one box over its whole run).
-  const repairRes: Reservation[] = (scene.repairs ?? []).map((r) => ({ id: `repair:${r.id}`, boxes: r.boxes ?? [r.bounds] }));
-  const allReserved = [...repairRes, ...reservations];
+  // Owner decision 2026-12-22: linen never blocks a verse. Every detail is
+  // stitched after the linen (loom.js order: linen on the field strip, then
+  // what stands on it), so a missed day costs no verse; only other details
+  // (and held earlier ones) are reserved.
+  const allReserved = reservations;
 
   const cands = candidatesFor(spec, scene, wovenPolys);
   // Room for later chapters: a fitted subject's possible sites are measured on this
@@ -819,19 +821,17 @@ function resolveDetailNow(
 /**
  * Return a copy of `scene` with committed `details` inserted under seams,
  * border, counting diamonds, and the final grain pass. Clipped to the woven
- * mask and excluding linen repairs so protected strips remain untouched.
+ * mask only: drawn after the linen, a detail on the field lies over it.
  */
 export function applyDetailsToScene(scene: Scene, details: readonly ResolvedDetail[]): Scene {
   if (details.length === 0) return scene;
   const wovenD = scene.bands.map((b) => b.d).join('');
   if (!wovenD) return scene;
-  const exclude = (scene.repairs ?? []).map((r) => r.d).filter(Boolean).join('') || undefined;
   const seen = new Map<string, number>();
   const group: Group = {
     kind: 'group',
     id: 'details',
     clip: wovenD,
-    ...(exclude ? { exclude } : {}),
     items: details.map((d) => {
       // A repeat of the same verse deepens its own thread in place: drawn again, its own id.
       const n = (seen.get(d.key) ?? 0) + 1;
@@ -1675,8 +1675,8 @@ export function sceneSites(spec: DetailSpec, scene: Scene): readonly Box[] {
  */
 export function fitReport(spec: DetailSpec, scene: Scene, reservations: readonly Reservation[] = []): readonly FitTry[] {
   if (!isFitted(spec.symbol)) return [];
-  const repairs: Reservation[] = (scene.repairs ?? []).map((r) => ({ id: `repair:${r.id}`, boxes: r.boxes ?? [r.bounds] }));
-  const held = [...repairs, ...reservations];
+  // Linen is not a reason: details stitch over it (owner decision 2026-12-22).
+  const held = reservations;
   return fittedTries(spec, scene).map((t) => {
     const room = held.filter((r) => r.boxes.some((b) => t.box.x0 < b.x1 && b.x0 < t.box.x1 && t.box.y0 < b.y1 && b.y0 < t.box.y1));
     return {

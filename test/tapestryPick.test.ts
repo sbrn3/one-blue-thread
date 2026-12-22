@@ -34,6 +34,7 @@ import { awayFor, daysAway, project, weaveOf, type Canon } from '../src/tapestry
 import { jamesCloth } from '../src/tapestry/james';
 import { drawsOf, groupsOf, pointsOf, type Scene } from '../src/tapestry/scene';
 import { overlaps } from '../src/tapestry/placement';
+import { clothHit, coverTargets, inspectTargets } from '../src/tapestry/linen';
 import { bundledChapterCount, bundledVerseIds, BundledProvider } from '../src/text';
 import type { BundledBible } from '../src/text/provider';
 import { openTestDb } from './util/testDb';
@@ -664,14 +665,21 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
 
   // Device regression: day gaps laid full-width linen across bands, so every
   // James 5 detail collided with a repair and no offer appeared. S07 fidelity:
-  // the linen now lies on the coast's fields as the plates show (j-gap*), so
-  // the wheat (5:7) and the flask at the olive's foot (5:14), whose fixed sites
-  // stand on that terrace, are no longer offered after a pause; the rest are.
-  for (const [name, days] of [
-    ['one day gap', ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-08']],
-    ['two day gaps', ['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-09']],
+  // the linen lies on the coast's fields as the plates show (j-gap*). Owner
+  // decision 2026-12-22: the wheat (5:7) and the flask (5:14), whose sites stand
+  // on that terrace, are still offered and stitched over the linen (loom.js
+  // order: details after linen). No verse is lost for a missed day.
+  const pauseDays = (gap: number) => {
+    const back = new Date(Date.UTC(2026, 11, 4 + gap + 1)).toISOString().slice(0, 10);
+    return ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', back];
+  };
+  for (const [name, days, laid] of [
+    ['1-day pause', pauseDays(1), 1],
+    ['3-day pause', pauseDays(3), 1],
+    ['7-day pause', pauseDays(7), 1],
+    ['two pauses', ['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-09'], 2],
   ] as const) {
-    it(`still offers James 5 details clear of the linen after a history with a ${name}`, () => {
+    it(`offers every James 5 detail after a ${name}, those on the field stitched over the linen`, () => {
       const db = openTestDb();
       migrate(db);
       let nowMs = 0;
@@ -682,29 +690,70 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
         log.write({ type: 'seal', book: 'james', chapter: i + 1, sitting: 0, before_nudge: 1, verses_count: ids.length, verse_first: ids[0], verse_last: ids[ids.length - 1] });
         deriveDayRow(db, log, day);
       });
-      const state = loadSealPickState(db, CANON, { day: days[4], book: 'james', chapter: 5 })!;
+      const target = { day: days[4], book: 'james', chapter: 5 };
+      const state = loadSealPickState(db, CANON, target)!;
       const repairs = state.preChoiceScene.repairs ?? [];
-      expect(repairs.length).toBe(name === 'one day gap' ? 1 : 2);
-      for (const r of repairs) expect(r.bounds.x1 - r.bounds.x0).toBeLessThan(760);
+      expect(repairs.length).toBe(laid);
+      const sittingIds = bundledVerseIds('james', 5);
       const choices = eligibleChoices({
         book: 'james',
         chapter: 5,
-        sittingIds: bundledVerseIds('james', 5),
+        sittingIds,
         range: state.expectedSeal.range,
         scene: state.preChoiceScene,
         reservations: state.preChoiceReservations,
         coveredInPanel: state.coveredInPanel,
         activeTranslation: 'web',
       });
-      expect(choices.length).toBeGreaterThanOrEqual(1);
-      expect(choices.map((c) => c.verse)).toEqual([2, 9, 18]);
-      for (const c of choices) {
-        const b = c.placement.bounds;
-        for (const r of repairs) {
-          // Clear of the strip's columns and of every point of its exact undyed outline.
-          expect(r.boxes.some((col) => overlaps(col, b)), `${c.verse} vs ${r.id}`).toBe(false);
-          for (const [x, y] of pointsOf(r.d)) expect(x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1).toBe(false);
+      expect(choices.map((c) => c.verse)).toEqual([2, 7, 9, 14, 18]);
+      const at = (v: number) => choices.find((c) => c.verse === v)!;
+      // Each still clear of every other detail held on the panel (the linen alone is no longer a reservation).
+      for (const c of choices) for (const r of state.preChoiceReservations) for (const b of r.boxes) expect(overlaps(b, c.placement.bounds)).toBe(false);
+      // Another detail still holds its place: the wheat never lands on a chosen flask.
+      const wheatBesideFlask = resolveDetail(catalogueEntry('james', 5, 7)!, state.preChoiceScene, [{ id: 'detail:j05-v14', boxes: [at(14).placement.bounds] }]);
+      if (wheatBesideFlask) expect(overlaps(wheatBesideFlask.bounds, at(14).placement.bounds)).toBe(false);
+      // The flask's site lies on the linen's terrace: it is offered over the linen, not moved off it.
+      expect(repairs.some((r) => r.boxes.some((b) => overlaps(b, at(14).placement.bounds)))).toBe(true);
+      for (const v of [7, 14]) {
+        const f = { db, log };
+        const pick = savePick(f.db, f.log, state.expectedSeal, loadSealPickState(db, CANON, target)!.latestPickId, choices.map((c) => c.verse), v, at(v).previewKey, {
+          canon: CANON,
+          sittingIds,
+        });
+        expect(pick.ok, `pick ${v}`).toBe(true);
+        const after = loadSealPickState(db, CANON, target)!;
+        expect(after.currentPick?.verse).toBe(v);
+        const applied = applyDetailsToScene(after.preChoiceScene, after.committedDetails);
+        // Drawn after the linen, with no cut in it where the linen lies.
+        const order = groupsOf(applied.root).map((g) => g.id);
+        const detailAt = order.indexOf(`detail/j05-v${v}`);
+        for (const r of repairs) expect(detailAt, `${v} after repair/${r.id}`).toBeGreaterThan(order.indexOf(`repair/${r.id}`));
+        expect(groupsOf(applied.root).find((g) => g.id === 'details')!.exclude).toBeUndefined();
+
+        // A tap where the detail covers the linen is the detail's; on bare linen it is the linen's.
+        const linen = inspectTargets(repairs.map((r) => r.bounds), 760);
+        const covers = coverTargets(repairs, after.committedDetails, 760);
+        const b = after.currentPick!.resolved.bounds;
+        const col = repairs.flatMap((r) => r.boxes).find((c) => overlaps(c, b));
+        if (v === 14) expect(col, 'the flask covers linen').toBeDefined();
+        if (col) {
+          const x = (Math.max(b.x0, col.x0) + Math.min(b.x1, col.x1)) / 2;
+          const y = (Math.max(b.y0, col.y0) + Math.min(b.y1, col.y1)) / 2;
+          expect(clothHit(x, y, linen, covers)).toEqual({ kind: 'detail', key: after.currentPick!.resolved.key });
+          expect(covers.find((c) => c.key === after.currentPick!.resolved.key)?.label).toBe(after.currentPick!.resolved.accessibilityLabel);
         }
+        const bare = repairs.flatMap((r) => r.boxes).find((c) => !after.committedDetails.some((d) => overlaps(c, d.bounds)))!;
+        expect(clothHit((bare.x0 + bare.x1) / 2, (bare.y0 + bare.y1) / 2, linen, covers)?.kind).toBe('linen');
+
+        // Restore (and the stream replay it runs) give the same placement and the same drawn detail.
+        const fresh = openTestDb();
+        migrate(fresh);
+        restoreDump(fresh, buildDump(db, () => nowMs, { format: 2 }), { now: () => nowMs });
+        const back = loadSealPickState(fresh, CANON, target)!;
+        expect(back.currentPick?.resolved.previewKey).toBe(after.currentPick!.resolved.previewKey);
+        const again = applyDetailsToScene(back.preChoiceScene, back.committedDetails);
+        const drawn = (sc: Scene) => JSON.stringify(groupsOf(sc.root).find((g) => g.id === `detail/j05-v${v}`));
+        expect(drawn(again)).toBe(drawn(applied));
       }
     });
   }

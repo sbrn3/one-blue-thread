@@ -8,7 +8,7 @@
 // Pen, and the strip's exact outline and bounds come back with them, so the
 // picture and the touch target agree.
 
-import { union, type Box } from './placement';
+import { overlaps, union, type Box } from './placement';
 import type { Gradient, Pen } from './scene';
 
 /** At most seven picks are drawn; a longer pause keeps seven and tells its full count on tap. */
@@ -267,4 +267,60 @@ export function inspectTargets(regions: readonly Box[], width: number, logicalWi
     targets.push(merged);
   });
   return targets.map((o) => o.t).sort((p, q) => p.repairs[0] - q.repairs[0]);
+}
+
+/** A verse detail stitched over the linen, as its own tap target in points: where it covers the linen, it wins. */
+export interface CoverTarget {
+  key: string;
+  label: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Owner decision 2026-12-22: details stitch over the linen. Each committed
+ * detail whose bounds meet a repair's columns gets a target of its own drawn
+ * bounds (scaled, kept on the cloth), laid above the linen's, so a tap there
+ * is the detail's and its label is read, not the dates under the cloth.
+ */
+export function coverTargets(
+  repairs: readonly { bounds: Box; boxes?: readonly Box[] }[],
+  details: readonly { key: string; accessibilityLabel: string; bounds: Box }[],
+  width: number,
+  logicalWidth = 760,
+  logicalHeight = 504,
+): CoverTarget[] {
+  if (!(width > 0) || repairs.length === 0) return [];
+  const k = width / logicalWidth;
+  const out: CoverTarget[] = [];
+  const seen = new Set<string>();
+  for (const d of details) {
+    if (seen.has(d.key)) continue;
+    if (!repairs.some((r) => (r.boxes ?? [r.bounds]).some((b) => overlaps(b, d.bounds)))) continue;
+    seen.add(d.key);
+    const x0 = Math.max(0, d.bounds.x0) * k;
+    const y0 = Math.max(0, d.bounds.y0) * k;
+    const x1 = Math.min(logicalWidth, d.bounds.x1) * k;
+    const y1 = Math.min(logicalHeight, d.bounds.y1) * k;
+    if (x1 <= x0 || y1 <= y0) continue;
+    out.push({ key: d.key, label: d.accessibilityLabel, left: x0, top: y0, width: x1 - x0, height: y1 - y0 });
+  }
+  return out;
+}
+
+/** What a tap at (x, y) points lands on: a covering detail first, then the linen beneath it. */
+export function clothHit(
+  x: number,
+  y: number,
+  linen: readonly InspectTarget[],
+  covers: readonly CoverTarget[],
+): { kind: 'detail'; key: string } | { kind: 'linen'; repairs: number[] } | null {
+  const inside = (t: { left: number; top: number; width: number; height: number }) =>
+    x >= t.left && x < t.left + t.width && y >= t.top && y < t.top + t.height;
+  const c = covers.find(inside);
+  if (c) return { kind: 'detail', key: c.key };
+  const l = linen.find(inside);
+  return l ? { kind: 'linen', repairs: l.repairs } : null;
 }

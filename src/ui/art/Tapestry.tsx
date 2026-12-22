@@ -4,7 +4,7 @@ import { cancelAnimation, useDerivedValue, useSharedValue, withTiming, type Shar
 import { wovenWithDetails } from '../../tapestry/clothCache';
 import { cropScene, type ResolvedDetail } from '../../tapestry/details';
 import { gapFacts } from '../../tapestry/history';
-import { inspectTargets } from '../../tapestry/linen';
+import { coverTargets, inspectTargets } from '../../tapestry/linen';
 import {
   REPLAY_GAP_PAUSE_MS,
   SEAL_GAP_PAUSE_MS,
@@ -688,6 +688,9 @@ export function Tapestry({
   // the 44-point floor; crowded patches share one target that opens them all.
   const repairs = !animating ? (finalDrawn?.repairs ?? []) : [];
   const targets = onInspect && repairs.length ? inspectTargets(repairs.map((r) => r.bounds), w, W, H) : [];
+  // Owner decision 2026-12-22: a detail stitched over the linen keeps its own
+  // place: laid above the linen's targets, a tap there is the detail's, not the dates'.
+  const covers = targets.length && details?.length ? coverTargets(repairs, details, w, W, H) : [];
 
   return (
     <View
@@ -734,6 +737,16 @@ export function Tapestry({
           </IconButton>
         );
       })}
+      {covers.map((c) => (
+        <View
+          key={`cover/${c.key}`}
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={c.label}
+          onStartShouldSetResponder={() => true}
+          style={{ position: 'absolute', left: c.left, top: c.top, width: c.width, height: c.height }}
+        />
+      ))}
     </View>
   );
 }
