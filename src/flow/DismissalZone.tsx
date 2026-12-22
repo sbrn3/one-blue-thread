@@ -5,9 +5,10 @@ import { headnoteReference, type ContentsRow, type Headnote } from '../headnote'
 import type { ExpectedSeal, OpenClothState, SavePickResult, SealPickState } from '../log/tapestry';
 import type { Passage } from '../log/types';
 import { choiceExcerpt, eligibleChoices, type VerseChoice } from '../tapestry/choices';
-import { gapFacts, sealedClock, type JournalSnapshot, type JournalSummary } from '../tapestry/history';
+import { gapFacts, sealedClock, type JournalSnapshot, type JournalSummary, type SealTime } from '../tapestry/history';
 import {
   replayCaption,
+  replayControl,
   type ReplayFrame,
   type ReplayHistory,
   type ReplayStatus,
@@ -84,6 +85,13 @@ interface DismissalZoneProps {
   onReplayComplete?: (mode: 'seal' | 'replay') => void;
   /** tapestry-art S08 — called when a fresh-seal reveal or replay is stopped or cancelled. */
   onReplayCancel?: (mode: 'seal' | 'replay') => void;
+  /**
+   * S08 seal handoff (plates e-return0…2): the open cloth that stood over the
+   * seal. It stays on screen while the journal loads and the sealed cloth is
+   * woven, and the fresh seal's band is revealed over it: never a placeholder
+   * or a blank box between the two.
+   */
+  sealedFrom?: OpenClothState | null;
   /** tapestry-art S09 — actual verse ids in the sealed sitting (for choice eligibility). */
   sittingIds?: readonly number[];
   /** tapestry-art S09 — committed pick state and pre-choice scene for this seal. */
@@ -205,28 +213,209 @@ function RuledCaps({ text, color, rule, chevron = false }: { text: string; color
 /** The sealed time's light, by the sky icons Settings uses for the reading light. */
 const SKY_ICON: Record<Light, LineIconName> = { dawn: 'skyDawn', day: 'skyDay', dusk: 'skyDusk', night: 'skyNight' };
 
+/** What the journal's one replay control shows and does, by playback status (replay.ts replayControl). */
+const REPLAY_ICON: Record<'pause' | 'resume' | 'replay', LineIconName> = { pause: 'pause', resume: 'play', replay: 'reset' };
+
 /**
- * fidelity (plate screen-open): before the seal, the cloth on the loom as it
- * stands (every earlier seal, open warp above, a pause since the last seal
- * still open warp) and how much of the book is woven; "Ready to seal" once the
- * reader has reached the seal. Nothing here is interactive or written.
+ * S08: the cloth's replay state, shared by the journal and the open cloth over
+ * the seal. Replay, pause, resume and stop never resubmit a seal or fire any
+ * haptic, prompt, log or notification side effect.
  */
-export function ReadyToSeal({ book, chapter, cloth, ready }: { book: string; chapter: number; cloth: OpenClothState; ready: boolean }) {
+function useClothReplay(onReplayComplete?: (mode: 'seal' | 'replay') => void, onReplayCancel?: (mode: 'seal' | 'replay') => void) {
+  const { reduced } = useMotion();
+  const [replayStatus, setReplayStatus] = useState<ReplayStatus>('stopped');
+  const [replayMode, setReplayMode] = useState<'seal' | 'replay'>('replay');
+  const [replayRunId, setReplayRunId] = useState(0);
+  const [replayFrame, setReplayFrame] = useState<ReplayFrame | null>(null);
+
+  const start = useCallback(
+    (mode: 'seal' | 'replay') => {
+      setReplayMode(mode);
+      setReplayRunId((n) => n + 1);
+      if (reduced) {
+        setReplayStatus('complete');
+        onReplayComplete?.(mode);
+        return;
+      }
+      setReplayStatus('resumed');
+    },
+    [reduced, onReplayComplete],
+  );
+
+  const pause = useCallback(() => {
+    setReplayStatus((prev) => (prev === 'resumed' ? 'paused' : prev));
+  }, []);
+
+  const resume = useCallback(() => {
+    if (reduced) {
+      setReplayStatus('complete');
+      onReplayComplete?.('replay');
+      return;
+    }
+    setReplayStatus((prev) => (prev === 'paused' ? 'resumed' : prev));
+  }, [reduced, onReplayComplete]);
+
+  const stop = useCallback(() => {
+    if (replayStatus === 'resumed' || replayStatus === 'paused') {
+      onReplayCancel?.(replayMode);
+    }
+    setReplayStatus('stopped');
+    setReplayFrame(null);
+  }, [replayStatus, onReplayCancel, replayMode]);
+
+  const done = useCallback(
+    (mode: 'seal' | 'replay') => {
+      setReplayStatus('complete');
+      onReplayComplete?.(mode);
+    },
+    [onReplayComplete],
+  );
+
+  const cancelled = useCallback(
+    (mode: 'seal' | 'replay') => {
+      setReplayStatus('stopped');
+      setReplayFrame(null);
+      onReplayCancel?.(mode);
+    },
+    [onReplayCancel],
+  );
+
+  const isAnimating = replayStatus === 'resumed' || replayStatus === 'paused';
+  return { reduced, replayStatus, replayMode, replayRunId, replayFrame, setReplayFrame, start, pause, resume, stop, done, cancelled, isAnimating };
+}
+
+/**
+ * fidelity (plates screen-open, screen-flask): the journal's heading, the same
+ * before and after the seal: the date line with the light and time at right,
+ * then the reading's serif title with the replay control at its right. A long
+ * title ("James 5 · sitting 1 of 2") wraps in its own column; the control keeps
+ * its whole 44-point target on screen beside it.
+ */
+function JournalHeading({
+  day,
+  title,
+  time,
+  timeLabel,
+  control,
+}: {
+  day: string;
+  title: string;
+  time: SealTime | null;
+  /** The clock's accessible name ("Sealed at 6:52 am"). */
+  timeLabel: (clock: string) => string;
+  /** The replay control, or null (no woven cloth, or reduced motion). */
+  control: { label: string; icon: LineIconName; onPress: () => void } | null;
+}) {
+  const { palette } = useAppearance();
+  const clock = sealedClock(time);
+  return (
+    <>
+      <View style={styles.eyebrowRow}>
+        <Text style={[styles.eyebrow, { color: palette.muted }]}>{journalDate(day)}</Text>
+        {clock && time ? (
+          <View style={styles.clock} accessible accessibilityLabel={timeLabel(clock)}>
+            <LineIcon name={SKY_ICON[time.light]} size={15} color={palette.accent} />
+            <Text style={[styles.clockText, { color: palette.accent }]}>{clock}</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.titleRow}>
+        <Text style={[styles.title, { color: palette.ink }]} accessibilityRole="header">
+          {title}
+        </Text>
+        {/* S08: replay, pause and resume at the journal's top right (plate screen-replay's
+            header icon). Under reduced motion the finished cloth is the progress: no replay. */}
+        {control ? (
+          <IconButton accessibilityLabel={control.label} onPress={control.onPress} style={styles.replayButton}>
+            <LineIcon name={control.icon} size={20} color={palette.muted} />
+          </IconButton>
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+/**
+ * fidelity (plate screen-open): before the seal, the journal's heading (the
+ * day, the light and time now, the reading and the replay control), then the
+ * cloth on the loom as it stands (every earlier seal, open warp above, a pause
+ * since the last seal still open warp) and how much of the book is woven;
+ * "Ready to seal" once the reader has reached the seal. The replay control is
+ * the only thing here a reader can press.
+ */
+export function ReadyToSeal({
+  book,
+  chapter,
+  cloth,
+  ready,
+  day,
+  readingLabel,
+  now,
+}: {
+  book: string;
+  chapter: number;
+  cloth: OpenClothState;
+  ready: boolean;
+  /** The logical day, for the date line. */
+  day: string;
+  /** The reading's title ("James 3"). */
+  readingLabel: string;
+  /** The local time and light now, read once when the cloth was read; null hides the clock. */
+  now: SealTime | null;
+}) {
   const { palette, artwork } = useAppearance();
+  const replay = useClothReplay();
   if (!artwork || !hasCloth(cloth.weave)) return null;
   const count = wovenCount(cloth.chaptersWoven, cloth.chapterTotal);
+  const control = replayControl(replay.replayStatus);
+  const replayLine = replay.isAnimating && replay.replayFrame ? replayCaption(replay.replayFrame, chapterBookName(book)) : null;
   return (
     <View style={styles.ready}>
+      <View style={styles.readyHeading}>
+        <JournalHeading
+          day={day}
+          title={readingLabel}
+          time={now}
+          timeLabel={(clock) => (now ? `${clock}, ${now.light}` : clock)}
+          control={
+            replay.reduced
+              ? null
+              : {
+                  label: control.label,
+                  icon: REPLAY_ICON[control.action],
+                  onPress: control.action === 'pause' ? replay.pause : control.action === 'resume' ? replay.resume : () => replay.start('replay'),
+                }
+          }
+        />
+      </View>
       <Tapestry
         snapshot={cloth.weave}
         chapter={chapter}
         details={cloth.details}
         accessibilityLabel={`${bookName(book)} tapestry, ${count}`}
         fallback={<BookCloth book={book} chapter={chapter} />}
+        replayStatus={replay.replayStatus}
+        replayMode={replay.replayMode}
+        replayRunId={replay.replayRunId}
+        onReplayProgress={replay.setReplayFrame}
+        onReplayComplete={replay.done}
+        onReplayCancel={replay.cancelled}
       />
       <View style={styles.statusRow}>
-        {ready ? <Text style={[styles.statusLead, { color: palette.accent }]}>Ready to seal</Text> : <View />}
-        <Text style={[styles.statusCount, { color: palette.muted }]}>{count}</Text>
+        {replayLine ? (
+          <Text style={[styles.statusLead, { color: palette.accent }]} accessibilityLiveRegion="polite">
+            {replayLine}
+          </Text>
+        ) : ready ? (
+          <Text style={[styles.statusLead, { color: palette.accent }]}>Ready to seal</Text>
+        ) : (
+          <View />
+        )}
+        {replay.replayStatus === 'paused' ? (
+          <ActionButton label="Stop replay" variant="link" onPress={replay.stop} />
+        ) : (
+          <Text style={[styles.statusCount, { color: palette.muted }]}>{count}</Text>
+        )}
       </View>
     </View>
   );
@@ -323,6 +512,7 @@ export function DismissalZone({
   replayHistory = null,
   onReplayComplete,
   onReplayCancel,
+  sealedFrom = null,
   sittingIds = [],
   pickState = null,
   pickGeneration = '',
@@ -333,7 +523,6 @@ export function DismissalZone({
   children,
 }: DismissalZoneProps) {
   const { palette, artwork } = useAppearance(); // the reading light (S11b)
-  const { reduced } = useMotion();
   const label = [styles.promoteLabel, { color: palette.muted }];
   const [pending, setPending] = useState<string | null>(null);
   // interface-audit S09: pick any number, then start them. Over the suggested
@@ -398,10 +587,8 @@ export function DismissalZone({
   // S08: reveal once on a real fresh seal (animateCloth), and let the reader
   // replay, pause, resume or stop without resubmitting a seal or firing any
   // haptic/prompt/log/notification side effect.
-  const [replayStatus, setReplayStatus] = useState<ReplayStatus>('stopped');
-  const [replayMode, setReplayMode] = useState<'seal' | 'replay'>('replay');
-  const [replayRunId, setReplayRunId] = useState(0);
-  const [replayFrame, setReplayFrame] = useState<ReplayFrame | null>(null);
+  const replay = useClothReplay(onReplayComplete, onReplayCancel);
+  const { reduced, replayStatus, replayMode, replayRunId, replayFrame, isAnimating, start: startReplay } = replay;
   const revealedForRef = useRef<string | null>(null);
   const sealKey = `${day}|${book}|${chapter}`;
   const hasTapestry = artwork && weave !== null;
@@ -409,68 +596,25 @@ export function DismissalZone({
   useEffect(() => {
     if (!hasTapestry || !animateCloth || revealedForRef.current === sealKey) return;
     revealedForRef.current = sealKey;
-    if (reduced) {
-      setReplayMode('seal');
-      setReplayStatus('complete');
-      onReplayComplete?.('seal');
-      return;
-    }
-    setReplayMode('seal');
-    setReplayRunId((n) => n + 1);
-    setReplayStatus('resumed');
-  }, [hasTapestry, animateCloth, sealKey, reduced, onReplayComplete]);
+    startReplay('seal');
+  }, [hasTapestry, animateCloth, sealKey, startReplay]);
 
   const handleReplay = useCallback(() => {
     setInspected(null);
-    setReplayMode('replay');
-    setReplayRunId((n) => n + 1);
-    if (reduced) {
-      setReplayStatus('complete');
-      onReplayComplete?.('replay');
-      return;
-    }
-    setReplayStatus('resumed');
-  }, [reduced, onReplayComplete]);
+    startReplay('replay');
+  }, [startReplay]);
 
-  const handlePause = useCallback(() => {
-    setReplayStatus((prev) => (prev === 'resumed' ? 'paused' : prev));
-  }, []);
+  // S08 seal handoff: the open cloth just sealed, while the journal loads and as the reveal's ground.
+  const handoff =
+    artwork && sealedFrom && sealedFrom.weave.book === book && hasCloth(sealedFrom.weave)
+      ? { snapshot: sealedFrom.weave, details: sealedFrom.details }
+      : null;
+  const clothShown = weave
+    ? { snapshot: weave.snapshot, details: pickState?.committedDetails, label: weave.label }
+    : journal === null && handoff
+      ? { snapshot: handoff.snapshot, details: handoff.details, label: `${bookName(book)} tapestry` }
+      : null;
 
-  const handleResume = useCallback(() => {
-    if (reduced) {
-      setReplayStatus('complete');
-      onReplayComplete?.('replay');
-      return;
-    }
-    setReplayStatus((prev) => (prev === 'paused' ? 'resumed' : prev));
-  }, [reduced, onReplayComplete]);
-
-  const handleStop = useCallback(() => {
-    if (replayStatus === 'resumed' || replayStatus === 'paused') {
-      onReplayCancel?.(replayMode);
-    }
-    setReplayStatus('stopped');
-    setReplayFrame(null);
-  }, [replayStatus, onReplayCancel, replayMode]);
-
-  const handleReplayDone = useCallback(
-    (mode: 'seal' | 'replay') => {
-      setReplayStatus('complete');
-      onReplayComplete?.(mode);
-    },
-    [onReplayComplete],
-  );
-
-  const handleReplayCancelled = useCallback(
-    (mode: 'seal' | 'replay') => {
-      setReplayStatus('stopped');
-      setReplayFrame(null);
-      onReplayCancel?.(mode);
-    },
-    [onReplayCancel],
-  );
-
-  const isAnimating = replayStatus === 'resumed' || replayStatus === 'paused';
   // fidelity (plate screen-replay): while the cloth is woven again, the sealed
   // row says what is on the loom ("Weaving James 1…"); it is never "Complete"
   // until the last step has finished (replay.ts previewAt).
@@ -478,7 +622,6 @@ export function DismissalZone({
 
   // S06: the sealed time, only for the day's own seal of this passage.
   const sealedAt = journal?.status === 'ready' && journal.summary.book === book ? journal.summary.sealedAt : null;
-  const clock = sealedClock(sealedAt);
 
   // S09: verse choice sheet — filtered through eligibility and placement.ts
   // against the pre-choice scene (without this seal's current choice).
@@ -497,7 +640,6 @@ export function DismissalZone({
   }, [pickState, onSavePick, sittingIds, book, chapter, activeTranslation]);
 
   const currentPick = pickState?.currentPick ?? null;
-  const committedDetails = pickState?.committedDetails;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [retryTarget, setRetryTarget] = useState<{ verse: number | null; previewKey: string | null } | null>(null);
@@ -584,47 +726,37 @@ export function DismissalZone({
   );
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
-  const replayIcon: { name: LineIconName; label: string; onPress: () => void } =
-    replayStatus === 'resumed'
-      ? { name: 'pause', label: 'Pause replay', onPress: handlePause }
-      : replayStatus === 'paused'
-        ? { name: 'play', label: 'Resume replay', onPress: handleResume }
-        : { name: 'reset', label: 'Replay the weaving', onPress: handleReplay };
+  // The control says what a press will do now: pause while the cloth is being
+  // woven (the seal's reveal or a replay), resume once paused, else replay.
+  const control = replayControl(replayStatus);
+  const replayIcon = {
+    icon: REPLAY_ICON[control.action],
+    label: control.label,
+    onPress: control.action === 'pause' ? replay.pause : control.action === 'resume' ? replay.resume : handleReplay,
+  };
 
   return (
     <View style={styles.zone}>
       {/* interface-audit S14: completion first, the moment the seal commits. */}
       <View style={styles.completion}>
-        <View style={styles.eyebrowRow}>
-          <Text style={[styles.eyebrow, { color: palette.muted }]}>{journalDate(day)}</Text>
-          {clock && sealedAt ? (
-            <View style={styles.clock} accessible accessibilityLabel={`Sealed at ${clock}`}>
-              <LineIcon name={SKY_ICON[sealedAt.light]} size={15} color={palette.accent} />
-              <Text style={[styles.clockText, { color: palette.accent }]}>{clock}</Text>
-            </View>
-          ) : null}
-        </View>
-        <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: palette.ink }]} accessibilityRole="header">
-            {readingLabel}
-          </Text>
-          {/* S08: replay, pause and resume at the journal's top right (plate screen-replay's
-              header icon). Under reduced motion the finished cloth is the progress: no replay. */}
-          {hasTapestry && !reduced ? (
-            <IconButton accessibilityLabel={replayIcon.label} onPress={replayIcon.onPress}>
-              <LineIcon name={replayIcon.name} size={20} color={palette.muted} />
-            </IconButton>
-          ) : null}
-        </View>
+        <JournalHeading
+          day={day}
+          title={readingLabel}
+          time={sealedAt}
+          timeLabel={(clock) => `Sealed at ${clock}`}
+          control={hasTapestry && !reduced ? replayIcon : null}
+        />
         <View style={styles.cloth}>
-          {artwork && weave ? (
+          {artwork && clothShown ? (
             // tapestry-art S02–S08: a book with a woven hanging shows it (a long book, the
-            // sealed chapter's panel); the cloth stays its fallback.
+            // sealed chapter's panel); the cloth stays its fallback. Until the journal
+            // has loaded, the open cloth just sealed holds its place (S08 seal handoff).
             <Tapestry
-              snapshot={weave.snapshot}
+              snapshot={clothShown.snapshot}
               chapter={chapter}
-              details={committedDetails}
-              accessibilityLabel={weave.label}
+              details={clothShown.details}
+              accessibilityLabel={clothShown.label}
+              before={handoff}
               fallback={<BookCloth book={book} chapter={chapter} />}
               onInspect={setInspected}
               inspecting={inspected?.[0]?.id ?? null}
@@ -632,9 +764,9 @@ export function DismissalZone({
               replayStatus={replayStatus}
               replayMode={replayMode}
               replayRunId={replayRunId}
-              onReplayProgress={setReplayFrame}
-              onReplayComplete={handleReplayDone}
-              onReplayCancel={handleReplayCancelled}
+              onReplayProgress={replay.setReplayFrame}
+              onReplayComplete={replay.done}
+              onReplayCancel={replay.cancelled}
             />
           ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
         </View>
@@ -652,7 +784,7 @@ export function DismissalZone({
             </View>
           )}
           {replayStatus === 'paused' ? (
-            <ActionButton label="Stop replay" variant="link" onPress={handleStop} />
+            <ActionButton label="Stop replay" variant="link" onPress={replay.stop} />
           ) : !replayLine && journal?.status === 'ready' ? (
             <Text style={[styles.statusCount, { color: palette.muted }]}>{chaptersWovenLine(journal.summary)}</Text>
           ) : null}
@@ -934,6 +1066,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   title: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
     fontFamily: tokens.font.scriptureDisplay,
     fontWeight: '500',
     fontSize: 34,
@@ -945,7 +1080,9 @@ const styles = StyleSheet.create({
   eyebrowRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: tokens.space[2] },
   clock: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
   clockText: { fontFamily: tokens.font.display, fontWeight: '600', fontSize: 13, lineHeight: 18 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tokens.space[2] },
+  // A long title wraps in its own column; the replay control never shrinks or leaves the screen.
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: tokens.space[2] },
+  replayButton: { flexShrink: 0 },
   // The plates' small sealed row: "✓ Reading sealed" left, the woven count right.
   statusRow: {
     flexDirection: 'row',
@@ -998,6 +1135,7 @@ const styles = StyleSheet.create({
     paddingTop: tokens.space[6],
     gap: tokens.space[3],
   },
+  readyHeading: { gap: tokens.space[1] },
   // The offer: a partial sheet with a gold top edge, title left, Skip/Remove right, ruled rows.
   pickSheet: {
     borderTopWidth: 1.5,

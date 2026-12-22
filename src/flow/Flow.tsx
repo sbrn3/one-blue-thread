@@ -38,7 +38,7 @@ import { readingLoggable, useSession } from '../state/session';
 import type { Passage } from '../log/types';
 import { chapterBookName, verseReference } from '../text/canon';
 import { bundledChapterCount, bundledVerseIds } from '../text';
-import { loadJournal, type Canon, type JournalSnapshot } from '../tapestry/history';
+import { loadJournal, sealTime, type Canon, type JournalSnapshot, type SealTime } from '../tapestry/history';
 import type { Verse } from '../text/provider';
 import { TranslationSection, translationName } from '../knot/TranslationSection';
 import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
@@ -401,9 +401,15 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // interface-audit S14: why the last seal failed, shown under the line until the next try.
   const [sealError, setSealError] = useState<string | null>(null);
   useEffect(() => setSealError(null), [today]);
+  // S08 seal handoff (plates e-return0…2): the open cloth over the seal, kept
+  // for the journal so the cloth stays on screen until the sealed one is woven.
+  const [sealedFrom, setSealedFrom] = useState<{ day: string; cloth: OpenClothState } | null>(null);
+  const openClothRef = useRef<OpenClothState | null>(null);
   const handleSeal = useCallback(async (): Promise<boolean> => {
     if (!activeRef.current) return false;
     setSealError(null);
+    // Taken before the seal commits: the journal mounts in the same render that shows it sealed.
+    if (openClothRef.current) setSealedFrom({ day: today, cloth: openClothRef.current });
     const result = await session.seal(db, log, text, today, { readingId: session.readingId });
     if (!result.ok) {
       // Already sealed (another route got there first) is shown as sealed, not as a failure.
@@ -604,6 +610,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const openClothReady =
     session.status === 'ready' && !session.sealedToday && session.day === today && !rehearsing && appearance.artwork;
   const [openCloth, setOpenCloth] = useState<OpenClothState | null>(null);
+  // fidelity (plate screen-open): the heading over the open cloth shows the
+  // light and time now, read once with the cloth (never a log stamp).
+  const [openNow, setOpenNow] = useState<SealTime | null>(null);
+  openClothRef.current = openCloth;
   useEffect(() => {
     if (!openClothReady) {
       setOpenCloth(null);
@@ -615,6 +625,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     const id = requestIdleCallback(() => {
       try {
         setOpenCloth(loadOpenCloth(db, JOURNAL_CANON, { day: today, book, chapter }));
+        setOpenNow(sealTime(Date.now(), -new Date().getTimezoneOffset()));
       } catch {
         setOpenCloth(null);
       }
@@ -1062,7 +1073,15 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           insetLeft={12}
         />
         {openCloth && !session.sealedToday ? (
-          <ReadyToSeal book={session.book} chapter={session.chapter} cloth={openCloth} ready={canSeal || rehearsing} />
+          <ReadyToSeal
+            book={session.book}
+            chapter={session.chapter}
+            cloth={openCloth}
+            ready={canSeal || rehearsing}
+            day={today}
+            readingLabel={sealedLabel}
+            now={openNow}
+          />
         ) : null}
         <SealZone
           sealed={sealShown}
@@ -1110,6 +1129,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
               finishedContents={finishedContents}
               journal={journal}
               onRetryJournal={retryJournal}
+              sealedFrom={sealedFrom?.day === today ? sealedFrom.cloth : null}
               sittingIds={currentSittingIds}
               pickState={pickState}
               pickGeneration={pickGeneration}

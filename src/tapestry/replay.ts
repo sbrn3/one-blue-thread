@@ -577,3 +577,21 @@ export function replayCaption(frame: Pick<ReplayFrame, 'phase' | 'chapter' | 'la
   if (frame.phase === 'repeat') return `Deepening ${bookTitle} ${frame.chapter}…`;
   return `Weaving ${bookTitle} ${frame.chapter}…`;
 }
+
+/** The journal's one replay control: what a press does now, and its accessible name. */
+export interface ReplayControl {
+  readonly action: 'pause' | 'resume' | 'replay';
+  readonly label: string;
+}
+
+/**
+ * The replay control for a playback status. While the cloth is being woven
+ * (a fresh seal's reveal or a replay) it pauses and says so; paused, it
+ * resumes; stopped or complete, it replays. The name always says what a
+ * press will do, never what the control was before.
+ */
+export function replayControl(status: ReplayStatus): ReplayControl {
+  if (status === 'resumed') return { action: 'pause', label: 'Pause the weaving' };
+  if (status === 'paused') return { action: 'resume', label: 'Resume the weaving' };
+  return { action: 'replay', label: 'Replay the weaving' };
+}

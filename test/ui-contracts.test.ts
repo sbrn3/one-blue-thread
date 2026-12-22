@@ -1761,15 +1761,105 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
 
   it('before the seal, Read shows the cloth as it stands and its count above the seal', () => {
     const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
-    const ready = flow.indexOf('<ReadyToSeal book={session.book} chapter={session.chapter} cloth={openCloth} ready={canSeal || rehearsing} />');
+    const ready = flow.search(/<ReadyToSeal\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}\s+cloth=\{openCloth\}\s+ready=\{canSeal \|\| rehearsing\}/);
     expect(ready).toBeGreaterThan(-1);
     expect(ready).toBeLessThan(flow.indexOf('<SealZone'));
     expect(flow).toMatch(/setOpenCloth\(loadOpenCloth\(db, JOURNAL_CANON, \{ day: today, book, chapter \}\)\)/);
     const z = zone();
     const block = z.slice(z.indexOf('export function ReadyToSeal('), z.indexOf('interface ChoiceRowProps'));
     expect(block).toMatch(/if \(!artwork \|\| !hasCloth\(cloth\.weave\)\) return null;/);
-    expect(block).toMatch(/\{ready \? <Text[^>]*>Ready to seal<\/Text> : <View \/>\}/);
+    expect(block).toMatch(/\) : ready \? \(\s*<Text[^>]*>Ready to seal<\/Text>\s*\) : \(\s*<View \/>/);
     expect(block).toMatch(/wovenCount\(cloth\.chaptersWoven, cloth\.chapterTotal\)/);
-    expect(block).not.toMatch(/onInspect|onPress|Pressable/);
+    // The replay control is the one thing to press here: no linen tap targets, no raw Pressable.
+    expect(block).not.toMatch(/onInspect|Pressable/);
+  });
+
+  // Plate audit 2026-12-23 (screen-open FAIL): the plate shows the journal's
+  // heading over the open cloth before the seal; the app had none.
+  it('before the seal, the journal heading (date, light and time, title, replay) sits above the open cloth', () => {
+    const z = zone();
+    const block = z.slice(z.indexOf('export function ReadyToSeal('), z.indexOf('interface ChoiceRowProps'));
+    const order = ['<JournalHeading', 'day={day}', 'title={readingLabel}', 'time={now}', 'control={', '<Tapestry', 'Ready to seal'];
+    let at = -1;
+    for (const part of order) {
+      const next = block.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // The same heading the journal uses after the seal: one component, both places.
+    const journal = z.slice(z.indexOf('export function DismissalZone('));
+    expect(journal.indexOf('<JournalHeading')).toBeGreaterThan(-1);
+    expect(journal.indexOf('<JournalHeading')).toBeLessThan(journal.indexOf('<View style={styles.cloth}>'));
+    const heading = z.slice(z.indexOf('function JournalHeading('), z.indexOf('export function ReadyToSeal('));
+    const parts = ['{journalDate(day)}', 'SKY_ICON[time.light]', '{clock}', '{title}', '<IconButton accessibilityLabel={control.label}'];
+    at = -1;
+    for (const part of parts) {
+      const next = heading.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // Flow passes the day, the reading's title and the time now (read once with the cloth).
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    expect(flow).toMatch(/day=\{today\}\s+readingLabel=\{sealedLabel\}\s+now=\{openNow\}/);
+    expect(flow).toMatch(/setOpenNow\(sealTime\(Date\.now\(\), -new Date\(\)\.getTimezoneOffset\(\)\)\)/);
+    // Under reduced motion there is no replay before the seal either.
+    expect(block).toMatch(/control=\{\s*replay\.reduced\s*\? null/);
+  });
+
+  // Plate audit 2026-12-23: "James 5 · sitting 1 of 2" pushed the replay icon half off screen.
+  it('a long title wraps in its own column and the replay control keeps its whole 44-point target on screen', () => {
+    const z = zone();
+    expect(z).toMatch(/title: \{\s*flex: 1,\s*minWidth: 0,\s*flexShrink: 1,/);
+    expect(z).toMatch(/titleRow: \{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: tokens\.space\[2\] \}/);
+    expect(z).toMatch(/replayButton: \{ flexShrink: 0 \}/);
+    expect(z).toMatch(/<IconButton accessibilityLabel=\{control\.label\} onPress=\{control\.onPress\} style=\{styles\.replayButton\}>/);
+    // IconButton keeps the 44 pt floor itself (tokens.control.minTarget).
+    const controls = codeOf(join(SRC, 'ui', 'controls.tsx'));
+    const icon = controls.slice(controls.indexOf('iconButton: {'));
+    expect(icon.slice(0, icon.indexOf('}'))).toMatch(/minWidth: tokens\.control\.minTarget|width: tokens\.control\.minTarget/);
+    expect(icon.slice(0, icon.indexOf('}'))).toMatch(/minHeight: tokens\.control\.minTarget|height: tokens\.control\.minTarget/);
+  });
+
+  // Plate audit 2026-12-23 (e-return1 FAIL): on seal the cloth became a flat
+  // BookCloth placeholder (journal not yet loaded), then a blank box for
+  // ~0.8 s (the new picture being woven), before the woven cloth returned.
+  it('on seal the open cloth stays on screen until the sealed cloth is woven, and the reveal weaves over it', () => {
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('));
+    // Taken before session.seal resolves, so the first sealed render already has it.
+    expect(seal.indexOf('setSealedFrom({ day: today, cloth: openClothRef.current })')).toBeGreaterThan(-1);
+    expect(seal.indexOf('setSealedFrom({ day: today, cloth: openClothRef.current })')).toBeLessThan(seal.indexOf('await session.seal('));
+    expect(flow).toMatch(/sealedFrom=\{sealedFrom\?\.day === today \? sealedFrom\.cloth : null\}/);
+    const z = zone();
+    // While the journal loads, the open cloth takes the cloth's place (not BookCloth), in the same Tapestry.
+    expect(z).toMatch(/: journal === null && handoff\s*\? \{ snapshot: handoff\.snapshot, details: handoff\.details/);
+    expect(z).toMatch(/\{artwork && clothShown \? \(/);
+    expect(z).toMatch(/snapshot=\{clothShown\.snapshot\}[\s\S]{0,200}before=\{handoff\}/);
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    // The earlier picture is only ever read from the cache, never woven for the handoff.
+    const cached = tapestry.slice(tapestry.indexOf('function cachedPictureFor('), tapestry.indexOf('function safePictureFor('));
+    expect(cached).toMatch(/return pictures\.get\(snapshotKey\(snapshot, chapter, details\)\) \?\? null;/);
+    expect(cached).not.toMatch(/record\(|wovenWithDetails|tapestryCloth/);
+    expect(tapestry).toMatch(/const shown = finalDrawn \?\? held \?\? \(beforeDrawn && w > 0 \? beforeDrawn : null\);/);
+    // Its first frame is drawn at the last measured width, not an empty box awaiting layout.
+    expect(tapestry).toMatch(/const \[measured, setMeasured\] = useState\(lastMeasured\);/);
+    // A fresh seal's first step weaves over that same picture; a resumed step keeps its own.
+    expect(tapestry).toMatch(/handoffRef\.current = replayMode === 'seal';/);
+    expect(tapestry).toMatch(/const prevDrawn = keepPrev !== undefined \? keepPrev : \(handoff \?\? safePictureFor\(prevSnap, chapter\)\);/);
+    expect(tapestry).toMatch(/runStep\(cur\.stepIndex, frac, cur\.remainingMs, cur\.prevDrawn\)/);
+  });
+
+  // Plate e-return1: the shuttle's glint at the top of the band being woven.
+  it('a reveal draws the shuttle glint on the fell line at the reveal edge, on the same Canvas', () => {
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    const canvas = tapestry.slice(tapestry.indexOf('const ClothCanvas = memo('), tapestry.indexOf('const STAR_PATH'));
+    expect(canvas).toMatch(/\{ translateX: p \* W \}, \{ translateY: fell \? fellAt\(fell, p\) : 0 \}/);
+    expect(canvas).toMatch(/\{fell \? \(\s*<Group transform=\{shuttle\} opacity=\{glintOpacity\}>/);
+    expect(canvas).toMatch(/<Circle cx=\{0\} cy=\{0\} r=\{GLINT_GLOW_R\}>/);
+    expect(canvas).toMatch(/<Path path=\{STAR_PATH\} color=\{GLINT_STAR\} \/>/);
+    expect(canvas.match(/<Canvas\b/g)).toHaveLength(1);
+    expect(canvas).toMatch(/a\.fell === b\.fell/);
+    expect(tapestry).toMatch(/const fell = step\.kind === 'contribution' \? fellLine\(snapshot\.book, chapter, step\.chapter\) : null;/);
+    expect(tapestry).toMatch(/fell=\{animating \? active\.fell : null\}/);
   });
 });

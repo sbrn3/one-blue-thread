@@ -28,6 +28,7 @@ import {
   replayFromHistory,
   replayFromSnapshot,
   replayCaption,
+  replayControl,
   replayProgressText,
 } from '../src/tapestry/replay';
 import {
@@ -436,9 +437,9 @@ describe('safety invariants: stable event counts and zero side effects (S08)', (
     expect(tapestrySrc).not.toMatch(/expo-haptics|expo-notifications|log\.write|\.seal\(/);
 
     const dismissalSrc = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
-    expect(dismissalSrc).toMatch(/Replay the weaving/);
-    expect(dismissalSrc).toMatch(/Pause replay/);
-    expect(dismissalSrc).toMatch(/Resume replay/);
+    // The control's names come from replay.ts replayControl (tested below), never hard-coded here.
+    expect(dismissalSrc).toMatch(/const control = replayControl\(replayStatus\);/);
+    expect(dismissalSrc).not.toMatch(/'Replay the weaving'|'Pause replay'|'Resume replay'/);
     expect(dismissalSrc).toMatch(/Stop replay/);
     expect(dismissalSrc).toMatch(/onReplayComplete\?:/);
     expect(dismissalSrc).toMatch(/onReplayCancel\?:/);
@@ -491,10 +492,46 @@ describe('replay progress while weaving (fidelity, screen-replay)', () => {
     expect(zone).toMatch(/const replayLine = isAnimating && replayFrame \? replayCaption\(replayFrame, chapterBookName\(book\)\) : null;/);
     expect(zone).toMatch(/\{replayLine \? \(\s*<Text[^>]*accessibilityLiveRegion="polite">\s*\{replayLine\}/);
     // Replay, pause and resume are one icon at the journal's top right; reduced motion offers none.
-    expect(zone).toMatch(/\{ name: 'pause', label: 'Pause replay', onPress: handlePause \}/);
-    expect(zone).toMatch(/\{ name: 'play', label: 'Resume replay', onPress: handleResume \}/);
-    expect(zone).toMatch(/\{ name: 'reset', label: 'Replay the weaving', onPress: handleReplay \}/);
-    expect(zone).toMatch(/\{hasTapestry && !reduced \? \(\s*<IconButton accessibilityLabel=\{replayIcon\.label\}/);
+    expect(zone).toMatch(/const REPLAY_ICON: Record<'pause' \| 'resume' \| 'replay', LineIconName> = \{ pause: 'pause', resume: 'play', replay: 'reset' \};/);
+    expect(zone).toMatch(/onPress: control\.action === 'pause' \? replay\.pause : control\.action === 'resume' \? replay\.resume : handleReplay,/);
+    expect(zone).toMatch(/label: control\.label,/);
+    expect(zone).toMatch(/control=\{hasTapestry && !reduced \? replayIcon : null\}/);
+    expect(zone).toMatch(/<IconButton accessibilityLabel=\{control\.label\} onPress=\{control\.onPress\}/);
     expect(zone).not.toMatch(/replayProgressText/);
+  });
+});
+
+// Plate audit (2026-12-23): while a replay or a seal's reveal played, the
+// control still read "Replay the weaving". Its name now always says what a
+// press does at that moment.
+describe('the replay control names what a press will do (accessibility)', () => {
+  it('pauses while weaving, resumes once paused, and replays when stopped or complete', () => {
+    expect(replayControl('resumed')).toEqual({ action: 'pause', label: 'Pause the weaving' });
+    expect(replayControl('paused')).toEqual({ action: 'resume', label: 'Resume the weaving' });
+    expect(replayControl('stopped')).toEqual({ action: 'replay', label: 'Replay the weaving' });
+    expect(replayControl('complete')).toEqual({ action: 'replay', label: 'Replay the weaving' });
+  });
+
+  it('walks replay → pause → resume → done with the label following each state', () => {
+    let st = initialReplayState();
+    expect(replayControl(st.status).label).toBe('Replay the weaving');
+    st = reduceReplay(st, { type: 'start', mode: 'replay' });
+    expect(replayControl(st.status).label).toBe('Pause the weaving');
+    st = reduceReplay(st, { type: 'pause' });
+    expect(replayControl(st.status).label).toBe('Resume the weaving');
+    st = reduceReplay(st, { type: 'resume' });
+    expect(replayControl(st.status).label).toBe('Pause the weaving');
+    st = reduceReplay(st, { type: 'complete' });
+    expect(replayControl(st.status).label).toBe('Replay the weaving');
+    // A seal's reveal plays too: the control pauses it.
+    st = reduceReplay(st, { type: 'start', mode: 'seal' });
+    expect(replayControl(st.status).label).toBe('Pause the weaving');
+  });
+
+  it('the journal and the open cloth both take the label from the live status', () => {
+    const zone = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
+    expect(zone.match(/replayControl\((?:replay\.)?replayStatus\)/g)).toHaveLength(2);
+    // The heading's control is the live one: its accessible name is the computed label.
+    expect(zone).toMatch(/<IconButton accessibilityLabel=\{control\.label\}/);
   });
 });

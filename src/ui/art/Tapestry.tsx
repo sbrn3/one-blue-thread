@@ -3,6 +3,15 @@ import { Image, InteractionManager, PixelRatio, View, type LayoutChangeEvent, ty
 import { cancelAnimation, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { wovenWithDetails } from '../../tapestry/clothCache';
 import { cropScene, type ResolvedDetail } from '../../tapestry/details';
+import {
+  GLINT_GLOW,
+  GLINT_GLOW_FADE,
+  GLINT_GLOW_R,
+  GLINT_STAR,
+  fellAt,
+  fellLine,
+  glintStarPath,
+} from '../../tapestry/glint';
 import { gapFacts } from '../../tapestry/history';
 import { coverTargets, inspectTargets } from '../../tapestry/linen';
 import {
@@ -238,6 +247,14 @@ function thumbnailFor(
   });
 }
 
+/**
+ * A picture already recorded for this history, or null: never builds one, so
+ * it is free to call while a new cloth is being woven (S08 seal handoff).
+ */
+function cachedPictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): Drawn | null {
+  return pictures.get(snapshotKey(snapshot, chapter, details)) ?? null;
+}
+
 function safePictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): Drawn | null {
   try {
     return pictureFor(snapshot, chapter, details);
@@ -302,6 +319,14 @@ export interface TapestryProps {
   onReplayComplete?: (mode: 'seal' | 'replay') => void;
   /** S08: called when a reveal or replay is cancelled or unmounted mid-flight. */
   onReplayCancel?: (mode: 'seal' | 'replay') => void;
+  /**
+   * S08 seal handoff (plates e-return0…2): the cloth that was on screen before
+   * this one, the open cloth just sealed. While this cloth's picture is being
+   * recorded the earlier picture stays (never a blank box or the fallback), and
+   * a fresh seal's reveal weaves the new band in over it. Used only when its
+   * picture is already recorded; nothing is woven for it here.
+   */
+  before?: { snapshot: WeaveSnapshot; details?: readonly ResolvedDetail[] } | null;
 }
 
 export interface TapestryThumbnailProps {
@@ -409,6 +434,7 @@ const ClothCanvas = memo(
     width,
     height,
     progress,
+    fell,
   }: {
     picture: SkPicture;
     /** A reveal or replay step is running: `picture` is clipped from the left over `prev`. */
@@ -419,9 +445,18 @@ const ClothCanvas = memo(
     height: number;
     /** 0..1: how much of `picture` is revealed from the left over `prev`. */
     progress: SharedValue<number>;
+    /** The fell line of the band being woven (glint.ts), or null for no shuttle glint. */
+    fell: readonly number[] | null;
   }) {
-    const { Canvas, Group, Picture, rect } = loadSkia()!;
+    const { Canvas, Circle, Group, Path, Picture, RadialGradient, rect, vec } = loadSkia()!;
     const clip = useDerivedValue(() => rect(0, 0, Math.max(0, Math.min(1, progress.value)) * W, H));
+    // fidelity (plate e-return1): the shuttle's glint rides the fell line at the
+    // reveal's edge, hidden before the first pick and once the band is whole.
+    const shuttle = useDerivedValue(() => {
+      const p = Math.max(0, Math.min(1, progress.value));
+      return [{ translateX: p * W }, { translateY: fell ? fellAt(fell, p) : 0 }];
+    });
+    const glintOpacity = useDerivedValue(() => (progress.value > 0.004 && progress.value < 0.996 ? 1 : 0));
     return (
       <Canvas style={{ width, height }} pointerEvents="none">
         <Group transform={[{ scale: width / W }]}>
@@ -431,6 +466,19 @@ const ClothCanvas = memo(
               <Group clip={clip}>
                 <Picture picture={picture} />
               </Group>
+              {fell ? (
+                <Group transform={shuttle} opacity={glintOpacity}>
+                  <Circle cx={0} cy={0} r={GLINT_GLOW_R}>
+                    <RadialGradient
+                      c={vec(0, 0)}
+                      r={GLINT_GLOW_R}
+                      colors={[GLINT_GLOW, GLINT_GLOW_FADE]}
+                      positions={[0, 1]}
+                    />
+                  </Circle>
+                  <Path path={STAR_PATH} color={GLINT_STAR} />
+                </Group>
+              ) : null}
             </>
           ) : (
             <Picture picture={picture} />
@@ -445,8 +493,15 @@ const ClothCanvas = memo(
     a.prev === b.prev &&
     a.width === b.width &&
     a.height === b.height &&
-    a.progress === b.progress,
+    a.progress === b.progress &&
+    a.fell === b.fell,
 );
+
+/** The glint's star outline, centred on the shuttle (built once). */
+const STAR_PATH = glintStarPath();
+
+/** The journal column's last measured width (points): a newly mounted cloth's first guess. */
+let lastMeasured = 0;
 
 /** A linen patch's tap target draws nothing of its own (fidelity, plate screen-dates). */
 const QUIET_TARGET = { backgroundColor: 'transparent', borderWidth: 0 } as const;
@@ -460,6 +515,8 @@ interface ActiveStep {
   remainingMs: number;
   startedAt: number;
   frame: ReplayFrame;
+  /** The fell line of the band this step weaves (null: a pause, or no art): the shuttle's glint. */
+  fell: number[] | null;
 }
 
 export function Tapestry({
@@ -479,9 +536,13 @@ export function Tapestry({
   onReplayProgress,
   onReplayComplete,
   onReplayCancel,
+  before = null,
 }: TapestryProps) {
   const { reduced } = useMotion();
-  const [measured, setMeasured] = useState(0);
+  // A cloth mounting where another just stood (the seal's handoff to the
+  // journal) starts at the last measured column width, so its first frame is
+  // drawn rather than an empty box; its own layout corrects it at once.
+  const [measured, setMeasured] = useState(lastMeasured);
   const [state, setState] = useState<{ key: string; cloth: string; drawn: Drawn | null } | null>(null);
   const [active, setActive] = useState<ActiveStep | null>(null);
 
@@ -544,10 +605,21 @@ export function Tapestry({
   // A pick changes only the details on the same cloth: keep the previous
   // picture on screen while the new one is recorded, never a blank cloth.
   const held = !ready && state?.cloth === cloth && state.drawn && w > 0 ? state.drawn : null;
-  const shown = finalDrawn ?? held;
+  // S08 seal handoff: the cloth just sealed stays until this one is recorded.
+  const beforeKey = before ? snapshotKey(before.snapshot, chapter, before.details) : null;
+  const beforeDrawn = useMemo(
+    () => (before ? cachedPictureFor(before.snapshot, chapter, before.details) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [beforeKey],
+  );
+  const beforeRef = useRef<Drawn | null>(null);
+  /** Set at a fresh seal's start: its first step weaves over `before`. */
+  const handoffRef = useRef(false);
+  beforeRef.current = beforeDrawn;
+  const shown = finalDrawn ?? held ?? (beforeDrawn && w > 0 ? beforeDrawn : null);
 
   // Step runner: schedules one step at a time over cached pictures.
-  const runStep = (stepIndex: number, fromProgress: number, overrideRemaining?: number) => {
+  const runStep = (stepIndex: number, fromProgress: number, overrideRemaining?: number, keepPrev?: Drawn | null) => {
     if (!mountedRef.current || !finalDrawn || !timeline || timeline.steps.length === 0) return;
     const steps = timeline.steps;
 
@@ -567,7 +639,13 @@ export function Tapestry({
     const nextSnap = isLast ? timeline.finalWeave : step.weave;
     const prevSnap = stepIndex === 0 ? timeline.startWeave : steps[stepIndex - 1].weave;
     const nextDrawn = isLast ? finalDrawn : (safePictureFor(nextSnap, chapter) ?? finalDrawn);
-    const prevDrawn = safePictureFor(prevSnap, chapter);
+    // A fresh seal weaves its band in over the cloth that was on screen (plates
+    // e-return0…2): the same picture, details and all, so nothing jumps.
+    // A resumed step keeps the picture it started over.
+    const handoff = handoffRef.current ? beforeRef.current : null;
+    handoffRef.current = false;
+    const prevDrawn = keepPrev !== undefined ? keepPrev : (handoff ?? safePictureFor(prevSnap, chapter));
+    const fell = step.kind === 'contribution' ? fellLine(snapshot.book, chapter, step.chapter) : null;
 
     const baseStepMs =
       modeRef.current === 'seal'
@@ -589,6 +667,7 @@ export function Tapestry({
       remainingMs,
       startedAt: Date.now(),
       frame,
+      fell,
     };
     setActive(nextActive);
     callbacksRef.current.onReplayProgress?.(frame);
@@ -658,13 +737,14 @@ export function Tapestry({
     if (cur && runKeyRef.current === runToken) {
       // Resume directly from the frozen shared value and remaining step duration.
       const frac = Math.min(1, Math.max(0, 1 - cur.remainingMs / Math.max(1, cur.stepMs)));
-      runStep(cur.stepIndex, frac, cur.remainingMs);
+      runStep(cur.stepIndex, frac, cur.remainingMs, cur.prevDrawn);
       return;
     }
 
     // Fresh run: seal reveals only the newest interval (plus its open gap if any);
     // replay walks the entire bounded history from bare warp.
     runKeyRef.current = runToken;
+    handoffRef.current = replayMode === 'seal';
     const total = timeline.steps.length;
     if (total === 0) {
       callbacksRef.current.onReplayProgress?.(previewAt(timeline, 1));
@@ -695,7 +775,14 @@ export function Tapestry({
   return (
     <View
       style={[{ width: width ?? '100%', aspectRatio: W / H }, style]}
-      onLayout={width ? undefined : (e: LayoutChangeEvent) => setMeasured(e.nativeEvent.layout.width)}
+      onLayout={
+        width
+          ? undefined
+          : (e: LayoutChangeEvent) => {
+              lastMeasured = e.nativeEvent.layout.width;
+              setMeasured(lastMeasured);
+            }
+      }
     >
       <View style={{ width: '100%', height: '100%' }} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
         {shown ? (
@@ -711,6 +798,7 @@ export function Tapestry({
               width={w}
               height={h}
               progress={maskProgress}
+              fell={animating ? active.fell : null}
             />
           </Guard>
         ) : null}
