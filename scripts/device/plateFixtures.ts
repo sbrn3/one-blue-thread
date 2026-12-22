@@ -293,9 +293,17 @@ function buildPlates(): PlateFixture[] {
       ...(plate === 'proposal-retry' ? { limit: 'Needs an injected savePick failure (dev-only fault); the fixture only stages the seal before it.' } : {}),
     }));
   }
+  // Plates j05-v2 and j05-v14 show no linen (plain teal where chapter 3's
+  // patch would be), unlike j-many and screen-flask: those two read daily.
+  const unbroken = new Set([2, 14]);
   for (const v of [2, 7, 9, 14, 18]) {
-    add(journal(`j05-v${v}`, 'S09', J({ picks: { 5: v } }), `Read › James 5 journal with 5:${v} woven`, {
-      assumptions: [`${J_SAMPLE} With 5:${v} chosen instead of 5:18. The detail is still editable today.`],
+    const away = unbroken.has(v);
+    add(journal(`j05-v${v}`, 'S09', J({ picks: { 5: v }, ...(away ? { days: 0 } : {}) }), `Read › James 5 journal with 5:${v} woven`, {
+      assumptions: [
+        away
+          ? `James 1–5 read daily at dawn 13–17 Dec, no days away (the plate shows no linen), 5:${v} chosen. The detail is still editable today.`
+          : `${J_SAMPLE} With 5:${v} chosen instead of 5:18. The detail is still editable today.`,
+      ],
       steps: [`Read opens on the James 5 journal with 5:${v} woven. Compare with plates/j05-v${v}.webp and the caption crop with plates/j05-v${v}-detail.webp.`],
     }));
   }

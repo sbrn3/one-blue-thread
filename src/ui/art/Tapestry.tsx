@@ -27,6 +27,7 @@ import {
 import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type SceneRepair, type WeaveSnapshot } from '../../tapestry/scene';
 import { IconButton } from '../controls';
 import { easing, useMotion } from '../motion';
+import { createPictureCache } from './pictureCache';
 import { clearThumbnailImages, pictureToDataUri, queueThumbnail, thumbnailImage } from './thumbnailImage';
 
 // tapestry-art S02–S09 — the woven hanging, drawn with React Native Skia: the
@@ -86,7 +87,8 @@ interface Drawn {
   picture: SkPicture;
   repairs: SceneRepair[];
 }
-const pictures = new Map<string, Drawn>();
+/** Bounded, plus the cloth on screen pinned for the seal handoff (pictureCache.ts). */
+const pictures = createPictureCache<Drawn>(MAX_PICTURES);
 
 /**
  * A history's identity on one panel: the same coverage, light and committed
@@ -192,16 +194,11 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly
   if (!S) return null;
   const key = snapshotKey(snapshot, chapter, details);
   const hit = pictures.get(key);
-  if (hit) {
-    pictures.delete(key);
-    pictures.set(key, hit);
-    return hit;
-  }
+  if (hit) return hit;
   const scene = wovenWithDetails(snapshot, chapter, details);
   if (!scene || drawsOf(scene.root).length === 0) return null;
   const drawn = { picture: record(S, scene), repairs: scene.repairs ?? [] };
   pictures.set(key, drawn);
-  while (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
   return drawn;
 }
 
@@ -252,7 +249,7 @@ function thumbnailFor(
  * it is free to call while a new cloth is being woven (S08 seal handoff).
  */
 function cachedPictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): Drawn | null {
-  return pictures.get(snapshotKey(snapshot, chapter, details)) ?? null;
+  return pictures.peek(snapshotKey(snapshot, chapter, details)) ?? null;
 }
 
 function safePictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): Drawn | null {
@@ -592,7 +589,9 @@ export function Tapestry({
   useEffect(() => {
     const id = setTimeout(() => {
       const drawn = safePictureFor(snapshot, chapter, details);
-      if (mountedRef.current) setState({ key, cloth, drawn });
+      if (!mountedRef.current) return;
+      if (drawn) pictures.show(key, drawn);
+      setState({ key, cloth, drawn });
     }, 0);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -616,7 +615,11 @@ export function Tapestry({
   /** Set at a fresh seal's start: its first step weaves over `before`. */
   const handoffRef = useRef(false);
   beforeRef.current = beforeDrawn;
-  const shown = finalDrawn ?? held ?? (beforeDrawn && w > 0 ? beforeDrawn : null);
+  const beforeShown = beforeDrawn && w > 0 ? beforeDrawn : null;
+  // A fresh seal's reveal weaves over `before`: until its first step is set,
+  // the earlier cloth stays (never one frame of the whole new cloth first).
+  const awaitingReveal = beforeShown !== null && replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;
+  const shown = awaitingReveal ? beforeShown : (finalDrawn ?? held ?? beforeShown);
 
   // Step runner: schedules one step at a time over cached pictures.
   const runStep = (stepIndex: number, fromProgress: number, overrideRemaining?: number, keepPrev?: Drawn | null) => {

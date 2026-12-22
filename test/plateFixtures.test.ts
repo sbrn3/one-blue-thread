@@ -78,6 +78,7 @@ interface Expect {
 
 const JAMES_DATES = ['2026-12-10', '2026-12-11', '2026-12-15', '2026-12-16', '2026-12-17'];
 const james = (n = 5) => JAMES_DATES.slice(0, n).map((d, i): [string, number, string] => ['james', i + 1, d]);
+const DAILY_JAMES = ['13', '14', '15', '16', '17'].map((d, i): [string, number, string] => ['james', i + 1, `2026-12-${d}`]);
 
 const CASES: Record<string, Expect> = {
   'j-gap3': { sealed: james(), gaps: [3], lights: Array(5).fill('dawn'), picks: ['5:18'] },
@@ -90,6 +91,13 @@ const CASES: Record<string, Expect> = {
   },
   'j-many': { sealed: james(), gaps: [3], lights: Array(5).fill('dawn'), picks: ['1:11', '2:2', '3:4', '4:13', '5:2'] },
   'screen-choose': { sealed: james(4), gaps: [3], lights: Array(4).fill('dawn'), picks: [] },
+  // Plate screen-flask shows the linen too: the same seals as j-many, chapter 5 sealed live.
+  'screen-flask': { sealed: james(4), gaps: [3], lights: Array(4).fill('dawn'), picks: [] },
+  // Plates j05-v2 and j05-v14 show no linen: read daily, no days away.
+  'j05-v2': { sealed: DAILY_JAMES, gaps: [], lights: Array(5).fill('dawn'), picks: ['5:2'] },
+  'j05-v14': { sealed: DAILY_JAMES, gaps: [], lights: Array(5).fill('dawn'), picks: ['5:14'] },
+  // Unchanged: the other j05 plates keep the sample's three days away.
+  'j05-v18': { sealed: james(), gaps: [3], lights: Array(5).fill('dawn'), picks: ['5:18'] },
   'panel-next': {
     sealed: Array.from({ length: 21 }, (_, i): [string, number, string] => ['psalms', i + 1, new Date(Date.UTC(2026, 10, 27 + i)).toISOString().slice(0, 10)]),
     gaps: [],

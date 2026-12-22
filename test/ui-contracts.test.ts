@@ -1838,9 +1838,31 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
     // The earlier picture is only ever read from the cache, never woven for the handoff.
     const cached = tapestry.slice(tapestry.indexOf('function cachedPictureFor('), tapestry.indexOf('function safePictureFor('));
-    expect(cached).toMatch(/return pictures\.get\(snapshotKey\(snapshot, chapter, details\)\) \?\? null;/);
+    expect(cached).toMatch(/return pictures\.peek\(snapshotKey\(snapshot, chapter, details\)\) \?\? null;/);
     expect(cached).not.toMatch(/record\(|wovenWithDetails|tapestryCloth/);
-    expect(tapestry).toMatch(/const shown = finalDrawn \?\? held \?\? \(beforeDrawn && w > 0 \? beforeDrawn : null\);/);
+    expect(tapestry).toMatch(/const beforeShown = beforeDrawn && w > 0 \? beforeDrawn : null;/);
+    expect(tapestry).toMatch(/const shown = awaitingReveal \? beforeShown : \(finalDrawn \?\? held \?\? beforeShown\);/);
+  });
+
+  // Plate re-audit 2026-12-23 (e-return1 FAIL again): after the hold the cloth
+  // box was still empty for ~0.6–0.75 s, then the old cloth came back still.
+  // The journal's Canvas is new; its first picture is sent by Skia's own task,
+  // which ran only after the sealed commit's effects, and the journal effect
+  // wove the sealed cloth (loadSealPickState) right there.
+  it('on seal the open cloth paints on the first frame: nothing heavy runs before it, and it cannot be evicted', () => {
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const effect = flow.slice(flow.indexOf('const target = { day: today, book: session.book, chapter: session.chapter };'));
+    const body = effect.slice(0, effect.indexOf('}, [journalReady, active, db, today'));
+    expect(body).toMatch(/const load = \(\) => \{\s*setJournal\(loadJournal\(db, target, JOURNAL_CANON\)\);\s*setPickState\(loadSealPickState\(db, JOURNAL_CANON, target\)\);\s*\};/);
+    expect(body).toMatch(/if \(deferJournalLoad\(\{ handoff: sealedFromRef\.current\?\.day === today, loaded: journalRef\.current !== null \}\)\) \{\s*return afterFirstFrame\(load\);\s*\}\s*load\(\);/);
+    // Loaded nowhere else synchronously.
+    expect(flow.match(/loadSealPickState\(/g)).toHaveLength(1);
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    // The cloth on screen is pinned outside the bound (a pre-seal replay records a picture per step).
+    expect(tapestry).toMatch(/const pictures = createPictureCache<Drawn>\(MAX_PICTURES\);/);
+    expect(tapestry).toMatch(/if \(drawn\) pictures\.show\(key, drawn\);\s*setState\(\{ key, cloth, drawn \}\);/);
+    // Until the seal's first step is set, the earlier cloth stays (no frame of the whole new cloth).
+    expect(tapestry).toMatch(/const awaitingReveal = beforeShown !== null && replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;/);
     // Its first frame is drawn at the last measured width, not an empty box awaiting layout.
     expect(tapestry).toMatch(/const \[measured, setMeasured\] = useState\(lastMeasured\);/);
     // A fresh seal's first step weaves over that same picture; a resumed step keeps its own.

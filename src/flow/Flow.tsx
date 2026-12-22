@@ -46,6 +46,7 @@ import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
 import { DismissalZone, ReadyToSeal } from './DismissalZone';
+import { afterFirstFrame, deferJournalLoad } from './sealHandoff';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
@@ -404,6 +405,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // S08 seal handoff (plates e-return0…2): the open cloth over the seal, kept
   // for the journal so the cloth stays on screen until the sealed one is woven.
   const [sealedFrom, setSealedFrom] = useState<{ day: string; cloth: OpenClothState } | null>(null);
+  const sealedFromRef = useRef(sealedFrom);
+  sealedFromRef.current = sealedFrom;
   const openClothRef = useRef<OpenClothState | null>(null);
   const handleSeal = useCallback(async (): Promise<boolean> => {
     if (!activeRef.current) return false;
@@ -563,6 +566,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // Read-only: a failed read leaves the seal standing and offers a retry.
   const journalReady = session.status === 'ready' && session.sealedToday && session.day === today && !rehearsing;
   const [journal, setJournal] = useState<JournalSnapshot | null>(null);
+  const journalRef = useRef<JournalSnapshot | null>(null);
+  journalRef.current = journal;
   const [pickState, setPickState] = useState<SealPickState | null>(null);
   const [journalEpoch, setJournalEpoch] = useState(0);
   // S09: stable DB identity so a restore or replacement invalidates caches and generation.
@@ -600,8 +605,18 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       return;
     }
     if (!active) return;
-    setJournal(loadJournal(db, { day: today, book: session.book, chapter: session.chapter }, JOURNAL_CANON));
-    setPickState(loadSealPickState(db, JOURNAL_CANON, { day: today, book: session.book, chapter: session.chapter }));
+    const target = { day: today, book: session.book, chapter: session.chapter };
+    const load = () => {
+      setJournal(loadJournal(db, target, JOURNAL_CANON));
+      setPickState(loadSealPickState(db, JOURNAL_CANON, target));
+    };
+    // S08 seal handoff: while the open cloth just sealed stands in for the
+    // journal, load after its first frame (sealHandoff.ts): the pick state
+    // weaves the sealed cloth, which used to hold that frame back.
+    if (deferJournalLoad({ handoff: sealedFromRef.current?.day === today, loaded: journalRef.current !== null })) {
+      return afterFirstFrame(load);
+    }
+    load();
   }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch]);
   const retryJournal = useCallback(() => setJournalEpoch((n) => n + 1), []);
   // fidelity (plate screen-open): before the seal, the book's cloth as it stands
