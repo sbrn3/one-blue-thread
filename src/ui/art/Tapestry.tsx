@@ -1,7 +1,8 @@
 import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Image, PixelRatio, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, InteractionManager, PixelRatio, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { cancelAnimation, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import { applyDetailsToScene, cropScene, type ResolvedDetail } from '../../tapestry/details';
+import { wovenWithDetails } from '../../tapestry/clothCache';
+import { cropScene, type ResolvedDetail } from '../../tapestry/details';
 import { gapFacts } from '../../tapestry/history';
 import { inspectTargets } from '../../tapestry/linen';
 import {
@@ -15,7 +16,6 @@ import {
   type ReplayStatus,
 } from '../../tapestry/replay';
 import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type SceneRepair, type WeaveSnapshot } from '../../tapestry/scene';
-import { tapestryCloth } from '../../tapestry/valley';
 import { IconButton } from '../controls';
 import { easing, useMotion } from '../motion';
 import { clearThumbnailImages, pictureToDataUri, queueThumbnail, thumbnailImage } from './thumbnailImage';
@@ -43,6 +43,13 @@ import { clearThumbnailImages, pictureToDataUri, queueThumbnail, thumbnailImage 
 // burst. The journal's Canvas is memoised on picture and size: a parent
 // re-render (replay progress, the sheet opening, a thumbnail arriving) never
 // re-presents a static cloth.
+//
+// S09 speed: every surface draws from one woven scene per history
+// (clothCache.ts): the journal, each offer's thumbnail and the cloth after a
+// pick add their details to that cached scene and never reweave it. After a
+// pick the previous picture of the same cloth stays on screen until the new
+// one is recorded, and a replay records the next step's picture while the
+// current step plays.
 //
 // Safety: Skia is loaded lazily. A dev client built before the dependency, a
 // failed build or a failed draw shows `fallback` (the existing BookCloth)
@@ -88,7 +95,29 @@ export function snapshotKey(s: WeaveSnapshot, chapter = 1, details?: readonly Re
 export function clearTapestryPictures(): void {
   pictures.clear();
   clearThumbnailImages();
-  lastCloth = null;
+}
+
+type SkPath = import('@shopify/react-native-skia').SkPath;
+// S09 speed: parsing SVG path strings is most of recording a picture, and a
+// pick, a thumbnail or a replay step re-records mostly the same nodes of a
+// cached scene (clothCache.ts). Scene nodes are never changed once built, and
+// a picture copies each path when it draws it, so a node's parsed path is
+// kept with the node and reused.
+const parsed = new WeakMap<object, { d: string; path: SkPath }>();
+function pathOf(S: SkiaModule, node: object, d: string, what: string): SkPath {
+  const hit = parsed.get(node);
+  if (hit && hit.d === d) return hit.path;
+  const path = S.Skia.Path.MakeFromSVGString(d);
+  if (!path) throw new Error(what);
+  parsed.set(node, { d, path });
+  return path;
+}
+const excludes = new WeakMap<object, object>();
+/** A stand-in key for a group's exclude path, distinct from its clip path. */
+function excludeKey(node: object): object {
+  let k = excludes.get(node);
+  if (!k) excludes.set(node, (k = {}));
+  return k;
 }
 
 function record(S: SkiaModule, scene: Scene): SkPicture {
@@ -111,22 +140,19 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
         if (node.kind === 'group') {
           canvas.save();
           if (node.clip) {
-            const clip = Skia.Path.MakeFromSVGString(node.clip);
-            if (!clip) throw new Error(`clip ${node.id}`);
+            const clip = pathOf(S, node, node.clip, `clip ${node.id}`);
             canvas.clipPath(clip, ClipOp.Intersect, true);
           }
           if (node.exclude) {
             // S07/S08/S09: protected shapes, nearer foliage and linen patches stay whole.
-            const cut = Skia.Path.MakeFromSVGString(node.exclude);
-            if (!cut) throw new Error(`exclude ${node.id}`);
+            const cut = pathOf(S, excludeKey(node), node.exclude, `exclude ${node.id}`);
             canvas.clipPath(cut, ClipOp.Difference, true);
           }
           node.items.forEach(draw);
           canvas.restore();
           return;
         }
-        const path = Skia.Path.MakeFromSVGString(node.d);
-        if (!path) throw new Error(`path ${node.id}`);
+        const path = pathOf(S, node, node.d, `path ${node.id}`);
         const paint = Skia.Paint();
         paint.setAntiAlias(true);
         if (typeof node.paint === 'string') {
@@ -162,9 +188,8 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly
     pictures.set(key, hit);
     return hit;
   }
-  const base = tapestryCloth(snapshot, chapter);
-  if (!base || drawsOf(base.root).length === 0) return null;
-  const scene = details && details.length > 0 ? applyDetailsToScene(base, details) : base;
+  const scene = wovenWithDetails(snapshot, chapter, details);
+  if (!scene || drawsOf(scene.root).length === 0) return null;
   const drawn = { picture: record(S, scene), repairs: scene.repairs ?? [] };
   pictures.set(key, drawn);
   while (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
@@ -172,7 +197,6 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly
 }
 
 export { MAX_THUMBNAILS } from './thumbnailImage';
-let lastCloth: { key: string; scene: Scene | null } | null = null;
 
 /** Thumbnail cache key: the history, its details, the crop and the drawn box. */
 function thumbnailKey(
@@ -202,12 +226,9 @@ function thumbnailFor(
   const S = loadSkia();
   if (!S) return null;
   return thumbnailImage(thumbnailKey(snapshot, chapter, details, crop, width, height), () => {
-    // The offers share one history: weave its cloth once, then add each offer's details.
-    const clothId = clothKey(snapshot, chapter);
-    if (lastCloth?.key !== clothId) lastCloth = { key: clothId, scene: tapestryCloth(snapshot, chapter) };
-    const base = lastCloth.scene;
-    if (!base || drawsOf(base.root).length === 0) return null;
-    const scene = details && details.length > 0 ? applyDetailsToScene(base, details) : base;
+    // The offers share the journal's woven cloth (clothCache.ts): never rewoven here.
+    const scene = wovenWithDetails(snapshot, chapter, details);
+    if (!scene || drawsOf(scene.root).length === 0) return null;
     const picture = record(S, cropScene(scene, crop));
     try {
       return pictureToDataUri(S, picture, crop, width, height, PixelRatio.get());
@@ -324,8 +345,19 @@ export function TapestryThumbnail({
 
   useEffect(() => {
     // Each job stands alone: a build that throws shows the fallback, and the
-    // queue goes on to the next offer either way (thumbnailImage.ts).
-    return queueThumbnail(() => {
+    // queue goes on to the next offer either way (thumbnailImage.ts). Jobs
+    // wait until the sheet has finished rising.
+    let cancel: (() => void) | null = null;
+    let live = true;
+    const after = InteractionManager.runAfterInteractions(() => {
+      if (live) cancel = queueThumbnail(job);
+    });
+    return () => {
+      live = false;
+      after.cancel?.();
+      cancel?.();
+    };
+    function job() {
       let uri: string | null = null;
       try {
         uri = thumbnailFor(snapshot, chapter, details, crop, width, height);
@@ -334,7 +366,7 @@ export function TapestryThumbnail({
       } finally {
         if (mountedRef.current) setState({ key, uri });
       }
-    });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -447,10 +479,11 @@ export function Tapestry({
 }: TapestryProps) {
   const { reduced } = useMotion();
   const [measured, setMeasured] = useState(0);
-  const [state, setState] = useState<{ key: string; drawn: Drawn | null } | null>(null);
+  const [state, setState] = useState<{ key: string; cloth: string; drawn: Drawn | null } | null>(null);
   const [active, setActive] = useState<ActiveStep | null>(null);
 
   const key = snapshotKey(snapshot, chapter, details);
+  const cloth = clothKey(snapshot, chapter);
   const needsTimeline = replayHistory !== null || replayStatus !== 'stopped' || replayRunId > 0;
   const timeline = useMemo(
     () => (needsTimeline ? (replayHistory ?? replayFromSnapshot(snapshot, chapter)) : null),
@@ -495,7 +528,7 @@ export function Tapestry({
   useEffect(() => {
     const id = setTimeout(() => {
       const drawn = safePictureFor(snapshot, chapter, details);
-      if (mountedRef.current) setState({ key, drawn });
+      if (mountedRef.current) setState({ key, cloth, drawn });
     }, 0);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -505,6 +538,10 @@ export function Tapestry({
   const ready = state?.key === key ? state : null;
   const w = width ?? measured;
   const finalDrawn = ready?.drawn && w > 0 ? ready.drawn : null;
+  // A pick changes only the details on the same cloth: keep the previous
+  // picture on screen while the new one is recorded, never a blank cloth.
+  const held = !ready && state?.cloth === cloth && state.drawn && w > 0 ? state.drawn : null;
+  const shown = finalDrawn ?? held;
 
   // Step runner: schedules one step at a time over cached pictures.
   const runStep = (stepIndex: number, fromProgress: number, overrideRemaining?: number) => {
@@ -552,6 +589,15 @@ export function Tapestry({
     };
     setActive(nextActive);
     callbacksRef.current.onReplayProgress?.(frame);
+
+    // Record the next step's picture while this one plays, so the next step
+    // starts at once (the last step is the final picture, already built).
+    if (stepIndex + 2 < total) {
+      const ahead = steps[stepIndex + 1].weave;
+      setTimeout(() => {
+        if (mountedRef.current && statusRef.current === 'resumed') safePictureFor(ahead, chapter);
+      }, 0);
+    }
 
     maskProgress.value = fromProgress;
     maskProgress.value = withTiming(1, { duration: remainingMs, easing: easing('linear') });
@@ -646,14 +692,14 @@ export function Tapestry({
       onLayout={width ? undefined : (e: LayoutChangeEvent) => setMeasured(e.nativeEvent.layout.width)}
     >
       <View style={{ width: '100%', height: '100%' }} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
-        {finalDrawn ? (
+        {shown ? (
           <Guard fallback={fallback}>
             {/* One Canvas at rest and in motion (S09 freeze 2): a reveal draws the
                 previous and next pictures as layers of the same surface, so
                 sealing never creates a second SurfaceTexture, and finishing
                 re-presents nothing new as the offer sheet opens. */}
             <ClothCanvas
-              picture={animating ? active.nextDrawn.picture : finalDrawn.picture}
+              picture={animating ? active.nextDrawn.picture : shown.picture}
               revealing={animating}
               prev={animating ? (active.prevDrawn?.picture ?? null) : null}
               width={w}

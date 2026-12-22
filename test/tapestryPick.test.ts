@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildDump, restoreDump } from '../src/backup/dump';
 import type { SqlDb } from '../src/log/db';
 import { Log, deriveDayRow, meta } from '../src/log/log';
@@ -33,6 +33,22 @@ import { overlaps } from '../src/tapestry/placement';
 import { bundledChapterCount, bundledVerseIds, BundledProvider } from '../src/text';
 import type { BundledBible } from '../src/text/provider';
 import { openTestDb } from './util/testDb';
+import { clearWovenCloths, wovenCloth, wovenWithDetails } from '../src/tapestry/clothCache';
+import { loadJournal } from '../src/tapestry/history';
+import { tapestryCloth } from '../src/tapestry/valley';
+
+// S09 speed: count every cloth woven (the real tapestryCloth, passed through).
+const weaves = vi.hoisted(() => ({ n: 0 }));
+vi.mock('../src/tapestry/valley', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/tapestry/valley')>();
+  return {
+    ...real,
+    tapestryCloth: (...args: Parameters<typeof real.tapestryCloth>) => {
+      weaves.n++;
+      return real.tapestryCloth(...args);
+    },
+  };
+});
 
 // tapestry-art S09 — Choose a verse after sealing.
 // End-to-end tests over migrated SQLite, Log, actual session.seal,
@@ -283,6 +299,55 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
       // The offer's own motif is in the thumbnail.
       expect(groupsOf(thumb.root).some((g) => g.id === `detail/${offer.placement.key}`)).toBe(true);
     }
+  });
+
+  it('weaves the cloth once across the journal, five thumbnails, a pick, a switch and a removal, drawing the same commands', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+    clearWovenCloths();
+    weaves.n = 0;
+    const target = { day: '2026-12-05', book: 'james', chapter: 5 };
+    const sittingIds = bundledVerseIds('james', 5);
+    const load = () => {
+      const journal = loadJournal(f.db, target, CANON);
+      if (journal.status !== 'ready') throw new Error(journal.status);
+      const state = loadSealPickState(f.db, CANON, target)!;
+      const offers = eligibleChoices({
+        book: 'james',
+        chapter: 5,
+        sittingIds,
+        range: state.expectedSeal.range,
+        scene: state.preChoiceScene,
+        reservations: state.preChoiceReservations,
+        coveredInPanel: state.coveredInPanel,
+      });
+      // The journal's picture and every offer's thumbnail, as Tapestry.tsx builds them.
+      wovenWithDetails(journal.weave, 5, state.committedDetails);
+      for (const o of offers) cropScene(wovenWithDetails(state.preChoiceWeave, 5, [...state.priorDetails, o.placement])!, o.crop);
+      return { journal, state, offers };
+    };
+    let { journal, state, offers } = load();
+    for (const verse of [14, 18, null]) {
+      const offer = offers.find((o) => o.verse === verse);
+      const res = savePick(f.db, f.log, state.expectedSeal, state.latestPickId, offers.map((o) => o.verse), verse, offer?.previewKey ?? null, {
+        canon: CANON,
+        sittingIds,
+      });
+      expect(res.ok && res.status).toBe(verse === null ? 'removed' : 'saved');
+      ({ journal, state, offers } = load());
+    }
+    expect(weaves.n).toBe(1);
+
+    // Byte-identical to weaving afresh: the cache changes when, never what, is drawn.
+    const fresh = tapestryCloth(journal.weave, 5)!;
+    expect(JSON.stringify(wovenCloth(journal.weave, 5))).toBe(JSON.stringify(fresh));
+    const details = [...state.priorDetails, offers.find((o) => o.verse === 18)!.placement];
+    expect(JSON.stringify(wovenWithDetails(journal.weave, 5, details))).toBe(JSON.stringify(applyDetailsToScene(fresh, details)));
+    // A second crop (contours reused) matches a crop of a freshly woven scene.
+    const crop = offers[0].crop;
+    expect(JSON.stringify(cropScene(wovenWithDetails(journal.weave, 5, details)!, crop))).toBe(
+      JSON.stringify(cropScene(applyDetailsToScene(tapestryCloth(journal.weave, 5)!, details), crop)),
+    );
   });
 
   it('splits paths into exact contours with conservative bounds', () => {

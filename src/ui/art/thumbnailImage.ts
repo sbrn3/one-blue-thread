@@ -26,8 +26,8 @@ interface RasterSurface {
   dispose?(): void;
 }
 
-/** Device pixels are capped so five offers never cost more than a small, fixed amount of memory. */
-export const MAX_THUMBNAIL_PIXEL_RATIO = 3;
+/** Device pixels are capped (2×: a 108-point thumbnail stays sharp) so five offers stay cheap to encode and hold. */
+export const MAX_THUMBNAIL_PIXEL_RATIO = 2;
 
 /**
  * Rasterise `picture` (recorded in logical 760 × 504 units) through the crop

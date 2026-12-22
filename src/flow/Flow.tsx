@@ -611,7 +611,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         liveGeneration: () => livePickGenRef.current,
       });
       if (res.ok && res.status !== 'noop') {
-        clearTapestryPictures();
+        // S09 speed: a pick only changes the details, which are part of every
+        // picture's key, so the cached cloth, its earlier pictures and the
+        // offers' thumbnails all stay valid: the journal lays the new detail
+        // on the cloth it already wove instead of starting over.
         setJournalEpoch((n) => n + 1);
       } else if (!res.ok && (res.reason === 'stale-seal' || res.reason === 'stale-pick' || res.reason === 'day-changed')) {
         setPickOfferArmed(false);

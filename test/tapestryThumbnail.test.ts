@@ -155,7 +155,9 @@ describe('surfaces in the offer sheet and journal (source contract)', () => {
     // One ClothCanvas, always there, at rest and in motion.
     expect(body.match(/<ClothCanvas\b/g)).toHaveLength(1);
     expect(body).not.toMatch(/\{animating[^}]*<ClothCanvas/);
-    expect(body).toMatch(/picture=\{animating \? active\.nextDrawn\.picture : finalDrawn\.picture\}/);
+    expect(body).toMatch(/picture=\{animating \? active\.nextDrawn\.picture : shown\.picture\}/);
+    // S09 speed: a pick holds the previous picture of the same cloth until the new one is recorded.
+    expect(src).toMatch(/const held = !ready && state\?\.cloth === cloth && state\.drawn/);
     expect(body).toMatch(/prev=\{animating \?/);
     // The reveal clips inside that Canvas, on the UI thread, instead of an Animated.View mask over a second Canvas.
     const canvas = src.slice(src.indexOf('const ClothCanvas'), src.indexOf('interface ActiveStep'));
@@ -222,7 +224,9 @@ describe('thumbnail queue (S09 freeze 2)', () => {
   it('each job sets its own state whether its build succeeds or throws (the fallback shows)', () => {
     const src = readFileSync(join(ROOT, 'src/ui/art/Tapestry.tsx'), 'utf8');
     const body = src.slice(src.indexOf('export function TapestryThumbnail'), src.indexOf('const ClothCanvas'));
-    expect(body).toMatch(/return queueThumbnail\(/);
+    // S09 speed: queued once the sheet has risen; unmounting cancels the wait and the job.
+    expect(body).toMatch(/InteractionManager\.runAfterInteractions\(\(\) => \{\s*if \(live\) cancel = queueThumbnail\(job\);/);
+    expect(body).toMatch(/after\.cancel\?\.\(\);\s*cancel\?\.\(\);/);
     expect(body).toMatch(/finally \{\s*if \(mountedRef\.current\) setState\(\{ key, uri \}\);/);
   });
 });

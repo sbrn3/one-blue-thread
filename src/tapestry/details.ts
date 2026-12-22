@@ -698,6 +698,26 @@ export function resolveDetail(
   reservations: readonly Reservation[] = [],
   future: readonly FutureSubject[] = [],
 ): ResolvedDetail | null {
+  // S09 speed: a scene is never changed once built, and placement is a pure
+  // function of it and these plain inputs, so the offers, the save check and
+  // the reload after a pick share one resolution per verse.
+  let byScene = resolved.get(scene);
+  if (!byScene) resolved.set(scene, (byScene = new Map()));
+  const key = JSON.stringify([spec, reservations, future]);
+  if (byScene.has(key)) return byScene.get(key)!;
+  const out = resolveDetailNow(spec, scene, reservations, future);
+  byScene.set(key, out);
+  return out;
+}
+
+const resolved = new WeakMap<Scene, Map<string, ResolvedDetail | null>>();
+
+function resolveDetailNow(
+  spec: DetailSpec,
+  scene: Scene,
+  reservations: readonly Reservation[],
+  future: readonly FutureSubject[],
+): ResolvedDetail | null {
   if (scene.bands.length === 0) return null;
   const wovenD = scene.bands.map((b) => b.d).join('');
   if (!wovenD) return null;
@@ -860,6 +880,18 @@ export function pathContours(d: string): { text: string; box: Box }[] | null {
 
 const touches = (b: Box, c: Box, pad: number) => b.x1 + pad >= c.x0 && b.x0 - pad <= c.x1 && b.y1 + pad >= c.y0 && b.y0 - pad <= c.y1;
 
+// S09 speed: every offer's thumbnail crops the same woven cloth, so each
+// path is split into contours once (per drawn node, which is never changed
+// after it is built) and reused by every later crop.
+const contourCache = new WeakMap<object, { d: string; parts: ReturnType<typeof pathContours> }>();
+function contoursOf(node: object, d: string): ReturnType<typeof pathContours> {
+  const hit = contourCache.get(node);
+  if (hit && hit.d === d) return hit.parts;
+  const parts = pathContours(d);
+  contourCache.set(node, { d, parts });
+  return parts;
+}
+
 /**
  * S09 thumbnails: the same scene, keeping only the commands that can reach
  * the crop. Every kept draw is the original draw (same id, paint, width,
@@ -875,7 +907,7 @@ export function cropScene(scene: Scene, crop: readonly [number, number, number, 
   const view: Box = { x0: cx, y0: cy, x1: cx + cw, y1: cy + ch };
   const visit = (node: Node): Node | null => {
     if (node.kind === 'draw') {
-      const parts = pathContours(node.d);
+      const parts = contoursOf(node, node.d);
       if (!parts) return node;
       // One logical unit for antialiasing, plus half a round-capped stroke.
       const pad = 1 + (node.style === 'stroke' ? node.width / 2 : 0);
@@ -885,7 +917,7 @@ export function cropScene(scene: Scene, crop: readonly [number, number, number, 
       return { ...node, d: kept.map((p) => p.text).join('') };
     }
     if (node.clip) {
-      const clip = pathContours(node.clip);
+      const clip = contoursOf(node, node.clip);
       if (clip && !clip.some((p) => touches(p.box, view, 1))) return null;
     }
     const items: Node[] = [];

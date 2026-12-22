@@ -12,7 +12,7 @@ import type { ResolvedDetail } from '../tapestry/details';
 import { awayFor, daysAway, isLogicalDay, project, weaveOf, type Canon } from '../tapestry/history';
 import type { Reservation } from '../tapestry/placement';
 import { panelOf, type Scene, type WeaveSnapshot } from '../tapestry/scene';
-import { tapestryCloth } from '../tapestry/valley';
+import { wovenCloth } from '../tapestry/clothCache';
 
 /** The facts of one seal the tapestry is rebuilt from: nothing else from the row. */
 export interface WeaveEvent {
@@ -66,7 +66,7 @@ export interface SavePickOptions {
   sittingIds?: readonly number[];
   /** Live session/DB generation getter (called synchronously inside db.tx). */
   liveGeneration?: () => string;
-  /** Pre-choice scene builder (defaults to tapestryCloth). */
+  /** Pre-choice scene builder (defaults to the cached tapestryCloth, wovenCloth). */
   buildScene?: (weave: WeaveSnapshot, chapter: number) => Scene | null;
 }
 
@@ -250,7 +250,7 @@ export function resolvePickStream(
   canon: Canon = DEFAULT_CANON,
   options: { buildScene?: (weave: WeaveSnapshot, chapter: number) => Scene | null } = {},
 ): PickStreamResult {
-  const buildScene = options.buildScene ?? tapestryCloth;
+  const buildScene = options.buildScene ?? wovenCloth;
   const ordered = [...stream].sort((a, b) => a.id - b.id);
   const sealsSeen: WeaveEvent[] = [];
   const picksBySeal = new Map<number, ResolvedPick>();
@@ -372,7 +372,7 @@ export function loadSealPickState(
   db: SqlDb,
   canon: Canon,
   target: { day: string; book: string; chapter: number },
-  buildScene: (weave: WeaveSnapshot, chapter: number) => Scene | null = tapestryCloth,
+  buildScene: (weave: WeaveSnapshot, chapter: number) => Scene | null = wovenCloth,
 ): SealPickState | null {
   const stream = readWeaveStream(db);
   const seal = [...stream]
@@ -454,7 +454,7 @@ export function savePick(
   options: SavePickOptions = {},
 ): SavePickResult {
   const canon = options.canon ?? DEFAULT_CANON;
-  const buildScene = options.buildScene ?? tapestryCloth;
+  const buildScene = options.buildScene ?? wovenCloth;
 
   try {
     let outcome: SavePickResult | null = null;
