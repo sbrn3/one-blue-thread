@@ -5,6 +5,13 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-22 — Slide and the swallow
+
+The owner approved [#104](docs/plans/page-transitions/plan.html) for the build queue.
+Pages slide together. The swallow carries a blue thread whose loop follows
+real loading steps. The [reference gallery](docs/plans/page-transitions/references/index.html)
+includes the press, flight and loading states. Implementation awaits its turn in #84.
+
 ## 2026-12-21 — v0.14.4 and v0.14.5: Library contrast and the What's new popup
 
 The owner put two small plans ahead of tapestry-art (paused after S02, `cf2d4d1`).
