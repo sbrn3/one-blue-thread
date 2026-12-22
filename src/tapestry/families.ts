@@ -20,7 +20,7 @@
 
 import { bundledChapterCount } from '../text';
 import type { Light } from '../ui/tokens';
-import { MARK_GOLD, landscapePaths, type ArtLayer, type ArtPath, type Paint } from '../ui/art/geometry';
+import { LANDSCAPE_ASPECT, MARK_GOLD, landscapePaths, type ArtLayer, type ArtPath, type Paint } from '../ui/art/geometry';
 import { baseFamilyOf, bindingFor, engravingTreatment, sceneFor, type Family, type SceneId } from '../ui/art/registry';
 import {
   COAST_DYES,
@@ -835,6 +835,16 @@ export function headerSceneOf(book: string, chapter: number): SceneId | null {
   const total = Math.max(1, bundledChapterCount(book));
   const c = Math.min(Math.max(1, Math.floor(chapter) || 1), total);
   return sceneFor({ book, chapter: c });
+}
+
+/**
+ * Width over height of a book's Read header, so its box is reserved before
+ * the drawing is built: a family book shows its engraving whole at its own
+ * 390:134; James and Ecclesiastes show a chapter's window on their drawing,
+ * which is 760:292 (loom.js engrave, plates j01…j05 and e01…e12).
+ */
+export function headerAspect(book: string): number {
+  return DEDICATED.has(book) ? 1 / HEADER_RATIO : LANDSCAPE_ASPECT;
 }
 
 /**

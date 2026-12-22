@@ -478,6 +478,9 @@ describe('edition checkpoint (interface-audit S04)', () => {
     for (const prop of ['onLight', 'onTranslation', 'onChapters', 'onTextSize', 'onSettings']) expect(opening).toContain(prop);
     expect(opening).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
     expect(opening).toMatch(/reference \? <Engraving/);
+    // Read's header box takes its book's own shape (James and Ecclesiastes 760:292), and no caller fixes its height.
+    expect(read('src/ui/art/Engraving.tsx')).toMatch(/backgroundColor: ground, aspectRatio: headerAspect\(book\) \}, style\]/);
+    for (const f of ['src/flow/ChapterOpening.tsx', 'src/flow/ArrivalZone.tsx']) expect(read(f), f).not.toMatch(/aspectRatio|LANDSCAPE_ASPECT/);
     expect(opening).toMatch(/accessibilityRole="header"/);
     // Its actions reuse the shared controls; no raw recogniser of its own.
     expect(opening).not.toMatch(RAW_INTERACTIVE);
