@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedProps, useSharedValue } from 'react-native-reanimated';
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { tapestryCovers, tapestryFocal, tapestryInk, tapestryPanel, tapestryView } from '../../tapestry/valley';
-import { HEADER_GLOW, HEADER_SCALE, HEADER_VIEW, headerInk, headerSceneOf } from '../../tapestry/families';
+import { HEADER_GLOW, HEADER_SCALE, HEADER_VIEW, headerAspect, headerInk, headerSceneOf } from '../../tapestry/families';
 import { printPalette, type Node as SceneNode, type PrintPalette, type Scene } from '../../tapestry/scene';
 import { useMotion } from '../motion';
 import { tokens, type Light } from '../tokens';
@@ -23,7 +23,8 @@ import { ENGRAVING_INK, engravingGround, engravingTreatment, sceneFor, type ArtR
 // Decorative only: it is hidden from screen readers, takes no touches and
 // carries no text, so labels always sit outside the art. Its box is reserved
 // at the art's aspect ratio before the paths are ready, so the page never
-// shifts while the drawing is built.
+// shifts while the drawing is built. James's and Ecclesiastes's Read headers
+// are a little taller than the rest (families headerAspect).
 
 const AnimatedG = Animated.createAnimatedComponent(G);
 
@@ -301,7 +302,7 @@ function InkEngraving({ reference, light = 'day', animate = false, style }: Engr
   }, [ink, palette, ids, warmProps, focal, header, light]);
 
   return (
-    <View style={[styles.box, { backgroundColor: ground }, style]} {...DECORATIVE}>
+    <View style={[styles.box, { backgroundColor: ground, aspectRatio: headerAspect(book) }, style]} {...DECORATIVE}>
       {drawing && view && (
         <Svg width="100%" height="100%" viewBox={view.join(' ')} preserveAspectRatio="xMidYMid slice">
           <Defs>

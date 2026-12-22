@@ -8,6 +8,7 @@ import {
   HEADER_GLOW,
   HEADER_H,
   HEADER_VIEW,
+  headerAspect,
   TEXTILE_FAMILIES,
   bandOf,
   familyArt,
@@ -655,6 +656,23 @@ describe('Read headers against the family plates', () => {
       // Same scene, same commands.
       expect(digest(headerInk(s))).toBe(digest(ink));
     }
+  });
+
+  it("gives James and Ecclesiastes the plates' 760:292 header, and every family book the engraving's 390:134", () => {
+    // plates j01…j05 and e01…e12 are 760 × 292 (loom.js engrave); family-* are 780 × 268.
+    for (const [book, chapters] of [['james', 5], ['ecclesiastes', 12]] as const) {
+      expect(headerAspect(book), book).toBeCloseTo(760 / 292, 6);
+      for (let c = 1; c <= chapters; c++) {
+        const [, , w, h] = tapestryView(book, c)!;
+        // The box is filled by `slice`: what it cuts off the chapter's window, as a share of its height.
+        const shown = Math.min(h, w / headerAspect(book));
+        expect(1 - shown / h, `${book} ${c}`).toBeLessThan(0.001);
+      }
+    }
+    for (const b of CANON) {
+      if (textileFamily(b.id)) expect(headerAspect(b.id), b.id).toBe(LANDSCAPE_ASPECT);
+    }
+    expect(headerAspect('nowhere')).toBe(LANDSCAPE_ASPECT);
   });
 
   it('shows a crescent moon and a field of stars under Night, the sun by day, never clipped', () => {
