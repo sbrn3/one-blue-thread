@@ -12,18 +12,23 @@
 
 import {
   choose,
+  roomOf,
+  union,
   type Box,
   type Candidate,
   type FutureSubject,
+  type Placement,
   type Reservation,
 } from './placement';
 import {
+  COAST_DYES,
   H,
   Pen,
   SCENE_VERSION,
   W,
   Y0,
   Y1,
+  boundsOf,
   pointsOf,
   q16,
   seed,
@@ -33,9 +38,39 @@ import {
   type Support,
 } from './scene';
 
-const { sin, cos, hypot, max, min, PI } = Math;
+const { sin, cos, hypot, max, min, abs, atan2, round, pow, PI } = Math;
+const TAU = PI * 2;
 
-export type DetailSymbol = 'moths' | 'wheat' | 'door' | 'flask' | 'rain';
+/** S09: James 5. */
+export type J05Symbol = 'moths' | 'wheat' | 'door' | 'flask' | 'rain';
+/** S10: James 1–4, fitted to the supports their scene emits. */
+export type FittedSymbol =
+  | 'waves'
+  | 'flowers'
+  | 'crown'
+  | 'ring'
+  | 'boat'
+  | 'fire'
+  | 'songbird'
+  | 'olive'
+  | 'village'
+  | 'mist';
+export type DetailSymbol = J05Symbol | FittedSymbol;
+
+const FITTED: ReadonlySet<string> = new Set<FittedSymbol>([
+  'waves',
+  'flowers',
+  'crown',
+  'ring',
+  'boat',
+  'fire',
+  'songbird',
+  'olive',
+  'village',
+  'mist',
+]);
+/** True for a symbol fitted to its scene's supports (S10), not to a fixed authored box. */
+export const isFitted = (s: DetailSymbol): s is FittedSymbol => FITTED.has(s);
 
 const PAPER = '#ffdfa1';
 const IVORY = '#fff1bd';
@@ -456,6 +491,8 @@ interface PoseCandidateData {
   readonly paintOrder: 'under-grain' | 'in-place' | 'atmosphere';
   readonly label: string;
   readonly accessibilityLabel: string;
+  /** S10: drawn reflected (a bird facing the open side, a sprig growing the other way). */
+  readonly mirror?: boolean;
 }
 
 const MOTH_POSES = [
@@ -480,6 +517,8 @@ const RAIN_POSES = [
  * use them to leave the verse details room (placement.ts futureCost).
  */
 export function detailSites(spec: DetailSpec): readonly Box[] {
+  // S10: a fitted subject's sites come from its scene's supports (sceneSites), not a fixed box.
+  if (isFitted(spec.symbol)) return [];
   switch (spec.symbol) {
     case 'moths':
       return MOTH_POSES.map(mothBox);
@@ -499,6 +538,7 @@ function candidatesFor(
   scene: Scene,
   wovenPolys: readonly [number, number][][],
 ): Candidate<PoseCandidateData>[] {
+  if (isFitted(spec.symbol)) return fittedCandidates(spec, scene);
   const out: Candidate<PoseCandidateData>[] = [];
   const [sx, sy, sw] = spec.swatch;
 
@@ -665,8 +705,12 @@ function candidatesFor(
   return out;
 }
 
-function emitNodes(spec: DetailSpec, data: PoseCandidateData, bounds: Box): Node[] {
+function emitNodes(spec: DetailSpec, data: PoseCandidateData, bounds: Box, scene: Scene): Node[] {
   const pen = new Pen(`detail/${spec.key}`, 1.25);
+  if (isFitted(spec.symbol)) {
+    emitFitted(pen, spec.symbol, data, spec.chapter, scene);
+    return pen.root.items;
+  }
   switch (spec.symbol) {
     case 'moths':
       emitMoths(pen, data.x, data.y, data.scale, data.angle);
@@ -727,12 +771,18 @@ function resolveDetailNow(
   const allReserved = [...repairRes, ...reservations];
 
   const cands = candidatesFor(spec, scene, wovenPolys);
-  const picked = choose(cands, allReserved, future);
+  // Room for later chapters: a fitted subject's possible sites are measured on this
+  // very scene, as though the rest of the panel were woven (sceneSites).
+  const ahead = future.map((f) => {
+    const s = (f as DetailFuture).spec;
+    return s && isFitted(s.symbol) ? { id: f.id, sites: sceneSites(s, scene) } : f;
+  });
+  const picked = inPlace(cands, allReserved) ?? choose(cands, allReserved, ahead);
   if (!picked) return null;
 
   const data = picked.data;
   const bounds = picked.box;
-  const nodes = emitNodes(spec, data, bounds);
+  const nodes = emitNodes(spec, data, bounds, scene);
   if (nodes.length === 0) return null;
 
   const previewKey = buildPreviewKey(spec, data.poseId, data.supportId, data, data.crop, bounds, scene);
@@ -776,16 +826,18 @@ export function applyDetailsToScene(scene: Scene, details: readonly ResolvedDeta
   const wovenD = scene.bands.map((b) => b.d).join('');
   if (!wovenD) return scene;
   const exclude = (scene.repairs ?? []).map((r) => r.d).filter(Boolean).join('') || undefined;
+  const seen = new Map<string, number>();
   const group: Group = {
     kind: 'group',
     id: 'details',
     clip: wovenD,
     ...(exclude ? { exclude } : {}),
-    items: details.map((d) => ({
-      kind: 'group' as const,
-      id: `detail/${d.key}`,
-      items: [...d.nodes],
-    })),
+    items: details.map((d) => {
+      // A repeat of the same verse deepens its own thread in place: drawn again, its own id.
+      const n = (seen.get(d.key) ?? 0) + 1;
+      seen.set(d.key, n);
+      return { kind: 'group' as const, id: n === 1 ? `detail/${d.key}` : `detail/${d.key}#${n}`, items: [...d.nodes] };
+    }),
   };
 
   const items = [...scene.root.items];
@@ -802,6 +854,1102 @@ export function applyDetailsToScene(scene: Scene, details: readonly ResolvedDeta
       items,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// S10 — James 1–4: subjects fitted to the supports their scene emits.
+//
+// Each fitted pose is tried on the real scene: its contact (hull on water,
+// toes on a branch, roots on ground, feet on a terrace) is checked against the
+// support itself, its silhouette against the woven mask and protected shapes,
+// and clipped textures (waves, mist) need one connected run over visible water.
+// A failed check is a named reason, never a smaller or moved substitute.
+
+/** A still-unwoven subject of this panel, carrying its catalogue entry so its sites are measured on the scene. */
+export interface DetailFuture extends FutureSubject {
+  readonly spec?: DetailSpec;
+}
+
+/**
+ * The in-place repeat rule: a later seal choosing the same verse deepens the
+ * thread where it already lies, treating that one reservation as its support
+ * instead of competing for another slot. Every other reservation still holds.
+ */
+function inPlace<T>(cands: readonly Candidate<T>[], reserved: readonly Reservation[]): Placement<T> | null {
+  if (reserved.length === 0) return null;
+  const ordered = [...cands].sort((a, b) => a.quality - b.quality || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const c of ordered) {
+    const room = roomOf(c.boxes);
+    const own = reserved.find((r) => sameBoxes(r.boxes, room));
+    if (!own) continue;
+    const p = choose([c], reserved.filter((r) => r !== own));
+    if (p) return p;
+  }
+  return null;
+}
+
+function sameBoxes(a: readonly Box[], b: readonly Box[]): boolean {
+  return a.length === b.length && a.every((p, i) => p.x0 === b[i].x0 && p.y0 === b[i].y0 && p.x1 === b[i].x1 && p.y1 === b[i].y1);
+}
+
+type Pt = [number, number];
+
+/** Vertical runs [y0, y1] of a region, one list per column every COL units across the grid. */
+interface Columns {
+  readonly cols: readonly (readonly [number, number][])[];
+}
+const COL = 2;
+
+function columnsOf(polys: readonly (readonly Pt[])[]): Columns {
+  const cols: [number, number][][] = [];
+  for (let i = 0; i <= W / COL; i++) {
+    const x = i * COL + 1e-3;
+    const ys: number[] = [];
+    for (const p of polys) {
+      for (let a = 0, b = p.length - 1; a < p.length; b = a++) {
+        const [xa, ya] = p[a];
+        const [xb, yb] = p[b];
+        if (xa > x !== xb > x) ys.push(ya + ((yb - ya) * (x - xa)) / (xb - xa));
+      }
+    }
+    ys.sort((u, v) => u - v);
+    const runs: [number, number][] = [];
+    for (let k = 0; k + 1 < ys.length; k += 2) {
+      const last = runs[runs.length - 1];
+      // Adjacent bands share an edge: touching runs are one run.
+      if (last && ys[k] - last[1] <= 0.75) last[1] = max(last[1], ys[k + 1]);
+      else runs.push([ys[k], ys[k + 1]]);
+    }
+    cols.push(runs);
+  }
+  return { cols };
+}
+
+const colAt = (c: Columns, x: number) => (x < 0 || x > W ? null : c.cols[round(x / COL)] ?? null);
+const inCols = (c: Columns, x: number, y: number) => !!colAt(c, x)?.some(([a, b]) => y >= a && y <= b);
+const spanIn = (c: Columns, x: number, y0: number, y1: number) => !!colAt(c, x)?.some(([a, b]) => a <= y0 && b >= y1);
+
+/** Every column of `box` (inset by a unit) lies wholly inside the region. */
+function boxIn(c: Columns, box: Box, inset = 1): boolean {
+  const x0 = box.x0 + inset;
+  const x1 = box.x1 - inset;
+  const y0 = box.y0 + inset;
+  const y1 = box.y1 - inset;
+  if (x0 < 0 || x1 > W || y0 < Y0 || y1 > Y1 + 3 || x1 < x0) return false;
+  for (let x = x0; ; x += COL) {
+    const at = min(x, x1);
+    if (!spanIn(c, at, y0, y1)) return false;
+    if (at >= x1) return true;
+  }
+}
+
+/** A support curve (a trace, monotonic in x) as its sampled points. */
+function curveOf(d: string): Pt[] {
+  return (sampleSubpaths(d, 8)[0] ?? []) as Pt[];
+}
+function curveY(pts: readonly Pt[], x: number): number {
+  if (pts.length === 0) return NaN;
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i][0] >= x) {
+      const [a, b] = pts[i - 1];
+      const [c, d] = pts[i];
+      return c === a ? d : b + ((d - b) * (x - a)) / (c - a);
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+
+interface ProtShape {
+  readonly id: string;
+  readonly box: Box;
+  readonly circle?: { x: number; y: number; r: number };
+}
+const CIRCLE = /^M(-?[\d.]+) (-?[\d.]+)A([\d.]+) [\d.]+ 0 1 [01] (-?[\d.]+) (-?[\d.]+)A/;
+
+/** One scene's placement facts, measured once (a scene never changes after it is built). */
+interface Geo {
+  readonly woven: Columns;
+  /** Water you can see: water supports, less what nearer ground (a slope) covers. */
+  readonly water: Columns;
+  readonly sea: Support | null;
+  /** The slope's covered ground as one closed shape, excluded from water textures. */
+  readonly slopeBelow: string | null;
+  readonly shapes: readonly ProtShape[];
+}
+const geos = new WeakMap<Scene, Geo>();
+
+function geoOf(scene: Scene): Geo {
+  const hit = geos.get(scene);
+  if (hit) return hit;
+  const wovenD = scene.bands.map((b) => b.d).join('');
+  const woven = columnsOf(wovenD ? (sampleSubpaths(wovenD, 8) as Pt[][]) : []);
+  const sea = scene.supports.find((s) => s.kind === 'water') ?? null;
+  const slope = scene.supports.find((s) => s.kind === 'slope') ?? null;
+  const ground = slope ? curveOf(slope.d) : [];
+  const raw = columnsOf(sea ? (sampleSubpaths(sea.d, 8) as Pt[][]) : []);
+  const water: Columns = {
+    cols: raw.cols.map((runs, i) => {
+      const top = ground.length ? curveY(ground, i * COL) : Infinity;
+      return runs.map(([a, b]) => [a, min(b, top)] as [number, number]).filter(([a, b]) => b - a > 0.5);
+    }),
+  };
+  const shapes = scene.protected.map((p): ProtShape => {
+    const m = CIRCLE.exec(p.d);
+    if (m) {
+      const [x0, y, r, x1] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+      const x = (x0 + x1) / 2;
+      return { id: p.id, box: { x0: x - r, y0: y - r, x1: x + r, y1: y + r }, circle: { x, y, r } };
+    }
+    return { id: p.id, box: boundsOf(p.d) };
+  });
+  const geo: Geo = {
+    woven,
+    water,
+    sea,
+    slopeBelow: slope ? `${slope.d}L${W + 2} ${Y1 + 3}L-2 ${Y1 + 3}Z` : null,
+    shapes,
+  };
+  geos.set(scene, geo);
+  return geo;
+}
+
+/** The protected shape `box` meets (a circle by its true radius), or null. */
+function protectedHit(box: Box, geo: Geo, exempt: ReadonlySet<string> = new Set()): string | null {
+  for (const s of geo.shapes) {
+    if (exempt.has(s.id)) continue;
+    if (s.circle) {
+      const { x, y, r } = s.circle;
+      const dx = x - max(box.x0, min(x, box.x1));
+      const dy = y - max(box.y0, min(y, box.y1));
+      if (dx * dx + dy * dy < r * r) return s.id;
+    } else if (box.x0 < s.box.x1 && s.box.x0 < box.x1 && box.y0 < s.box.y1 && s.box.y0 < box.y1) return s.id;
+  }
+  return null;
+}
+
+/** The box of everything a set of draw commands can paint, within its clips (mask-aware bounds). */
+function nodeBounds(nodes: readonly Node[]): Box | null {
+  let out: Box | null = null;
+  const meet = (a: Box, b: Box | null): Box | null => {
+    if (!b) return a;
+    const c = { x0: max(a.x0, b.x0), y0: max(a.y0, b.y0), x1: min(a.x1, b.x1), y1: min(a.y1, b.y1) };
+    return c.x1 > c.x0 && c.y1 > c.y0 ? c : null;
+  };
+  const visit = (n: Node, clip: Box | null) => {
+    if (n.kind === 'draw') {
+      const raw = pathBox(n.d);
+      const pad = n.style === 'stroke' ? n.width / 2 : 0;
+      const b = meet({ x0: raw.x0 - pad, y0: raw.y0 - pad, x1: raw.x1 + pad, y1: raw.y1 + pad }, clip);
+      if (b) out = out ? union([out, b]) : b;
+      return;
+    }
+    const c = n.clip ? meet(boundsOf(n.clip), clip) : clip;
+    if (n.clip && !c) return;
+    for (const item of n.items) visit(item, c);
+  };
+  for (const n of nodes) visit(n, null);
+  return out;
+}
+
+/**
+ * A path's box: end and control points, and a half-circle arc (every circle
+ * the pens draw) by its true radius; any other arc grows by its reach.
+ */
+function pathBox(d: string): Box {
+  const segs = d.match(PATH_SEGMENT);
+  if (!segs || segs.join('') !== d) return boundsOf(d);
+  let b: Box | null = null;
+  const grow = (x: number, y: number, r = 0) => {
+    const c = { x0: x - r, y0: y - r, x1: x + r, y1: y + r };
+    b = b ? union([b, c]) : c;
+  };
+  let x = 0;
+  let y = 0;
+  let sx = 0;
+  let sy = 0;
+  for (const seg of segs) {
+    const c = seg[0];
+    const n = (seg.slice(1).match(PATH_NUMBER) ?? []).map(Number);
+    switch (c) {
+      case 'M':
+      case 'L':
+        for (let i = 0; i + 1 < n.length; i += 2) grow((x = n[i]), (y = n[i + 1]));
+        if (c === 'M') [sx, sy] = [x, y];
+        break;
+      case 'Q':
+      case 'C':
+        for (let i = 0; i + 1 < n.length; i += 2) grow(n[i], n[i + 1]);
+        [x, y] = [n[n.length - 2], n[n.length - 1]];
+        break;
+      case 'H':
+        grow((x = n[n.length - 1]), y);
+        break;
+      case 'V':
+        grow(x, (y = n[n.length - 1]));
+        break;
+      case 'h':
+        for (const v of n) grow((x += v), y);
+        break;
+      case 'v':
+        for (const v of n) grow(x, (y += v));
+        break;
+      case 'l':
+        for (let i = 0; i + 1 < n.length; i += 2) grow((x += n[i]), (y += n[i + 1]));
+        break;
+      case 'A':
+        for (let i = 0; i + 6 < n.length + 0; i += 7) {
+          const [rx, ry, , , , ex, ey] = n.slice(i, i + 7);
+          const R = max(abs(rx), abs(ry));
+          const chord = hypot(ex - x, ey - y);
+          if (abs(rx - ry) < 1e-6 && abs(chord - 2 * R) < 0.02 * R + 0.02) grow((x + ex) / 2, (y + ey) / 2, R);
+          else {
+            const reach = max(2 * R, chord);
+            grow(x, y, reach);
+            grow(ex, ey, reach);
+          }
+          [x, y] = [ex, ey];
+        }
+        break;
+      case 'Z':
+      case 'z':
+        [x, y] = [sx, sy];
+        break;
+      default:
+        return boundsOf(d);
+    }
+  }
+  return b ?? boundsOf(d);
+}
+
+/** The box of a local box carried by a pose (translate, rotate, scale; mirrored in x). */
+function placeBox(local: Box, x: number, y: number, k: number, angle: number, mirror = false): Box {
+  const kx = mirror ? -k : k;
+  const c = cos(angle);
+  const s = sin(angle);
+  const pts = [
+    [local.x0, local.y0],
+    [local.x1, local.y0],
+    [local.x0, local.y1],
+    [local.x1, local.y1],
+  ].map(([u, v]) => [x + c * kx * u - s * k * v, y + s * kx * u + c * k * v]);
+  return boxFrom(
+    min(...pts.map((p) => p[0])),
+    min(...pts.map((p) => p[1])),
+    max(...pts.map((p) => p[0])),
+    max(...pts.map((p) => p[1])),
+  );
+}
+function placePt(lx: number, ly: number, x: number, y: number, k: number, angle: number, mirror = false): Pt {
+  const kx = mirror ? -k : k;
+  return [x + cos(angle) * kx * lx - sin(angle) * k * ly, y + sin(angle) * kx * lx + cos(angle) * k * ly];
+}
+
+/** A rigid motif's own box at the origin (drawn once, measured from its commands). */
+const localBoxes = new Map<string, Box>();
+function localBox(id: string, draw: (pen: Pen) => void): Box {
+  const hit = localBoxes.get(id);
+  if (hit) return hit;
+  const pen = new Pen('measure', 1.25);
+  draw(pen);
+  const b = nodeBounds(pen.root.items) ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
+  localBoxes.set(id, b);
+  return b;
+}
+
+/** One authored pose tried on a scene: where it would lie, and every reason it can't. */
+interface Try {
+  readonly poseId: string;
+  readonly supportId: string;
+  readonly sample: number;
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  readonly angle: number;
+  readonly mirror: boolean;
+  readonly q: number;
+  readonly box: Box;
+  readonly contact: string;
+  readonly clipRule: string;
+  readonly desc: string;
+  readonly reasons: string[];
+}
+
+/** One pose's fit on a scene, for evidence: lexical candidates, suitable placements and offers are told apart. */
+export interface FitTry {
+  readonly id: string;
+  readonly poseId: string;
+  readonly supportId: string;
+  readonly box: Box;
+  /** The authored quality band (lower is better). */
+  readonly quality: number;
+  /** Empty when the pose fits; otherwise every failed rule, by name. */
+  readonly reasons: readonly string[];
+}
+
+const D = COAST_DYES.dawn;
+const MIN_WAVE_RUN = 48;
+const MIN_MIST_RUN = 120;
+/** Authored ornament lanes of the coast: the only places a ring or a crown may lie. */
+const LANES = {
+  crown: { id: 'ornament/laurel', x: 650, y: 374, desc: 'among the wheat below the olive' },
+  ring: { id: 'ornament/ring', x: 206, y: 325, desc: 'on the near bank of the bay' },
+} as const;
+
+const line = (pts: readonly Pt[]) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${q16(x)} ${q16(y)}`).join('');
+
+/** The longest connected stretch, in logical units, of a horizontal line where `ok` holds. */
+function longestRun(x0: number, x1: number, y: number, ok: (x: number, y: number) => boolean): number {
+  let best = 0;
+  let start: number | null = null;
+  for (let x = max(0, x0); x <= min(W, x1); x += 1) {
+    if (ok(x, y)) {
+      if (start === null) start = x;
+      best = max(best, x - start);
+    } else start = null;
+  }
+  return best;
+}
+
+/** A texture's box cut to the visible water it is clipped to; null when none shows. */
+function waterBox(geo: Geo, box: Box): Box | null {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let x = max(0, box.x0); x <= min(W, box.x1); x += COL) {
+    for (const [a, b] of colAt(geo.water, x) ?? []) {
+      const u = max(a, box.y0);
+      const v = min(b, box.y1);
+      if (v <= u) continue;
+      x0 = min(x0, x);
+      x1 = max(x1, x);
+      y0 = min(y0, u);
+      y1 = max(y1, v);
+    }
+  }
+  return x1 > x0 && y1 > y0 ? boxFrom(x0, y0, x1, y1) : null;
+}
+
+/** Every piece of visible water inside `box` is woven (else the clip would leave stray fragments). */
+function waterWoven(geo: Geo, box: Box): boolean {
+  for (let x = max(0, box.x0); x <= min(W, box.x1); x += COL) {
+    for (const [a, b] of colAt(geo.water, x) ?? []) {
+      const u = max(a, box.y0);
+      const v = min(b, box.y1);
+      if (v - u > 1 && !spanIn(geo.woven, x, u + 0.5, v - 0.5)) return false;
+    }
+  }
+  return true;
+}
+
+/** The nearest ground surface (field or bank) at or above a foot: what it stands on. */
+function groundUnder(scene: Scene, x: number, y: number): Support | null {
+  let best: Support | null = null;
+  let at = -Infinity;
+  for (const s of scene.supports) {
+    if (s.kind !== 'field' && s.kind !== 'bank' && s.kind !== 'slope') continue;
+    const top = curveY(curveOf(s.d), x);
+    if (top <= y + 1 && top > at) [best, at] = [s, top];
+  }
+  return best;
+}
+
+/** A quadratic limb's point, direction and the direction's angle at t. */
+function limbAt(p: readonly number[], t: number): { pt: Pt; angle: number } {
+  const [a, b, u, v, X, Y] = p;
+  const s = 1 - t;
+  const pt: Pt = [s * s * a + 2 * s * t * u + t * t * X, s * s * b + 2 * s * t * v + t * t * Y];
+  const dx = 2 * s * (u - a) + 2 * t * (X - u);
+  const dy = 2 * s * (v - b) + 2 * t * (Y - v);
+  return { pt, angle: atan2(dy, dx) };
+}
+/** Fold a direction into (-π/2, π/2]: a perch has no front or back. */
+const level = (a: number) => {
+  let t = a;
+  while (t > PI / 2) t -= PI;
+  while (t <= -PI / 2) t += PI;
+  return t;
+};
+
+function branchWoven(geo: Geo, p: readonly number[], t0: number, t1: number): boolean {
+  for (let t = t0; t <= t1 + 1e-9; t += 0.05) {
+    const [x, y] = limbAt(p, min(t, t1)).pt;
+    if (!inCols(geo.woven, x, y)) return false;
+  }
+  return true;
+}
+
+/** Every authored pose of a fitted subject, tried on `scene`. `ahead` assumes the whole panel woven. */
+function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
+  const geo = geoOf(scene);
+  const woven = (b: Box) => ahead || boxIn(geo.woven, b);
+  const wovenAt = (x: number, y: number) => ahead || inCols(geo.woven, x, y);
+  const out: Try[] = [];
+  const add = (t: Omit<Try, 'reasons'>, reasons: string[]) => {
+    const hit = protectedHit(t.box, geo);
+    if (hit) reasons.push(`protected:${hit}`);
+    out.push({ ...t, reasons });
+  };
+  const flat = { scale: 1, angle: 0, mirror: false, sample: 0 };
+
+  switch (spec.symbol as FittedSymbol) {
+    case 'waves':
+    case 'mist': {
+      const sea = geo.sea;
+      if (!sea) return out;
+      const tangent = scene.supports.find((s) => s.kind === 'flow')?.tangent ?? 0;
+      const waves = spec.symbol === 'waves';
+      const poses = waves
+        ? [
+            { poseId: 'shore', x: 126, y: 381, q: 0, desc: 'breaking along the shore' },
+            { poseId: 'open-sea', x: 150, y: 305, q: 1, desc: 'rolling in the open sea' },
+          ]
+        : [
+            { poseId: 'over-sea', x: 191, y: 315, q: 0, desc: 'drifting low over the bay' },
+            { poseId: 'high-sea', x: 191, y: 250, q: 1, desc: 'drifting over the far water' },
+          ];
+      for (const p of poses) {
+        const angle = waves ? tangent : 0;
+        const local = waves ? localBox('waves', (pen) => drawWaves(pen, 0, 0, 0)) : localBox('mist', (pen) => drawMist(pen, 0, 0));
+        const whole = placeBox(local, p.x, p.y, 1, angle);
+        const box = waterBox(geo, whole);
+        const reasons: string[] = [];
+        // The run is measured along the texture's middle line, over water that is seen (and woven).
+        const mid = waves ? p.y - 8 : p.y + 4;
+        const run = longestRun(whole.x0, whole.x1, mid, (x, y) => inCols(geo.water, x, y) && wovenAt(x, y));
+        if (!box) reasons.push('no-water');
+        if (run < (waves ? MIN_WAVE_RUN : MIN_MIST_RUN)) reasons.push('short-run');
+        if (box && !ahead && !waterWoven(geo, box)) reasons.push('fragment');
+        add(
+          {
+            ...flat,
+            angle,
+            poseId: p.poseId,
+            supportId: sea.id,
+            x: p.x,
+            y: p.y,
+            q: p.q,
+            box: box ?? whole,
+            contact: line([
+              [whole.x0, mid],
+              [whole.x1, mid],
+            ]),
+            clipRule: sea.id,
+            desc: p.desc,
+          },
+          reasons,
+        );
+      }
+      return out;
+    }
+
+    case 'flowers': {
+      const slope = scene.supports.find((s) => s.kind === 'slope');
+      if (!slope) return out;
+      const blooms = meadow(curveOf(slope.d), spec.chapter);
+      const pen = new Pen('measure', 1.25);
+      drawMeadow(pen, blooms);
+      const raw = nodeBounds(pen.root.items)!;
+      const box = boxFrom(raw.x0, raw.y0, raw.x1, min(raw.y1, Y1));
+      const reasons: string[] = [];
+      for (const b of blooms) {
+        if (inCols(geo.water, b.x, b.y - 2)) reasons.push(`wet-root:${round(b.x)}`);
+        else if (!wovenAt(b.x, b.y - 2)) reasons.push(`unwoven-root:${round(b.x)}`);
+      }
+      if (!woven(box)) reasons.push('unwoven');
+      add(
+        {
+          ...flat,
+          poseId: 'meadow',
+          supportId: slope.id,
+          x: 373,
+          y: q16(curveY(curveOf(slope.d), 373)),
+          q: 0,
+          box,
+          contact: line(blooms.map((b) => [b.x, b.y] as Pt)),
+          clipRule: 'woven',
+          desc: 'rooted along the harvest slope',
+        },
+        reasons,
+      );
+      return out;
+    }
+
+    case 'crown':
+    case 'ring': {
+      const lane = LANES[spec.symbol as 'crown' | 'ring'];
+      const local = spec.symbol === 'crown' ? localBox('crown', (pen) => drawCrown(pen, 0, 0)) : localBox('ring', (pen) => drawRing(pen, 0, 0));
+      const box = placeBox(local, lane.x, lane.y, 1, 0);
+      const reasons: string[] = [];
+      if (!woven(box)) reasons.push('unwoven');
+      add(
+        {
+          ...flat,
+          poseId: 'lane',
+          supportId: lane.id,
+          x: lane.x,
+          y: lane.y,
+          q: 0,
+          box,
+          contact: line([
+            [box.x0, box.y1],
+            [box.x1, box.y1],
+          ]),
+          clipRule: 'woven',
+          desc: lane.desc,
+        },
+        reasons,
+      );
+      return out;
+    }
+
+    case 'boat': {
+      const sea = geo.sea;
+      if (!sea) return out;
+      // Offshore, a little below the study's (108, 301) so the far shore's city keeps its breathing room.
+      const [x, y, k] = [108, 307, 0.52];
+      const box = placeBox(localBox('boat', (pen) => drawBoat(pen, 0, 0, 1, null, null)), x, y, k, 0);
+      const reasons: string[] = [];
+      // The hull: one unbroken stretch of seen, woven water under the whole waterline.
+      const hull: Pt[] = [];
+      for (let u = -90; u <= 90; u += 10) hull.push(placePt(u, 4, x, y, k, 0));
+      if (hull.some(([hx, hy]) => !inCols(geo.water, hx, hy))) reasons.push('dry-hull');
+      else if (hull.some(([hx, hy]) => !wovenAt(hx, hy))) reasons.push('partial-hull');
+      // The mast and sails: woven, unobstructed space above it, clear of the headland.
+      const sails = placeBox({ x0: -95, y0: -137, x1: 87, y1: -19 }, x, y, k, 0);
+      if (!woven(sails)) reasons.push('blocked-mast');
+      const mastHit = protectedHit(sails, geo);
+      if (mastHit) reasons.push(`blocked-mast:${mastHit}`);
+      const bank = scene.supports.find((s) => s.kind === 'bank');
+      if (bank) {
+        const shore = curveOf(bank.d);
+        for (let u = sails.x0; u <= sails.x1; u += 4) if (curveY(shore, u) < sails.y1) reasons.push('headland');
+      }
+      if (!woven(box)) reasons.push('unwoven');
+      add(
+        { ...flat, scale: k, poseId: 'offshore', supportId: sea.id, x, y, q: 0, box, contact: line([hull[0], hull[hull.length - 1]]), clipRule: sea.id, desc: 'sailing offshore' },
+        [...new Set(reasons)],
+      );
+      return out;
+    }
+
+    case 'fire': {
+      const [x, y] = [664, 325];
+      const box = placeBox(localBox(`fire:${spec.chapter}`, (pen) => drawFire(pen, 0, 0, spec.chapter)), x, y, 1, 0);
+      const reasons: string[] = [];
+      const base: Pt[] = [];
+      for (let u = -40; u <= 44; u += 6) base.push([x + u, y + 1]);
+      const ground = groundUnder(scene, x, y + 1);
+      if (!ground) reasons.push('no-ground');
+      for (const [bx, by] of base) {
+        if (inCols(geo.water, bx, by) || !groundUnder(scene, bx, by)) reasons.push('no-ground');
+        else if (!wovenAt(bx, by)) reasons.push('unwoven-ground');
+      }
+      if (!woven(box)) reasons.push('unwoven');
+      add(
+        { ...flat, poseId: 'clearing', supportId: ground?.id ?? 'none', x, y, q: 0, box, contact: line([base[0], base[base.length - 1]]), clipRule: 'woven', desc: 'kindled in a woodland clearing' },
+        [...new Set(reasons)],
+      );
+      return out;
+    }
+
+    case 'village': {
+      const ridges = scene.supports.filter((s) => s.kind === 'ridge').sort((a, b) => b.depth - a.depth);
+      const ridge = ridges[0];
+      if (!ridge || !geo.sea) return out;
+      const crest = curveOf(ridge.d);
+      const [x, y] = [72, 217];
+      const box = placeBox(localBox(`village:${spec.chapter}`, (pen) => drawVillage(pen, 0, 0, spec.chapter)), x, y, 1, 0);
+      const reasons: string[] = [];
+      const feet = VILLAGE.map(([u, v]) => [x + u, y + v] as Pt);
+      for (const [fx, fy] of feet) {
+        // A buildable terrace: on the hill's face, above the water line.
+        if (curveY(crest, fx) > fy + 1 || inCols(geo.water, fx, fy - 0.5)) reasons.push('no-terrace');
+        else if (!wovenAt(fx, fy - 1)) reasons.push('unwoven-terrace');
+      }
+      if (!woven(box)) reasons.push('unwoven');
+      add(
+        { ...flat, poseId: 'far-shore', supportId: ridge.id, x, y, q: 0, box, contact: line(feet), clipRule: 'woven', desc: 'on the terrace of the far shore' },
+        [...new Set(reasons)],
+      );
+      return out;
+    }
+
+    case 'songbird': {
+      const local = localBox('songbird', (pen) => drawSongbird(pen, 0, 0, 1, 0, false));
+      for (const limb of scene.supports) {
+        if (limb.kind !== 'branch' || !limb.points || limb.points.length < 6) continue;
+        const w = limb.width ?? 0;
+        if (w < 3 || w > 16) continue;
+        PERCHES.forEach((t, sample) => {
+          const { pt, angle: dir } = limbAt(limb.points!, t);
+          const angle = level(dir);
+          if (abs(angle) > 0.5) return;
+          // Toes rest on the branch's upper edge.
+          const top: Pt = [pt[0] + sin(angle) * (w / 2), pt[1] - cos(angle) * (w / 2)];
+          const mirror = top[0] < W / 2; // face the open side of the scene
+          const [ax, ay] = BIRD_FEET;
+          const o0 = placePt(ax, ay, 0, 0, 1, angle, mirror);
+          const x = top[0] - o0[0];
+          const y = top[1] - o0[1];
+          const box = placeBox(local, x, y, 1, angle, mirror);
+          const reasons: string[] = [];
+          for (const toe of BIRD_TOES) {
+            const [tx, ty] = placePt(toe, ay, x, y, 1, angle, mirror);
+            if (edgeDistance(limb.points!, w, tx, ty) > 1) reasons.push('loose-toes');
+          }
+          if (!ahead && !branchWoven(geo, limb.points!, 0, 1)) reasons.push('severed');
+          if (!woven(box)) reasons.push('unwoven');
+          add(
+            {
+              poseId: 'perched',
+              supportId: limb.id,
+              sample,
+              x,
+              y,
+              scale: 1,
+              angle,
+              mirror,
+              q: abs(angle) <= 0.3 && w >= 4 ? 0 : 1,
+              box,
+              contact: line(BIRD_TOES.map((toe) => placePt(toe, ay, x, y, 1, angle, mirror))),
+              clipRule: 'woven',
+              desc: 'perched on an olive branch',
+            },
+            [...new Set(reasons)],
+          );
+        });
+      }
+      return out;
+    }
+
+    case 'olive': {
+      const local = localBox('olive', (pen) => drawSprig(pen, 0, 0, false));
+      const seen = new Set<string>();
+      for (const limb of scene.supports) {
+        if (limb.kind !== 'branch' || !limb.points || limb.points.length < 6) continue;
+        if ((limb.width ?? 0) < 4) continue;
+        const joint: Pt = [limb.points[0], limb.points[1]];
+        const at = `${q16(joint[0])},${q16(joint[1])}`;
+        if (seen.has(at)) continue;
+        seen.add(at);
+        for (const [poseId, mirror, q] of [
+          ['sprig', false, 0],
+          ['sprig-left', true, 1],
+        ] as const) {
+          const k = SPRIG_K;
+          const o0 = placePt(SPRIG_FOOT[0], SPRIG_FOOT[1], 0, 0, k, SPRIG_ANGLE, mirror);
+          const x = joint[0] - o0[0];
+          const y = joint[1] - o0[1];
+          const box = placeBox(local, x, y, k, SPRIG_ANGLE, mirror);
+          const reasons: string[] = [];
+          // The joint and the limb it grows from stay whole: a sprig never hangs off a cut branch.
+          if (!ahead && !branchWoven(geo, limb.points, 0, 0.5)) reasons.push('severed');
+          if (!woven(box)) reasons.push('unwoven');
+          add(
+            { poseId, supportId: limb.id, sample: 0, x, y, scale: k, angle: SPRIG_ANGLE, mirror, q, box, contact: line([joint, joint]), clipRule: 'woven', desc: 'grafted at a joint of the olive' },
+            reasons,
+          );
+        }
+      }
+      return out;
+    }
+  }
+  return out;
+}
+
+const PERCHES = [0.35, 0.5, 0.65] as const;
+/** The songbird's feet (local): the toe line from x -20 to 2 at y 28, centred at -9. */
+const BIRD_FEET: Pt = [-9, 28];
+const BIRD_TOES = [-20, 2] as const;
+const SPRIG_K = 0.98;
+const SPRIG_ANGLE = -0.12;
+/** The sprig's stem foot (local), set on the joint. */
+const SPRIG_FOOT: Pt = [-39, 35];
+/** The coastal city's houses: offset of each foot from the pose (back row, then front). */
+const VILLAGE: readonly Pt[] = [
+  [-40, 0],
+  [-13, 0],
+  [14, 0],
+  [40, 0],
+  [-26, 4],
+  [0, 4],
+  [27, 4],
+];
+
+/** Distance from a point to a limb's upper edge (its centreline raised by half its width). */
+function edgeDistance(p: readonly number[], w: number, x: number, y: number): number {
+  let best = Infinity;
+  for (let i = 0; i <= 64; i++) {
+    const { pt, angle } = limbAt(p, i / 64);
+    const a = level(angle);
+    const ex = pt[0] + sin(a) * (w / 2);
+    const ey = pt[1] - cos(a) * (w / 2);
+    best = min(best, hypot(ex - x, ey - y));
+  }
+  return best;
+}
+
+/** Each meadow flower's root on the slope, its scale and its lean (the slope's incline plus its own tilt). */
+function meadow(slope: readonly Pt[], chapter: number): { x: number; y: number; k: number; a: number }[] {
+  const r = seed(789 + chapter * 37);
+  const out: { x: number; y: number; k: number; a: number }[] = [];
+  for (let i = 0; i < 11; i++) {
+    const x = 238 + i * 27;
+    // Smaller than the study's (0.73–1.4) so the meadow stands within the first band it grows in.
+    const k = 0.6 + r() * 0.4;
+    const tilt = (r() - 0.5) * 0.56;
+    const y = curveY(slope, x) + 4;
+    const incline = atan2(curveY(slope, x + 2) - curveY(slope, x - 2), 4);
+    out.push({ x, y, k, a: incline + tilt });
+  }
+  return out;
+}
+
+function fittedData(spec: DetailSpec, t: Try): PoseCandidateData {
+  const [, , sw] = spec.swatch;
+  const bw = t.box.x1 - t.box.x0;
+  const bh = t.box.y1 - t.box.y0;
+  const width = min(W, max(sw, bw * 1.2, (bh * 1.2 * 216) / 156));
+  return {
+    poseId: t.poseId,
+    supportId: t.supportId,
+    x: t.x,
+    y: t.y,
+    scale: t.scale,
+    angle: t.angle,
+    scaleLimits: { min: t.scale, max: t.scale },
+    crop: detailCrop((t.box.x0 + t.box.x1) / 2, (t.box.y0 + t.box.y1) / 2, width),
+    contact: t.contact,
+    clipRule: t.clipRule,
+    protectedFeatures: FEATURES[spec.symbol as FittedSymbol],
+    paintOrder: spec.symbol === 'waves' || spec.symbol === 'mist' ? 'atmosphere' : 'under-grain',
+    label: spec.label,
+    accessibilityLabel: `${spec.label} ${t.desc}`,
+    ...(t.mirror ? { mirror: true } : {}),
+  };
+}
+
+const FEATURES: Readonly<Record<FittedSymbol, readonly string[]>> = {
+  waves: ['crests', 'foam'],
+  flowers: ['blooms', 'stems'],
+  crown: ['laurel-leaves', 'jewel'],
+  ring: ['band', 'setting'],
+  boat: ['hull', 'mast', 'sails'],
+  fire: ['flames', 'logs'],
+  songbird: ['head', 'feet', 'tail'],
+  olive: ['stem', 'olives', 'leaves'],
+  village: ['roofs', 'doors'],
+  mist: ['veil'],
+};
+
+function fittedCandidates(spec: DetailSpec, scene: Scene): Candidate<PoseCandidateData>[] {
+  return fittedTries(spec, scene)
+    .filter((t) => t.reasons.length === 0)
+    .map((t) => ({ id: `${spec.key}/${t.supportId}/${t.poseId}/${t.sample}`, boxes: [t.box], quality: t.q, data: fittedData(spec, t) }));
+}
+
+const siteCache = new WeakMap<Scene, Map<string, readonly Box[]>>();
+/**
+ * Room for later chapters: a fitted subject's possible sites on this panel,
+ * measured on the scene's own supports as though every band were woven
+ * (contact, protected shapes and visible water still apply). Earlier
+ * reservations are applied by placement.ts; nothing looks further ahead.
+ */
+export function sceneSites(spec: DetailSpec, scene: Scene): readonly Box[] {
+  let byScene = siteCache.get(scene);
+  if (!byScene) siteCache.set(scene, (byScene = new Map()));
+  const hit = byScene.get(spec.key);
+  if (hit) return hit;
+  const sites = Object.freeze(fittedTries(spec, scene, true).filter((t) => t.reasons.length === 0).map((t) => t.box));
+  byScene.set(spec.key, sites);
+  return sites;
+}
+
+/**
+ * Evidence: every authored pose of one subject on this scene, with the rules
+ * it breaks (reservations included). A fitted subject reports its contact,
+ * mask and protected checks separately; a James 5 subject reports only
+ * whether it placed.
+ */
+export function fitReport(spec: DetailSpec, scene: Scene, reservations: readonly Reservation[] = []): readonly FitTry[] {
+  if (!isFitted(spec.symbol)) return [];
+  const repairs: Reservation[] = (scene.repairs ?? []).map((r) => ({ id: `repair:${r.id}`, boxes: r.boxes ?? [r.bounds] }));
+  const held = [...repairs, ...reservations];
+  return fittedTries(spec, scene).map((t) => {
+    const room = held.filter((r) => r.boxes.some((b) => t.box.x0 < b.x1 && b.x0 < t.box.x1 && t.box.y0 < b.y1 && b.y0 < t.box.y1));
+    return {
+      id: `${spec.key}/${t.supportId}/${t.poseId}/${t.sample}`,
+      poseId: t.poseId,
+      supportId: t.supportId,
+      box: t.box,
+      quality: t.q,
+      reasons: [...t.reasons, ...room.map((r) => `occupied:${r.id}`)],
+    };
+  });
+}
+
+// --- Fitted motif commands (ported from loom.js) ---------------------------
+
+function emitFitted(pen: Pen, symbol: FittedSymbol, data: PoseCandidateData, chapter: number, scene: Scene) {
+  const geo = geoOf(scene);
+  const { x, y, scale, angle } = data;
+  const mirror = data.mirror ?? false;
+  const seaD = geo.sea?.d ?? null;
+  switch (symbol) {
+    case 'waves':
+      if (seaD) pen.clip(seaD, () => drawWaves(pen, x, y, angle), undefined, geo.slopeBelow ?? undefined);
+      return;
+    case 'mist':
+      if (seaD) pen.clip(seaD, () => drawMist(pen, x, y), undefined, geo.slopeBelow ?? undefined);
+      return;
+    case 'flowers': {
+      // Rooted again on this scene's slope, exactly as the pose was tried.
+      const slope = scene.supports.find((s) => s.kind === 'slope');
+      if (slope) drawMeadow(pen, meadow(curveOf(slope.d), chapter));
+      return;
+    }
+    case 'crown':
+      drawCrown(pen, x, y);
+      return;
+    case 'ring':
+      drawRing(pen, x, y);
+      return;
+    case 'boat':
+      drawBoat(pen, x, y, scale, seaD, geo.slopeBelow);
+      return;
+    case 'fire':
+      drawFire(pen, x, y, chapter);
+      return;
+    case 'village':
+      drawVillage(pen, x, y, chapter);
+      return;
+    case 'songbird':
+      drawSongbird(pen, x, y, scale, angle, mirror);
+      return;
+    case 'olive':
+      pen.place(x, y, mirror ? -scale : scale, angle, () => drawSprig(pen, 0, 0, false), scale);
+      return;
+  }
+}
+
+function drawWaves(pen: Pen, x: number, y: number, angle: number) {
+  pen.place(x, y, 1, angle, () => {
+    for (let j = 0; j < 3; j++) {
+      pen.place(j * 8 - 8, j * 8 - 12, 1 - j * 0.08, 0, () => {
+        const crest = 'M-62 4C-32 4 -28 -22 -15 -8Q-27 -10 -23 -4C-12 8 21 -23 36 -11C26 -10 21 0 53 -5Q36 9 -62 4Z';
+        pen.draw(crest, j === 1 ? '#11889a' : '#153960', IVORY, 1.6);
+        pen.draw('M-47 3Q-25 -4 -24 -7M-16 1Q6 0 24 -9Q17 0 33 0', null, '#91ede2', 1.45);
+        for (let i = 0; i < 5; i++) pen.dot(-7 + i * 9, -6 - 6 * sin(i * 0.66), 1.7, IVORY);
+      });
+    }
+  });
+}
+
+function drawMist(pen: Pen, cx: number, cy: number) {
+  // loom.js plume(x - 100, y - 4, 196).
+  const x = cx - 100;
+  const y = cy - 4;
+  const width = 196;
+  for (let j = 0; j < 3; j++) {
+    const curve = (u: number) => y + j * 8 + 6 * sin(u * 0.042 - j * 0.42);
+    const start = x + j * 13;
+    const stop = x + width - j * 16;
+    const p = pen.trace(curve, 1, start, stop);
+    pen.draw(p, null, '#184360aa', 5.5);
+    pen.draw(p, null, '#faefd3', 2.5);
+    pen.draw(pen.trace((u) => curve(u) - 2, 1, start + 10, stop - 10), null, '#d1f4eb', 0.87);
+    pen.loose(() => {
+      for (let i = start + 1; i < stop; i += 6) pen.line(i, curve(i), i + 2, curve(i) - 1, '#629c9d', 0.84);
+    });
+  }
+}
+
+function drawMeadow(pen: Pen, blooms: readonly { x: number; y: number; k: number; a: number }[]) {
+  for (const b of blooms) {
+    pen.place(b.x, b.y, b.k, b.a, () => {
+      const q = 'M0 0Q-3 -16 0 -39M-1 -14Q-8 -29 -14 -29M-1 -8Q8 -20 11 -27';
+      pen.draw(q, null, SHADOW, 3.9);
+      pen.draw(q, null, '#ffda89', 1.62);
+      for (const s of [-1, 1]) {
+        pen.place(0, 0, s, 0, () => pen.draw('M0 -8 Q7 -19 16 -18 Q12 -9 0 -8Z M0 -20Q2 -33 9 -34Q10 -27 0 -20Z', PAPER, SHADOW, 0.9), 1);
+      }
+      for (const [a, c, z] of [
+        [-14, -30, 3.5],
+        [0, -40, 6],
+        [12, -27, 3.8],
+      ]) {
+        pen.dot(a, c, z, SHADOW);
+        for (let i = 0; i < 5; i++) pen.dot(a + cos((i * TAU) / 5) * z * 0.78, c + sin((i * TAU) / 5) * z * 0.78, z * 0.54, '#ffedb8', SHADOW, 0.42);
+        pen.dot(a, c, z * 0.47, '#fc9450', SHADOW, 0.92);
+      }
+    });
+  }
+}
+
+function drawCrown(pen: Pen, x: number, y: number) {
+  for (let i = 0; i < 19; i++) {
+    const t = i / 18;
+    const a = PI * (t * 1.4 - 0.2);
+    const u = x + 36 * cos(a);
+    const v = y + 24 * sin(a);
+    drawLeaf(pen, u, v, a + 1.22, 17, 9, '#e49832', IVORY);
+    drawLeaf(pen, u, v, a + 0.35, 17, 10, '#117568', GOLD);
+    pen.dot(u, v, 2.6, IVORY, INK, 1.2);
+  }
+  pen.diamond(x, y + 25, 9, 7, '#a53622', GOLD, 1.6);
+  pen.star(x, y + 25, 5.5, IVORY);
+}
+
+function drawRing(pen: Pen, x: number, y: number) {
+  pen.place(x, y, 1, 0, () => {
+    pen.dot(0, 0, 22, null, SHADOW, 10);
+    pen.dot(0, 0, 22, null, GOLD, 7);
+    pen.dot(0, 0, 20, null, '#b06024', 1.8);
+    pen.loose(() => {
+      for (let i = 0; i < 36; i++) {
+        const a = (i * TAU) / 36;
+        pen.line(20 * cos(a), 20 * sin(a), 25 * cos(a + 0.047), 25 * sin(a + 0.047), IVORY, 1.43);
+      }
+    });
+    pen.diamond(0, -22, 14, 10, GOLD, INK, 1.8);
+    pen.diamond(0, -22, 9, 7, '#10586c', PAPER, 1.1);
+    pen.star(0, -22, 7, IVORY);
+  });
+}
+
+function drawBoat(pen: Pen, x: number, y: number, k: number, seaD: string | null, below: string | null) {
+  pen.place(x, y, k, 0, () => {
+    // Reflections lie on the water only, clipped to its banks.
+    const wake = () => {
+      for (let j = 0; j < 8; j++) pen.line(-99 + j * 6, 25 + j * 4, 105 - j * 8, 25 + j * 4, PAPER + 'a8', 1.65);
+    };
+    pen.draw('M-110 -12Q-9 16 108 -15L80 12Q2 33-78 15Z', D[4], PAPER, 3);
+    pen.draw('M-89 0Q0 21 91 -1M-81 7Q0 28 85 6', null, GOLD, 2);
+    pen.line(0, -136, 0, 2, D[4], 6);
+    pen.line(0, -136, 0, -1, PAPER, 2);
+    pen.draw('M-7 -128Q-92 -72 -94 -27Q-46 -6 -7 -21Z', IVORY, D[4], 3);
+    pen.draw('M8 -103Q79 -53 86 -27L8 -20Z', D[7], PAPER, 2.6);
+    for (let i = 0; i < 12; i++) {
+      const t = i / 12;
+      const p = pen.path().moveTo(-10, -122 + t * 98);
+      p.quadraticCurveTo(-90 + 74 * t, -66 + 42 * t, -85 + 74 * t, -25 + 4 * sin(t * PI));
+      pen.draw(p, null, D[7], 1.82);
+      pen.line(10 + i * 4.4, -92 + i * 4.27, 10 + i * 4.88, -23 - i * 0.56, PAPER, 1.15);
+    }
+    pen.draw('M2 -133l42 8-42 8Z', '#d36641', PAPER, 1.35);
+    // A clip is in logical units whatever the transform: the wake stays on the bay's own water.
+    if (seaD) pen.clip(seaD, wake, undefined, below ?? undefined);
+    else wake();
+  });
+}
+
+/** loom.js tree(), without the protection a landscape tree records (a detail's trees protect nothing). */
+function drawTree(pen: Pen, x: number, y: number, h: number, r: () => number, lit: boolean) {
+  const wide = h * (0.084 + r() * 0.032);
+  const lean = (r() - 0.5) * h * 0.064;
+  const turn = (t: number) => x + sin(5 * t) * wide * 0.085 + lean * (1 - t);
+  const outer = (t: number) => wide * pow(max(0, sin(t * PI)), 0.62) * (0.48 + 0.78 * t);
+  const ground = D[4];
+  const edge = PAPER;
+  const bark = lit ? edge : ground;
+  const p = pen.path().moveTo(turn(0), y - h);
+  for (const side of [1, -1]) {
+    for (let i = 0; i <= 84; i++) {
+      const t = side === 1 ? i / 84 : 1 - i / 84;
+      p.lineTo(turn(t) + side * outer(t) * (0.86 + r() * 0.26), y - h + t * 0.93 * h);
+    }
+  }
+  p.closePath();
+  pen.line(x, y, x, y - h * 0.51, ground, max(2.2, h * 0.044));
+  pen.line(x, y, x, y - h * 0.52, edge, max(1.1, h * 0.018));
+  pen.draw(p, bark, lit ? '#edc987' : edge, h > 60 ? 1.32 : 0.76);
+  pen.line(turn(0.66), y - h * 0.075, turn(0.27), y - h * 0.63, lit ? ground : edge, 0.85);
+}
+
+function drawFire(pen: Pen, x: number, y: number, chapter: number) {
+  const r = seed(789 + chapter * 37);
+  pen.place(x, y, 1, 0, () => {
+    for (const u of [-43, -26, 25, 44]) drawTree(pen, u, -5, 37 + 42 * r(), r, u % 2 === 0);
+    for (let i = 0; i < 6; i++) {
+      const t = -31 + 12 * i;
+      pen.draw(`M${t} 1l12 -14 -2 -8m2 8 6 -6`, null, INK, 3.7);
+      pen.draw(`M${t} 1l12 -14 -2 -8m2 8 6 -6`, null, GOLD, 1.2);
+    }
+    for (let j = -1; j <= 1; j++) {
+      pen.place(14 * j, -5, j === 0 ? 1 : 0.64, j * 0.36, () => {
+        pen.draw('M0 0Q-33 -2 -15 -35L-11 -21Q-1 -29 -6 -47Q32 -7 0 0Z', '#c44922', INK, 2.7);
+        pen.draw('M0 -2Q-21 -6 -3 -31Q1 -18 8 -24Q18 -9 0 -2Z', '#ffa841', GOLD, 1.32);
+        pen.draw('M0 -2Q-10 -6 0 -18Q9 -7 0 -2', IVORY);
+      });
+    }
+    for (let j = 0; j < 11; j++) pen.star(r() * 53 - 27, -29 - r() * 27, 1 + r() * 3.2, GOLD);
+  });
+}
+
+/** loom.js building(), a small town house. */
+function drawHouse(pen: Pen, x: number, y: number, k: number) {
+  pen.place(x, y, k, 0, () => {
+    pen.draw('M-48 0V-40L-27 -55H20L47 -41V0Z', '#ebb96a', D[4], 3.1);
+    pen.draw('M-48 0V-40L-24 -56 -2 -39V0Z', IVORY, D[4], 2.4);
+    pen.draw('M-55 -38L-26 -60H22L55 -39H-2L-25 -54Z', '#bc5733', D[4], 2.8);
+    pen.loose(() => {
+      for (let i = 0; i < 10; i++) pen.line(-19 + (i * 45) / 10, -57, 3 + (i * 46) / 10, -41, PAPER, 1.46);
+      for (let i = 0; i < 8; i++) pen.line(1, -36 + i * 4.2, 45, -36 + i * 4.2, '#7f421d9e', 1.15);
+    });
+    pen.draw('M-34 1V-21a9 9 0 0 1 18 0V1Z', D[4]);
+    for (const i of [9, 27]) {
+      pen.rect(i, -28, 10, 14, D[4]);
+      pen.line(i + 3, -25, i + 3, -17, GOLD, 2.1);
+    }
+    pen.draw('M-57 0Q-45 -5 0 -2L56 -3 62 4H-59Z', D[4], PAPER, 1.75);
+  });
+}
+
+function drawVillage(pen: Pen, x: number, y: number, chapter: number) {
+  const r = seed(351 + chapter * 11);
+  pen.place(x, y, 1, 0, () => {
+    // Two small trees frame the town; the back row is drawn first, the front row over it.
+    drawTree(pen, -60, 1, 24 + 6 * r(), r, true);
+    drawTree(pen, 60, 1, 22 + 6 * r(), r, true);
+    for (const [u, v] of VILLAGE) drawHouse(pen, u, v, 0.3 + 0.1 * r());
+  });
+}
+
+function drawSongbird(pen: Pen, x: number, y: number, k: number, angle: number, mirror: boolean) {
+  pen.place(x, y, mirror ? -k : k, angle, () => {
+    // The feet close on the real branch beneath them: no twig of its own.
+    for (const u of [-16, -5]) pen.draw(`M${u} 9l4 15 -8 4m8 -4 3 4`, null, INK, 2.1);
+    pen.draw('M12 -6L60 10 51 12 58 20 5 9Z', INK, PAPER, 1.6);
+    pen.line(15, 1, 50, 13, '#63bbc4', 2);
+    pen.line(20, -1, 54, 10, GOLD, 1.4);
+    pen.draw('M-31 -9Q-35 -32 -14 -31C-4 -30 -5 -19 10 -15L35 6Q-19 40 -31 -9Z', '#df612e', INK, 2.8);
+    pen.draw('M-29 -4Q-19 14 13 7L18 13Q-19 33 -29 -4Z', IVORY, INK, 1.25);
+    pen.draw('M-31 -13Q-31 -32 -13 -30L-3 -20 -10 -14Q-20 -23 -31 -13Z', '#0a4758', GOLD, 1.65);
+    pen.draw('M-31 -18L-45 -12 -30 -11Z', GOLD, INK, 1.4);
+    pen.dot(-23, -18, 3.6, INK, IVORY, 1.15);
+    pen.dot(-24, -19, 1, IVORY);
+    pen.draw('M-11 -9Q0 -23 35 6Q9 19 -11 -9Z', '#09647b', INK, 2);
+    for (let i = 0; i < 6; i++) pen.draw(`M-6 ${-11 + i * 2}q9 ${-3 + i} ${36 - i * 2} 16`, null, i % 2 ? GOLD : '#a8e4cd', 1.3);
+    for (let j = 0; j < 5; j++) pen.dot(-11 + j * 4, -9 + j * 2, 1.35, IVORY);
+    for (let j = 0; j < 3; j++) pen.draw(`M-24 ${-8 + 3 * j}l2 3 2 -3`, null, GOLD, 1.4);
+  }, k);
+}
+
+/** loom.js olive sprig, with its stem foot at local (-39, 35). */
+function drawSprig(pen: Pen, x: number, y: number, mirror: boolean) {
+  pen.place(x, y, mirror ? -1 : 1, 0, () => {
+    pen.draw('M-39 35Q22 16 60 -59', null, SHADOW, 6);
+    pen.draw('M-39 35Q22 16 60 -59', null, PAPER, 2.2);
+    for (let j = 0; j < 5; j++) {
+      const lx = -19 + 16 * j;
+      const ly = 27 - j * 14;
+      drawLeaf(pen, lx, ly, -1.93, 35, 20, '#0c5750', IVORY);
+      drawLeaf(pen, lx, ly, 0.18, 39, 22, '#258273', IVORY);
+      pen.dot(lx + 4, ly + 3, 6, SHADOW, GOLD, 1.4);
+    }
+  }, 1);
 }
 
 // ---------------------------------------------------------------------------

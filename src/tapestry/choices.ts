@@ -1,6 +1,7 @@
 // tapestry-art S09 — frozen v1 WEB catalogue and eligibility filter.
 //
-// Starts with the five James 5 (`j05`) entries from atlas.json. Quotations
+// Starts with the five James 5 (`j05`) entries from atlas.json; S10 registers
+// James 1–4 (`j01`–`j04`), sixteen James choices in all. Quotations
 // are NEVER stored here: each eligible verse is queried from bundledPassage
 // one verse at a time (respecting omitted verses), and carries a WEB source
 // label whenever the reader's active translation differs. Candidates are
@@ -11,7 +12,7 @@
 
 import { bundledPassage, bundledVerseIds } from '../text';
 import { verseReference } from '../text/canon';
-import { detailSites, resolveDetail, type DetailSpec, type ResolvedDetail } from './details';
+import { detailSites, resolveDetail, type DetailFuture, type DetailSpec, type ResolvedDetail } from './details';
 import type { Box, FutureSubject, Reservation } from './placement';
 import { panelOf, type Scene } from './scene';
 
@@ -67,8 +68,35 @@ export const J05_CATALOGUE: readonly DetailSpec[] = Object.freeze([
   }),
 ]);
 
-/** All frozen v1 catalogue entries registered so far (S09: j05). */
-export const V1_CATALOGUE: readonly DetailSpec[] = J05_CATALOGUE;
+type Entry = readonly [chapter: number, verse: number, symbol: DetailSpec['symbol'], label: string, x: number, y: number, width: number];
+const entry = ([chapter, verse, symbol, label, x, y, width]: Entry): DetailSpec =>
+  Object.freeze({ key: `j0${chapter}-v${verse}`, book: 'james', chapter, verse, symbol, label, swatch: Object.freeze([x, y, width] as const) });
+
+/** S10: frozen v1 WEB catalogue entries — James 1–4 (`j01`–`j04`) from docs/plans/tapestry-art/atlas.json. */
+export const J01_J04_CATALOGUE: readonly DetailSpec[] = Object.freeze(
+  ([
+    [1, 6, 'waves', 'Sea waves', 126, 375, 125],
+    [1, 11, 'flowers', 'Meadow flowers', 332, 393, 93],
+    [1, 12, 'crown', 'Laurel crown', 616, 380, 110],
+    [2, 2, 'ring', 'Gold ring', 196, 322, 107],
+    [2, 15, 'wheat', 'Ears of wheat', 224, 355, 175],
+    [3, 4, 'boat', 'Sailing ship', 108, 275, 164],
+    [3, 5, 'fire', 'Forest fire', 664, 293, 133],
+    [3, 7, 'songbird', 'Songbird', 513, 267, 148],
+    [3, 12, 'olive', 'Olive sprig', 578, 351, 140],
+    [4, 13, 'village', 'Coastal city', 245, 215, 150],
+    [4, 14, 'mist', 'Veil of mist', 191, 315, 156],
+  ] as const satisfies readonly Entry[]).map(entry),
+);
+
+/** All frozen v1 catalogue entries registered so far, in canonical order (S09: j05; S10: j01–j04). */
+export const V1_CATALOGUE: readonly DetailSpec[] = Object.freeze([...J01_J04_CATALOGUE, ...J05_CATALOGUE]);
+
+/**
+ * The catalogue the linen's repair index was frozen from (S09: James 5).
+ * Later registrations never join it: an old repair never moves.
+ */
+const REPAIR_CATALOGUE: readonly DetailSpec[] = J05_CATALOGUE;
 
 /**
  * The frozen v1 verse-detail poses of one book, as a panel index for the
@@ -80,7 +108,7 @@ export const V1_CATALOGUE: readonly DetailSpec[] = J05_CATALOGUE;
 export function repairIndex(book: string): readonly FutureSubject[] {
   const out: FutureSubject[] = [];
   const seen = new Set<string>();
-  for (const entry of V1_CATALOGUE) {
+  for (const entry of REPAIR_CATALOGUE) {
     const pair = `${entry.chapter}:${entry.symbol}`;
     if (entry.book !== book || seen.has(pair)) continue;
     seen.add(pair);
@@ -172,11 +200,11 @@ export function remainingPanelSubjects(
   chapter: number,
   sittingIds: readonly number[],
   coveredInPanel: ReadonlyMap<number, ReadonlySet<number>>,
-): readonly FutureSubject[] {
+): readonly DetailFuture[] {
   const panel = panelOf(chapter);
   const currentSitting = new Set(sittingIds);
   const seen = new Set<string>();
-  const out: FutureSubject[] = [];
+  const out: DetailFuture[] = [];
 
   for (const entry of V1_CATALOGUE) {
     if (entry.book !== book || panelOf(entry.chapter) !== panel) continue;
@@ -185,21 +213,9 @@ export function remainingPanelSubjects(
     const pairId = `${entry.chapter}:${entry.symbol}`;
     if (seen.has(pairId)) continue;
     seen.add(pairId);
-    const [cx, cy, w] = entry.swatch;
-    const h = (w * 156) / 216;
-    out.push(
-      Object.freeze({
-        id: pairId,
-        sites: Object.freeze([
-          Object.freeze({
-            x0: cx - w / 2,
-            y0: cy - h / 2,
-            x1: cx + w / 2,
-            y1: cy + h / 2,
-          }),
-        ]),
-      }),
-    );
+    // Each pose's own site; a fitted subject's sites are measured on the scene itself (details.ts sceneSites).
+    const subject: DetailFuture = { id: pairId, sites: Object.freeze(detailSites(entry).map((b) => Object.freeze({ ...b }))), spec: entry };
+    out.push(Object.freeze(subject));
   }
   return Object.freeze(out);
 }

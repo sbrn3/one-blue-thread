@@ -644,7 +644,13 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
 
   it('builds hidden remaining panel subjects without exposing forecast items in picker choices', () => {
     const remaining = remainingPanelSubjects('james', 5, [1, 2, 3, 4, 5], new Map());
-    expect(remaining.map((r) => r.id)).toEqual(['5:wheat', '5:door', '5:flask', '5:rain']);
+    // S10: unread James 1–4 subjects on this panel join the hidden index; a woven chapter leaves it.
+    expect(remaining.map((r) => r.id)).toEqual([
+      '1:waves', '1:flowers', '1:crown', '2:ring', '2:wheat', '3:boat', '3:fire', '3:songbird', '3:olive', '4:village', '4:mist',
+      '5:wheat', '5:door', '5:flask', '5:rain',
+    ]);
+    const woven = new Map([1, 2, 3, 4].map((c) => [c, new Set(bundledVerseIds('james', c))] as const));
+    expect(remainingPanelSubjects('james', 5, [1, 2, 3, 4, 5], woven).map((r) => r.id)).toEqual(['5:wheat', '5:door', '5:flask', '5:rain']);
 
     const ids = eligibleVerseIds('james', 5, [1, 2, 3, 4, 5], { first: 1, last: 5 });
     expect(ids).toEqual([2]);
