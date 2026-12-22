@@ -297,6 +297,20 @@ describe('chapters and panels', () => {
     expect(JSON.stringify(group(next, 'weft'))).not.toBe(JSON.stringify(group(first, 'weft')));
   });
 
+  it('weaves a cartouche only once its own chapter is: Psalm 21 alone shows no part of Psalm 23 (panel-next)', { timeout: 60_000 }, () => {
+    const through = (n: number) => weave('psalms', Array.from({ length: n }, (_, i) => [i + 1, 'all'] as [number, 'all']));
+    const lm = familyArt('psalms', 21)!.landmarks.find((l) => l.chapter === 23)!;
+    // Its frame reaches down into band 1, where Psalm 21 is woven.
+    expect(lm.frame[1] + lm.frame[3]).toBeGreaterThan(boundsOf(tapestryCloth(through(21), 21)!.bands[0].d).y0);
+    const drawn = (s: Scene) => groupsOf(s.root).some((g) => /(^|\/)landmark\/23$/.test(g.id) && drawsOf(g).length > 0);
+    const one = tapestryCloth(through(21), 21)!;
+    expect(drawn(one)).toBe(false);
+    // Still reserved, so nothing is built where it will be woven.
+    expect(one.protected.map((a) => a.id)).toContain('landmark/23');
+    expect(one.supports.map((a) => a.id)).toContain('landmark/23/frame');
+    expect(drawn(tapestryCloth(through(23), 23)!)).toBe(true);
+  });
+
   it('hangs the last ten Psalms on a shorter panel that the last seal completes', { timeout: 60_000 }, () => {
     const full = tapestryCloth(whole('psalms'), 150)!;
     expect(full.bands.map((b) => b.chapter)).toEqual(Array.from({ length: 10 }, (_, i) => 141 + i));

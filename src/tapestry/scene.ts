@@ -877,12 +877,6 @@ export interface WeaveSnapshot {
   fades?: readonly WovenFade[];
   /** S08: intersecting reread coverage on this book; absent when none. */
   repeats?: readonly WovenRepeat[];
-  /**
-   * S10: verse details chosen on this panel before a later pause, each held by
-   * its seal's day; linen of a pause after that day routes around it. Absent
-   * when no such pause exists (see holdDetails), so other histories are unchanged.
-   */
-  held?: readonly HeldDetail[];
 }
 
 /** A committed verse detail's reserved area, chosen on its seal's logical day. */
@@ -893,14 +887,14 @@ export interface HeldDetail {
 }
 
 /**
- * The snapshot with the details that a later pause must route around: only
- * those chosen before some repair's first missed day (same object when none).
- * Pass only the details of the panel this snapshot will be woven for.
+ * The snapshot a later pause's linen is laid on, given the details chosen
+ * before it: the same snapshot. Owner decision 2026-12-22: verse details
+ * stitch over linen, so linen never routes around them; the plates
+ * (j-many) lay a pause's linen from the seals alone, under the flowers.
+ * Kept so callers that pass their held details stay unchanged.
  */
-export function holdDetails(snapshot: WeaveSnapshot, held: readonly HeldDetail[]): WeaveSnapshot {
-  const later = held.filter((h) => (snapshot.repairs ?? []).some((r) => r.from > h.day));
-  if (later.length === 0) return snapshot;
-  return { ...snapshot, held: later.map((h) => ({ id: h.id, day: h.day, boxes: h.boxes.map((b) => ({ ...b })) })) };
+export function holdDetails(snapshot: WeaveSnapshot, _held: readonly HeldDetail[]): WeaveSnapshot {
+  return snapshot;
 }
 
 /** One book's art: its bands, plate, engraving and Read windows. */
@@ -915,8 +909,13 @@ export interface BookArt {
   first?: number;
   /** The band edge's ripple at x. */
   ripple: (x: number) => number;
-  /** The landscape, dyed, in the woven area (drawn inside the band mask). */
-  plate: (pen: Pen) => void;
+  /**
+   * The landscape, dyed, in the woven area (drawn inside the band mask).
+   * `woven` says which chapters have threads on this cloth (absent: all), so a
+   * family panel's cartouche shows only once its own chapter is woven
+   * (panel-next), never as a dark patch in a neighbour's band.
+   */
+  plate: (pen: Pen, woven?: (chapter: number) => boolean) => void;
   /** The landscape as a fixed ink impression: no history input. */
   ink: (pen: Pen) => void;
   /** [left, top, width] per chapter on Read; the last pulls back to the whole. */
@@ -1187,17 +1186,19 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
   warp(pen);
   const woven = bands.map((b) => b.d).join('');
   const area = () => pen.path().rect(0, Y0, W, Y1 - Y0);
+  const chaptersWoven = new Set(bands.map((b) => b.chapter));
+  const wovenChapter = (chapter: number) => chaptersWoven.has(chapter);
   if (woven && (!layers || layers.length === 1)) {
     // One light: the plate as it always was, recoloured if the light isn't its own.
     const tint = dyeMap(dyes, base, layers?.[0].dye ?? base);
-    pen.clip(woven, () => pen.clip(area(), () => pen.dyed(tint, '', () => pen.inlaid(inlays, () => art.plate(pen))), 'plate'), 'woven');
+    pen.clip(woven, () => pen.clip(area(), () => pen.dyed(tint, '', () => pen.inlaid(inlays, () => art.plate(pen, wovenChapter))), 'plate'), 'woven');
   } else if (woven && layers) {
     // S06: several lights. The same plate, once per light, each under the mask
     // of the threads sealed in it; placement facts come from the first pass only.
     layers.forEach(({ dye, d }, k) => {
       const kept = [pen.supports.length, pen.protectedAreas.length, pen.occluders.length];
       const tint = dyeMap(dyes, base, dye);
-      pen.clip(d, () => pen.clip(area(), () => pen.dyed(tint, `${dye}:`, () => pen.inlaid(inlays, () => art.plate(pen))), `plate/${dye}`), `woven/${dye}`);
+      pen.clip(d, () => pen.clip(area(), () => pen.dyed(tint, `${dye}:`, () => pen.inlaid(inlays, () => art.plate(pen, wovenChapter))), `plate/${dye}`), `woven/${dye}`);
       if (k > 0) [pen.supports.length, pen.protectedAreas.length, pen.occluders.length] = kept;
     });
   } else {
@@ -1404,18 +1405,6 @@ export function repairSpan(picks: number): number {
 }
 /** Where a patch may start along its run, every this many units. */
 const REPAIR_STEP = 8;
-/**
- * The quiet repair lane of a crowded return: a single course's height at the
- * band's top or bottom edge, holding all the pause's picks, tried only when
- * no ordinary strip clears an earlier chosen detail.
- */
-export function quietLanes(): [number, number][] {
-  const c = coursesFor(1);
-  return [
-    [0.03, 0.03 + c],
-    [0.97 - c, 0.97],
-  ];
-}
 
 /**
  * The bounded windows a patch of `span` may take on the run [x0, x1], ordered
@@ -1504,9 +1493,8 @@ function planRepairs(art: BookArt, snapshot: WeaveSnapshot, bands: BandMask[]): 
   for (const repair of snapshot.repairs ?? []) {
     const picks = picksFor(repair.days);
     const id = repair.from;
-    // S10: a detail chosen before this pause is held like an earlier repair: the linen routes around it.
-    const details: Reservation[] = (snapshot.held ?? []).filter((h) => h.day < repair.from).map((h) => ({ id: `detail:${h.id}`, boxes: h.boxes }));
-    const room = details.length ? [...reserved, ...details] : reserved;
+    // Verse details never bend linen (they stitch over it): only earlier linen is kept out of.
+    const room = reserved;
     /** What a repair on strip j must keep out of: everything but the linen of the other strips. */
     const roomOn = (j: number) => room.filter((r) => (stripOf.get(r.id) ?? j) === j);
 
@@ -1584,15 +1572,12 @@ function planRepairs(art: BookArt, snapshot: WeaveSnapshot, bands: BandMask[]): 
       });
       return candidates;
     };
-    // On the terrace, routed around what is reserved; crowded by a chosen detail, its quiet lanes.
-    // Without a terrace, or with none left: a bounded window of the band, the one leaving the
-    // most verse-detail sites open (Room for later chapters), never across a detail and never moving it.
+    // On the terrace, routed around earlier linen. Without a terrace, or with none left: a bounded
+    // window of the band, the one leaving the most verse-detail sites open (Room for later chapters).
     const future = art.detailSites ?? [];
     const placed =
       (terrace ? firstFit(onTerrace(lanesFor(picks), 0), future) : null) ??
-      (terrace && details.length ? firstFit(onTerrace(quietLanes(), 1), future) : null) ??
-      choose(alongBands(lanesFor(picks), 0), room, future) ??
-      (details.length ? choose(alongBands(quietLanes(), 1), room, future) : null);
+      choose(alongBands(lanesFor(picks), 0), room, future);
     if (!placed) continue;
     reserved.push({ id, boxes: placed.reserved });
     if (placed.data.kind === 'terrace') stripOf.set(id, placed.data.strip);
@@ -1824,8 +1809,6 @@ export function clothKey(s: WeaveSnapshot, chapter = 1, surface: 'journal' = 'jo
     ...(s.repairs?.length || s.fades?.length ? [s.repairs ?? [], s.fades ?? []] : []),
     // S08: intersecting rereads, only when there are any (keeps keys stable without repeats).
     ...(s.repeats?.length ? [{ repeats: s.repeats }] : []),
-    // S10: details a later pause routes around, only when there are any.
-    ...(s.held?.length ? [{ held: s.held }] : []),
   ]);
 }
 

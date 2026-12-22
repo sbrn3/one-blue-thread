@@ -11,7 +11,7 @@ import type { Canon } from '../src/tapestry/history';
 import { JAMES, jamesCloth } from '../src/tapestry/james';
 import { linenColumns } from '../src/tapestry/linen';
 import { breathing, union, type Box, type FutureSubject, type Reservation } from '../src/tapestry/placement';
-import { boundsOf, drawsOf, groupsOf, holdDetails, pointsOf, quietLanes, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
+import { boundsOf, drawsOf, groupsOf, holdDetails, pointsOf, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
 import { bundledChapterCount, bundledVerseIds } from '../src/text';
 import { openTestDb } from './util/testDb';
 
@@ -340,7 +340,7 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
     expect(placements(restored).map(keyOf)).toEqual(all.map(keyOf));
   });
 
-  it('routes later linen around an earlier chosen detail, never clipping or moving it', () => {
+  it('lays later linen from the seals alone; an earlier chosen detail stitches over it, never moved', () => {
     const hits = (a: readonly Box[], b: readonly Box[]) => a.some((p) => b.some((q) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1));
     const rest = (w: World) => {
       // A day away, then three, then the reader returns.
@@ -357,7 +357,7 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
     seal(plain, '2027-01-04', 1);
     rest(plain);
     const flowers = placements(w.db)[0];
-    // Without the choice the first pause's linen would lie across the flowers' room: the test bites.
+    // The first pause's linen lies across the flowers' room (j-many: linen under the flower row).
     const bare = loadSealPickState(plain.db, CANON, { day: '2027-01-11', book: 'james', chapter: 4 })!.preChoiceScene;
     expect(hits((bare.repairs ?? []).flatMap((r) => r.boxes ?? [r.bounds]), before.reserved)).toBe(true);
     const st = loadSealPickState(w.db, CANON, { day: '2027-01-11', book: 'james', chapter: 4 })!;
@@ -365,11 +365,12 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
     expect(st.committedDetails.map(keyOf)).toEqual([keyOf(before)]);
     const repairs = st.preChoiceScene.repairs ?? [];
     expect(repairs.map((r) => r.days)).toEqual([1, 3]);
-    for (const r of repairs) expect(hits(r.boxes ?? [r.bounds], before.reserved), `linen ${r.id}`).toBe(false);
+    // Owner decision 2026-12-22: the chosen detail does not bend the linen, which lies as without it.
+    expect(digest(repairs)).toBe(digest(bare.repairs));
     // The journal's own snapshot, held the same way, weaves the same cloth.
     const unheld = { ...st.preChoiceWeave, held: undefined };
     expect(jamesCloth(holdDetails(unheld, st.held)).repairs).toEqual(repairs);
-    // The detail's commands are drawn exactly as chosen, under the linen's exclusion.
+    // The detail's commands are drawn exactly as chosen (over the linen: tapestryPick).
     const drawn = applyDetailsToScene(st.preChoiceScene, st.committedDetails);
     expect(digest(groupsOf(drawn.root).find((g) => g.id === 'detail/j01-v11')!.items)).toBe(digest(before.nodes));
     // A restored log lays the same linen around the same flowers.
@@ -381,36 +382,19 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
     expect(digest(again.preChoiceScene.repairs)).toBe(digest(repairs));
   });
 
-  it('lays a crowded return in a quiet lane of its field rather than across a held detail', () => {
+  it('never routes a later pause around a held detail', () => {
     const terrace = JAMES.terrace!;
     const field = (j: number) => ({ top: terrace.surface(j), foot: terrace.surface(j + 1) });
-    // A held detail filling the middle of every field from edge to edge: no ordinary strip clears it.
+    // A held detail filling the middle of every field from edge to edge, chosen before the pause.
     const boxes = [0, 1, 2, 3].flatMap((j) => linenColumns({ ...field(j), x0: 0, x1: 760, a: 0.36, b: 0.64 }, 8));
     const base = {
       ...snap([1, 2, 3]),
       repairs: [{ from: '2027-01-05', to: '2027-01-07', days: 3, open: false, sites: [{ chapter: 2, verses: ids(2) }] }],
     };
-    const free = jamesCloth(base).repairs!;
-    expect(hits(free[0].boxes!, boxes)).toBe(true);
-    const held = jamesCloth(holdDetails(base, [{ id: 'pick:1', day: '2027-01-04', boxes }])).repairs!;
-    expect(held).toHaveLength(1);
-    expect(held[0].picks).toBe(3);
-    expect(hits(held[0].boxes!, boxes)).toBe(false);
-    // All three picks in one quiet lane of the study's middle field, following its contour.
-    const lane = quietLanes().find(([a, b]) =>
-      pointsOf(held[0].d).every(([x, y]) => {
-        const { top, foot } = field(2);
-        const at = (v: number) => top(x) + (foot(x) - top(x)) * v;
-        return y >= at(a - 0.02) - 0.5 && y <= at(b + 0.02) + 0.5;
-      }),
-    );
-    expect(lane).toBeDefined();
-    // A detail chosen on or after the pause's first day never bends it; nor does an absent one.
+    expect(holdDetails(base, [{ id: 'pick:1', day: '2027-01-04', boxes }])).toBe(base);
     expect(holdDetails(base, [{ id: 'pick:2', day: '2027-01-05', boxes }])).toBe(base);
     expect(holdDetails(base, [])).toBe(base);
-    function hits(a: readonly Box[], b: readonly Box[]) {
-      return a.some((p) => b.some((q) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1));
-    }
+    expect(digest(jamesCloth(holdDetails(base, [{ id: 'pick:1', day: '2027-01-04', boxes }])).repairs)).toBe(digest(jamesCloth(base).repairs));
   });
 
   it('places the ship the same whichever order James 1–3 were read in', () => {
