@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SqlDb } from '../src/log/db';
 import { Log } from '../src/log/log';
@@ -18,7 +19,7 @@ import { JAMES, jamesCloth } from '../src/tapestry/james';
 import { MAX_PICKS, coursesFor, inspectTargets, lanesFor, linenBounds, linenColumns, picksFor } from '../src/tapestry/linen';
 import { breathing, choose, futureCost, grow, overlaps, roomOf, type Box, type Candidate } from '../src/tapestry/placement';
 import { W, H, Y0, Y1, boundary, clothKey, drawsOf, groupsOf, pointsOf, repairSpan, type Group, type Scene, type SceneRepair, type WeaveSnapshot } from '../src/tapestry/scene';
-import { valleyCloth } from '../src/tapestry/valley';
+import { VALLEY, valleyCloth } from '../src/tapestry/valley';
 import { bundledChapterCount, bundledVerseIds } from '../src/text';
 import { openTestDb } from './util/testDb';
 
@@ -183,7 +184,8 @@ describe('the journal shows the days away (S07, real SQLite)', () => {
     expect(day15.weave.fades).toEqual([{ chapter: 3, verses: bundledVerseIds('james', 3), alpha: 20 / 64 }]);
     const scene = jamesCloth(day15.weave);
     expect(scene.repairs).toHaveLength(1);
-    expect(scene.repairs![0]).toMatchObject({ id: '2026-12-12', days: 3, picks: 3, chapter: 2, band: 2, open: false });
+    // On the coast's middle field (loom.js terrace), whose run is woven in James 1's band.
+    expect(scene.repairs![0]).toMatchObject({ id: '2026-12-12', days: 3, picks: 3, chapter: 1, band: 1, open: false });
   });
 
   it('another book read in between leaves no linen; a return in another book takes it into that book', () => {
@@ -267,18 +269,16 @@ function jamesSnapshot(chapters: number, extra: Partial<WeaveSnapshot> = {}): We
   };
 }
 
-/** Whether two laid repairs' strips (sampled as columns) come within breathing room of each other. */
-function columnsClash(p: SceneRepair, q: SceneRepair): boolean {
-  const cols = (r: SceneRepair) => {
-    const band = r.band;
-    const [a, b] = lanesFor(r.picks).find(([a, b]) => {
-      const box = linenBounds({ top: (x) => boundary(JAMES, band, x), foot: (x) => (band === 1 ? Y1 : boundary(JAMES, band - 1, x)), x0: r.bounds.x0, x1: r.bounds.x1, a, b });
-      return box.y0 === r.bounds.y0 && box.y1 === r.bounds.y1;
-    })!;
-    return linenColumns({ top: (x) => boundary(JAMES, band, x), foot: (x) => (band === 1 ? Y1 : boundary(JAMES, band - 1, x)), x0: r.bounds.x0, x1: r.bounds.x1, a, b });
-  };
-  const room = roomOf(cols(p));
-  return cols(q).some((c) => room.some((o) => overlaps(o, c)));
+/** Whether two laid repairs' columns overlap (or, with `room`, come within breathing room of each other). */
+function columnsClash(p: SceneRepair, q: SceneRepair, room = true): boolean {
+  const near = room ? roomOf(p.boxes) : p.boxes;
+  return q.boxes.some((c) => near.some((o) => overlaps(o, c)));
+}
+
+/** The repair group's position in drawing order, and those of the named layers. */
+function orderOf(scene: Scene, ids: string[]): number[] {
+  const all = groupsOf(scene.root).map((g) => g.id);
+  return ids.map((id) => all.findIndex((g) => g === id || g.startsWith(`${id}/`)));
 }
 
 const repair = (from: string, to: string, days: number, chapter: number, open = false) => ({
@@ -316,16 +316,19 @@ describe('linen in the scene (S07)', () => {
     expect(coursesFor(7)).toBeCloseTo(0.94);
   });
 
-  it('follows the band contour inside the woven chapter, never a straight stroke across the picture', () => {
+  it('follows the field terrace inside the woven cloth, never a straight stroke across the picture', () => {
     const scene = jamesCloth(jamesSnapshot(3, { repairs: [repair('2026-12-12', '2026-12-14', 3, 2)] }));
     const r = scene.repairs![0];
-    const holder = group(scene, 'linen/2026-12-12');
-    expect(holder.clip).toBe(scene.bands.find((b) => b.chapter === 2)!.d);
-    expect(holder.exclude).toBeTruthy();
-    // The strip lies inside band 2 at every x.
+    // Woven into the plate (under the woven mask), not laid over it in a band's clip.
+    expect(groupsOf(scene.root).some((g) => g.id === 'linen/2026-12-12')).toBe(false);
+    const path = groupsOf(scene.root).map((g) => g.id);
+    expect(path.indexOf('repair/2026-12-12')).toBeGreaterThan(path.indexOf('woven'));
+    // The strip lies between the middle field's two edges at every x.
+    const upper = JAMES.terrace!.surface(2);
+    const lower = JAMES.terrace!.surface(3);
     for (const [x, y] of pointsOf(r.d)) {
-      expect(y).toBeGreaterThanOrEqual(boundary(JAMES, 2, x) - 0.5);
-      expect(y).toBeLessThanOrEqual(boundary(JAMES, 1, x) + 0.5);
+      expect(y).toBeGreaterThanOrEqual(upper(x) - 0.5);
+      expect(y).toBeLessThanOrEqual(lower(x) + 0.5);
     }
     for (const d of drawsOf(group(scene, 'repair/2026-12-12'))) {
       // Each subpath: either short, or traced along the weft (many points).
@@ -339,12 +342,13 @@ describe('linen in the scene (S07)', () => {
         expect(x).toBeGreaterThanOrEqual(r.bounds.x0 - 6);
         expect(x).toBeLessThanOrEqual(r.bounds.x1 + 6);
         expect(y).toBeGreaterThanOrEqual(r.bounds.y0 - 6);
-        expect(y).toBeLessThanOrEqual(r.bounds.y1 + 6);
+        // Below the hem the strip runs on unseen under the woven mask; its bounds stop at the hem.
+        expect(Math.min(y, Y1)).toBeLessThanOrEqual(r.bounds.y1 + 6);
       }
     }
   });
 
-  it('a later repair routes around an earlier one, which never moves', () => {
+  it('a later repair takes the next field, the earlier one never moves', () => {
     const first = repair('2026-12-02', '2026-12-02', 1, 2);
     const second = { ...repair('2026-12-05', '2026-12-06', 2, 2), sites: [...repair('', '', 2, 2).sites, ...repair('', '', 2, 3).sites] };
     const one = jamesCloth(jamesSnapshot(3, { repairs: [first] }));
@@ -352,17 +356,26 @@ describe('linen in the scene (S07)', () => {
     expect(two.repairs![0].bounds).toEqual(one.repairs![0].bounds);
     expect(two.repairs![0].d).toBe(one.repairs![0].d);
     const [a, b] = two.repairs!;
-    // Bounded patches: the later one finds room beside the earlier one in its preferred band.
-    expect(b.chapter).toBe(2);
-    expect(a.bounds.x1 - a.bounds.x0).toBe(repairSpan(1));
-    expect(b.bounds.x1 - b.bounds.x0).toBe(repairSpan(2));
-    expect(columnsClash(a, b)).toBe(false);
-    // A third that fits nowhere is omitted, never squeezed in.
+    // The first lies on the study's middle field, the second on the field below; neither crosses the other.
+    const strip = (r: SceneRepair, j: number) =>
+      pointsOf(r.d).every(([x, y]) => y >= JAMES.terrace!.surface(j)(x) - 0.5 && y <= JAMES.terrace!.surface(j + 1)(x) + 0.5);
+    expect(strip(a, 2)).toBe(true);
+    expect(strip(b, 3)).toBe(true);
+    expect(columnsClash(a, b, false)).toBe(false);
+    // Repairs that find no field left are omitted, never squeezed in; those laid never overlap.
     const crowd = Array.from({ length: 6 }, (_, i) => repair(`2026-11-0${i + 1}`, `2026-11-0${i + 1}`, 7, 1));
-    const many = jamesCloth(jamesSnapshot(1, { repairs: crowd }));
+    const many = jamesCloth(jamesSnapshot(5, { repairs: crowd }));
     expect(many.repairs!.length).toBeLessThan(crowd.length);
-    for (let i = 0; i < many.repairs!.length; i++)
-      for (let j = i + 1; j < many.repairs!.length; j++) expect(columnsClash(many.repairs![i], many.repairs![j])).toBe(false);
+    // Each on a field of its own (the fields' shared edges part them), or clear of all the others.
+    const fieldOf = (r: SceneRepair) => [0, 1, 2, 3, 4].find((j) => strip(r, j));
+    const laid = many.repairs!.map(fieldOf);
+    const onFields = laid.filter((j) => j !== undefined);
+    expect(onFields.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(onFields).size).toBe(onFields.length);
+    many.repairs!.forEach((r, i) => {
+      if (laid[i] !== undefined) return;
+      for (const q of many.repairs!) if (q !== r) expect(columnsClash(q, r)).toBe(false);
+    });
   });
 
   it('a site off this panel or not yet woven holds nothing; fades wash only their own threads', () => {
@@ -374,18 +387,29 @@ describe('linen in the scene (S07)', () => {
     expect(drawsOf(wash).map((d) => [d.paint, d.alpha])).toEqual([['#ffebbc', 0.25]]);
   });
 
-  it('keeps the valley’s boughs and protected shapes whole over a repair', () => {
+  it('keeps the valley’s river, groves, boughs and flowers in front of a repair', () => {
     const ids = (c: number) => bundledVerseIds('ecclesiastes', c);
     const snap: WeaveSnapshot = {
       book: 'ecclesiastes',
       chapterTotal: 12,
-      chapters: [1, 2, 3].map((c) => ({ chapter: c, verseIds: ids(c), covered: ids(c) })),
-      repairs: [{ from: '2026-12-12', to: '2026-12-14', days: 3, open: false, sites: [{ chapter: 2, verses: ids(2) }] }],
+      chapters: [1, 2, 3, 4, 5, 6].map((c) => ({ chapter: c, verseIds: ids(c), covered: ids(c) })),
+      repairs: [{ from: '2026-12-12', to: '2026-12-14', days: 3, open: false, sites: [{ chapter: 6, verses: ids(6) }] }],
     };
     const scene = valleyCloth(snap);
     expect(scene.repairs).toHaveLength(1);
-    const exclude = group(scene, 'linen/2026-12-12').exclude!;
-    for (const o of scene.occluders ?? []) expect(exclude).toContain(o.d);
+    const [linen, ...nearer] = orderOf(scene, ['repair/2026-12-12', 'river', 'grove/west', 'bough/west', 'flowers']);
+    expect(linen).toBeGreaterThan(0);
+    for (const n of nearer) expect(n).toBeGreaterThan(linen);
+    // Woven inside the fields themselves: after its own field, before the nearer ones.
+    expect(groupsOf(group(scene, 'fields')).some((g) => g.id === 'repair/2026-12-12')).toBe(true);
+  });
+
+  it('keeps the coast’s cottage, olive and wheat in front of a repair', () => {
+    const scene = jamesCloth(jamesSnapshot(5, { repairs: [repair('2026-12-12', '2026-12-14', 3, 4)] }));
+    const [linen, ...nearer] = orderOf(scene, ['repair/2026-12-12', 'cottage', 'olive', 'harvest']);
+    expect(linen).toBeGreaterThan(0);
+    for (const n of nearer) expect(n).toBeGreaterThan(linen);
+    expect(groupsOf(group(scene, 'field')).some((g) => g.id === 'repair/2026-12-12')).toBe(true);
   });
 });
 
@@ -469,5 +493,156 @@ describe('placement: one stable choice or none (S07)', () => {
     // A subject that already had no site costs nothing.
     const blocked = { id: 'gone', sites: [{ x0: 0, y0: 0, x1: 10, y1: 10 }] };
     expect(futureCost(centre.boxes, [{ id: 'x', boxes: [{ x0: 0, y0: 0, x1: 20, y1: 20 }] }], [blocked])).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fidelity: the linen registered to the drawing study (loom.js), plates
+// j-gap1/3/7, j-return0/2, e-gap1/3/7, e-return0/2. The reference geometry is
+// read from loom.js itself: its seed, the coast's and the valley's field
+// surfaces, the terrace's courses and the river it draws over the valley's.
+
+describe('linen registered to the study (S07 fidelity)', () => {
+  const LOOM = readFileSync(new URL('../docs/plans/tapestry-art/loom.js', import.meta.url), 'utf8');
+  const grab = (re: RegExp) => {
+    const m = LOOM.match(re);
+    if (!m) throw new Error(`loom.js has no ${re}`);
+    return m[1];
+  };
+  const { sin, cos, max, PI } = Math;
+  const loomSeed = new Function(`${grab(/(function seed\(n\) \{[\s\S]*?\n  \})/)}; return seed;`)() as (n: number) => () => number;
+  const coastExpr = grab(/function field\(r,y=273,coast=false,m,print\)\{\s*const phase=r\(\)\*3;\s*const surface=(j=>x=>[^;]+);/);
+  const valleyExpr = grab(/const surface=(j=>x=>195\+43\*j[^;]+);/);
+  const coursesExpr = grab(/const courses=([^;]+);/);
+  const bend = (src: string, ...args: [string, unknown][]) =>
+    new Function(...args.map(([k]) => k), 'sin', 'cos', 'max', 'PI', 'W', `return (${src});`)(...args.map(([, v]) => v), sin, cos, max, PI, W);
+  const courses = (n: number) => bend(coursesExpr, ['n', n]) as number;
+  // fabricFor: field(seed(410), 265, true); the terrace replaces field j = 2 on both panels.
+  const coast = bend(coastExpr, ['y', 265], ['coast', true], ['phase', loomSeed(410)() * 3]) as (j: number) => (x: number) => number;
+  const valley = bend(valleyExpr) as (j: number) => (x: number) => number;
+  const river = (() => {
+    const tok = grab(/const river=path\('([^']+)'/).match(/[MCHZ]|-?\d+(?:\.\d+)?/g)!;
+    const pts: [number, number][] = [];
+    let at: [number, number] = [0, 0];
+    for (let i = 0; i < tok.length; ) {
+      const c = tok[i++];
+      if (c === 'M') at = [+tok[i++], +tok[i++]];
+      else if (c === 'H') at = [+tok[i++], at[1]];
+      else if (c === 'C') {
+        while (i < tok.length && !/[MCHZ]/.test(tok[i])) {
+          const [b, cc, d] = [0, 1, 2].map((): [number, number] => [+tok[i++], +tok[i++]]);
+          for (let k = 1; k <= 24; k++) {
+            const t = k / 24, u = 1 - t;
+            pts.push([u * u * u * at[0] + 3 * t * u * u * b[0] + 3 * t * t * u * cc[0] + t * t * t * d[0], u * u * u * at[1] + 3 * t * u * u * b[1] + 3 * t * t * u * cc[1] + t * t * t * d[1]]);
+          }
+          at = d;
+        }
+        continue;
+      }
+      pts.push(at);
+    }
+    return pts;
+  })();
+  const inRiver = (x: number, y: number) => {
+    let hit = false;
+    for (let i = 0, j = river.length - 1; i < river.length; j = i++) {
+      const [xi, yi] = river[i];
+      const [xj, yj] = river[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+    }
+    return hit;
+  };
+  const TOL = 0.02 * W;
+  const STEP = 4;
+
+  /** The study's visible linen: the j = 2 terrace's courses, under the woven frontier and the hem, outside the river. */
+  function reference(book: 'james' | 'ecclesiastes', woven: number, days: number) {
+    const surface = book === 'james' ? coast : valley;
+    const art = book === 'james' ? JAMES : VALLEY;
+    const c = courses(days);
+    const a = 0.48 - c * 0.46;
+    const b = a + c;
+    const row = (x: number, v: number) => surface(2)(x) + (surface(3)(x) - surface(2)(x)) * v;
+    const visible: number[] = [];
+    for (let x = 0; x < W; x += STEP) {
+      const xm = x + STEP / 2;
+      const top = row(xm, a);
+      if (!(top < Y1 - 2) || top < boundary(art, woven, xm)) continue;
+      if (book === 'ecclesiastes' && inRiver(xm, row(xm, (a + b) / 2))) continue;
+      visible.push(xm);
+    }
+    return { top: (x: number) => row(x, a), foot: (x: number) => row(x, b), visible };
+  }
+
+  const ecc = (n: number, extra: Partial<WeaveSnapshot> = {}): WeaveSnapshot => ({
+    book: 'ecclesiastes',
+    chapterTotal: 12,
+    chapters: Array.from({ length: n }, (_, i) => {
+      const ids = bundledVerseIds('ecclesiastes', i + 1);
+      return { chapter: i + 1, verseIds: ids, covered: ids };
+    }),
+    ...extra,
+  });
+  const site = (book: string, chapter: number) => ({ chapter, verses: bundledVerseIds(book, chapter) });
+  // tapestry.js: James returns at chapter 3, Ecclesiastes at 7; the panel's sealed count as plated.
+  const cases = [
+    ...[1, 3, 7].map((days) => ({ plate: `j-gap${days}`, book: 'james' as const, woven: 5, days, open: false })),
+    { plate: 'j-return0', book: 'james' as const, woven: 2, days: 3, open: true },
+    { plate: 'j-return2', book: 'james' as const, woven: 3, days: 3, open: false },
+    ...[1, 3, 7].map((days) => ({ plate: `e-gap${days}`, book: 'ecclesiastes' as const, woven: 12, days, open: false })),
+    { plate: 'e-return0', book: 'ecclesiastes' as const, woven: 6, days: 3, open: true },
+    { plate: 'e-return2', book: 'ecclesiastes' as const, woven: 7, days: 3, open: false },
+  ];
+
+  for (const k of cases) {
+    it(`${k.plate}: the terrace's picks, contour and extent within 2% of the study`, () => {
+      const back = k.book === 'james' ? 3 : 7;
+      const sites = k.open ? [site(k.book, back - 1)] : [site(k.book, back - 1), site(k.book, back)];
+      const away = { repairs: [{ from: '2026-12-12', to: '2026-12-14', days: k.days, open: k.open, sites }] };
+      const scene = k.book === 'james' ? jamesCloth(jamesSnapshot(k.woven, away)) : valleyCloth(ecc(k.woven, away));
+      expect(scene.repairs).toHaveLength(1);
+      const r = scene.repairs![0];
+      const ref = reference(k.book, k.woven, k.days);
+      expect(ref.visible.length).toBeGreaterThan(20);
+
+      // Registration: every column of ours sits on the study's courses.
+      for (const box of r.boxes) {
+        let top = Infinity;
+        let foot = -Infinity;
+        for (let x = box.x0; x <= box.x1; x += 1) {
+          top = Math.min(top, ref.top(x));
+          foot = Math.max(foot, ref.foot(x));
+        }
+        expect(Math.abs(box.y0 - Math.max(Y0, top)), `top at ${box.x0}`).toBeLessThanOrEqual(TOL);
+        expect(Math.abs(box.y1 - Math.min(Y1, foot)), `foot at ${box.x0}`).toBeLessThanOrEqual(TOL);
+      }
+      // Extent: the same visible run of the terrace, holes (the river) included.
+      const ours = (x: number) => r.boxes.some((b) => b.x0 <= x && x <= b.x1);
+      const covered = ref.visible.filter(ours).length / ref.visible.length;
+      expect(covered, 'share of the study’s visible linen we lay').toBeGreaterThanOrEqual(0.95);
+      const centres = r.boxes.map((b) => (b.x0 + b.x1) / 2);
+      const inStudy = centres.filter((x) => ref.visible.some((v) => Math.abs(v - x) <= TOL)).length / centres.length;
+      expect(inStudy, 'share of our linen the study also shows').toBeGreaterThanOrEqual(0.95);
+      expect(Math.abs(r.bounds.x0 - (ref.visible[0] - STEP / 2))).toBeLessThanOrEqual(TOL);
+      expect(Math.abs(r.bounds.x1 - (ref.visible[ref.visible.length - 1] + STEP / 2))).toBeLessThanOrEqual(TOL);
+
+      // Shape: it follows the land, never a rectangle.
+      const tops = r.boxes.map((b) => b.y0);
+      expect(Math.max(...tops) - Math.min(...tops), 'the terrace rises and falls').toBeGreaterThan(20);
+      const ys = new Set(pointsOf(r.d).map(([, y]) => Math.round(y)));
+      expect(ys.size).toBeGreaterThan(30);
+
+      // Count: one pick per day (open warp shows the picks to come as its sheds).
+      const paints = drawsOf(group(scene, 'repair/2026-12-12')).map((d) => d.paint);
+      if (k.open) expect(paints).toContain('#10243d');
+      else expect(new Set(paints.flatMap((p) => (typeof p === 'string' ? [] : [p.id]))).size).toBe(k.days);
+    });
+  }
+
+  it('the open warp before a return lies exactly where the linen closes it', () => {
+    const open = jamesCloth(jamesSnapshot(2, { repairs: [{ from: '2026-12-12', to: '2026-12-14', days: 3, open: true, sites: [site('james', 2)] }] }));
+    const shut = jamesCloth(jamesSnapshot(3, { repairs: [{ from: '2026-12-12', to: '2026-12-14', days: 3, open: false, sites: [site('james', 2), site('james', 3)] }] }));
+    expect(shut.repairs![0].bounds).toEqual(open.repairs![0].bounds);
+    expect(shut.repairs![0].d).toBe(open.repairs![0].d);
   });
 });

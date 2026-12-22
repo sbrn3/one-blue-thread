@@ -390,6 +390,8 @@ function fields(pen: Pen, r: R, print?: Print) {
             tree(pen, x, fn(x) + 2, 26 + 72 * r(), r, j === 1, print, `tree/field${j}-${i}`, N);
           }
         });
+      // S07: linen of the days away is woven into its strip (loom.js terrace), under the river, groves and boughs.
+      if (!print) pen.inlay(`terrace/${j}`);
     }
   });
 }
@@ -631,7 +633,16 @@ export const VALLEY: BookArt = {
   focal: 'sky/moon',
   dyes: VALLEY_DYES,
   dye: 'night',
+  // S07: the study lays its linen on the middle field (loom.js valley, j = 2), under the river; later pauses take the next.
+  terrace: { surface: fieldSurface, strips: [2, 3, 1, 0, 4], hidden: underRiver },
 };
+
+let riverOutline: Pt[] | null = null;
+/** Whether a point lies in the river, which the plate draws over the fields. */
+function underRiver(x: number, y: number): boolean {
+  riverOutline ??= [...EAST_BANK, ...WEST_UP_BANK].flatMap((c) => Array.from({ length: 24 }, (_, i) => cubicAt(c, i / 24)));
+  return inside(riverOutline, x, y);
+}
 
 let inkCache: Scene | null = null;
 /** The valley's ink impression: the same for every chapter, date and history. */

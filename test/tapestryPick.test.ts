@@ -659,7 +659,10 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
   });
 
   // Device regression: day gaps laid full-width linen across bands, so every
-  // James 5 detail collided with a repair and no offer appeared.
+  // James 5 detail collided with a repair and no offer appeared. S07 fidelity:
+  // the linen now lies on the coast's fields as the plates show (j-gap*), so
+  // the wheat (5:7) and the flask at the olive's foot (5:14), whose fixed sites
+  // stand on that terrace, are no longer offered after a pause; the rest are.
   for (const [name, days] of [
     ['one day gap', ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-08']],
     ['two day gaps', ['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-09']],
@@ -690,7 +693,7 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
         activeTranslation: 'web',
       });
       expect(choices.length).toBeGreaterThanOrEqual(1);
-      expect(choices.map((c) => c.verse)).toEqual([2, 7, 9, 14, 18]);
+      expect(choices.map((c) => c.verse)).toEqual([2, 9, 18]);
       for (const c of choices) {
         const b = c.placement.bounds;
         for (const r of repairs) {

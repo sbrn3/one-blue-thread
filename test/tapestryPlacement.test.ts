@@ -11,7 +11,7 @@ import type { Canon } from '../src/tapestry/history';
 import { JAMES, jamesCloth } from '../src/tapestry/james';
 import { linenColumns } from '../src/tapestry/linen';
 import { breathing, union, type Box, type FutureSubject, type Reservation } from '../src/tapestry/placement';
-import { Y1, boundary, boundsOf, drawsOf, groupsOf, holdDetails, quietLanes, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
+import { boundsOf, drawsOf, groupsOf, holdDetails, pointsOf, quietLanes, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
 import { bundledChapterCount, bundledVerseIds } from '../src/text';
 import { openTestDb } from './util/testDb';
 
@@ -327,14 +327,14 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
     expect(digest(again.preChoiceScene.repairs)).toBe(digest(repairs));
   });
 
-  it('lays a crowded return in the quiet lane rather than across a held detail', () => {
-    const top = (x: number) => boundary(JAMES, 1, x);
-    const foot = () => Y1;
-    // A held detail filling the middle of band 1 from edge to edge: no ordinary strip clears it.
-    const boxes = linenColumns({ top, foot, x0: 0, x1: 760, a: 0.36, b: 0.64 }, 8);
+  it('lays a crowded return in a quiet lane of its field rather than across a held detail', () => {
+    const terrace = JAMES.terrace!;
+    const field = (j: number) => ({ top: terrace.surface(j), foot: terrace.surface(j + 1) });
+    // A held detail filling the middle of every field from edge to edge: no ordinary strip clears it.
+    const boxes = [0, 1, 2, 3].flatMap((j) => linenColumns({ ...field(j), x0: 0, x1: 760, a: 0.36, b: 0.64 }, 8));
     const base = {
-      ...snap([1, 2]),
-      repairs: [{ from: '2027-01-05', to: '2027-01-07', days: 3, open: false, sites: [{ chapter: 1, verses: ids(1) }] }],
+      ...snap([1, 2, 3]),
+      repairs: [{ from: '2027-01-05', to: '2027-01-07', days: 3, open: false, sites: [{ chapter: 2, verses: ids(2) }] }],
     };
     const free = jamesCloth(base).repairs!;
     expect(hits(free[0].boxes!, boxes)).toBe(true);
@@ -342,8 +342,15 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
     expect(held).toHaveLength(1);
     expect(held[0].picks).toBe(3);
     expect(hits(held[0].boxes!, boxes)).toBe(false);
-    const quiet = quietLanes().map(([a, b]) => linenColumns({ top, foot, x0: held[0].bounds.x0, x1: held[0].bounds.x1, a, b }));
-    expect(quiet.map((q) => digest(q))).toContain(digest(held[0].boxes));
+    // All three picks in one quiet lane of the study's middle field, following its contour.
+    const lane = quietLanes().find(([a, b]) =>
+      pointsOf(held[0].d).every(([x, y]) => {
+        const { top, foot } = field(2);
+        const at = (v: number) => top(x) + (foot(x) - top(x)) * v;
+        return y >= at(a - 0.02) - 0.5 && y <= at(b + 0.02) + 0.5;
+      }),
+    );
+    expect(lane).toBeDefined();
     // A detail chosen on or after the pause's first day never bends it; nor does an absent one.
     expect(holdDetails(base, [{ id: 'pick:2', day: '2027-01-05', boxes }])).toBe(base);
     expect(holdDetails(base, [])).toBe(base);

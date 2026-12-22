@@ -226,6 +226,8 @@ function field(pen: Pen, r: R, y = 273, coast = false, print?: Print) {
           if (j === 0) pen.line(x, b, x - 3 + r() * 5, b - r() * 11, tone, 1.25);
         }
       });
+      // S07: linen of the days away is woven into its strip (loom.js terrace), under the cottage, olive and wheat.
+      pen.inlay(`terrace/${j}`);
     }
   });
 }
@@ -577,6 +579,12 @@ export const JAMES: BookArt = {
   ],
   // S09: linen leaves the verse details room (one panel: James has five chapters).
   detailSites: repairIndex('james'),
+  // S07: the study lays its linen on the middle field (loom.js field, j = 2). A later pause takes the
+  // field below, then above (below first keeps the cottage door's detail site clear), then the bank.
+  terrace: {
+    surface: (j) => fieldSurface(rng('field'), 265, true)(j),
+    strips: [2, 3, 1, 0],
+  },
 };
 
 let inkCache: Scene | null = null;

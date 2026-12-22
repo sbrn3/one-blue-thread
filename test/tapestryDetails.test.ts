@@ -151,13 +151,15 @@ describe('tapestry-art S10 — James verse details', { timeout: 90_000 }, () => 
     expect(JSON.stringify(repairIndex('james'))).toBe(JSON.stringify(frozen));
     expect(JAMES.detailSites).toEqual(repairIndex('james'));
     expect(repairIndex('james').every((f) => f.id.startsWith('5:'))).toBe(true);
-    // A cloth with days away lays its linen exactly where it lay before S10 (digests taken on the S09 build).
+    // A cloth with days away lays its linen exactly where it lay before S10. Re-pinned by the S07
+    // fidelity fix (linen now on the study's middle-field terrace, plates j-gap*, not a band window);
+    // the S09 digests were da6f40c3… (repairs) and 69a369b2… (scene).
     const away = { ...prefix(4), repairs: [{ from: '2026-12-05', to: '2026-12-07', days: 3, open: false, sites: [{ chapter: 4, verses: ids(4) }] }] };
     const repaired = jamesCloth(away);
     expect(repaired.repairs).toHaveLength(1);
-    expect(repaired.repairs![0].bounds).toEqual({ x0: 400, y0: 130.125, x1: 528, y1: 208.125 });
-    expect(digest(repaired.repairs)).toBe('da6f40c3c5c94ca0a7ffacd766582731e84deb6b0b8fedf62baaeee13f5f2a54');
-    expect(digest(repaired)).toBe('69a369b2fc766fcca7236a49a4aac323ad4bb39c92000b54d154ea23bc35a96b');
+    expect(repaired.repairs![0].bounds).toEqual({ x0: 128, y0: 341.125, x1: 760, y1: 420 });
+    expect(digest(repaired.repairs)).toBe('134666e7a0cbb6877b37ee2c5ef08bf272ed16216ec9f2dadc8ff1cc17c1ec26');
+    expect(digest(repaired)).toBe('fdbb20dae035192453f87f4f814a16221fff188e60fc31820547b4b5e1ea6ccb');
   });
 
   it('every fitted detail stays clear of overlap with any other in the same seal-order history', () => {
