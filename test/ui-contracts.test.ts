@@ -1675,3 +1675,101 @@ describe('Library pages follow the reading light (library-contrast, #91)', () =>
     expect(intro).toMatch(/<ResourceText[^>]*palette=/);
   });
 });
+
+// tapestry-art fidelity (plates screen-choose, screen-change, screen-skip,
+// screen-flask, screen-dates, screen-open). Source-walking structure contracts:
+// no renderer (AGENTS.md), so the device checker compares the captures.
+describe('the journal and its verse offer follow the plates (tapestry-art fidelity)', () => {
+  const zone = () => codeOf(join(SRC, 'flow', 'DismissalZone.tsx'));
+
+  it('the offer is a partial in-tree sheet over the dimmed journal, never a page or a Modal', () => {
+    const z = zone();
+    expect(z).toMatch(/<Sheet\s+inTree\s+partial\s+visible=\{pickerOpen\}/);
+    expect(z).not.toMatch(/<Modal[\s>]|<Page[\s>]|PageHeader/);
+    const sheet = codeOf(join(SRC, 'ui', 'Sheet.tsx'));
+    expect(sheet).toMatch(/export const PARTIAL_MAX = 0\.8;/);
+    expect(sheet).toMatch(/partial \? \(/);
+    expect(sheet).toMatch(/scrim: \{ backgroundColor: tokens\.color\.scrim \}/);
+    // The dimmed part closes the sheet as Back does, and is hidden from screen readers.
+    expect(sheet).toMatch(/importantForAccessibility="no-hide-descendants"\s+accessibilityElementsHidden\s+onStartShouldSetResponder/);
+    expect(sheet).toMatch(/onResponderRelease=\{\(\) => \{\s*if \(visibleRef\.current\) closeRef\.current\(\);/);
+    // The partial sheet keeps the risen/inPlace hold (S09 freeze 3).
+    expect(sheet).toMatch(/style=\{\[styles\.partial, \{ maxHeight: height \* PARTIAL_MAX \}, style, risen \? styles\.inPlace : null\]\}/);
+  });
+
+  it('the sheet header is the serif title left, Skip at right, or Remove once a verse is chosen', () => {
+    const z = zone();
+    const sheet = z.slice(z.indexOf('<Sheet'), z.indexOf('</Sheet>'));
+    const title = sheet.indexOf('Weave a verse in?');
+    expect(title).toBeGreaterThan(-1);
+    expect(sheet).toMatch(/<Text ref=\{pickerHeaderRef\} style=\{\[styles\.pickTitle[^\n]*accessibilityRole="header">/);
+    expect(sheet).toMatch(/\{currentPick \? \(\s*<ActionButton\s+label="Remove"[\s\S]*?\) : \(\s*<ActionButton label="Skip" variant="link" onPress=\{closePicker\} \/>/);
+    expect(sheet.indexOf('label="Remove"')).toBeGreaterThan(title);
+    expect(z).toMatch(/pickTitle: \{ flex: 1, fontFamily: tokens\.font\.scriptureDisplay/);
+  });
+
+  it('each offer is one ruled row: thumbnail, accent motif, quoted excerpt, small-caps reference; tapping the row chooses', () => {
+    const z = zone();
+    const row = z.slice(z.indexOf('function ChoiceRow('), z.indexOf('export function DismissalZone('));
+    expect(row).toMatch(/<Pressable\s+onPress=\{onPress\}/);
+    expect(row).toMatch(/accessibilityState=\{\{ selected \}\}/);
+    const order = ['{thumbnail}', 'styles.choiceLabel', '“{c.excerpt}”', 'styles.caps, styles.choiceRef', 'name="check"'];
+    let at = -1;
+    for (const part of order) {
+      const next = row.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // The chosen row: an accent frame round the picture and a tick, never a button.
+    expect(row).toMatch(/borderColor: selected \? palette\.accent : 'transparent'/);
+    expect(z).not.toMatch(/'Selected ✓'|label=\{selected \? |label="Choose"/);
+    expect(z).toMatch(/choiceRow: \{[^}]*minHeight: 48,[^}]*borderBottomWidth: StyleSheet\.hairlineWidth/);
+    expect(z).toMatch(/caps: \{[^}]*textTransform: 'uppercase'/);
+  });
+
+  it('under the cloth: one small sealed row, then a centred caption (verse, dates or + Weave a verse in?)', () => {
+    const z = zone();
+    const order = [
+      '<View style={styles.statusRow}>',
+      'name="check"',
+      'Reading sealed',
+      '{chaptersWovenLine(journal.summary)}',
+      '{inspected ? (',
+      '<RuledCaps text={facts.material}',
+      '“{currentPickExcerpt}”',
+      '<RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.rule} chevron />',
+      "icon={currentPick ? undefined : 'plus'}",
+    ];
+    let at = z.indexOf('<View style={styles.cloth}>');
+    expect(at).toBeGreaterThan(-1);
+    for (const part of order) {
+      const next = z.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // The plates have no heading, note, "Hide the dates" or mono counts here.
+    expect(z).not.toMatch(/Hide the dates|One more row in your cloth|sealedHeading|font\.mono, fontSize: 12, lineHeight: 18/);
+    expect(z).toMatch(/pickCaption: \{ alignSelf: 'center'/);
+  });
+
+  it('a tapped patch of linen draws nothing over the cloth; its dates show under it', () => {
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    expect(tapestry).toMatch(/const QUIET_TARGET = \{ backgroundColor: 'transparent', borderWidth: 0 \} as const;/);
+    expect(tapestry).not.toMatch(/borderWidth: 2 \}/);
+    expect(tapestry).toMatch(/selected=\{selected\}/);
+  });
+
+  it('before the seal, Read shows the cloth as it stands and its count above the seal', () => {
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const ready = flow.indexOf('<ReadyToSeal book={session.book} chapter={session.chapter} cloth={openCloth} ready={canSeal || rehearsing} />');
+    expect(ready).toBeGreaterThan(-1);
+    expect(ready).toBeLessThan(flow.indexOf('<SealZone'));
+    expect(flow).toMatch(/setOpenCloth\(loadOpenCloth\(db, JOURNAL_CANON, \{ day: today, book, chapter \}\)\)/);
+    const z = zone();
+    const block = z.slice(z.indexOf('export function ReadyToSeal('), z.indexOf('interface ChoiceRowProps'));
+    expect(block).toMatch(/if \(!artwork \|\| !hasCloth\(cloth\.weave\)\) return null;/);
+    expect(block).toMatch(/\{ready \? <Text[^>]*>Ready to seal<\/Text> : <View \/>\}/);
+    expect(block).toMatch(/wovenCount\(cloth\.chaptersWoven, cloth\.chapterTotal\)/);
+    expect(block).not.toMatch(/onInspect|onPress|Pressable/);
+  });
+});

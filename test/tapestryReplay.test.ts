@@ -27,6 +27,7 @@ import {
   replayDurationMs,
   replayFromHistory,
   replayFromSnapshot,
+  replayCaption,
   replayProgressText,
 } from '../src/tapestry/replay';
 import {
@@ -443,5 +444,57 @@ describe('safety invariants: stable event counts and zero side effects (S08)', (
     expect(dismissalSrc).toMatch(/onReplayCancel\?:/);
     expect(dismissalSrc).toMatch(/animateCloth/);
     expect(dismissalSrc).not.toMatch(/expo-haptics|expo-notifications|log\.write|\.seal\(/);
+  });
+});
+
+// fidelity (plate screen-replay): the journal said "1 of 1 · Complete" while the
+// only band was still half revealed. A step being woven is never final, and the
+// sealed row reads "Weaving James 1…" until the last step has finished.
+describe('replay progress while weaving (fidelity, screen-replay)', () => {
+  it('is never complete before t reaches 1, even on the last (or only) step', () => {
+    const one = createReplayHistory([ev('2026-12-01', 1, [1, 27], 'james')], 'james', canon);
+    const mid = previewAt(one, 0.5);
+    expect(mid.isFinal).toBe(false);
+    expect(mid.phase).toBe('weave');
+    expect(mid.chapter).toBe(1);
+    expect(replayProgressText(mid)).toBe('1 of 1 · Chapter 1');
+    expect(replayCaption(mid, 'James')).toBe('Weaving James 1…');
+    // At t = 1 the journal's own sealed row returns.
+    const done = previewAt(one, 1);
+    expect(done.isFinal).toBe(true);
+    expect(replayCaption(done, 'James')).toBeNull();
+  });
+
+  it('names each phase: bare warp, a chapter, a pause, the return and a reread', () => {
+    const replay = createReplayHistory(
+      [
+        ev('2026-12-01', 1, [1, 27], 'james'),
+        ev('2026-12-05', 2, [1, 26], 'james'),
+        ev('2026-12-06', 1, [1, 12], 'james'),
+      ],
+      'james',
+      canon,
+    );
+    const total = replay.steps.length;
+    const at = (i: number) => previewAt(replay, (i + 0.5) / total);
+    expect(replay.steps.map((st) => st.phase)).toEqual(['weave', 'open-gap', 'repair', 'repeat']);
+    expect(replayCaption(previewAt(replay, 0), 'James')).toBe('Weaving James…');
+    expect(replayCaption(at(0), 'James')).toBe('Weaving James 1…');
+    expect(replayCaption(at(1), 'James')).toBe('3 days away · 2–4 December');
+    expect(replayCaption(at(2), 'James')).toBe('Weaving James 2…');
+    expect(replayCaption(at(3), 'James')).toBe('Deepening James 1…');
+    for (let i = 0; i < total; i++) expect(at(i).isFinal, `step ${i}`).toBe(false);
+  });
+
+  it('the journal shows the caption in place of the sealed row while weaving, and a header icon for replay', () => {
+    const zone = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
+    expect(zone).toMatch(/const replayLine = isAnimating && replayFrame \? replayCaption\(replayFrame, chapterBookName\(book\)\) : null;/);
+    expect(zone).toMatch(/\{replayLine \? \(\s*<Text[^>]*accessibilityLiveRegion="polite">\s*\{replayLine\}/);
+    // Replay, pause and resume are one icon at the journal's top right; reduced motion offers none.
+    expect(zone).toMatch(/\{ name: 'pause', label: 'Pause replay', onPress: handlePause \}/);
+    expect(zone).toMatch(/\{ name: 'play', label: 'Resume replay', onPress: handleResume \}/);
+    expect(zone).toMatch(/\{ name: 'reset', label: 'Replay the weaving', onPress: handleReplay \}/);
+    expect(zone).toMatch(/\{hasTapestry && !reduced \? \(\s*<IconButton accessibilityLabel=\{replayIcon\.label\}/);
+    expect(zone).not.toMatch(/replayProgressText/);
   });
 });

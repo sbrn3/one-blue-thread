@@ -4,6 +4,7 @@ import type { SqlDb } from '../src/log/db';
 import { Log, deriveDayRow, meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import {
+  loadOpenCloth,
   loadSealPickState,
   readWeaveEvents,
   readWeaveStream,
@@ -14,7 +15,10 @@ import {
 import { useSession } from '../src/state/session';
 import {
   J05_CATALOGUE,
+  V1_CATALOGUE,
   catalogueEntry,
+  choiceExcerpt,
+  verseExcerpt,
   eligibleChoices,
   eligibleVerseIds,
   remainingPanelSubjects,
@@ -701,4 +705,127 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
       }
     });
   }
+});
+
+// fidelity (plates screen-choose, screen-flask, screen-open).
+describe('fidelity: excerpts, the cloth before the seal and the wheat behind the doorway', { timeout: 60_000 }, () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const ATLAS: { book: string; ch: number; verses: { verse: number; excerpt: string }[] }[] = require('../docs/plans/tapestry-art/atlas.json');
+
+  it('quotes exactly the atlas excerpt of every James verse detail, read live from bundled WEB', () => {
+    let n = 0;
+    for (const e of ATLAS.filter((x) => x.book === 'james')) {
+      for (const v of e.verses) {
+        expect(choiceExcerpt('james', e.ch, v.verse), `${e.ch}:${v.verse}`).toBe(v.excerpt);
+        n++;
+      }
+    }
+    expect(n).toBe(V1_CATALOGUE.length);
+    // The plate's five James 5 lines.
+    expect(J05_CATALOGUE.map((c) => choiceExcerpt('james', 5, c.verse))).toEqual([
+      'Your riches are corrupted and your garments are moth-eaten.',
+      'Behold, the farmer waits for the precious fruit of the earth',
+      'Behold, the judge stands at the door.',
+      'anointing him with oil in the name of the Lord',
+      'He prayed again, and the sky gave rain, and the earth produced its fruit.',
+    ]);
+    // No wording is stored: only word positions, and a text they don't fit is quoted whole.
+    for (const e of V1_CATALOGUE) expect('excerpt' in e).toBe(false);
+    expect(verseExcerpt('Short verse.', [3, 9])).toBe('Short verse.');
+    expect(verseExcerpt('“Today we go, and stay,” he said.', [0, 4])).toBe('Today we go, and stay');
+    expect(choiceExcerpt('james', 5, 14, () => null)).toBeNull();
+  });
+
+  it('offers each choice with its excerpt, not the whole verse', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+    const state = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    const offers = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds: bundledVerseIds('james', 5),
+      range: state.expectedSeal.range,
+      scene: state.preChoiceScene,
+      reservations: state.preChoiceReservations,
+      coveredInPanel: state.coveredInPanel,
+    });
+    expect(offers.find((o) => o.verse === 14)?.excerpt).toBe('anointing him with oil in the name of the Lord');
+  });
+
+  it('before the seal: the cloth through every earlier seal, a pause still open warp, earlier details, no writes', () => {
+    const f = makeFixture({ withJames1to4: false });
+    // James 1 and 2 sealed, then away 12–14 December; James 3 is on the loom on the 15th.
+    for (const [day, ch] of [['2026-12-10', 1], ['2026-12-11', 2]] as const) {
+      const ids = bundledVerseIds('james', ch);
+      f.setNow(utc(day, 8));
+      f.log.write({ type: 'seal', book: 'james', chapter: ch, sitting: 0, verse_first: ids[0], verse_last: ids[ids.length - 1] });
+    }
+    const before = f.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM events')!.n;
+    const open = loadOpenCloth(f.db, CANON, { day: '2026-12-15', book: 'james', chapter: 3 })!;
+    expect(open.chaptersWoven).toBe(2);
+    expect(open.chapterTotal).toBe(5);
+    expect(open.weave.chapters.map((c) => c.chapter)).toEqual([1, 2]);
+    expect(open.weave.repairs).toEqual([expect.objectContaining({ from: '2026-12-12', to: '2026-12-14', days: 3, open: true })]);
+    expect(open.details).toEqual([]);
+    expect(f.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM events')!.n).toBe(before);
+    // A book with no seal yet is bare warp, counted from nothing.
+    const fresh = loadOpenCloth(f.db, CANON, { day: '2026-12-15', book: 'ecclesiastes', chapter: 1 })!;
+    expect(fresh).toMatchObject({ chaptersWoven: 0, chapterTotal: 12, details: [] });
+    expect(fresh.weave.chapters).toEqual([]);
+    expect(loadOpenCloth(f.db, CANON, { day: '2026-12-15', book: 'nosuchbook', chapter: 1 })).toBeNull();
+  });
+
+  it('before a reseal: the details chosen on earlier seals are on the cloth', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+    const state = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    const offers = eligibleChoices({
+      book: 'james',
+      chapter: 5,
+      sittingIds: bundledVerseIds('james', 5),
+      range: state.expectedSeal.range,
+      scene: state.preChoiceScene,
+      reservations: state.preChoiceReservations,
+      coveredInPanel: state.coveredInPanel,
+    });
+    const door = offers.find((o) => o.verse === 9)!;
+    expect(savePick(f.db, f.log, state.expectedSeal, state.latestPickId, offers.map((o) => o.verse), 9, door.previewKey).ok).toBe(true);
+    const open = loadOpenCloth(f.db, CANON, { day: '2026-12-06', book: 'james', chapter: 5 })!;
+    expect(open.details.map((d) => d.key)).toEqual(['j05-v9']);
+    expect(open.chaptersWoven).toBe(5);
+  });
+
+  // Audit finding (screen-choose): only 5:14 was offered on the device, where the
+  // plate lists 5:2, 5:7, 5:9, 5:14 and 5:18. The plate has no earlier choices.
+  // 5:7 is not a missing James 1 band there (5 of 5 chapters were woven): the
+  // doorway (5:9) or flask (5:14) chosen on an earlier James 5 seal holds the
+  // wheat's region (placement rule 2: no encroaching on earlier reservations).
+  it('a doorway chosen on an earlier seal of James 5 holds the region the wheat (5:7) needs', async () => {
+    const f = makeFixture({ withJames1to4: true });
+    await sealJames5ViaSession(f, '2026-12-05');
+    const s1 = loadSealPickState(f.db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
+    const input = (st: typeof s1) => ({
+      book: 'james',
+      chapter: 5,
+      sittingIds: bundledVerseIds('james', 5),
+      range: st.expectedSeal.range,
+      scene: st.preChoiceScene,
+      reservations: st.preChoiceReservations,
+      coveredInPanel: st.coveredInPanel,
+    });
+    const first = eligibleChoices(input(s1));
+    expect(first.map((c) => c.verse)).toEqual([2, 7, 9, 14, 18]);
+    expect(savePick(f.db, f.log, s1.expectedSeal, s1.latestPickId, first.map((c) => c.verse), 9, first.find((c) => c.verse === 9)!.previewKey).ok).toBe(true);
+    // Reseal James 5 the next day.
+    const ids = bundledVerseIds('james', 5);
+    f.setNow(utc('2026-12-06', 9));
+    f.log.write({ type: 'seal', book: 'james', chapter: 5, sitting: 0, verse_first: ids[0], verse_last: ids[ids.length - 1] });
+    const s2 = loadSealPickState(f.db, CANON, { day: '2026-12-06', book: 'james', chapter: 5 })!;
+    expect(s2.preChoiceReservations.map((r) => r.id)).toEqual([`pick:${s1.expectedSeal.id}`]);
+    const again = eligibleChoices(input(s2)).map((c) => c.verse);
+    expect(again).not.toContain(7);
+    expect(again).toContain(14);
+    // The wheat itself still fits the cloth; only the earlier reservation keeps it out.
+    expect(resolveDetail(catalogueEntry('james', 5, 7)!, s2.preChoiceScene)).not.toBeNull();
+  });
 });

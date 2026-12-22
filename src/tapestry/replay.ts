@@ -66,7 +66,10 @@ export interface ReplayFrame {
   /** Total steps in the bounded replay. */
   readonly totalSteps: number;
   readonly phase: ReplayPhase;
+  /** The chapter this frame weaves (0 on bare warp and at completion). */
+  readonly chapter: number;
   readonly label: string;
+  /** True only at t >= 1: a step still being revealed is never complete. */
   readonly isFinal: boolean;
   readonly isRepeat: boolean;
   readonly hasOpenGap: boolean;
@@ -513,6 +516,7 @@ export function previewAt(history: ReplayHistory, t: number): ReplayFrame {
       step: totalSteps,
       totalSteps,
       phase: 'complete' as const,
+      chapter: 0,
       label: totalSteps === 0 ? 'No readings yet' : 'Complete',
       isFinal: true,
       isRepeat: false,
@@ -527,6 +531,7 @@ export function previewAt(history: ReplayHistory, t: number): ReplayFrame {
       step: 0,
       totalSteps,
       phase: 'warp' as const,
+      chapter: 0,
       label: 'Bare warp',
       isFinal: false,
       isRepeat: false,
@@ -542,8 +547,10 @@ export function previewAt(history: ReplayHistory, t: number): ReplayFrame {
     step: idx + 1,
     totalSteps,
     phase: step.phase,
+    chapter: step.chapter,
     label: step.label,
-    isFinal: idx === totalSteps - 1 && step.weave === history.finalWeave,
+    // fidelity (screen-replay): the last step is still being woven until t reaches 1.
+    isFinal: false,
     isRepeat: step.isRepeat,
     hasOpenGap: step.kind === 'open-gap',
     weave: step.weave,
@@ -555,4 +562,18 @@ export function replayProgressText(frame: Pick<ReplayFrame, 'step' | 'totalSteps
   if (frame.totalSteps === 0) return 'Complete';
   if (frame.isFinal) return `${frame.totalSteps} of ${frame.totalSteps} · Complete`;
   return `${frame.step} of ${frame.totalSteps} · ${frame.label}`;
+}
+
+/**
+ * The journal's line while the cloth is being woven again (plate screen-replay:
+ * "Weaving James 1…"): the chapter on the loom, a reread deepening, or the
+ * facts of a pause before its linen. Null once complete, so the journal's own
+ * sealed row returns.
+ */
+export function replayCaption(frame: Pick<ReplayFrame, 'phase' | 'chapter' | 'label' | 'isFinal'>, bookTitle: string): string | null {
+  if (frame.isFinal || frame.phase === 'complete') return null;
+  if (frame.phase === 'open-gap') return frame.label;
+  if (frame.phase === 'warp' || frame.chapter <= 0) return `Weaving ${bookTitle}…`;
+  if (frame.phase === 'repeat') return `Deepening ${bookTitle} ${frame.chapter}…`;
+  return `Weaving ${bookTitle} ${frame.chapter}…`;
 }

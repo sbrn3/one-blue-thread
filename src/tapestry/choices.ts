@@ -117,6 +117,64 @@ export function repairIndex(book: string): readonly FutureSubject[] {
   return Object.freeze(out);
 }
 
+/**
+ * fidelity (plates screen-choose, screen-flask): the picker and the journal
+ * caption quote the part of the verse the detail pictures, as atlas.json's
+ * excerpts do. Stored as word positions into the bundled WEB verse (first and
+ * last word, counted from 0 on whitespace), never as wording: the words are
+ * read live from bundledPassage. Frozen with the v1 catalogue.
+ */
+const EXCERPT_WORDS: Readonly<Record<string, readonly [first: number, last: number]>> = Object.freeze({
+  'j01-v6': [14, 25],
+  'j01-v11': [13, 17],
+  'j01-v12': [13, 19],
+  'j02-v2': [2, 10],
+  'j02-v15': [0, 13],
+  'j03-v4': [1, 14],
+  'j03-v5': [12, 22],
+  'j03-v7': [1, 10],
+  'j03-v12': [0, 11],
+  'j04-v13': [5, 12],
+  'j04-v14': [16, 30],
+  'j05-v2': [0, 8],
+  'j05-v7': [10, 20],
+  'j05-v9': [12, 18],
+  'j05-v14': [20, 29],
+  'j05-v18': [0, 13],
+});
+
+const OPEN_QUOTES = /^[“‘"'(]+/;
+const CLOSE_TRIM = /[,;:”’"')]+$/;
+
+/**
+ * The quoted part of one verse: its words `first`..`last`, without a quotation
+ * mark it opens or closes on and without a trailing comma, colon or semicolon.
+ * A quote that starts a sentence keeps the sentence's own closing mark; one
+ * taken from inside a sentence ends without its full stop, as atlas.json's
+ * excerpts do. The whole verse when the span does not fit the text (a
+ * different bundled text never invents words).
+ */
+export function verseExcerpt(text: string, span: readonly [number, number] | null | undefined): string {
+  const words = text.trim().split(/\s+/);
+  if (!span || span[0] < 0 || span[1] < span[0] || span[1] >= words.length) return text.trim();
+  const part = words.slice(span[0], span[1] + 1).join(' ').replace(OPEN_QUOTES, '').replace(CLOSE_TRIM, '');
+  const startsSentence = span[0] === 0 || /[.?!][”’"')]*$/.test(words[span[0] - 1]);
+  return startsSentence ? part : part.replace(/\.$/, '');
+}
+
+/** The excerpt a catalogue entry quotes, read live from bundled WEB; null when the verse is missing. */
+export function choiceExcerpt(
+  book: string,
+  chapter: number,
+  verse: number,
+  quote: (book: string, chapter: number, verse: number) => string | null = queryBundledVerse,
+): string | null {
+  const text = quote(book, chapter, verse);
+  if (!text) return null;
+  const entry = catalogueEntry(book, chapter, verse);
+  return verseExcerpt(text, entry ? EXCERPT_WORDS[entry.key] : null);
+}
+
 /** Catalogue entries for one book and chapter. Empty when none are registered. */
 export function catalogueFor(book: string, chapter: number): readonly DetailSpec[] {
   return V1_CATALOGUE.filter((e) => e.book === book && e.chapter === chapter);
@@ -135,7 +193,7 @@ export interface VerseChoice {
   readonly verse: number;
   readonly symbol: DetailSpec['symbol'];
   readonly reference: string;
-  /** Exact bundled WEB verse text (queried live, never persisted). */
+  /** The pictured part of the bundled WEB verse (queried live, never persisted). */
   readonly excerpt: string;
   readonly sourceLabel: 'WEB';
   /** True whenever the active translation differs from WEB. */
@@ -282,7 +340,7 @@ export function eligibleChoices(input: EligibleChoicesInput): readonly VerseChoi
   for (const v of ids) {
     const entry = catalogueEntry(input.book, input.chapter, v);
     if (!entry) continue;
-    const excerpt = quote(input.book, input.chapter, v);
+    const excerpt = choiceExcerpt(input.book, input.chapter, v, quote);
     if (!excerpt) continue;
     const placement = resolveDetail(entry, input.scene, reservations, future);
     if (!placement) continue;

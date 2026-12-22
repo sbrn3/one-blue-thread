@@ -41,7 +41,17 @@ interface SheetProps {
    * slide, Back and focus behaviour; see InTreeSheet.
    */
   inTree?: boolean;
+  /**
+   * fidelity (plate screen-choose): an in-tree sheet that rises only as high
+   * as its content (at most `PARTIAL_MAX` of the window) over a dimmed screen,
+   * whose top stays in view. A tap on the dimmed part closes it, as Back does.
+   * The owner paints the sheet's own ground. In-tree only.
+   */
+  partial?: boolean;
 }
+
+/** The tallest a partial sheet grows, as a share of the window height. */
+export const PARTIAL_MAX = 0.8;
 
 /**
  * A full-screen sheet that rises from the bottom and falls away again
@@ -199,7 +209,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
   );
 }
 
-function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRef, returnFocusRef, statusBar }: SheetProps) {
+function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRef, returnFocusRef, statusBar, partial = false }: SheetProps) {
   const reader = useReaderPalette();
   const icons = statusBar ?? (reader === tokens.light.palette.night ? 'light' : 'dark');
   const { reduced, ms } = useMotion();
@@ -275,12 +285,32 @@ function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRe
   }, [mounted]);
 
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value * height }] }));
+  // The dimming comes and goes with the sheet (risen: held fully dimmed in React, as inPlace is).
+  const dim = useAnimatedStyle(() => ({ opacity: 1 - offset.value }));
 
   const layer = mounted ? (
-    <View style={styles.fill} collapsable={false} accessibilityViewIsModal>
-      <StatusBar style={icons} />
-      <Animated.View style={[styles.fill, style, risen ? styles.inPlace : null]}>{shown.current}</Animated.View>
-    </View>
+    partial ? (
+      <View style={styles.fill} collapsable={false} accessibilityViewIsModal>
+        <StatusBar style={icons} />
+        <Animated.View
+          style={[StyleSheet.absoluteFill, styles.scrim, dim, risen ? styles.dimmed : null]}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          onStartShouldSetResponder={() => true}
+          onResponderRelease={() => {
+            if (visibleRef.current) closeRef.current();
+          }}
+        />
+        <Animated.View style={[styles.partial, { maxHeight: height * PARTIAL_MAX }, style, risen ? styles.inPlace : null]}>
+          {shown.current}
+        </Animated.View>
+      </View>
+    ) : (
+      <View style={styles.fill} collapsable={false} accessibilityViewIsModal>
+        <StatusBar style={icons} />
+        <Animated.View style={[styles.fill, style, risen ? styles.inPlace : null]}>{shown.current}</Animated.View>
+      </View>
+    )
   ) : null;
 
   // Hand the layer to the host on every render, so it always draws the latest children.
@@ -309,4 +339,8 @@ const styles = StyleSheet.create({
   // initial translateY: the sheet vanishes below the screen while its layer
   // still takes every touch and Back. Kept through the fall; cleared on unmount.
   inPlace: { transform: [{ translateY: 0 }] },
+  // A partial sheet: anchored to the bottom over the dimmed screen.
+  partial: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  scrim: { backgroundColor: tokens.color.scrim },
+  dimmed: { opacity: 1 },
 });
