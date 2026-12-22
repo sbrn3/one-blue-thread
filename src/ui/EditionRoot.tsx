@@ -21,6 +21,7 @@ import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY, type Rel
 import { Appearance, ReaderTone, useAppearance } from './Appearance';
 import { ActionButton } from './controls';
 import { focusOn, Page } from './Page';
+import { SheetHost } from './Sheet';
 import { ThreadTabs } from './ThreadTabs';
 import { WhatsNewPopup } from './WhatsNewPopup';
 import { tokens } from './tokens';
@@ -173,7 +174,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const restored = useCallback(() => dispatch({ type: 'restored' }), []);
 
   // Hardware Back. Open sheets and the settings sheet are their own windows
-  // and take it first; this sees only what is left.
+  // and take it first (an in-tree sheet's listener is newer, so it runs
+  // first too); this sees only what is left.
   const memoryBack = useRef<(() => boolean) | null>(null);
   const libraryBack = useRef<(() => boolean) | null>(null);
   useEffect(() => {
@@ -233,50 +235,53 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   return (
     <Appearance db={db}>
       <ReaderTone>
-        <EditionShell
-          services={services}
-          reviews={reviews}
-          day={day}
-          nav={nav}
-          dispatch={dispatch}
-          insets={insets}
-          paneInsets={paneInsets}
-          pane={pane}
-          ribbon={ribbon}
-          visited={visited}
-          badge={badge}
-          select={select}
-          back={back}
-          openBook={openBook}
-          onFocusedChange={onFocusedChange}
-          draftGuard={draftGuard}
-          routePush={routePush}
-          routeReplace={routeReplace}
-          routeAnchor={routeAnchor}
-          setPageDirty={setPageDirty}
-          stay={stay}
-          discard={discard}
-          prayTitle={prayTitle}
-          resume={resume}
-          settingsRequest={settingsRequest}
-          settingsAttention={settingsAttention}
-          onSettingsAttentionChange={setSettingsAttention}
-          openSafekeeping={openSafekeeping}
-          openSettings={openSettings}
-          restored={restored}
-          memoryBack={memoryBack}
-          libraryBack={libraryBack}
-          memoryHome={memoryHome}
-          readTop={readTop}
-          libraryTitle={libraryTitle}
-          headnoteEpoch={headnoteEpoch}
-          place={place}
-          onTranslationChanged={onTranslationChanged}
-          onLaunched={onLaunched}
-          launched={launched}
-          whatsNew={whatsNew}
-          closeWhatsNew={closeWhatsNew}
-        />
+        {/* tapestry-art S09 freeze 2: in-tree sheets draw over the whole screen here. */}
+        <SheetHost>
+          <EditionShell
+            services={services}
+            reviews={reviews}
+            day={day}
+            nav={nav}
+            dispatch={dispatch}
+            insets={insets}
+            paneInsets={paneInsets}
+            pane={pane}
+            ribbon={ribbon}
+            visited={visited}
+            badge={badge}
+            select={select}
+            back={back}
+            openBook={openBook}
+            onFocusedChange={onFocusedChange}
+            draftGuard={draftGuard}
+            routePush={routePush}
+            routeReplace={routeReplace}
+            routeAnchor={routeAnchor}
+            setPageDirty={setPageDirty}
+            stay={stay}
+            discard={discard}
+            prayTitle={prayTitle}
+            resume={resume}
+            settingsRequest={settingsRequest}
+            settingsAttention={settingsAttention}
+            onSettingsAttentionChange={setSettingsAttention}
+            openSafekeeping={openSafekeeping}
+            openSettings={openSettings}
+            restored={restored}
+            memoryBack={memoryBack}
+            libraryBack={libraryBack}
+            memoryHome={memoryHome}
+            readTop={readTop}
+            libraryTitle={libraryTitle}
+            headnoteEpoch={headnoteEpoch}
+            place={place}
+            onTranslationChanged={onTranslationChanged}
+            onLaunched={onLaunched}
+            launched={launched}
+            whatsNew={whatsNew}
+            closeWhatsNew={closeWhatsNew}
+          />
+        </SheetHost>
       </ReaderTone>
     </Appearance>
   );

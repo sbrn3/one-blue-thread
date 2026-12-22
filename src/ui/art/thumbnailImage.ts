@@ -99,3 +99,41 @@ export function thumbnailImage(key: string, build: () => string | null): string 
 export function clearThumbnailImages(): void {
   images.clear();
 }
+
+// One thumbnail build per frame, so the offer sheet appears at once and fills
+// in. S09 freeze 2: every job is independent. A job that throws, or whose
+// thumbnail unmounted (its cancel removes it), never stalls the ones behind
+// it: the pump always clears its timer and goes on while jobs remain.
+const jobs: (() => void)[] = [];
+let timer: ReturnType<typeof setTimeout> | null = null;
+/** Milliseconds between thumbnail builds (about one frame). */
+export const THUMBNAIL_JOB_GAP_MS = 16;
+
+function pump(): void {
+  timer = setTimeout(() => {
+    timer = null;
+    const job = jobs.shift();
+    try {
+      job?.();
+    } catch {
+      // A failed job already shows its fallback; the rest still run.
+    } finally {
+      if (jobs.length > 0 && timer === null) pump();
+    }
+  }, THUMBNAIL_JOB_GAP_MS);
+}
+
+/** Queue one thumbnail build; the returned function cancels it if it has not run. */
+export function queueThumbnail(job: () => void): () => void {
+  jobs.push(job);
+  if (timer === null) pump();
+  return () => {
+    const at = jobs.indexOf(job);
+    if (at >= 0) jobs.splice(at, 1);
+  };
+}
+
+/** Jobs waiting to run (tests). */
+export function pendingThumbnailJobs(): number {
+  return jobs.length;
+}

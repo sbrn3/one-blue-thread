@@ -705,7 +705,10 @@ export function DismissalZone({
         <ActionButton label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory} style={styles.memoryLink} />
       ) : null}
 
+      {/* S09 freeze 2: drawn in the app's own window (no RN Modal), so the offer
+          never opens a separate Android window over the journal's Skia surface. */}
       <Sheet
+        inTree
         visible={pickerOpen}
         onRequestClose={closePicker}
         initialFocusRef={pickerHeaderRef}

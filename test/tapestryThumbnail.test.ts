@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_THUMBNAILS,
   MAX_THUMBNAIL_PIXEL_RATIO,
   clearThumbnailImages,
+  THUMBNAIL_JOB_GAP_MS,
+  pendingThumbnailJobs,
   pictureToDataUri,
+  queueThumbnail,
   thumbnailImage,
   type RasterSkia,
 } from '../src/ui/art/thumbnailImage';
@@ -144,19 +147,114 @@ describe('surfaces in the offer sheet and journal (source contract)', () => {
   it('every journal Canvas goes through the memoised ClothCanvas', () => {
     expect(src.match(/<Canvas\b/g)).toHaveLength(1);
     expect(src).toMatch(/const ClothCanvas = memo\(/);
-    expect(src).toMatch(/a\.picture === b\.picture && a\.width === b\.width && a\.height === b\.height/);
+    expect(src).toMatch(/a\.picture === b\.picture &&[\s\S]*a\.prev === b\.prev &&[\s\S]*a\.width === b\.width/);
   });
 
-  it('the end of a reveal keeps the top cloth Canvas in place (no new GL surface as the offer opens)', () => {
+  it('a seal reveal draws on the one cloth Canvas: no second GL surface mounts as the offer opens (S09 freeze 2)', () => {
     const body = src.slice(src.indexOf('<Guard fallback={fallback}>'), src.indexOf('</Guard>'));
-    // One shape at rest and in motion: the mask view and its Canvas are always there.
-    expect(body).not.toMatch(/\{animating \? \(/);
-    expect(body).toMatch(/<Animated\.View style=\{\[styles\.maskOverlay[\s\S]*picture=\{animating \? active\.nextDrawn\.picture : finalDrawn\.picture\}/);
-    expect(body.match(/<ClothCanvas\b/g)).toHaveLength(2);
+    // One ClothCanvas, always there, at rest and in motion.
+    expect(body.match(/<ClothCanvas\b/g)).toHaveLength(1);
+    expect(body).not.toMatch(/\{animating[^}]*<ClothCanvas/);
+    expect(body).toMatch(/picture=\{animating \? active\.nextDrawn\.picture : finalDrawn\.picture\}/);
+    expect(body).toMatch(/prev=\{animating \?/);
+    // The reveal clips inside that Canvas, on the UI thread, instead of an Animated.View mask over a second Canvas.
+    const canvas = src.slice(src.indexOf('const ClothCanvas'), src.indexOf('interface ActiveStep'));
+    expect(canvas).toMatch(/<Group clip=\{clip\}>/);
+    expect(canvas).toMatch(/useDerivedValue\(/);
+    expect(src).not.toMatch(/styles\.maskOverlay|<Animated\.View/);
   });
 
   it('the offer sheet renders thumbnails only through TapestryThumbnail', () => {
     const dz = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
     expect(dz).not.toMatch(/react-native-skia|<Canvas\b/);
+  });
+});
+
+describe('thumbnail queue (S09 freeze 2)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  });
+
+  it('runs one job per frame, in order', () => {
+    const ran: string[] = [];
+    queueThumbnail(() => ran.push('a'));
+    queueThumbnail(() => ran.push('b'));
+    expect(ran).toEqual([]);
+    vi.advanceTimersByTime(THUMBNAIL_JOB_GAP_MS);
+    expect(ran).toEqual(['a']);
+    vi.advanceTimersByTime(THUMBNAIL_JOB_GAP_MS);
+    expect(ran).toEqual(['a', 'b']);
+    expect(pendingThumbnailJobs()).toBe(0);
+  });
+
+  it('a job that throws never stalls the ones behind it, now or later', () => {
+    const ran: string[] = [];
+    queueThumbnail(() => {
+      throw new Error('doorway failed');
+    });
+    queueThumbnail(() => ran.push('rain'));
+    vi.advanceTimersByTime(THUMBNAIL_JOB_GAP_MS * 3);
+    expect(ran).toEqual(['rain']);
+    // The pump is idle again, so a later offer still gets built.
+    queueThumbnail(() => ran.push('later'));
+    vi.advanceTimersByTime(THUMBNAIL_JOB_GAP_MS);
+    expect(ran).toEqual(['rain', 'later']);
+  });
+
+  it('a thumbnail that unmounts before its turn is skipped and the rest still run', () => {
+    const ran: string[] = [];
+    const cancelA = queueThumbnail(() => ran.push('a'));
+    queueThumbnail(() => ran.push('b'));
+    cancelA();
+    vi.advanceTimersByTime(THUMBNAIL_JOB_GAP_MS * 2);
+    expect(ran).toEqual(['b']);
+    // Cancelling the only job leaves the pump free for the next one.
+    const cancelC = queueThumbnail(() => ran.push('c'));
+    cancelC();
+    vi.advanceTimersByTime(THUMBNAIL_JOB_GAP_MS * 2);
+    queueThumbnail(() => ran.push('d'));
+    vi.advanceTimersByTime(THUMBNAIL_JOB_GAP_MS);
+    expect(ran).toEqual(['b', 'd']);
+  });
+
+  it('each job sets its own state whether its build succeeds or throws (the fallback shows)', () => {
+    const src = readFileSync(join(ROOT, 'src/ui/art/Tapestry.tsx'), 'utf8');
+    const body = src.slice(src.indexOf('export function TapestryThumbnail'), src.indexOf('const ClothCanvas'));
+    expect(body).toMatch(/return queueThumbnail\(/);
+    expect(body).toMatch(/finally \{\s*if \(mountedRef\.current\) setState\(\{ key, uri \}\);/);
+  });
+});
+
+describe('the offer sheet is drawn in-tree (S09 freeze 2)', () => {
+  const sheet = readFileSync(join(ROOT, 'src/ui/Sheet.tsx'), 'utf8');
+  const dz = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
+  const root = readFileSync(join(ROOT, 'src/ui/EditionRoot.tsx'), 'utf8');
+
+  it('the offer uses <Sheet inTree>, so no RN Modal (separate Android window) opens over the journal', () => {
+    const opens = [...dz.matchAll(/<Sheet\b[^>]*>/g)].map((m) => m[0]);
+    expect(opens).toHaveLength(1);
+    expect(opens[0]).toMatch(/\binTree\b/);
+    expect(dz).not.toMatch(/<Modal\b/);
+  });
+
+  it('an in-tree sheet renders no Modal and goes through the SheetHost above the panes', () => {
+    const inTree = sheet.slice(sheet.indexOf('function InTreeSheet'), sheet.indexOf('const styles = StyleSheet.create'));
+    expect(inTree.length).toBeGreaterThan(0);
+    expect(inTree).not.toMatch(/<Modal\b/);
+    expect(sheet).toMatch(/props\.inTree \? <InTreeSheet \{\.\.\.props\} \/> : <WindowSheet \{\.\.\.props\} \/>/);
+    expect(root).toMatch(/<SheetHost>\s*(\{\/\*[\s\S]*?\*\/\}\s*)?<EditionShell/);
+  });
+
+  it('keeps Back, focus, background hiding and reduced motion', () => {
+    const inTree = sheet.slice(sheet.indexOf('function InTreeSheet'), sheet.indexOf('const styles = StyleSheet.create'));
+    expect(inTree).toMatch(/BackHandler\.addEventListener\('hardwareBackPress'/);
+    expect(inTree).toMatch(/if \(visibleRef\.current\) closeRef\.current\(\);\s*return true;/);
+    expect(inTree).toMatch(/accessibilityViewIsModal/);
+    expect(inTree).toMatch(/focusOn\(initialFocusRef\)/);
+    expect(inTree).toMatch(/focusOn\(returnFocusRef\)/);
+    expect(inTree).toMatch(/if \(reduced\) offset\.value = 0;/);
+    expect(sheet).toMatch(/importantForAccessibility=\{covered \? 'no-hide-descendants' : 'auto'\}/);
   });
 });

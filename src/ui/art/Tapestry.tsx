@@ -1,6 +1,6 @@
 import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Image, PixelRatio, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Image, PixelRatio, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { cancelAnimation, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { applyDetailsToScene, cropScene, type ResolvedDetail } from '../../tapestry/details';
 import { gapFacts } from '../../tapestry/history';
 import { inspectTargets } from '../../tapestry/linen';
@@ -18,7 +18,7 @@ import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type Sce
 import { tapestryCloth } from '../../tapestry/valley';
 import { IconButton } from '../controls';
 import { easing, useMotion } from '../motion';
-import { clearThumbnailImages, pictureToDataUri, thumbnailImage } from './thumbnailImage';
+import { clearThumbnailImages, pictureToDataUri, queueThumbnail, thumbnailImage } from './thumbnailImage';
 
 // tapestry-art S02–S09 — the woven hanging, drawn with React Native Skia: the
 // scene's commands (src/tapestry/scene.ts) recorded once into a Skia picture
@@ -217,25 +217,6 @@ function thumbnailFor(
   });
 }
 
-// One thumbnail build per frame: the sheet appears at once and fills in.
-const thumbnailJobs: (() => void)[] = [];
-let thumbnailTimer: ReturnType<typeof setTimeout> | null = null;
-function pumpThumbnails() {
-  thumbnailTimer = setTimeout(() => {
-    thumbnailJobs.shift()?.();
-    if (thumbnailJobs.length > 0) pumpThumbnails();
-    else thumbnailTimer = null;
-  }, 16);
-}
-function queueThumbnail(job: () => void): () => void {
-  thumbnailJobs.push(job);
-  if (!thumbnailTimer) pumpThumbnails();
-  return () => {
-    const at = thumbnailJobs.indexOf(job);
-    if (at >= 0) thumbnailJobs.splice(at, 1);
-  };
-}
-
 function safePictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): Drawn | null {
   try {
     return pictureFor(snapshot, chapter, details);
@@ -342,14 +323,17 @@ export function TapestryThumbnail({
   }, []);
 
   useEffect(() => {
+    // Each job stands alone: a build that throws shows the fallback, and the
+    // queue goes on to the next offer either way (thumbnailImage.ts).
     return queueThumbnail(() => {
       let uri: string | null = null;
       try {
         uri = thumbnailFor(snapshot, chapter, details, crop, width, height);
       } catch {
         uri = null;
+      } finally {
+        if (mountedRef.current) setState({ key, uri });
       }
-      if (mountedRef.current) setState({ key, uri });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -373,22 +357,63 @@ export function TapestryThumbnail({
 }
 
 /**
- * One woven picture on one Skia Canvas (a live GL surface). Memoised on the
- * picture and box alone, so a re-render of the journal around it (replay
- * progress, the offer sheet, inspect state) never redraws or re-presents it.
+ * The woven cloth on ONE Skia Canvas (one live GL surface) at rest and in
+ * motion. Memoised on the pictures and box alone, so a re-render of the
+ * journal around it (replay progress, the offer sheet, inspect state) never
+ * redraws or re-presents it.
+ *
+ * S09 freeze 2: a reveal used to mount a second Canvas for the previous
+ * picture under an Animated.View mask, so every seal created a second
+ * SurfaceTexture just as the offer sheet opened. Now the previous picture and
+ * the clipped next picture are two layers inside this one Canvas; the clip
+ * follows the same Reanimated value on the UI thread. At rest the tree is the
+ * plain scaled picture, as before.
  */
 const ClothCanvas = memo(
-  function ClothCanvas({ picture, width, height }: { picture: SkPicture; width: number; height: number }) {
-    const { Canvas, Group, Picture } = loadSkia()!;
+  function ClothCanvas({
+    picture,
+    revealing,
+    prev,
+    width,
+    height,
+    progress,
+  }: {
+    picture: SkPicture;
+    /** A reveal or replay step is running: `picture` is clipped from the left over `prev`. */
+    revealing: boolean;
+    /** The previous picture under the reveal (none from bare warp). */
+    prev: SkPicture | null;
+    width: number;
+    height: number;
+    /** 0..1: how much of `picture` is revealed from the left over `prev`. */
+    progress: SharedValue<number>;
+  }) {
+    const { Canvas, Group, Picture, rect } = loadSkia()!;
+    const clip = useDerivedValue(() => rect(0, 0, Math.max(0, Math.min(1, progress.value)) * W, H));
     return (
       <Canvas style={{ width, height }} pointerEvents="none">
         <Group transform={[{ scale: width / W }]}>
-          <Picture picture={picture} />
+          {revealing ? (
+            <>
+              {prev ? <Picture picture={prev} /> : null}
+              <Group clip={clip}>
+                <Picture picture={picture} />
+              </Group>
+            </>
+          ) : (
+            <Picture picture={picture} />
+          )}
         </Group>
       </Canvas>
     );
   },
-  (a, b) => a.picture === b.picture && a.width === b.width && a.height === b.height,
+  (a, b) =>
+    a.picture === b.picture &&
+    a.revealing === b.revealing &&
+    a.prev === b.prev &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.progress === b.progress,
 );
 
 interface ActiveStep {
@@ -606,10 +631,6 @@ export function Tapestry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replayStatus, replayMode, replayRunId, reduced, key, finalDrawn !== null]);
 
-  const maskStyle = useAnimatedStyle(() => ({
-    width: `${Math.max(0, Math.min(1, maskProgress.value)) * 100}%`,
-  }));
-
   if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
 
   const h = w > 0 ? (w * H) / W : 0;
@@ -627,17 +648,18 @@ export function Tapestry({
       <View style={{ width: '100%', height: '100%' }} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
         {finalDrawn ? (
           <Guard fallback={fallback}>
-            {/* One tree shape at rest and in motion: the top Canvas keeps its
-                place, so the end of a reveal never remounts a GL surface (a new
-                SurfaceTexture just as the offer sheet's window opens). At rest
-                the mask is full width; the seal's last step already shows the
-                final picture, so finishing re-presents nothing. */}
-            <View style={{ width: w, height: h }}>
-              {animating && active.prevDrawn ? <ClothCanvas picture={active.prevDrawn.picture} width={w} height={h} /> : null}
-              <Animated.View style={[styles.maskOverlay, { height: h }, maskStyle]} pointerEvents="none">
-                <ClothCanvas picture={animating ? active.nextDrawn.picture : finalDrawn.picture} width={w} height={h} />
-              </Animated.View>
-            </View>
+            {/* One Canvas at rest and in motion (S09 freeze 2): a reveal draws the
+                previous and next pictures as layers of the same surface, so
+                sealing never creates a second SurfaceTexture, and finishing
+                re-presents nothing new as the offer sheet opens. */}
+            <ClothCanvas
+              picture={animating ? active.nextDrawn.picture : finalDrawn.picture}
+              revealing={animating}
+              prev={animating ? (active.prevDrawn?.picture ?? null) : null}
+              width={w}
+              height={h}
+              progress={maskProgress}
+            />
           </Guard>
         ) : null}
       </View>
@@ -664,12 +686,3 @@ export function Tapestry({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  maskOverlay: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    overflow: 'hidden',
-  },
-});
