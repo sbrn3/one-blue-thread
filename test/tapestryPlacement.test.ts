@@ -8,9 +8,10 @@ import { loadSealPickState, readWeaveStream, resolvePickStream, savePick } from 
 import { catalogueEntry, eligibleChoices, eligibleVerseIds, remainingPanelSubjects, type VerseChoice } from '../src/tapestry/choices';
 import { applyDetailsToScene, cropScene, fitReport, resolveDetail, sceneSites, type ResolvedDetail } from '../src/tapestry/details';
 import type { Canon } from '../src/tapestry/history';
-import { jamesCloth } from '../src/tapestry/james';
-import { breathing, union, type FutureSubject, type Reservation } from '../src/tapestry/placement';
-import { boundsOf, drawsOf, groupsOf, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
+import { JAMES, jamesCloth } from '../src/tapestry/james';
+import { linenColumns } from '../src/tapestry/linen';
+import { breathing, union, type Box, type FutureSubject, type Reservation } from '../src/tapestry/placement';
+import { Y1, boundary, boundsOf, drawsOf, groupsOf, holdDetails, quietLanes, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
 import { bundledChapterCount, bundledVerseIds } from '../src/text';
 import { openTestDb } from './util/testDb';
 
@@ -283,6 +284,72 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
     migrate(restored);
     restoreDump(restored, buildDump(w.db, w.now), { now: w.now });
     expect(placements(restored).map(keyOf)).toEqual(all.map(keyOf));
+  });
+
+  it('routes later linen around an earlier chosen detail, never clipping or moving it', () => {
+    const hits = (a: readonly Box[], b: readonly Box[]) => a.some((p) => b.some((q) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1));
+    const rest = (w: World) => {
+      // A day away, then three, then the reader returns.
+      seal(w, '2027-01-06', 2);
+      seal(w, '2027-01-10', 3);
+      seal(w, '2027-01-11', 4);
+    };
+    const w = world();
+    seal(w, '2027-01-04', 1);
+    pick(w, '2027-01-04', 1, 11);
+    const before = placements(w.db)[0];
+    rest(w);
+    const plain = world();
+    seal(plain, '2027-01-04', 1);
+    rest(plain);
+    const flowers = placements(w.db)[0];
+    // Without the choice the first pause's linen would lie across the flowers' room: the test bites.
+    const bare = loadSealPickState(plain.db, CANON, { day: '2027-01-11', book: 'james', chapter: 4 })!.preChoiceScene;
+    expect(hits((bare.repairs ?? []).flatMap((r) => r.boxes ?? [r.bounds]), before.reserved)).toBe(true);
+    const st = loadSealPickState(w.db, CANON, { day: '2027-01-11', book: 'james', chapter: 4 })!;
+    expect(keyOf(flowers)).toBe(keyOf(before));
+    expect(st.committedDetails.map(keyOf)).toEqual([keyOf(before)]);
+    const repairs = st.preChoiceScene.repairs ?? [];
+    expect(repairs.map((r) => r.days)).toEqual([1, 3]);
+    for (const r of repairs) expect(hits(r.boxes ?? [r.bounds], before.reserved), `linen ${r.id}`).toBe(false);
+    // The journal's own snapshot, held the same way, weaves the same cloth.
+    const unheld = { ...st.preChoiceWeave, held: undefined };
+    expect(jamesCloth(holdDetails(unheld, st.held)).repairs).toEqual(repairs);
+    // The detail's commands are drawn exactly as chosen, under the linen's exclusion.
+    const drawn = applyDetailsToScene(st.preChoiceScene, st.committedDetails);
+    expect(digest(groupsOf(drawn.root).find((g) => g.id === 'detail/j01-v11')!.items)).toBe(digest(before.nodes));
+    // A restored log lays the same linen around the same flowers.
+    const restored = openTestDb();
+    migrate(restored);
+    restoreDump(restored, buildDump(w.db, w.now), { now: w.now });
+    const again = loadSealPickState(restored, CANON, { day: '2027-01-11', book: 'james', chapter: 4 })!;
+    expect(placements(restored).map(keyOf)).toEqual([keyOf(before)]);
+    expect(digest(again.preChoiceScene.repairs)).toBe(digest(repairs));
+  });
+
+  it('lays a crowded return in the quiet lane rather than across a held detail', () => {
+    const top = (x: number) => boundary(JAMES, 1, x);
+    const foot = () => Y1;
+    // A held detail filling the middle of band 1 from edge to edge: no ordinary strip clears it.
+    const boxes = linenColumns({ top, foot, x0: 0, x1: 760, a: 0.36, b: 0.64 }, 8);
+    const base = {
+      ...snap([1, 2]),
+      repairs: [{ from: '2027-01-05', to: '2027-01-07', days: 3, open: false, sites: [{ chapter: 1, verses: ids(1) }] }],
+    };
+    const free = jamesCloth(base).repairs!;
+    expect(hits(free[0].boxes!, boxes)).toBe(true);
+    const held = jamesCloth(holdDetails(base, [{ id: 'pick:1', day: '2027-01-04', boxes }])).repairs!;
+    expect(held).toHaveLength(1);
+    expect(held[0].picks).toBe(3);
+    expect(hits(held[0].boxes!, boxes)).toBe(false);
+    const quiet = quietLanes().map(([a, b]) => linenColumns({ top, foot, x0: held[0].bounds.x0, x1: held[0].bounds.x1, a, b }));
+    expect(quiet.map((q) => digest(q))).toContain(digest(held[0].boxes));
+    // A detail chosen on or after the pause's first day never bends it; nor does an absent one.
+    expect(holdDetails(base, [{ id: 'pick:2', day: '2027-01-05', boxes }])).toBe(base);
+    expect(holdDetails(base, [])).toBe(base);
+    function hits(a: readonly Box[], b: readonly Box[]) {
+      return a.some((p) => b.some((q) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1));
+    }
   });
 
   it('places the ship the same whichever order James 1–3 were read in', () => {

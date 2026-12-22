@@ -11,7 +11,7 @@ import {
 import type { ResolvedDetail } from '../tapestry/details';
 import { awayFor, daysAway, isLogicalDay, project, weaveOf, type Canon } from '../tapestry/history';
 import type { Reservation } from '../tapestry/placement';
-import { panelOf, type Scene, type WeaveSnapshot } from '../tapestry/scene';
+import { holdDetails, panelOf, type HeldDetail, type Scene, type WeaveSnapshot } from '../tapestry/scene';
 import { wovenCloth } from '../tapestry/clothCache';
 
 /** The facts of one seal the tapestry is rebuilt from: nothing else from the row. */
@@ -95,7 +95,9 @@ export interface SealPickState {
   readonly committedDetails: readonly ResolvedDetail[];
   /** Reservations from earlier seals on this panel (excluding this seal's current choice). */
   readonly preChoiceReservations: readonly Reservation[];
-  /** Pre-choice weave snapshot through this seal. */
+  /** Earlier details on this panel as held areas: linen of a later pause routes around them (S10). */
+  readonly held: readonly HeldDetail[];
+  /** Pre-choice weave snapshot through this seal (earlier details held). */
   readonly preChoiceWeave: WeaveSnapshot;
   /** Pre-choice scene through this seal (with earlier picks' reservations, without this seal's choice). */
   readonly preChoiceScene: Scene;
@@ -216,17 +218,43 @@ function readLatestPickAfterSeal(db: SqlDb, sealId: number): WeaveStreamEvent | 
   );
 }
 
+/**
+ * Valid picks of seals before `sealId` on this book's panel, in seal order:
+ * the reservations a new choice must respect and (S10) the details a later
+ * pause's linen routes around.
+ */
+function earlierOnPanel(
+  picksBySeal: ReadonlyMap<number, ResolvedPick>,
+  sealId: number,
+  book: string,
+  chapter: number,
+): { reservations: Reservation[]; held: HeldDetail[]; details: ResolvedDetail[] } {
+  const panel = panelOf(chapter);
+  const reservations: Reservation[] = [];
+  const held: HeldDetail[] = [];
+  const details: ResolvedDetail[] = [];
+  for (const [id, prior] of picksBySeal) {
+    if (id >= sealId) continue;
+    if (prior.book !== book || panelOf(prior.chapter) !== panel) continue;
+    reservations.push({ id: `pick:${prior.sealId}`, boxes: prior.resolved.reserved });
+    held.push({ id: `pick:${prior.sealId}`, day: prior.localDate, boxes: prior.resolved.reserved });
+    details.push(prior.resolved);
+  }
+  return { reservations, held, details };
+}
+
 function buildPrefixScene(
   sealsThrough: readonly WeaveEvent[],
   book: string,
   chapter: number,
   canon: Canon,
   buildScene: (weave: WeaveSnapshot, ch: number) => Scene | null,
+  held: readonly HeldDetail[],
 ): { weave: WeaveSnapshot; scene: Scene; coveredInPanel: Map<number, Set<number>> } | null {
   const history = project(sealsThrough, canon);
   const bookHist = history.books.get(book);
   if (!bookHist) return null;
-  const weave = weaveOf(bookHist, canon, awayFor(bookHist, history, daysAway(sealsThrough)));
+  const weave = holdDetails(weaveOf(bookHist, canon, awayFor(bookHist, history, daysAway(sealsThrough))), held);
   const scene = buildScene(weave, chapter);
   if (!scene) return null;
   return { weave, scene, coveredInPanel: coveredMapForPanel(weave, chapter) };
@@ -324,21 +352,14 @@ export function resolvePickStream(
       continue;
     }
 
+    const { reservations, held } = earlierOnPanel(picksBySeal, currentSeal.id, book, chapter);
     if (!cachedPrefix || cachedPrefix.sealId !== currentSeal.id) {
-      const built = buildPrefixScene(sealsSeen, book, chapter, canon, buildScene);
+      const built = buildPrefixScene(sealsSeen, book, chapter, canon, buildScene, held);
       if (!built) {
         ignoredPicks++;
         continue;
       }
       cachedPrefix = { sealId: currentSeal.id, ...built };
-    }
-
-    const panel = panelOf(chapter);
-    const reservations: Reservation[] = [];
-    for (const [sealId, prior] of picksBySeal) {
-      if (sealId >= currentSeal.id) continue;
-      if (prior.book !== book || panelOf(prior.chapter) !== panel) continue;
-      reservations.push({ id: `pick:${prior.sealId}`, boxes: prior.resolved.reserved });
     }
 
     const sittingIds = sittingIdsFromRange(book, chapter, range, canon);
@@ -388,19 +409,12 @@ export function loadSealPickState(
     bounded.push(e);
   }
   const sealsThrough = bounded.filter((e) => e.type === 'seal');
-  const built = buildPrefixScene(sealsThrough, target.book, target.chapter, canon, buildScene);
-  if (!built) return null;
-
   const replayed = resolvePickStream(bounded, canon, { buildScene });
-  const panel = panelOf(target.chapter);
-  const priorDetails: ResolvedDetail[] = [];
-  const preChoiceReservations: Reservation[] = [];
-  for (const [sealId, pick] of replayed.picksBySeal) {
-    if (sealId >= seal.id) continue;
-    if (pick.book !== target.book || panelOf(pick.chapter) !== panel) continue;
-    priorDetails.push(pick.resolved);
-    preChoiceReservations.push({ id: `pick:${pick.sealId}`, boxes: pick.resolved.reserved });
-  }
+  const prior = earlierOnPanel(replayed.picksBySeal, seal.id, target.book, target.chapter);
+  const priorDetails = prior.details;
+  const preChoiceReservations = prior.reservations;
+  const built = buildPrefixScene(sealsThrough, target.book, target.chapter, canon, buildScene, prior.held);
+  if (!built) return null;
   const currentPick = replayed.picksBySeal.get(seal.id) ?? null;
   const committedDetails = currentPick ? [...priorDetails, currentPick.resolved] : [...priorDetails];
 
@@ -418,6 +432,7 @@ export function loadSealPickState(
     priorDetails: Object.freeze(priorDetails),
     committedDetails: Object.freeze(committedDetails),
     preChoiceReservations: Object.freeze(preChoiceReservations),
+    held: Object.freeze(prior.held),
     preChoiceWeave: built.weave,
     preChoiceScene: built.scene,
     coveredInPanel: built.coveredInPanel,
@@ -523,18 +538,11 @@ export function savePick(
         }
 
         const sealsThrough = currentStream.filter((e) => e.type === 'seal' && e.id <= latestSeal.id);
-        const built = buildPrefixScene(sealsThrough, sealInfo.book, sealInfo.chapter, canon, buildScene);
+        const { reservations, held } = earlierOnPanel(replayed.picksBySeal, latestSeal.id, sealInfo.book, sealInfo.chapter);
+        const built = buildPrefixScene(sealsThrough, sealInfo.book, sealInfo.chapter, canon, buildScene, held);
         if (!built) {
           outcome = { ok: false, reason: 'unplaceable', message: PICK_MESSAGES.unplaceable };
           return;
-        }
-
-        const panel = panelOf(sealInfo.chapter);
-        const reservations: Reservation[] = [];
-        for (const [sealId, prior] of replayed.picksBySeal) {
-          if (sealId >= latestSeal.id) continue;
-          if (prior.book !== sealInfo.book || panelOf(prior.chapter) !== panel) continue;
-          reservations.push({ id: `pick:${prior.sealId}`, boxes: prior.resolved.reserved });
         }
 
         const future = remainingPanelSubjects(sealInfo.book, sealInfo.chapter, sittingIds, built.coveredInPanel);

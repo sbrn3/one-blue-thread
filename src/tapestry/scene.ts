@@ -16,7 +16,7 @@
 // - band masks: each canonical chapter clips its own band, bottom up, and only
 //   the recorded horizontal verse intervals inside it are woven.
 
-import { layLinen, lanesFor, linenColumns, picksFor } from './linen';
+import { coursesFor, layLinen, lanesFor, linenColumns, picksFor } from './linen';
 import { choose, type Box, type Candidate, type FutureSubject, type Reservation } from './placement';
 
 export const SCENE_VERSION = 1;
@@ -857,6 +857,30 @@ export interface WeaveSnapshot {
   fades?: readonly WovenFade[];
   /** S08: intersecting reread coverage on this book; absent when none. */
   repeats?: readonly WovenRepeat[];
+  /**
+   * S10: verse details chosen on this panel before a later pause, each held by
+   * its seal's day; linen of a pause after that day routes around it. Absent
+   * when no such pause exists (see holdDetails), so other histories are unchanged.
+   */
+  held?: readonly HeldDetail[];
+}
+
+/** A committed verse detail's reserved area, chosen on its seal's logical day. */
+export interface HeldDetail {
+  id: string;
+  day: string;
+  boxes: readonly Box[];
+}
+
+/**
+ * The snapshot with the details that a later pause must route around: only
+ * those chosen before some repair's first missed day (same object when none).
+ * Pass only the details of the panel this snapshot will be woven for.
+ */
+export function holdDetails(snapshot: WeaveSnapshot, held: readonly HeldDetail[]): WeaveSnapshot {
+  const later = held.filter((h) => (snapshot.repairs ?? []).some((r) => r.from > h.day));
+  if (later.length === 0) return snapshot;
+  return { ...snapshot, held: later.map((h) => ({ id: h.id, day: h.day, boxes: h.boxes.map((b) => ({ ...b })) })) };
 }
 
 /** One book's art: its bands, plate, engraving and Read windows. */
@@ -1338,6 +1362,18 @@ export function repairSpan(picks: number): number {
 }
 /** Where a patch may start along its run, every this many units. */
 const REPAIR_STEP = 8;
+/**
+ * The quiet repair lane of a crowded return: a single course's height at the
+ * band's top or bottom edge, holding all the pause's picks, tried only when
+ * no ordinary strip clears an earlier chosen detail.
+ */
+export function quietLanes(): [number, number][] {
+  const c = coursesFor(1);
+  return [
+    [0.03, 0.03 + c],
+    [0.97 - c, 0.97],
+  ];
+}
 
 /**
  * The bounded windows a patch of `span` may take on the run [x0, x1], ordered
@@ -1401,25 +1437,34 @@ function daysAway(pen: Pen, art: BookArt, snapshot: WeaveSnapshot, bands: BandMa
   for (const repair of snapshot.repairs ?? []) {
     const picks = picksFor(repair.days);
     const id = repair.from;
-    const candidates: Candidate<{ chapter: number; band: number; x0: number; x1: number; a: number; b: number }>[] = [];
-    repair.sites.forEach((site, s) => {
-      if (!onPanel(site.chapter) || !masks.has(site.chapter)) return;
-      const band = site.chapter - first + 1;
-      const runs = runsOf(site.chapter, site.verses).filter(([x0, x1]) => x1 - x0 >= MIN_REPAIR_RUN);
-      if (runs.length === 0) return;
-      // The longest run of the site, the leftmost on a tie; the patch is a bounded window of it.
-      const [r0, r1] = runs.reduce((best, r) => (r[1] - r[0] > best[1] - best[0] ? r : best));
-      const windows = repairWindows(r0, r1, repairSpan(picks));
-      lanesFor(picks).forEach(([a, b], l) => {
-        windows.forEach(([x0, x1], w) => {
-          const boxes = linenColumns({ top: top(band), foot: foot(band), x0, x1, a, b });
-          const sample = String(w).padStart(3, '0');
-          candidates.push({ id: `${s}/${l}/${sample}`, boxes, quality: s * 10 + l, data: { chapter: site.chapter, band, x0, x1, a, b } });
+    // S10: a detail chosen before this pause is held like an earlier repair: the linen routes around it.
+    const details: Reservation[] = (snapshot.held ?? []).filter((h) => h.day < repair.from).map((h) => ({ id: `detail:${h.id}`, boxes: h.boxes }));
+    const room = details.length ? [...reserved, ...details] : reserved;
+    const strips = (lanes: [number, number][]) => {
+      const candidates: Candidate<{ chapter: number; band: number; x0: number; x1: number; a: number; b: number }>[] = [];
+      repair.sites.forEach((site, s) => {
+        if (!onPanel(site.chapter) || !masks.has(site.chapter)) return;
+        const band = site.chapter - first + 1;
+        const runs = runsOf(site.chapter, site.verses).filter(([x0, x1]) => x1 - x0 >= MIN_REPAIR_RUN);
+        if (runs.length === 0) return;
+        // The longest run of the site, the leftmost on a tie; the patch is a bounded window of it.
+        const [r0, r1] = runs.reduce((best, r) => (r[1] - r[0] > best[1] - best[0] ? r : best));
+        const windows = repairWindows(r0, r1, repairSpan(picks));
+        lanes.forEach(([a, b], l) => {
+          windows.forEach(([x0, x1], w) => {
+            const boxes = linenColumns({ top: top(band), foot: foot(band), x0, x1, a, b });
+            const sample = String(w).padStart(3, '0');
+            candidates.push({ id: `${s}/${l}/${sample}`, boxes, quality: s * 10 + l, data: { chapter: site.chapter, band, x0, x1, a, b } });
+          });
         });
       });
-    });
+      return candidates;
+    };
     // Equally good windows: the one leaving the most verse-detail sites open (Room for later chapters).
-    const placed = choose(candidates, reserved, art.detailSites ?? []);
+    // Crowded by a chosen detail: the quiet lane, never across the detail and never moving it.
+    const placed =
+      choose(strips(lanesFor(picks)), room, art.detailSites ?? []) ??
+      (details.length ? choose(strips(quietLanes()), room, art.detailSites ?? []) : null);
     if (!placed) continue;
     const { chapter, band, x0, x1, a, b } = placed.data;
     reserved.push({ id, boxes: placed.reserved });
@@ -1569,6 +1614,8 @@ export function clothKey(s: WeaveSnapshot, chapter = 1, surface: 'journal' = 'jo
     ...(s.repairs?.length || s.fades?.length ? [s.repairs ?? [], s.fades ?? []] : []),
     // S08: intersecting rereads, only when there are any (keeps keys stable without repeats).
     ...(s.repeats?.length ? [{ repeats: s.repeats }] : []),
+    // S10: details a later pause routes around, only when there are any.
+    ...(s.held?.length ? [{ held: s.held }] : []),
   ]);
 }
 

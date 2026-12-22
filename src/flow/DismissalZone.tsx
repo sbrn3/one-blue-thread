@@ -17,7 +17,7 @@ import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { Tapestry, TapestryThumbnail } from '../ui/art/Tapestry';
 import { hasCloth, panelProgress } from '../tapestry/valley';
-import { PANEL_CHAPTERS, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
+import { PANEL_CHAPTERS, holdDetails, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, RuledRow } from '../ui/controls';
@@ -274,10 +274,14 @@ export function DismissalZone({
   // woven hanging: James, Ecclesiastes and (S04, S05) every family book, a long
   // one by the panel of twenty that holds the sealed chapter. A history the
   // bundled book disagrees with keeps its cloth.
+  // S10: the details chosen before a later pause hold their place; its linen routes around them.
+  const journalWeave = journal?.status === 'ready' ? journal.weave : null;
+  const held = pickState?.held;
+  const heldWeave = useMemo(() => (journalWeave && held ? holdDetails(journalWeave, held) : journalWeave), [journalWeave, held]);
   const weave =
-    journal?.status === 'ready' && journal.weave.book === book && hasCloth(journal.weave)
+    journal?.status === 'ready' && heldWeave && journal.weave.book === book && hasCloth(journal.weave)
       ? {
-          snapshot: journal.weave,
+          snapshot: heldWeave,
           label: [`${bookName(book)} tapestry`, panelWovenLine(journal.weave, chapter)?.replace(/^C/, 'c'), chaptersWovenLine(journal.summary)]
             .filter(Boolean)
             .join(', '),
