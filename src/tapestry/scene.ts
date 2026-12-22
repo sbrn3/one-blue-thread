@@ -16,8 +16,8 @@
 // - band masks: each canonical chapter clips its own band, bottom up, and only
 //   the recorded horizontal verse intervals inside it are woven.
 
-import { coursesFor, layLinen, lanesFor, linenColumns, picksFor } from './linen';
-import { choose, type Box, type Candidate, type FutureSubject, type Reservation } from './placement';
+import { coursesFor, layLinen, lanesFor, linenBounds, linenColumns, picksFor, weftOf } from './linen';
+import { choose, union, type Box, type Candidate, type FutureSubject, type Reservation } from './placement';
 
 export const SCENE_VERSION = 1;
 export const W = 760;
@@ -412,6 +412,8 @@ export class Pen {
   /** S06: the dye recolouring in force (a light layer), and its id namespace. */
   private tint: ReadonlyMap<string, string> | null = null;
   private ns = '';
+  /** S07: work woven into the plate at a named point of its drawing order (linen on its terrace). */
+  private inlays: ReadonlyMap<string, () => void> | null = null;
 
   /**
    * @param coarse how much coarser than the study the drawn curves sample: the
@@ -722,6 +724,24 @@ export class Pen {
       [this.tint, this.ns] = was;
     }
   }
+  /**
+   * S07: draw with `inlays` in force. A plate calls inlay(id) at the point in
+   * its own drawing order where that work belongs, so nearer land, plants and
+   * water the plate draws afterwards lie over it, as in the study.
+   */
+  inlaid(inlays: ReadonlyMap<string, () => void> | null, draw: () => void): void {
+    const was = this.inlays;
+    this.inlays = inlays;
+    try {
+      draw();
+    } finally {
+      this.inlays = was;
+    }
+  }
+  /** Weave the inlay named `id` here, if there is one (a plate without inlays draws as it always did). */
+  inlay(id: string): void {
+    this.inlays?.get(id)?.();
+  }
   private nest(g: Group, draw: () => void) {
     this.group.items.push(g);
     this.groups.push(g);
@@ -907,10 +927,29 @@ export interface BookArt {
   dyes?: Readonly<Record<Dye, DyeSet>>;
   dye?: Dye;
   /**
-   * The panel's verse-detail sites (frozen v1 index, as data): a repair takes
-   * the bounded stretch of its band that leaves the most of them open.
+   * The panel's verse-detail sites (frozen v1 index, as data): a repair laid
+   * along its band takes the bounded stretch that leaves the most of them open.
    */
   detailSites?: readonly FutureSubject[];
+  /**
+   * S07: the land a pause is woven into (loom.js terrace). Absent: a repair
+   * follows its band's own contour (the family landscapes).
+   */
+  terrace?: Terrace;
+}
+
+/**
+ * S07: the plate's field strips, where the study lays its linen. Strip j lies
+ * between surface(j) and surface(j + 1); the plate calls pen.inlay(`terrace/${j}`)
+ * right after drawing it, so the land, water and plants drawn later stay in
+ * front of the repair.
+ */
+export interface Terrace {
+  surface: (j: number) => (x: number) => number;
+  /** The strips a repair may take, in order of preference: the study's own first. */
+  strips: readonly number[];
+  /** Whether a point of a strip lies under nearer water the plate draws over it (the valley's river). */
+  hidden?: (x: number, y: number) => boolean;
 }
 
 const mix = (x: number, y: number, t: number) => x + (y - x) * t;
@@ -1140,6 +1179,9 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
   const pen = new Pen('cloth', CLOTH_COARSE);
   const bands = bandMasks(art, snapshot, pen);
   const layers = dyeMasks(art, snapshot, pen);
+  // S07: every pause is placed first; those on the terrace are woven inside the plate.
+  const plan = snapshot.repairs?.length ? planRepairs(art, snapshot, bands) : [];
+  const inlays = plan.length ? terraceInlays(art, plan, pen) : null;
   const dyes = art.dyes ?? COAST_DYES;
   const base = art.dye ?? 'dawn';
   warp(pen);
@@ -1148,14 +1190,14 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
   if (woven && (!layers || layers.length === 1)) {
     // One light: the plate as it always was, recoloured if the light isn't its own.
     const tint = dyeMap(dyes, base, layers?.[0].dye ?? base);
-    pen.clip(woven, () => pen.clip(area(), () => pen.dyed(tint, '', () => art.plate(pen)), 'plate'), 'woven');
+    pen.clip(woven, () => pen.clip(area(), () => pen.dyed(tint, '', () => pen.inlaid(inlays, () => art.plate(pen))), 'plate'), 'woven');
   } else if (woven && layers) {
     // S06: several lights. The same plate, once per light, each under the mask
     // of the threads sealed in it; placement facts come from the first pass only.
     layers.forEach(({ dye, d }, k) => {
       const kept = [pen.supports.length, pen.protectedAreas.length, pen.occluders.length];
       const tint = dyeMap(dyes, base, dye);
-      pen.clip(d, () => pen.clip(area(), () => pen.dyed(tint, `${dye}:`, () => art.plate(pen)), `plate/${dye}`), `woven/${dye}`);
+      pen.clip(d, () => pen.clip(area(), () => pen.dyed(tint, `${dye}:`, () => pen.inlaid(inlays, () => art.plate(pen))), `plate/${dye}`), `woven/${dye}`);
       if (k > 0) [pen.supports.length, pen.protectedAreas.length, pen.occluders.length] = kept;
     });
   } else {
@@ -1166,7 +1208,7 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     pen.protectedAreas.push(...ghost.protectedAreas);
     pen.occluders.push(...ghost.occluders);
   }
-  const repairs = snapshot.repairs?.length || snapshot.fades?.length ? daysAway(pen, art, snapshot, bands) : [];
+  const repairs = snapshot.repairs?.length || snapshot.fades?.length ? daysAway(pen, art, snapshot, bands, plan) : [];
   const repeats = snapshot.repeats?.length ? rereads(pen, art, snapshot, bands, repairs) : [];
   pen.layer('seams', () => {
     const byBand = new Map(bands.map((b) => [b.band, b]));
@@ -1356,7 +1398,7 @@ function rereads(
 const LINEN_PALE = '#f6db9f';
 /** The narrowest woven run a repair may span: shorter runs can't show a pick. */
 const MIN_REPAIR_RUN = 12;
-/** A repair is a bounded patch, never the band's whole width: a day 96 units wide, a week 192. */
+/** A repair laid along a band is a bounded patch, never the band's whole width: a day 96 units wide, a week 192. */
 export function repairSpan(picks: number): number {
   return 96 + 16 * (Math.max(1, Math.min(7, picks)) - 1);
 }
@@ -1399,15 +1441,224 @@ function repairSeed(id: string): number {
   return hash(`${SCENE_VERSION}|repair|${id}`) % 100_000;
 }
 
+/** One pause, placed before anything is drawn: on its terrace (in the plate) or along its band (over it). */
+interface PlannedRepair {
+  repair: WovenRepair;
+  id: string;
+  picks: number;
+  where:
+    | { kind: 'terrace'; strip: number; runs: [number, number][]; shown: [number, number][]; a: number; b: number }
+    | { kind: 'band'; chapter: number; band: number; x0: number; x1: number; a: number; b: number };
+  boxes: readonly Box[];
+  /** Filled in when it is laid (the first light that weaves it). */
+  laid?: { d: string; bounds: Box };
+}
+
+/** How finely a terrace is sampled for woven, hidden and reserved ground, and the columns a repair holds. */
+const TERRACE_COLUMN = 8;
+/** A terrace repair shows at least this much of its strip, or tries the next. */
+const MIN_TERRACE_RUN = 48;
+
 /**
- * The pale bands of a return and the linen of each pause, over the woven
- * plate and under the seams. Repairs are laid in order, each holding its
- * reservation, so a later one routes around an earlier one and never moves
- * it; one that finds no room is omitted from the picture (its dates stay in
- * the history). Protected shapes and nearer foliage are cut out of the
- * strip, so the sun, buildings and boughs stay whole.
+ * Where each pause lies, in order, each holding its reservation so a later one
+ * routes around an earlier one and never moves it. With a terrace (loom.js):
+ * the study's field strip first, across all of it that is woven through this
+ * seal, leaving out what lies under the river and what an earlier repair or a
+ * held detail reserves; then the next strip. Otherwise, or when no strip has
+ * room, a bounded window along the band of one of the repair's sites. A pause
+ * that finds no room is omitted from the picture (its dates stay in the history).
  */
-function daysAway(pen: Pen, art: BookArt, snapshot: WeaveSnapshot, bands: BandMask[]): SceneRepair[] {
+function planRepairs(art: BookArt, snapshot: WeaveSnapshot, bands: BandMask[]): PlannedRepair[] {
+  const first = art.first ?? 1;
+  const onPanel = (chapter: number) => chapter >= first && chapter < first + art.chapters;
+  const verseIds = new Map(snapshot.chapters.map((c) => [c.chapter, c]));
+  const masks = new Map(bands.map((b) => [b.chapter, b]));
+  const byBand = new Map(bands.map((b) => [b.band, b]));
+  const top = (band: number) => (x: number) => boundary(art, band, x);
+  const foot = (band: number) => (x: number) => (band === 1 ? Y1 : boundary(art, band - 1, x));
+  const runsOf = (chapter: number, verses: readonly number[]): [number, number][] => {
+    const c = verseIds.get(chapter);
+    if (!c) return [];
+    const covered = new Set(c.covered);
+    return intervalsOf({ ...c, covered: verses.filter((v) => covered.has(v)) });
+  };
+  /** Whether [x0, x1] × [y0, y1] is all woven cloth: every band it reaches holds the whole column. */
+  const woven = (x0: number, x1: number, y0: number, y1: number) => {
+    if (!(y0 < Y1 - 2)) return false;
+    const xm = (x0 + x1) / 2;
+    for (let k = 1; k <= art.chapters; k++) {
+      if (!(boundary(art, k, xm) < Math.min(y1, Y1) && y0 < boundary(art, k - 1, xm))) continue;
+      const b = byBand.get(k);
+      if (!b || !b.intervals.some(([u, v]) => u <= x0 && x1 <= v)) return false;
+    }
+    return true;
+  };
+  const terrace = art.terrace;
+  const strips = terrace ? terrace.strips.filter((j) => j >= 0) : [];
+  const edges = (j: number) => ({ top: terrace!.surface(j), foot: terrace!.surface(j + 1) });
+
+  const reserved: Reservation[] = [];
+  /** The strip each earlier terrace repair lies on: the strip's own edge parts it from linen on the next. */
+  const stripOf = new Map<string, number>();
+  const out: PlannedRepair[] = [];
+  for (const repair of snapshot.repairs ?? []) {
+    const picks = picksFor(repair.days);
+    const id = repair.from;
+    // S10: a detail chosen before this pause is held like an earlier repair: the linen routes around it.
+    const details: Reservation[] = (snapshot.held ?? []).filter((h) => h.day < repair.from).map((h) => ({ id: `detail:${h.id}`, boxes: h.boxes }));
+    const room = details.length ? [...reserved, ...details] : reserved;
+    /** What a repair on strip j must keep out of: everything but the linen of the other strips. */
+    const roomOn = (j: number) => room.filter((r) => (stripOf.get(r.id) ?? j) === j);
+
+    type Where = PlannedRepair['where'];
+    /** Each strip's candidates, in order of preference, with the room they must keep out of. */
+    const onTerrace = (lanes: [number, number][], rank: number) => {
+      const byStrip: { room: Reservation[]; candidates: Candidate<Where>[] }[] = [];
+      // A pause belongs to this panel through one of its sites, woven here; then it takes the panel's terrace.
+      if (!terrace || !repair.sites.some((site) => onPanel(site.chapter) && masks.has(site.chapter))) return byStrip;
+      strips.forEach((j, s) => {
+        const { top: upper, foot: lower } = edges(j);
+        const here = roomOn(j);
+        const blocked = (box: Box) => here.some((r) => r.boxes.some((q) => box.x0 < q.x1 && q.x0 < box.x1 && box.y0 < q.y1 && q.y0 < box.y1));
+        const candidates: Candidate<Where>[] = [];
+        lanes.forEach(([a, b], l) => {
+          const weft = weftOf({ top: upper, foot: lower });
+          // Woven and unreserved: where the linen is drawn (on under the river, as in the study).
+          // Shown: the same, less what the river hides: its undyed mask, hit region and reservation.
+          const lay: boolean[] = [];
+          const show: boolean[] = [];
+          for (let x = 0; x + TERRACE_COLUMN <= W; x += TERRACE_COLUMN) {
+            const x1 = x + TERRACE_COLUMN;
+            const col = linenBounds({ top: upper, foot: lower, x0: x, x1, a, b });
+            const xm = x + TERRACE_COLUMN / 2;
+            const ok = woven(x, x1, col.y0, col.y1) && !blocked(clampBox(col));
+            lay.push(ok);
+            show.push(ok && !terrace.hidden?.(xm, weft(xm, (a + b) / 2)));
+          }
+          const runsOfColumns = (on: boolean[]) => {
+            const found: [number, number][] = [];
+            let start = -1;
+            for (let i = 0; i <= on.length; i++) {
+              if (on[i] && start < 0) start = i;
+              if (!on[i] && start >= 0) {
+                if ((i - start) * TERRACE_COLUMN >= MIN_REPAIR_RUN) found.push([start * TERRACE_COLUMN, i * TERRACE_COLUMN]);
+                start = -1;
+              }
+            }
+            return found;
+          };
+          const shown = runsOfColumns(show);
+          if (shown.reduce((n, [u, v]) => n + v - u, 0) < MIN_TERRACE_RUN) return;
+          const runs = runsOfColumns(lay);
+          const boxes = shown.flatMap(([x0, x1]) => linenColumns({ top: upper, foot: lower, x0, x1, a, b }, TERRACE_COLUMN).map(clampBox));
+          candidates.push({ id: `t${rank}/${s}/${l}`, boxes, quality: rank * 100 + s * 10 + l, data: { kind: 'terrace', strip: j, runs, shown, a, b } });
+        });
+        byStrip.push({ room: here, candidates });
+      });
+      return byStrip;
+    };
+    const firstFit = (strips: { room: Reservation[]; candidates: Candidate<Where>[] }[], future: readonly FutureSubject[]) => {
+      for (const { room, candidates } of strips) {
+        const placed = choose(candidates, room, future);
+        if (placed) return placed;
+      }
+      return null;
+    };
+    const alongBands = (lanes: [number, number][], rank: number) => {
+      const candidates: Candidate<Where>[] = [];
+      repair.sites.forEach((site, s) => {
+        if (!onPanel(site.chapter) || !masks.has(site.chapter)) return;
+        const band = site.chapter - first + 1;
+        const runs = runsOf(site.chapter, site.verses).filter(([x0, x1]) => x1 - x0 >= MIN_REPAIR_RUN);
+        if (runs.length === 0) return;
+        // The longest run of the site, the leftmost on a tie; the patch is a bounded window of it.
+        const [r0, r1] = runs.reduce((best, r) => (r[1] - r[0] > best[1] - best[0] ? r : best));
+        const windows = repairWindows(r0, r1, repairSpan(picks));
+        lanes.forEach(([a, b], l) => {
+          windows.forEach(([x0, x1], w) => {
+            const boxes = linenColumns({ top: top(band), foot: foot(band), x0, x1, a, b });
+            const sample = String(w).padStart(3, '0');
+            candidates.push({ id: `${s}/${l}/${sample}`, boxes, quality: rank * 100 + s * 10 + l, data: { kind: 'band', chapter: site.chapter, band, x0, x1, a, b } });
+          });
+        });
+      });
+      return candidates;
+    };
+    // On the terrace, routed around what is reserved; crowded by a chosen detail, its quiet lanes.
+    // Without a terrace, or with none left: a bounded window of the band, the one leaving the
+    // most verse-detail sites open (Room for later chapters), never across a detail and never moving it.
+    const future = art.detailSites ?? [];
+    const placed =
+      (terrace ? firstFit(onTerrace(lanesFor(picks), 0), future) : null) ??
+      (terrace && details.length ? firstFit(onTerrace(quietLanes(), 1), future) : null) ??
+      choose(alongBands(lanesFor(picks), 0), room, future) ??
+      (details.length ? choose(alongBands(quietLanes(), 1), room, future) : null);
+    if (!placed) continue;
+    reserved.push({ id, boxes: placed.reserved });
+    if (placed.data.kind === 'terrace') stripOf.set(id, placed.data.strip);
+    out.push({ repair, id, picks, where: placed.data, boxes: placed.boxes });
+  }
+  return out;
+}
+
+/** A box kept on the woven cloth (a terrace may run on below the hem, where nothing shows). */
+function clampBox(b: Box): Box {
+  return { x0: b.x0, y0: Math.max(Y0, b.y0), x1: b.x1, y1: Math.min(Y1, b.y1) };
+}
+
+/** A strip's undyed outline and bounds over `runs`, traced without drawing (what the river leaves in view). */
+function linenMask(pen: Pen, spec: Parameters<typeof layLinen>[1]): { d: string; bounds: Box } {
+  const weft = weftOf(spec);
+  let d = '';
+  for (const [x0, x1] of spec.runs) {
+    const cloth = pen.trace((x) => weft(x, spec.a), 1, x0, x1);
+    for (let x = Math.floor(x1); x > x0; x--) cloth.lineTo(x, weft(x, spec.b));
+    d += cloth.lineTo(x0, weft(x0, spec.b)).closePath().d;
+  }
+  const bounds = union(spec.runs.map(([x0, x1]) => linenBounds({ top: spec.top, foot: spec.foot, a: spec.a, b: spec.b, x0, x1 })));
+  return { d, bounds: clampBox(bounds) };
+}
+
+/** The linen's colours on this art: the plate's own field shade and ink. */
+function linenPaint(art: BookArt) {
+  const dyes = (art.dyes ?? COAST_DYES)[art.dye ?? 'dawn'];
+  return { ground: dyes[5], ink: dyes[4], pale: LINEN_PALE };
+}
+
+/**
+ * The plate's inlays for the repairs that lie on its terrace: each strip lays
+ * its repairs, in order, right after the plate draws it. Every light that
+ * weaves the plate lays them again under its own mask; the first records where.
+ */
+function terraceInlays(art: BookArt, plan: readonly PlannedRepair[], pen: Pen): Map<string, () => void> | null {
+  const byStrip = new Map<number, PlannedRepair[]>();
+  for (const p of plan) if (p.where.kind === 'terrace') byStrip.set(p.where.strip, [...(byStrip.get(p.where.strip) ?? []), p]);
+  if (byStrip.size === 0 || !art.terrace) return null;
+  const paint = linenPaint(art);
+  const inlays = new Map<string, () => void>();
+  for (const [j, list] of byStrip) {
+    const top = art.terrace.surface(j);
+    const foot = art.terrace.surface(j + 1);
+    inlays.set(`terrace/${j}`, () => {
+      for (const p of list) {
+        if (p.where.kind !== 'terrace') continue;
+        const { runs, shown, a, b } = p.where;
+        const spec = { id: p.id, picks: p.picks, open: p.repair.open, runs, top, foot, a, b, seed: repairSeed(p.id), ...paint };
+        const laid = layLinen(pen, spec);
+        p.laid ??= JSON.stringify(shown) === JSON.stringify(runs) ? { d: laid.d, bounds: clampBox(laid.bounds) } : linenMask(pen, { ...spec, runs: shown });
+      }
+    });
+  }
+  return inlays;
+}
+
+/**
+ * The pale bands of a return and the linen of each pause along a band, over
+ * the woven plate and under the seams (terrace linen is already in the
+ * plate). Protected shapes and nearer foliage are cut out of a band's strip,
+ * so the sun, buildings and boughs stay whole.
+ */
+function daysAway(pen: Pen, art: BookArt, snapshot: WeaveSnapshot, bands: BandMask[], plan: readonly PlannedRepair[]): SceneRepair[] {
   const first = art.first ?? 1;
   const onPanel = (chapter: number) => chapter >= first && chapter < first + art.chapters;
   const verseIds = new Map(snapshot.chapters.map((c) => [c.chapter, c]));
@@ -1431,79 +1682,38 @@ function daysAway(pen: Pen, art: BookArt, snapshot: WeaveSnapshot, bands: BandMa
   });
 
   const exclude = [...pen.protectedAreas, ...pen.occluders].map((p) => p.d).join('') || undefined;
-  const dyes = (art.dyes ?? COAST_DYES)[art.dye ?? 'dawn'];
-  const reserved: Reservation[] = [];
+  const paint = linenPaint(art);
   const out: SceneRepair[] = [];
-  for (const repair of snapshot.repairs ?? []) {
-    const picks = picksFor(repair.days);
-    const id = repair.from;
-    // S10: a detail chosen before this pause is held like an earlier repair: the linen routes around it.
-    const details: Reservation[] = (snapshot.held ?? []).filter((h) => h.day < repair.from).map((h) => ({ id: `detail:${h.id}`, boxes: h.boxes }));
-    const room = details.length ? [...reserved, ...details] : reserved;
-    const strips = (lanes: [number, number][]) => {
-      const candidates: Candidate<{ chapter: number; band: number; x0: number; x1: number; a: number; b: number }>[] = [];
-      repair.sites.forEach((site, s) => {
-        if (!onPanel(site.chapter) || !masks.has(site.chapter)) return;
-        const band = site.chapter - first + 1;
-        const runs = runsOf(site.chapter, site.verses).filter(([x0, x1]) => x1 - x0 >= MIN_REPAIR_RUN);
-        if (runs.length === 0) return;
-        // The longest run of the site, the leftmost on a tie; the patch is a bounded window of it.
-        const [r0, r1] = runs.reduce((best, r) => (r[1] - r[0] > best[1] - best[0] ? r : best));
-        const windows = repairWindows(r0, r1, repairSpan(picks));
-        lanes.forEach(([a, b], l) => {
-          windows.forEach(([x0, x1], w) => {
-            const boxes = linenColumns({ top: top(band), foot: foot(band), x0, x1, a, b });
-            const sample = String(w).padStart(3, '0');
-            candidates.push({ id: `${s}/${l}/${sample}`, boxes, quality: s * 10 + l, data: { chapter: site.chapter, band, x0, x1, a, b } });
-          });
-        });
-      });
-      return candidates;
-    };
-    // Equally good windows: the one leaving the most verse-detail sites open (Room for later chapters).
-    // Crowded by a chosen detail: the quiet lane, never across the detail and never moving it.
-    const placed =
-      choose(strips(lanesFor(picks)), room, art.detailSites ?? []) ??
-      (details.length ? choose(strips(quietLanes()), room, art.detailSites ?? []) : null);
-    if (!placed) continue;
-    const { chapter, band, x0, x1, a, b } = placed.data;
-    reserved.push({ id, boxes: placed.reserved });
-    let laid = { d: '', bounds: placed.box };
-    pen.clip(
-      masks.get(chapter)!.d,
-      () => {
-        laid = layLinen(pen, {
-          id,
-          picks,
-          open: repair.open,
-          x0,
-          x1,
-          top: top(band),
-          foot: foot(band),
-          a,
-          b,
-          seed: repairSeed(id),
-          ground: dyes[5],
-          ink: dyes[4],
-          pale: LINEN_PALE,
-        });
-      },
-      `linen/${id}`,
-      exclude,
-    );
-    out.push({
-      id,
-      from: repair.from,
-      to: repair.to,
-      days: repair.days,
-      picks,
-      open: repair.open,
-      chapter,
-      band,
-      d: laid.d,
-      bounds: laid.bounds,
-      boxes: placed.boxes,
-    });
+  for (const p of plan) {
+    const { repair, id, picks } = p;
+    let chapter: number;
+    let band: number;
+    let laid: { d: string; bounds: Box };
+    if (p.where.kind === 'band') {
+      const { x0, x1, a, b } = p.where;
+      ({ chapter, band } = p.where);
+      const bandNo = band;
+      laid = { d: '', bounds: union(p.boxes) };
+      pen.clip(
+        masks.get(chapter)!.d,
+        () => {
+          laid = layLinen(pen, { id, picks, open: repair.open, runs: [[x0, x1]], top: top(bandNo), foot: foot(bandNo), a, b, seed: repairSeed(id), ...paint });
+        },
+        `linen/${id}`,
+        exclude,
+      );
+    } else {
+      laid = p.laid ?? { d: '', bounds: union(p.boxes) };
+      // The band holding the middle of its longest run: where the dates are told.
+      const [r0, r1] = p.where.runs.reduce((best, r) => (r[1] - r[0] > best[1] - best[0] ? r : best));
+      const xm = (r0 + r1) / 2;
+      const weft = weftOf({ top: art.terrace!.surface(p.where.strip), foot: art.terrace!.surface(p.where.strip + 1) });
+      const ym = Math.min(Y1, weft(xm, (p.where.a + p.where.b) / 2));
+      band = 1;
+      while (band < art.chapters && boundary(art, band, xm) > ym) band++;
+      chapter = first + band - 1;
+    }
+    out.push({ id, from: repair.from, to: repair.to, days: repair.days, picks, open: repair.open, chapter, band, d: laid.d, bounds: laid.bounds, boxes: p.boxes });
   }
   return out;
 }

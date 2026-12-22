@@ -1,13 +1,14 @@
 // tapestry-art S07 — the days away, woven as undyed linen (loom.js terrace).
 //
 // A pause is never a score: one flax pick per missed day, up to seven, laid
-// between two contour lines of the band it repairs, so the weft follows the
-// land's own slope and never runs straight across the picture. While the
-// reader is still away the same strip stays open warp. Pure geometry: the
-// threads are emitted into the scene's Pen, and the strip's exact outline and
-// bounds come back with them, so the picture and the touch target agree.
+// between two contour lines of the land (loom.js: the field terrace's upper
+// and lower edges), so the weft follows the land's own slope and never runs
+// straight across the picture. While the reader is still away the same strip
+// stays open warp. Pure geometry: the threads are emitted into the scene's
+// Pen, and the strip's exact outline and bounds come back with them, so the
+// picture and the touch target agree.
 
-import type { Box } from './placement';
+import { union, type Box } from './placement';
 import type { Gradient, Pen } from './scene';
 
 /** At most seven picks are drawn; a longer pause keeps seven and tells its full count on tap. */
@@ -41,10 +42,12 @@ export interface LinenSpec {
   picks: number;
   /** Still away: open warp instead of flax. */
   open: boolean;
-  /** The woven run the strip spans, in logical x. */
-  x0: number;
-  x1: number;
-  /** The band's top edge and foot at x: the contour the weft follows. */
+  /**
+   * The woven runs [x0, x1] the strip spans, left to right, in logical x: one
+   * run, or several where it passes under the river or around a held detail.
+   */
+  runs: readonly (readonly [number, number])[];
+  /** The upper and lower contour at x (a terrace's two edges, or a band's): what the weft follows. */
   top: (x: number) => number;
   foot: (x: number) => number;
   /** The strip, as fractions of the band's height from the top. */
@@ -82,8 +85,11 @@ export function weftOf(spec: Pick<LinenSpec, 'top' | 'foot'>): (x: number, v: nu
   return (x, v) => mix(spec.top(x), spec.foot(x), v + 0.009 * Math.sin(x * 0.104 + v * 5) + 0.004 * Math.sin(x * 0.53 + v));
 }
 
+/** One run of a strip: its contour, its lane and its extent in x. */
+export type LinenRun = Pick<LinenSpec, 'top' | 'foot' | 'a' | 'b'> & { x0: number; x1: number };
+
 /** The strip's bounds, from the weft sampled every unit across its run. */
-export function linenBounds(spec: Pick<LinenSpec, 'top' | 'foot' | 'x0' | 'x1' | 'a' | 'b'>): Box {
+export function linenBounds(spec: LinenRun): Box {
   const weft = weftOf(spec);
   let y0 = Infinity;
   let y1 = -Infinity;
@@ -96,7 +102,7 @@ export function linenBounds(spec: Pick<LinenSpec, 'top' | 'foot' | 'x0' | 'x1' |
 }
 
 /** The strip as columns at most `step` units wide, each with its own local bounds: its shape for placement. */
-export function linenColumns(spec: Pick<LinenSpec, 'top' | 'foot' | 'x0' | 'x1' | 'a' | 'b'>, step = 40): Box[] {
+export function linenColumns(spec: LinenRun, step = 40): Box[] {
   const out: Box[] = [];
   for (let x = spec.x0; x < spec.x1; x += step) out.push(linenBounds({ ...spec, x0: x, x1: Math.min(spec.x1, x + step) }));
   return out;
@@ -109,16 +115,22 @@ export function linenColumns(spec: Pick<LinenSpec, 'top' | 'foot' | 'x0' | 'x1' 
  * strip's outline and bounds.
  */
 export function layLinen(pen: Pen, spec: LinenSpec): Linen {
-  const { x0, x1, a, b, picks: n } = spec;
+  const { a, b, picks: n, runs } = spec;
   const r = lcg(55067 + 13 * n + spec.seed);
   const weft = weftOf(spec);
-  const stitch = (v: number, colour: string, width: number) => pen.draw(pen.trace((x) => weft(x, v), 1, x0, x1), null, colour, width);
+  const stitch = (v: number, colour: string, width: number) => {
+    for (const [x0, x1] of runs) pen.draw(pen.trace((x) => weft(x, v), 1, x0, x1), null, colour, width);
+  };
   const between = (p: number, q: number, paint: string | Gradient) => {
-    const cloth = pen.trace((x) => weft(x, p), 1, x0, x1);
-    for (let x = Math.floor(x1); x > x0; x--) cloth.lineTo(x, weft(x, q));
-    cloth.lineTo(x0, weft(x0, q)).closePath();
-    pen.draw(cloth, paint);
-    return cloth.d;
+    let out = '';
+    for (const [x0, x1] of runs) {
+      const cloth = pen.trace((x) => weft(x, p), 1, x0, x1);
+      for (let x = Math.floor(x1); x > x0; x--) cloth.lineTo(x, weft(x, q));
+      cloth.lineTo(x0, weft(x0, q)).closePath();
+      pen.draw(cloth, paint);
+      out += cloth.d;
+    }
+    return out;
   };
   let d = '';
   pen.layer(`repair/${spec.id}`, () => {
@@ -126,14 +138,16 @@ export function layLinen(pen: Pen, spec: LinenSpec): Linen {
     if (spec.open) {
       // Still away: bare warp, the picks to come marked by their own sheds.
       pen.loose(() => {
-        for (let x = x0 + 2.3; x < x1; x += 4.6) {
-          const y = weft(x, a);
-          const v = weft(x, b);
-          const bend = r() * 1.8 - 0.9;
-          const p = pen.path().moveTo(x, y);
-          p.quadraticCurveTo(x + bend * 2, (v + y) / 2, x, v);
-          pen.draw(p, null, '#907359', 1.8);
-          pen.draw(p, null, '#ffe0a7', 0.77);
+        for (const [x0, x1] of runs) {
+          for (let x = x0 + 2.3; x < x1; x += 4.6) {
+            const y = weft(x, a);
+            const v = weft(x, b);
+            const bend = r() * 1.8 - 0.9;
+            const p = pen.path().moveTo(x, y);
+            p.quadraticCurveTo(x + bend * 2, (v + y) / 2, x, v);
+            pen.draw(p, null, '#907359', 1.8);
+            pen.draw(p, null, '#ffe0a7', 0.77);
+          }
         }
       });
       for (let j = 0; j <= n; j++) {
@@ -163,17 +177,19 @@ export function layLinen(pen: Pen, spec: LinenSpec): Linen {
       between(mix(v0, v1, 0.1), mix(v0, v1, 0.85), sheen);
       pen.loose(() => {
         // Picks over and under the warp, with small changes in thickness and twist.
-        for (let x = x0, idx = 0; x < x1; idx++, x += 2.31) {
-          const y = weft(x, v0);
-          const z = weft(x, v1);
-          pen.line(x, y, x + 0.5, z, idx % 2 === 0 ? '#fbf4dfb3' : '#70533362', 0.64 + r() * 0.5);
-          if (idx % 2 === 0) {
-            const slubs = 3 + Math.round((z - y) / 6);
-            for (let k = 0; k < slubs; k++) {
-              const v = mix(v0, v1, (k + 0.42 + r() * 0.17) / slubs);
-              const u = x + (k % 2) * 2.31;
-              if (u + 4.3 > x1) continue;
-              pen.line(u, weft(u, v), u + 2 + r() * 2.3, weft(u + 3, v), '#ffffefe0', 0.91);
+        for (const [x0, x1] of runs) {
+          for (let x = x0, idx = 0; x < x1; idx++, x += 2.31) {
+            const y = weft(x, v0);
+            const z = weft(x, v1);
+            pen.line(x, y, x + 0.5, z, idx % 2 === 0 ? '#fbf4dfb3' : '#70533362', 0.64 + r() * 0.5);
+            if (idx % 2 === 0) {
+              const slubs = 3 + Math.round((z - y) / 6);
+              for (let k = 0; k < slubs; k++) {
+                const v = mix(v0, v1, (k + 0.42 + r() * 0.17) / slubs);
+                const u = x + (k % 2) * 2.31;
+                if (u + 4.3 > x1) continue;
+                pen.line(u, weft(u, v), u + 2 + r() * 2.3, weft(u + 3, v), '#ffffefe0', 0.91);
+              }
             }
           }
         }
@@ -184,19 +200,22 @@ export function layLinen(pen: Pen, spec: LinenSpec): Linen {
       for (let q = 1; q < inner; q++) stitch(mix(v0, v1, q / inner), q % 2 ? '#fffdf1b8' : '#76614369', 0.73);
       pen.loose(() => {
         // Loose flax along the grain, never longer than a short run.
-        const fibres = Math.max(4, Math.round((104 * (x1 - x0)) / 760));
-        for (let k = 0; k < fibres; k++) {
-          const x = x0 + r() * Math.max(0, x1 - x0 - 4);
-          const v = mix(v0, v1, r());
-          const end = Math.min(x1, x + 3 + 22 * r());
-          pen.draw(pen.trace((u) => weft(u, v), 0.8, x, end), null, r() > 0.5 ? '#fffef4c2' : '#9b794a70', 0.3 + 0.77 * r());
+        for (const [x0, x1] of runs) {
+          const fibres = Math.max(4, Math.round((104 * (x1 - x0)) / 760));
+          for (let k = 0; k < fibres; k++) {
+            const x = x0 + r() * Math.max(0, x1 - x0 - 4);
+            const v = mix(v0, v1, r());
+            const end = Math.min(x1, x + 3 + 22 * r());
+            pen.draw(pen.trace((u) => weft(u, v), 0.8, x, end), null, r() > 0.5 ? '#fffef4c2' : '#9b794a70', 0.3 + 0.77 * r());
+          }
         }
       });
     }
     stitch(a, spec.pale, 0.87);
     stitch(b, spec.pale, 0.77);
   });
-  return { d, bounds: linenBounds(spec) };
+  const boxes = runs.map(([x0, x1]) => linenBounds({ top: spec.top, foot: spec.foot, a, b, x0, x1 }));
+  return { d, bounds: union(boxes) };
 }
 
 /** One tap target over the drawn cloth, in points, and the repairs it opens. */
