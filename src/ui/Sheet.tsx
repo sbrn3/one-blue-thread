@@ -80,21 +80,35 @@ function WindowSheet({ visible, onRequestClose, onShow, children, initialFocusRe
   const [mounted, setMounted] = useState(visible);
   const shown = useRef(children);
   if (visible) shown.current = children;
+  // In place and at rest (see the note above styles.inPlace).
+  const [risen, setRisen] = useState(visible);
   // 0 = in place, 1 = a full window height below.
   const offset = useSharedValue(visible ? 0 : 1);
   const wasMounted = useRef(mounted);
 
+  const fallen = useCallback(() => {
+    setMounted(false);
+    setRisen(false);
+  }, []);
+
   useEffect(() => {
     if (visible) {
       setMounted(true);
-      if (reduced) offset.value = 0;
-      else offset.value = withTiming(0, { duration: ms('sheetInMs'), easing: easing('outCubic') });
+      if (reduced) {
+        offset.value = 0;
+        setRisen(true);
+      } else {
+        offset.value = withTiming(0, { duration: ms('sheetInMs'), easing: easing('outCubic') }, (done) => {
+          if (done) runOnJS(setRisen)(true);
+        });
+      }
     } else if (reduced) {
       offset.value = 1;
       setMounted(false);
+      setRisen(false);
     } else {
       offset.value = withTiming(1, { duration: ms('sheetOutMs'), easing: easing('inCubic') }, (done) => {
-        if (done) runOnJS(setMounted)(false);
+        if (done) runOnJS(fallen)();
       });
     }
     // ms is rebuilt each render; reduced is what it depends on.
@@ -123,7 +137,7 @@ function WindowSheet({ visible, onRequestClose, onShow, children, initialFocusRe
     <Modal visible={mounted} transparent animationType="none" onRequestClose={requestClose} onShow={show}>
       <GestureHandlerRootView style={styles.fill}>
         <StatusBar style={icons} />
-        <Animated.View style={[styles.fill, style]} accessibilityViewIsModal>
+        <Animated.View style={[styles.fill, style, risen ? styles.inPlace : null]} accessibilityViewIsModal>
           {shown.current}
         </Animated.View>
       </GestureHandlerRootView>
@@ -195,6 +209,8 @@ function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRe
   const [mounted, setMounted] = useState(visible);
   const shown = useRef(children);
   if (visible) shown.current = children;
+  // In place and at rest (see the note above styles.inPlace).
+  const [risen, setRisen] = useState(visible);
   const offset = useSharedValue(visible ? 0 : 1);
   // False at first, so a sheet that mounts already visible still announces itself.
   const wasMounted = useRef(false);
@@ -203,17 +219,29 @@ function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRe
   const closeRef = useRef(onRequestClose);
   closeRef.current = onRequestClose;
 
+  const fallen = useCallback(() => {
+    setMounted(false);
+    setRisen(false);
+  }, []);
+
   useEffect(() => {
     if (visible) {
       setMounted(true);
-      if (reduced) offset.value = 0;
-      else offset.value = withTiming(0, { duration: ms('sheetInMs'), easing: easing('outCubic') });
+      if (reduced) {
+        offset.value = 0;
+        setRisen(true);
+      } else {
+        offset.value = withTiming(0, { duration: ms('sheetInMs'), easing: easing('outCubic') }, (done) => {
+          if (done) runOnJS(setRisen)(true);
+        });
+      }
     } else if (reduced) {
       offset.value = 1;
       setMounted(false);
+      setRisen(false);
     } else {
       offset.value = withTiming(1, { duration: ms('sheetOutMs'), easing: easing('inCubic') }, (done) => {
-        if (done) runOnJS(setMounted)(false);
+        if (done) runOnJS(fallen)();
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -251,7 +279,7 @@ function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRe
   const layer = mounted ? (
     <View style={styles.fill} collapsable={false} accessibilityViewIsModal>
       <StatusBar style={icons} />
-      <Animated.View style={[styles.fill, style]}>{shown.current}</Animated.View>
+      <Animated.View style={[styles.fill, style, risen ? styles.inPlace : null]}>{shown.current}</Animated.View>
     </View>
   ) : null;
 
@@ -272,4 +300,13 @@ function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRe
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  // tapestry-art S09 freeze 3: a risen sheet's resting place is a plain React
+  // style, not only the Reanimated value. Reanimated keeps an animation's last
+  // props in a registry that JS polls every 500 ms and drops after 2 s; when the
+  // JS thread is busy longer than that (the offer's thumbnail rasters on the
+  // emulator), the drop happens before the props are synced back to React, and
+  // the next commit inside the sheet (a thumbnail filling in) restores the
+  // initial translateY: the sheet vanishes below the screen while its layer
+  // still takes every touch and Back. Kept through the fall; cleared on unmount.
+  inPlace: { transform: [{ translateY: 0 }] },
 });

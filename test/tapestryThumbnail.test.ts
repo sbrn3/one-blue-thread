@@ -254,7 +254,25 @@ describe('the offer sheet is drawn in-tree (S09 freeze 2)', () => {
     expect(inTree).toMatch(/accessibilityViewIsModal/);
     expect(inTree).toMatch(/focusOn\(initialFocusRef\)/);
     expect(inTree).toMatch(/focusOn\(returnFocusRef\)/);
-    expect(inTree).toMatch(/if \(reduced\) offset\.value = 0;/);
+    expect(inTree).toMatch(/if \(reduced\) \{\s*offset\.value = 0;/);
     expect(sheet).toMatch(/importantForAccessibility=\{covered \? 'no-hide-descendants' : 'auto'\}/);
+  });
+
+  // S09 freeze 3: Reanimated drops a settled animation's props from its registry
+  // after 2 s, and a JS thread busy past that (thumbnail rasters) never syncs them
+  // back to React; the next commit inside the sheet put it back below the screen.
+  it('a risen sheet holds its resting place in React props, not only in Reanimated', () => {
+    for (const name of ['function WindowSheet', 'function InTreeSheet']) {
+      const start = sheet.indexOf(name);
+      const end = sheet.indexOf('\nfunction ', start + 1);
+      const body = sheet.slice(start, end > 0 ? end : sheet.indexOf('const styles = StyleSheet.create'));
+      expect(body, name).toMatch(/<Animated\.View style=\{\[styles\.fill, style, risen \? styles\.inPlace : null\]\}/);
+      expect(body, name).toMatch(/withTiming\(0, [^;]*\(done\) => \{\s*if \(done\) runOnJS\(setRisen\)\(true\);/);
+      expect(body, name).toMatch(/offset\.value = 0;\s*setRisen\(true\);/);
+      // Cleared only once it has fallen away (unmounted), never as the fall starts.
+      expect(body, name).toMatch(/const fallen = useCallback\(\(\) => \{\s*setMounted\(false\);\s*setRisen\(false\);/);
+      expect(body, name).toMatch(/if \(done\) runOnJS\(fallen\)\(\);/);
+    }
+    expect(sheet).toMatch(/inPlace: \{ transform: \[\{ translateY: 0 \}\] \}/);
   });
 });
