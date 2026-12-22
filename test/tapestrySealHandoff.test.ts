@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { afterFirstFrame, deferJournalLoad, type FrameScheduler } from '../src/flow/sealHandoff';
+import { deferJournalLoad } from '../src/flow/sealHandoff';
+import { afterDrawnFrame, afterFirstFrame, type FrameScheduler } from '../src/ui/frames';
 import { createPictureCache } from '../src/ui/art/pictureCache';
 
 // tapestry-art S08 seal handoff (plates e-return0…2): the open cloth just
@@ -124,5 +125,43 @@ describe('the journal loads after the handoff frame', () => {
     expect(f.log).toContain('task cancelled');
     cancelLate();
     expect(loads).toBe(0);
+  });
+});
+
+// Device check of variant A (2026-12-23): 1 of 3 seals showed no frame of the
+// reveal: its clock ran out before the step's first draw reached the screen.
+describe("a fresh seal's reveal starts its clock after its first drawn frame", () => {
+  it('waits for a second frame, which the UI thread only delivers after the draw', () => {
+    const f = fakeFrames();
+    let begun = 0;
+    afterDrawnFrame(() => begun++, f.s);
+    f.flushFrames();
+    f.flushTasks();
+    expect(begun).toBe(0);
+    // However long the draw takes, no task or timer starts it: only the next frame does.
+    f.flushTasks();
+    expect(begun).toBe(0);
+    f.flushFrames();
+    f.flushTasks();
+    expect(begun).toBe(1);
+    f.flushFrames();
+    f.flushTasks();
+    expect(begun).toBe(1);
+  });
+
+  it('a pause, stop or unmount cancels the wait at any stage', () => {
+    for (let stage = 0; stage < 4; stage++) {
+      const f = fakeFrames();
+      let begun = 0;
+      const cancel = afterDrawnFrame(() => begun++, f.s);
+      const steps = [f.flushFrames, f.flushTasks, f.flushFrames];
+      steps.slice(0, stage).forEach((step) => step());
+      cancel();
+      for (let i = 0; i < 3; i++) {
+        f.flushFrames();
+        f.flushTasks();
+      }
+      expect(begun, `cancelled after ${stage}`).toBe(0);
+    }
   });
 });

@@ -1123,8 +1123,12 @@ describe('finishing a reading (interface-audit S14)', () => {
 
   it('once sealed, the hold pill leaves the tree on a JS timer, not only by an animated fade', () => {
     const seal = read('src/flow/SealZone.tsx');
-    expect(seal).toMatch(/const \[pillGone, setPillGone\] = useState\(sealed\)/);
-    expect(seal).toMatch(/if \(reducedMotion\) \{\s*leave\(\);\s*return;\s*\}\s*const id = setTimeout\(leave, FADE_MS\)/);
+    // A day that loads sealed starts with the pill gone; a seal made just now (the
+    // seal remounts over the journal, seal handoff variant A) fades it out first.
+    expect(seal).toMatch(/const settled = sealed && \(!sealedJustNow \|\| reducedMotion\);/);
+    expect(seal).toMatch(/const \[pillGone, setPillGone\] = useState\(settled\)/);
+    expect(seal).toMatch(/const sealFade = useSharedValue\(settled \? 1 : 0\);/);
+    expect(seal).toMatch(/if \(reducedMotion\) \{\s*sealFade\.value = 1;\s*leave\(\);\s*return;\s*\}[\s\S]{0,120}afterFirstFrame\(\(\) => \{\s*sealFade\.value = withTiming\(1, \{ duration: FADE_MS \}\);\s*id = setTimeout\(leave, FADE_MS\);/);
     expect(seal).toMatch(/\{pillGone \? null : interactive \? \(/);
     // An unsealed day brings it back.
     expect(seal).toMatch(/if \(!sealed\) \{\s*setPillGone\(false\);/);
@@ -1740,7 +1744,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
       '<RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.rule} chevron />',
       "icon={currentPick ? undefined : 'plus'}",
     ];
-    let at = z.indexOf('<View style={styles.cloth}>');
+    let at = z.indexOf('<View style={sealed ? styles.cloth : styles.readyCloth}>');
     expect(at).toBeGreaterThan(-1);
     for (const part of order) {
       const next = z.indexOf(part, at + 1);
@@ -1761,36 +1765,46 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
 
   it('before the seal, Read shows the cloth as it stands and its count above the seal', () => {
     const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
-    const ready = flow.search(/<ReadyToSeal\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}\s+cloth=\{openCloth\}\s+ready=\{canSeal \|\| rehearsing\}/);
-    expect(ready).toBeGreaterThan(-1);
-    expect(ready).toBeLessThan(flow.indexOf('<SealZone'));
+    // One stage (seal handoff variant A): the open cloth before the seal, the journal after.
+    expect(flow).toMatch(
+      /<DismissalZone\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}\s+sealed=\{session\.sealedToday\}\s+openCloth=\{session\.sealedToday \? null : openCloth\}\s+readyToSeal=\{canSeal \|\| rehearsing\}\s+now=\{openNow\}/,
+    );
+    expect(flow).not.toMatch(/ReadyToSeal/);
     expect(flow).toMatch(/setOpenCloth\(loadOpenCloth\(db, JOURNAL_CANON, \{ day: today, book, chapter \}\)\)/);
     const z = zone();
-    const block = z.slice(z.indexOf('export function ReadyToSeal('), z.indexOf('interface ChoiceRowProps'));
-    expect(block).toMatch(/if \(!artwork \|\| !hasCloth\(cloth\.weave\)\) return null;/);
-    expect(block).toMatch(/\) : ready \? \(\s*<Text[^>]*>Ready to seal<\/Text>\s*\) : \(\s*<View \/>/);
-    expect(block).toMatch(/wovenCount\(cloth\.chaptersWoven, cloth\.chapterTotal\)/);
-    // The replay control is the one thing to press here: no linen tap targets, no raw Pressable.
-    expect(block).not.toMatch(/onInspect|Pressable/);
+    expect(z).not.toMatch(/function ReadyToSeal\(/);
+    // No cloth (artwork off, nothing woven) shows only the seal before it.
+    expect(z).toMatch(/const open = !sealed && artwork && openCloth && hasCloth\(openCloth\.weave\) \? openCloth : null;/);
+    expect(z).toMatch(/\{sealed \|\| open \? \(/);
+    expect(z).toMatch(/const openCount = open \? wovenCount\(open\.chaptersWoven, open\.chapterTotal\) : null;/);
+    // Its status: "Ready to seal" once reached, the count at right; the seal under it all.
+    expect(z).toMatch(/\) : !sealed \? \(\s*readyToSeal \? \(\s*<Text[^>]*>Ready to seal<\/Text>\s*\) : \(\s*<View \/>/);
+    expect(z).toMatch(/\) : !sealed \? \(\s*<Text style=\{\[styles\.statusCount, \{ color: palette\.muted \}\]\}>\{openCount\}<\/Text>/);
+    const stage = z.slice(z.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
+    expect(stage.indexOf('{sealed ? null : seal}')).toBeGreaterThan(stage.indexOf('Ready to seal'));
+    // The replay control is the one thing to press here: no linen tap targets, no journal.
+    expect(z).toMatch(/onInspect=\{sealed \? setInspected : undefined\}/);
+    expect(z).toMatch(/const journal = sealed \? journalProp : null;/);
+    expect(z).toMatch(/const pickState = sealed \? pickStateProp : null;/);
   });
 
   // Plate audit 2026-12-23 (screen-open FAIL): the plate shows the journal's
   // heading over the open cloth before the seal; the app had none.
   it('before the seal, the journal heading (date, light and time, title, replay) sits above the open cloth', () => {
     const z = zone();
-    const block = z.slice(z.indexOf('export function ReadyToSeal('), z.indexOf('interface ChoiceRowProps'));
-    const order = ['<JournalHeading', 'day={day}', 'title={readingLabel}', 'time={now}', 'control={', '<Tapestry', 'Ready to seal'];
+    const block = z.slice(z.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
+    const order = ['<JournalHeading', 'day={day}', 'title={readingLabel}', 'time={sealed ? sealedAt : now}', 'control={', '<Tapestry', 'Ready to seal'];
     let at = -1;
     for (const part of order) {
       const next = block.indexOf(part, at + 1);
       expect(next, part).toBeGreaterThan(at);
       at = next;
     }
-    // The same heading the journal uses after the seal: one component, both places.
-    const journal = z.slice(z.indexOf('export function DismissalZone('));
-    expect(journal.indexOf('<JournalHeading')).toBeGreaterThan(-1);
-    expect(journal.indexOf('<JournalHeading')).toBeLessThan(journal.indexOf('<View style={styles.cloth}>'));
-    const heading = z.slice(z.indexOf('function JournalHeading('), z.indexOf('export function ReadyToSeal('));
+    // The same heading before and after the seal: one element, over the one cloth.
+    expect(block.match(/<JournalHeading/g)).toHaveLength(1);
+    expect(block.indexOf('<JournalHeading')).toBeLessThan(block.indexOf('<View style={sealed ? styles.cloth : styles.readyCloth}>'));
+    expect(block).toMatch(/timeLabel=\{\(clock\) => \(sealed \? `Sealed at \$\{clock\}` : now \? `\$\{clock\}, \$\{now\.light\}` : clock\)\}/);
+    const heading = z.slice(z.indexOf('function JournalHeading('), z.indexOf('interface ChoiceRowProps'));
     const parts = ['{journalDate(day)}', 'SKY_ICON[time.light]', '{clock}', '{title}', '<IconButton accessibilityLabel={control.label}'];
     at = -1;
     for (const part of parts) {
@@ -1800,10 +1814,77 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     }
     // Flow passes the day, the reading's title and the time now (read once with the cloth).
     const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
-    expect(flow).toMatch(/day=\{today\}\s+readingLabel=\{sealedLabel\}\s+now=\{openNow\}/);
+    expect(flow).toMatch(/now=\{openNow\}/);
+    expect(flow).toMatch(/day=\{today\}\s+readingLabel=\{sealedLabel\}/);
     expect(flow).toMatch(/setOpenNow\(sealTime\(Date\.now\(\), -new Date\(\)\.getTimezoneOffset\(\)\)\)/);
     // Under reduced motion there is no replay before the seal either.
-    expect(block).toMatch(/control=\{\s*replay\.reduced\s*\? null/);
+    expect(block).toMatch(/control=\{\(sealed \? hasTapestry : open !== null\) && !reduced \? replayIcon : null\}/);
+  });
+
+  // Device check of f4d2efd (2026-12-23): after the hold the cloth box was
+  // still empty ~0.35–0.5 s. ReadyToSeal's cloth unmounted and the journal
+  // mounted a new Skia Canvas elsewhere, which cannot paint until Skia's first
+  // draw has run. Variant A: the cloth's element is never remounted across the
+  // seal; the seal moves over it instead.
+  it('sealing keeps the one cloth Canvas: same element path before and after, only the seal moves', () => {
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    // Exactly one zone, rendered whether or not the day is sealed (never behind a condition).
+    expect(flow.match(/<DismissalZone\b/g)).toHaveLength(1);
+    expect(flow).not.toMatch(/&&\s*\(?\s*<DismissalZone/);
+    expect(flow).not.toMatch(/\?\s*\(?\s*<DismissalZone/);
+    // The seal is the zone's slot, not a sibling the cloth crosses.
+    expect(flow.match(/<SealZone\b/g)).toHaveLength(1);
+    const dz = flow.slice(flow.indexOf('<DismissalZone'), flow.indexOf('</Animated.ScrollView>'));
+    expect(dz.indexOf('<SealZone')).toBeGreaterThan(dz.indexOf('seal={'));
+    expect(dz.indexOf('seal={')).toBeGreaterThan(-1);
+
+    const z = zone();
+    const body = z.slice(z.indexOf('export function DismissalZone('));
+    const stage = body.slice(body.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
+    expect(stage.length).toBeLessThan(body.length);
+    // One Tapestry in the zone, at one path: stage › zone › completion › cloth › Tapestry.
+    // The path's elements are the same type in both phases (only styles change), and
+    // their slots are fixed: the seal takes the first slot after the seal, the last before.
+    expect(body.match(/<Tapestry\b/g)).toHaveLength(1);
+    const path = [
+      '<View style={styles.stage} onLayout={onLayout}>',
+      '{sealed ? seal : null}',
+      '{sealed || open ? (',
+      '<View style={sealed ? styles.zone : undefined}>',
+      '<View style={sealed ? styles.completion : styles.ready}>',
+      '<View style={styles.headingBlock}>',
+      '<JournalHeading',
+      '<View style={sealed ? styles.cloth : styles.readyCloth}>',
+      '{artwork && clothShown ? (',
+      '<Tapestry',
+      '{sealed ? null : seal}',
+    ];
+    let at = -1;
+    for (const part of path) {
+      const next = stage.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // Nothing keys the cloth or its parents by phase (a changed key would remount it).
+    const tapAt = stage.indexOf('<Tapestry');
+    expect(stage.slice(0, tapAt)).not.toMatch(/\bkey=/);
+    expect(stage.slice(tapAt, stage.indexOf('/>', tapAt))).not.toMatch(/\bkey=/);
+    // Before the seal the cloth is the open one; just after, the same snapshot (the
+    // handoff) until the journal loads: the picture is unchanged in the same Canvas.
+    expect(z).toMatch(/const clothShown = open\s*\? \{ snapshot: open\.weave, details: open\.details/);
+    expect(z).toMatch(/: journal === null && handoff\s*\? \{ snapshot: handoff\.snapshot, details: handoff\.details/);
+    // A replay watched before the seal ends at it, in that render: the journal starts stopped.
+    expect(z).toMatch(/if \(phaseShown !== phase\) \{\s*setPhaseShown\(phase\);\s*setReplayStatus\('stopped'\);/);
+
+    // The seal remounts as it moves; a seal made just now fades in from the hold.
+    expect(flow).toMatch(/setSealedHere\(\{ day: today, held \}\);\s*const result = await session\.seal\(/);
+    expect(flow).toMatch(/sealedJustNow=\{sealedHere\?\.day !== today \? null : sealedHere\.held \? 'held' : 'tapped'\}/);
+    // Its line is placed in the scroll content through the stage's own Y.
+    expect(flow).toMatch(/sealLineY\.value = sealStageY\.current \+ y;/);
+    expect(flow).toMatch(/sealStageY\.current = e\.nativeEvent\.layout\.y;/);
+    // ClothCanvas draws one Canvas, at rest and in motion.
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    expect(tapestry.match(/<Canvas\b/g)).toHaveLength(1);
   });
 
   // Plate audit 2026-12-23: "James 5 · sitting 1 of 2" pushed the replay icon half off screen.
@@ -1869,6 +1950,40 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(tapestry).toMatch(/handoffRef\.current = replayMode === 'seal';/);
     expect(tapestry).toMatch(/const prevDrawn = keepPrev !== undefined \? keepPrev : \(handoff \?\? safePictureFor\(prevSnap, chapter\)\);/);
     expect(tapestry).toMatch(/runStep\(cur\.stepIndex, frac, cur\.remainingMs, cur\.prevDrawn\)/);
+  });
+
+  // Device check of variant A (2026-12-23): the remounted seal showed "Hold to
+  // seal" for a frame, then "Sealed · day N" snapped in.
+  it('a seal made just now keeps its last words and starts its crossfade after the first sealed frame', () => {
+    const seal = codeOf(join(SRC, 'flow', 'SealZone.tsx'));
+    expect(seal).toMatch(/const lastWords = sealed && sealedJustNow \? \(sealedJustNow === 'held' \? 'Keep holding…' : 'Sealing…'\) : null;/);
+    expect(seal).toMatch(/const helperText = lastWords \?\? restingText;/);
+    // Only the hold is "held"; a tap (screen reader, reduced motion) and the two-tap confirm are not.
+    expect(seal.match(/triggerSuccess\(true\)/g)).toHaveLength(1);
+    expect(seal.match(/triggerSuccess\(false\)/g)).toHaveLength(2);
+    expect(seal).not.toMatch(/onPress=\{triggerSuccess\}/);
+    // The fade starts in one place, after the frame, and unmounting cancels it.
+    expect(seal.match(/sealFade\.value = withTiming\(/g)).toHaveLength(1);
+    expect(seal).toMatch(/return \(\) => \{\s*cancel\(\);\s*if \(id !== null\) clearTimeout\(id\);/);
+    // The fading pill is no longer a seal to press for a screen reader, in either form, nor dimmed.
+    expect(seal.match(/importantForAccessibility=\{sealed \? 'no-hide-descendants' : 'auto'\}/g)).toHaveLength(2);
+    expect(seal.match(/accessibilityElementsHidden=\{sealed\}/g)).toHaveLength(2);
+    expect(seal.match(/!canSeal && !sealed && styles\.disabled/g)).toHaveLength(2);
+  });
+
+  it("a fresh seal's reveal clock starts after the step is drawn, and a pause before that spends nothing", () => {
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    const run = tapestry.slice(tapestry.indexOf('const runStep = '), tapestry.indexOf("if (replayStatus === 'stopped'"));
+    // The mask and the step timer start together, in begin() only.
+    const begin = run.slice(run.indexOf('const begin = () => {'), run.indexOf("if (modeRef.current === 'seal' && fromProgress === 0)"));
+    expect(begin).toMatch(/clockRef\.current = Date\.now\(\);\s*maskProgress\.value = withTiming\(1,/);
+    expect(begin).toMatch(/timerRef\.current = setTimeout\(/);
+    expect(tapestry.match(/maskProgress\.value = withTiming\(/g)).toHaveLength(1);
+    expect(run).toMatch(/if \(modeRef\.current === 'seal' && fromProgress === 0\) beginRef\.current = begin;\s*else begin\(\);/);
+    // Begun from an effect on the step's own commit, not from the task that set it.
+    expect(run).toMatch(/cancelWaitRef\.current = afterDrawnFrame\(\(\) => \{\s*cancelWaitRef\.current = null;\s*begin\(\);\s*\}\);\s*\}, \[active\]\);/);
+    expect(tapestry).toMatch(/const clearTimer = \(\) => \{\s*clockRef\.current = null;\s*beginRef\.current = null;\s*cancelWaitRef\.current\?\.\(\);/);
+    expect(tapestry).toMatch(/const elapsed = clockRef\.current === null \? 0 : Math\.max\(0, Date\.now\(\) - clockRef\.current\);\s*clearTimer\(\);/);
   });
 
   // Plate e-return1: the shuttle's glint at the top of the band being woven.

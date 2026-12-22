@@ -45,8 +45,9 @@ import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
 import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './ScriptureZone';
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
-import { DismissalZone, ReadyToSeal } from './DismissalZone';
-import { afterFirstFrame, deferJournalLoad } from './sealHandoff';
+import { DismissalZone } from './DismissalZone';
+import { deferJournalLoad } from './sealHandoff';
+import { afterFirstFrame } from '../ui/frames';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
@@ -408,11 +409,19 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const sealedFromRef = useRef(sealedFrom);
   sealedFromRef.current = sealedFrom;
   const openClothRef = useRef<OpenClothState | null>(null);
-  const handleSeal = useCallback(async (): Promise<boolean> => {
+  // Seal handoff variant A: the seal moves over the journal as it commits, so
+  // its SealZone mounts again; set before the commit, it fades in from the hold.
+  // `held`: by the hold, so the pill keeps the hold's words as it fades.
+  const [sealedHere, setSealedHere] = useState<{ day: string; held: boolean } | null>(null);
+  // The seal line's Y within the stage, and the stage's in the scroll content.
+  const sealStageY = useRef(0);
+  const sealLineInStage = useRef<number | null>(null);
+  const handleSeal = useCallback(async (held: boolean): Promise<boolean> => {
     if (!activeRef.current) return false;
     setSealError(null);
     // Taken before the seal commits: the journal mounts in the same render that shows it sealed.
     if (openClothRef.current) setSealedFrom({ day: today, cloth: openClothRef.current });
+    setSealedHere({ day: today, held });
     const result = await session.seal(db, log, text, today, { readingId: session.readingId });
     if (!result.ok) {
       // Already sealed (another route got there first) is shown as sealed, not as a failure.
@@ -1087,77 +1096,82 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           palette={palette}
           insetLeft={12}
         />
-        {openCloth && !session.sealedToday ? (
-          <ReadyToSeal
-            book={session.book}
-            chapter={session.chapter}
-            cloth={openCloth}
-            ready={canSeal || rehearsing}
-            day={today}
-            readingLabel={sealedLabel}
-            now={openNow}
-          />
-        ) : null}
-        <SealZone
-          sealed={sealShown}
-          reducedMotion={reducedMotion}
-          onSeal={rehearsing ? useSealRehearsal.getState().finish : handleSeal}
-          onHoldCancel={rehearsing ? () => undefined : handleHoldCancel}
-          onScrollLock={(locked) => setScrollEnabled(!locked)}
-          busy={session.sealing}
-          error={sealError}
-          canSeal={rehearsing || canSeal}
-          dayLabel={session.daysInBook}
-          onLineLayout={(y) => {
-            sealLineY.value = y;
+        {/* Seal handoff variant A: the open cloth, the seal and the journal are one
+            stage, so the cloth's Canvas is the same element before and after the
+            seal; only the seal moves across it (DismissalZone). */}
+        <DismissalZone
+          book={session.book}
+          chapter={session.chapter}
+          sealed={session.sealedToday}
+          openCloth={session.sealedToday ? null : openCloth}
+          readyToSeal={canSeal || rehearsing}
+          now={openNow}
+          onLayout={(e) => {
+            sealStageY.current = e.nativeEvent.layout.y;
+            if (sealLineInStage.current !== null) sealLineY.value = sealStageY.current + sealLineInStage.current;
           }}
+          seal={
+            <>
+              <SealZone
+                sealed={sealShown}
+                sealedJustNow={sealedHere?.day !== today ? null : sealedHere.held ? 'held' : 'tapped'}
+                reducedMotion={reducedMotion}
+                onSeal={rehearsing ? useSealRehearsal.getState().finish : handleSeal}
+                onHoldCancel={rehearsing ? () => undefined : handleHoldCancel}
+                onScrollLock={(locked) => setScrollEnabled(!locked)}
+                busy={session.sealing}
+                error={sealError}
+                canSeal={rehearsing || canSeal}
+                dayLabel={session.daysInBook}
+                onLineLayout={(y) => {
+                  // The line's Y in the stage; the stage's own Y makes it the scroll content's.
+                  sealLineInStage.current = y;
+                  sealLineY.value = sealStageY.current + y;
+                }}
+              />
+              {/* Dev rehearsal: the journal's cloth with today's row stitched in, so the
+                  seal can be watched without sealing. Nothing is logged or saved. */}
+              {rehearsing && rehearsal === 'sealed' && !session.sealedToday && (
+                <View style={styles.rehearsalCloth}>
+                  <BookCloth book={session.book} chapter={session.chapter} animate />
+                </View>
+              )}
+            </>
+          }
+          day={today}
+          readingLabel={sealedLabel}
+          animateCloth={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
+          onMemory={onMemory}
+          justFinishedBook={session.justFinishedBook}
+          candidates={candidates}
+          onPromote={handlePromote}
+          batchSize={session.sealedToday ? memory.suggestedBatchSize() : 0}
+          learnedIds={learnedIds}
+          promotionMessage={promotionMessage}
+          promotionResolved={promotionResolved}
+          onFinishPromotion={handleFinishPromotion}
+          needsNextBookPick={session.nextBookNeeded}
+          onPickNextBook={handlePickNextBook}
+          terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
+          canWriteHeadnote={headnoteSeal !== null}
+          headnote={headnote}
+          onWriteHeadnote={handleWriteHeadnote}
+          finishedContents={finishedContents}
+          journal={journal}
+          onRetryJournal={retryJournal}
+          sealedFrom={sealedFrom?.day === today ? sealedFrom.cloth : null}
+          sittingIds={currentSittingIds}
+          pickState={pickState}
+          pickGeneration={pickGeneration}
+          pickOfferArmed={pickOfferArmed && active && !rehearsing && !competingSheetOpen}
+          onPickOfferConsumed={handlePickOfferConsumed}
+          onSavePick={handleSavePick}
+          activeTranslation={provider}
+          onReadAgain={handleReadAgain}
+          onLearn={handleLearn}
+          onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}
+          pendingReading={session.pendingReading ? `${chapterBookName(session.pendingReading.book)} ${session.pendingReading.chapter}` : null}
         />
-        {/* Dev rehearsal: the journal's cloth with today's row stitched in, so the
-            seal can be watched without sealing. Nothing is logged or saved. */}
-        {rehearsing && rehearsal === 'sealed' && !session.sealedToday && (
-          <View style={styles.rehearsalCloth}>
-            <BookCloth book={session.book} chapter={session.chapter} animate />
-          </View>
-        )}
-        {session.sealedToday && (
-            <DismissalZone
-              book={session.book}
-              chapter={session.chapter}
-              day={today}
-              readingLabel={sealedLabel}
-              animateCloth={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
-              onMemory={onMemory}
-              justFinishedBook={session.justFinishedBook}
-              candidates={candidates}
-              onPromote={handlePromote}
-              batchSize={memory.suggestedBatchSize()}
-              learnedIds={learnedIds}
-              promotionMessage={promotionMessage}
-              promotionResolved={promotionResolved}
-              onFinishPromotion={handleFinishPromotion}
-              needsNextBookPick={session.nextBookNeeded}
-              onPickNextBook={handlePickNextBook}
-              terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
-              canWriteHeadnote={headnoteSeal !== null}
-              headnote={headnote}
-              onWriteHeadnote={handleWriteHeadnote}
-              finishedContents={finishedContents}
-              journal={journal}
-              onRetryJournal={retryJournal}
-              sealedFrom={sealedFrom?.day === today ? sealedFrom.cloth : null}
-              sittingIds={currentSittingIds}
-              pickState={pickState}
-              pickGeneration={pickGeneration}
-              pickOfferArmed={pickOfferArmed && active && !rehearsing && !competingSheetOpen}
-              onPickOfferConsumed={handlePickOfferConsumed}
-              onSavePick={handleSavePick}
-              activeTranslation={provider}
-              onReadAgain={handleReadAgain}
-              onLearn={handleLearn}
-              onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}
-              pendingReading={session.pendingReading ? `${chapterBookName(session.pendingReading.book)} ${session.pendingReading.chapter}` : null}
-            />
-        )}
       </Animated.ScrollView>
       <RunningTitle
         scrollY={scrollY}

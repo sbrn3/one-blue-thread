@@ -26,6 +26,7 @@ import {
 } from '../../tapestry/replay';
 import { H, W, clothKey, drawsOf, type Gradient, type Node, type Scene, type SceneRepair, type WeaveSnapshot } from '../../tapestry/scene';
 import { IconButton } from '../controls';
+import { afterDrawnFrame } from '../frames';
 import { easing, useMotion } from '../motion';
 import { createPictureCache } from './pictureCache';
 import { clearThumbnailImages, pictureToDataUri, queueThumbnail, thumbnailImage } from './thumbnailImage';
@@ -510,7 +511,6 @@ interface ActiveStep {
   totalSteps: number;
   stepMs: number;
   remainingMs: number;
-  startedAt: number;
   frame: ReplayFrame;
   /** The fell line of the band this step weaves (null: a pause, or no art): the shuttle's glint. */
   fell: number[] | null;
@@ -555,6 +555,11 @@ export function Tapestry({
   // Reanimated shared value driving the horizontal clip mask over cached Skia pictures.
   const maskProgress = useSharedValue(1);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** When the running step's clock started; null while it waits for its first drawn frame, or is paused. */
+  const clockRef = useRef<number | null>(null);
+  /** A step's clock, to start once its commit has been drawn (a fresh seal's steps). */
+  const beginRef = useRef<(() => void) | null>(null);
+  const cancelWaitRef = useRef<(() => void) | null>(null);
   const activeRef = useRef<ActiveStep | null>(null);
   activeRef.current = active;
   const runKeyRef = useRef<string | null>(null);
@@ -566,7 +571,12 @@ export function Tapestry({
   const statusRef = useRef<ReplayStatus>(replayStatus);
   statusRef.current = replayStatus;
 
+  /** Stops the step's clock, running or still waiting for its first frame. */
   const clearTimer = () => {
+    clockRef.current = null;
+    beginRef.current = null;
+    cancelWaitRef.current?.();
+    cancelWaitRef.current = null;
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -668,7 +678,6 @@ export function Tapestry({
       totalSteps: total,
       stepMs: baseStepMs,
       remainingMs,
-      startedAt: Date.now(),
       frame,
       fell,
     };
@@ -684,15 +693,37 @@ export function Tapestry({
       }, 0);
     }
 
-    maskProgress.value = fromProgress;
-    maskProgress.value = withTiming(1, { duration: remainingMs, easing: easing('linear') });
-
     clearTimer();
-    timerRef.current = setTimeout(() => {
+    cancelAnimation(maskProgress);
+    maskProgress.value = fromProgress;
+    // The mask's animation and the step's timer are one clock, started together.
+    const begin = () => {
       if (!mountedRef.current || statusRef.current !== 'resumed') return;
-      runStep(stepIndex + 1, 0);
-    }, remainingMs);
+      clockRef.current = Date.now();
+      maskProgress.value = withTiming(1, { duration: remainingMs, easing: easing('linear') });
+      timerRef.current = setTimeout(() => {
+        if (!mountedRef.current || statusRef.current !== 'resumed') return;
+        runStep(stepIndex + 1, 0);
+      }, remainingMs);
+    };
+    // A fresh seal's step waits for its own commit to be drawn: started here, the
+    // clock ran on the UI thread before Skia had this step's layers, and a slow
+    // first draw used up the whole reveal (old cloth, then the new one complete).
+    // A replay, or a step resumed part way, has its cloth moving already.
+    if (modeRef.current === 'seal' && fromProgress === 0) beginRef.current = begin;
+    else begin();
   };
+
+  // After the step's commit (Skia's own render ran in its layout effects).
+  useEffect(() => {
+    const begin = beginRef.current;
+    if (!begin || active === null) return;
+    beginRef.current = null;
+    cancelWaitRef.current = afterDrawnFrame(() => {
+      cancelWaitRef.current = null;
+      begin();
+    });
+  }, [active]);
 
   // Drive playback state transitions: stopped, paused, resumed, complete.
   useEffect(() => {
@@ -724,13 +755,14 @@ export function Tapestry({
     }
 
     if (replayStatus === 'paused') {
+      // Paused before its first frame, a step has spent nothing.
+      const elapsed = clockRef.current === null ? 0 : Math.max(0, Date.now() - clockRef.current);
       clearTimer();
       cancelAnimation(maskProgress);
       const cur = activeRef.current;
       if (cur) {
-        const elapsed = Math.max(0, Date.now() - cur.startedAt);
         const remainingMs = Math.max(16, cur.remainingMs - elapsed);
-        setActive({ ...cur, remainingMs, startedAt: Date.now() });
+        setActive({ ...cur, remainingMs });
       }
       return;
     }

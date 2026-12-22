@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
 import type { ExpectedSeal, OpenClothState, SavePickResult, SealPickState } from '../log/tapestry';
@@ -33,6 +33,27 @@ import { tokens, type Light } from '../ui/tokens';
 interface DismissalZoneProps {
   book: string;
   chapter: number;
+  /**
+   * Today's reading is sealed: the journal. Before the seal (false) the same
+   * zone is the cloth as it stands over the seal (plate screen-open), so the
+   * cloth's Tapestry and its Skia Canvas are one element across the seal
+   * (seal handoff variant A): the picture swaps, no new Canvas is mounted.
+   * Defaults to sealed.
+   */
+  sealed?: boolean;
+  /** Before the seal: the cloth on the loom as it stands; null (or artwork off) shows none. */
+  openCloth?: OpenClothState | null;
+  /** Before the seal: the reader has reached the seal ("Ready to seal"). */
+  readyToSeal?: boolean;
+  /** Before the seal: the local time and light now, read once with the cloth; null hides the clock. */
+  now?: SealTime | null;
+  /**
+   * The seal itself (Flow's SealZone): under the open cloth before the seal,
+   * over the journal after it. The seal moves across the cloth, never the cloth.
+   */
+  seal?: ReactNode;
+  /** The zone's own layout, so Flow can place the seal line in the scroll content. */
+  onLayout?: (e: LayoutChangeEvent) => void;
   /** The logical day the reading was sealed on, for the journal's date line. */
   day: string;
   /** The sealed reading's title ("Psalm 23", "Genesis 1–20"): the journal's heading and Read again's detail. */
@@ -220,13 +241,30 @@ const REPLAY_ICON: Record<'pause' | 'resume' | 'replay', LineIconName> = { pause
  * S08: the cloth's replay state, shared by the journal and the open cloth over
  * the seal. Replay, pause, resume and stop never resubmit a seal or fire any
  * haptic, prompt, log or notification side effect.
+ *
+ * `phase` is the seal: one hook spans the open cloth and the journal (the
+ * cloth is one element across the seal), and a replay watched before the
+ * seal ends at the seal, in the same render: the journal starts from
+ * 'stopped', as a fresh journal did, so a finished pre-seal replay never
+ * reads as a finished reveal (the verse offer waits for the reveal).
  */
-function useClothReplay(onReplayComplete?: (mode: 'seal' | 'replay') => void, onReplayCancel?: (mode: 'seal' | 'replay') => void) {
+function useClothReplay(
+  onReplayComplete?: (mode: 'seal' | 'replay') => void,
+  onReplayCancel?: (mode: 'seal' | 'replay') => void,
+  phase: 'open' | 'sealed' = 'sealed',
+) {
   const { reduced } = useMotion();
   const [replayStatus, setReplayStatus] = useState<ReplayStatus>('stopped');
   const [replayMode, setReplayMode] = useState<'seal' | 'replay'>('replay');
   const [replayRunId, setReplayRunId] = useState(0);
   const [replayFrame, setReplayFrame] = useState<ReplayFrame | null>(null);
+  const [phaseShown, setPhaseShown] = useState(phase);
+  if (phaseShown !== phase) {
+    setPhaseShown(phase);
+    setReplayStatus('stopped');
+    setReplayMode('replay');
+    setReplayFrame(null);
+  }
 
   const start = useCallback(
     (mode: 'seal' | 'replay') => {
@@ -335,92 +373,6 @@ function JournalHeading({
   );
 }
 
-/**
- * fidelity (plate screen-open): before the seal, the journal's heading (the
- * day, the light and time now, the reading and the replay control), then the
- * cloth on the loom as it stands (every earlier seal, open warp above, a pause
- * since the last seal still open warp) and how much of the book is woven;
- * "Ready to seal" once the reader has reached the seal. The replay control is
- * the only thing here a reader can press.
- */
-export function ReadyToSeal({
-  book,
-  chapter,
-  cloth,
-  ready,
-  day,
-  readingLabel,
-  now,
-}: {
-  book: string;
-  chapter: number;
-  cloth: OpenClothState;
-  ready: boolean;
-  /** The logical day, for the date line. */
-  day: string;
-  /** The reading's title ("James 3"). */
-  readingLabel: string;
-  /** The local time and light now, read once when the cloth was read; null hides the clock. */
-  now: SealTime | null;
-}) {
-  const { palette, artwork } = useAppearance();
-  const replay = useClothReplay();
-  if (!artwork || !hasCloth(cloth.weave)) return null;
-  const count = wovenCount(cloth.chaptersWoven, cloth.chapterTotal);
-  const control = replayControl(replay.replayStatus);
-  const replayLine = replay.isAnimating && replay.replayFrame ? replayCaption(replay.replayFrame, chapterBookName(book)) : null;
-  return (
-    <View style={styles.ready}>
-      <View style={styles.readyHeading}>
-        <JournalHeading
-          day={day}
-          title={readingLabel}
-          time={now}
-          timeLabel={(clock) => (now ? `${clock}, ${now.light}` : clock)}
-          control={
-            replay.reduced
-              ? null
-              : {
-                  label: control.label,
-                  icon: REPLAY_ICON[control.action],
-                  onPress: control.action === 'pause' ? replay.pause : control.action === 'resume' ? replay.resume : () => replay.start('replay'),
-                }
-          }
-        />
-      </View>
-      <Tapestry
-        snapshot={cloth.weave}
-        chapter={chapter}
-        details={cloth.details}
-        accessibilityLabel={`${bookName(book)} tapestry, ${count}`}
-        fallback={<BookCloth book={book} chapter={chapter} />}
-        replayStatus={replay.replayStatus}
-        replayMode={replay.replayMode}
-        replayRunId={replay.replayRunId}
-        onReplayProgress={replay.setReplayFrame}
-        onReplayComplete={replay.done}
-        onReplayCancel={replay.cancelled}
-      />
-      <View style={styles.statusRow}>
-        {replayLine ? (
-          <Text style={[styles.statusLead, { color: palette.accent }]} accessibilityLiveRegion="polite">
-            {replayLine}
-          </Text>
-        ) : ready ? (
-          <Text style={[styles.statusLead, { color: palette.accent }]}>Ready to seal</Text>
-        ) : (
-          <View />
-        )}
-        {replay.replayStatus === 'paused' ? (
-          <ActionButton label="Stop replay" variant="link" onPress={replay.stop} />
-        ) : (
-          <Text style={[styles.statusCount, { color: palette.muted }]}>{count}</Text>
-        )}
-      </View>
-    </View>
-  );
-}
-
 interface ChoiceRowProps {
   choice: VerseChoice;
   selected: boolean;
@@ -484,6 +436,12 @@ function reference(book: string, p: Passage): string {
 export function DismissalZone({
   book,
   chapter,
+  sealed = true,
+  openCloth = null,
+  readyToSeal = false,
+  now = null,
+  seal = null,
+  onLayout,
   day,
   readingLabel,
   animateCloth = false,
@@ -507,14 +465,14 @@ export function DismissalZone({
   onLearn,
   onContents,
   pendingReading,
-  journal = null,
+  journal: journalProp = null,
   onRetryJournal,
   replayHistory = null,
   onReplayComplete,
   onReplayCancel,
   sealedFrom = null,
   sittingIds = [],
-  pickState = null,
+  pickState: pickStateProp = null,
   pickGeneration = '',
   pickOfferArmed = false,
   onPickOfferConsumed,
@@ -523,6 +481,9 @@ export function DismissalZone({
   children,
 }: DismissalZoneProps) {
   const { palette, artwork } = useAppearance(); // the reading light (S11b)
+  // Before the seal there is no journal yet: only the open cloth and the seal.
+  const journal = sealed ? journalProp : null;
+  const pickState = sealed ? pickStateProp : null;
   const label = [styles.promoteLabel, { color: palette.muted }];
   const [pending, setPending] = useState<string | null>(null);
   // interface-audit S09: pick any number, then start them. Over the suggested
@@ -587,7 +548,7 @@ export function DismissalZone({
   // S08: reveal once on a real fresh seal (animateCloth), and let the reader
   // replay, pause, resume or stop without resubmitting a seal or firing any
   // haptic/prompt/log/notification side effect.
-  const replay = useClothReplay(onReplayComplete, onReplayCancel);
+  const replay = useClothReplay(onReplayComplete, onReplayCancel, sealed ? 'sealed' : 'open');
   const { reduced, replayStatus, replayMode, replayRunId, replayFrame, isAnimating, start: startReplay } = replay;
   const revealedForRef = useRef<string | null>(null);
   const sealKey = `${day}|${book}|${chapter}`;
@@ -604,16 +565,26 @@ export function DismissalZone({
     startReplay('replay');
   }, [startReplay]);
 
+  // fidelity (plate screen-open): before the seal, the cloth on the loom as it
+  // stands (every earlier seal, open warp above, a pause since the last seal
+  // still open warp) and how much of the book is woven.
+  const open = !sealed && artwork && openCloth && hasCloth(openCloth.weave) ? openCloth : null;
+  const openCount = open ? wovenCount(open.chaptersWoven, open.chapterTotal) : null;
   // S08 seal handoff: the open cloth just sealed, while the journal loads and as the reveal's ground.
   const handoff =
-    artwork && sealedFrom && sealedFrom.weave.book === book && hasCloth(sealedFrom.weave)
+    sealed && artwork && sealedFrom && sealedFrom.weave.book === book && hasCloth(sealedFrom.weave)
       ? { snapshot: sealedFrom.weave, details: sealedFrom.details }
       : null;
-  const clothShown = weave
-    ? { snapshot: weave.snapshot, details: pickState?.committedDetails, label: weave.label }
-    : journal === null && handoff
-      ? { snapshot: handoff.snapshot, details: handoff.details, label: `${bookName(book)} tapestry` }
-      : null;
+  // Seal handoff variant A: one Tapestry, before and after the seal. Until the
+  // journal has loaded, the sealed open cloth is the same snapshot the open
+  // cloth was, so the picture on screen is kept as it is, in the same Canvas.
+  const clothShown = open
+    ? { snapshot: open.weave, details: open.details, label: `${bookName(book)} tapestry, ${openCount}` }
+    : weave
+      ? { snapshot: weave.snapshot, details: pickState?.committedDetails, label: weave.label }
+      : journal === null && handoff
+        ? { snapshot: handoff.snapshot, details: handoff.details, label: `${bookName(book)} tapestry` }
+        : null;
 
   // fidelity (plate screen-replay): while the cloth is woven again, the sealed
   // row says what is on the loom ("Weaving James 1…"); it is never "Complete"
@@ -736,308 +707,336 @@ export function DismissalZone({
   };
 
   return (
-    <View style={styles.zone}>
-      {/* interface-audit S14: completion first, the moment the seal commits. */}
-      <View style={styles.completion}>
-        <JournalHeading
-          day={day}
-          title={readingLabel}
-          time={sealedAt}
-          timeLabel={(clock) => `Sealed at ${clock}`}
-          control={hasTapestry && !reduced ? replayIcon : null}
-        />
-        <View style={styles.cloth}>
-          {artwork && clothShown ? (
-            // tapestry-art S02–S08: a book with a woven hanging shows it (a long book, the
-            // sealed chapter's panel); the cloth stays its fallback. Until the journal
-            // has loaded, the open cloth just sealed holds its place (S08 seal handoff).
-            <Tapestry
-              snapshot={clothShown.snapshot}
-              chapter={chapter}
-              details={clothShown.details}
-              accessibilityLabel={clothShown.label}
-              before={handoff}
-              fallback={<BookCloth book={book} chapter={chapter} />}
-              onInspect={setInspected}
-              inspecting={inspected?.[0]?.id ?? null}
-              replayHistory={replayHistory}
-              replayStatus={replayStatus}
-              replayMode={replayMode}
-              replayRunId={replayRunId}
-              onReplayProgress={replay.setReplayFrame}
-              onReplayComplete={replay.done}
-              onReplayCancel={replay.cancelled}
-            />
-          ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
-        </View>
-        <View style={styles.statusRow}>
-          {replayLine ? (
-            <Text style={[styles.statusLead, { color: palette.accent }]} accessibilityLiveRegion="polite">
-              {replayLine}
-            </Text>
-          ) : (
-            <View style={styles.statusLeadRow}>
-              <LineIcon name="check" size={14} color={palette.accent} />
-              <Text style={[styles.statusLead, { color: palette.accent }]} accessibilityRole="header">
-                Reading sealed
-              </Text>
+    // Seal handoff variant A (plates e-return0…2, screen-open): one stage before
+    // and after the seal. The cloth keeps its place in the tree (stage › zone ›
+    // completion › cloth › Tapestry) and so its Skia Canvas: sealing swaps the
+    // picture and never mounts a new Canvas, which could not paint until
+    // Skia's first draw had run (the cloth box stood empty ~0.35–0.5 s). The
+    // seal moves across the cloth instead: under it before, over the journal
+    // after (it is plain views and SVG, drawn in the commit that moves it).
+    <View style={styles.stage} onLayout={onLayout}>
+      {sealed ? seal : null}
+      {sealed || open ? (
+        <View style={sealed ? styles.zone : undefined}>
+          {/* interface-audit S14: completion first, the moment the seal commits. */}
+          <View style={sealed ? styles.completion : styles.ready}>
+            <View style={styles.headingBlock}>
+              <JournalHeading
+                day={day}
+                title={readingLabel}
+                time={sealed ? sealedAt : now}
+                timeLabel={(clock) => (sealed ? `Sealed at ${clock}` : now ? `${clock}, ${now.light}` : clock)}
+                control={(sealed ? hasTapestry : open !== null) && !reduced ? replayIcon : null}
+              />
             </View>
-          )}
-          {replayStatus === 'paused' ? (
-            <ActionButton label="Stop replay" variant="link" onPress={replay.stop} />
-          ) : !replayLine && journal?.status === 'ready' ? (
-            <Text style={[styles.statusCount, { color: palette.muted }]}>{chaptersWovenLine(journal.summary)}</Text>
-          ) : null}
-        </View>
-        {journal ? <JournalSummaryBlock journal={journal} onRetry={onRetryJournal} /> : null}
-        {/* S07: a tapped patch's dates take the caption's place; the same patch again restores it. */}
-        {inspected ? (
-          <View style={styles.caption} accessibilityLiveRegion="polite">
-            {inspected.map((r) => {
-              const facts = gapFacts(r);
-              return (
-                <View key={r.id} style={styles.captionPart}>
-                  <Text style={[styles.captionLine, { color: palette.ink }]}>{facts.line}</Text>
-                  <RuledCaps text={facts.material} color={palette.muted} rule={palette.rule} />
-                </View>
-              );
-            })}
-          </View>
-        ) : currentPick && currentPickExcerpt && canOpenPicker ? (
-          <Pressable
-            ref={pickerOpenerRef}
-            onPress={openPicker}
-            accessibilityRole="button"
-            accessibilityLabel={`Woven detail: ${pickerActionLabel}, “${currentPickExcerpt}”. Open to change or remove.`}
-            style={({ pressed }) => [styles.caption, pressed && { backgroundColor: palette.soft }]}
-          >
-            <Text style={[styles.captionLine, { color: palette.ink }]}>“{currentPickExcerpt}”</Text>
-            <RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.rule} chevron />
-          </Pressable>
-        ) : canOpenPicker ? (
-          <ActionButton
-            ref={pickerOpenerRef}
-            label={pickerActionLabel}
-            icon={currentPick ? undefined : 'plus'}
-            variant="link"
-            onPress={openPicker}
-            accessibilityLabel={
-              currentPick
-                ? `Woven detail: ${pickerActionLabel}. Open to change or remove.`
-                : 'Weave a verse in? Optional verse detail choices.'
-            }
-            style={styles.pickCaption}
-          />
-        ) : null}
-      </View>
-      {justFinishedBook ? (
-        <>
-          <Text style={[styles.finished, { color: palette.accent }]}>You finished {bookName(justFinishedBook)}.</Text>
-          {finishedContents && (
-            <View style={styles.contentsBlock}>
-              <Text style={[styles.bookName, { color: palette.accent }]} accessibilityRole="header">
-                {bookName(justFinishedBook)}
-              </Text>
-              <Text style={label}>Contents</Text>
-              <Contents rows={finishedContents} />
-              <View style={styles.tailpiece}>
-                <Ornament kind="tail" />
-              </View>
+            <View style={sealed ? styles.cloth : styles.readyCloth}>
+              {artwork && clothShown ? (
+                // tapestry-art S02–S08: a book with a woven hanging shows it (a long book, the
+                // sealed chapter's panel); the cloth stays its fallback. Until the journal
+                // has loaded, the open cloth just sealed holds its place (S08 seal handoff).
+                // Before the seal, nothing on the cloth is pressable: no linen targets.
+                <Tapestry
+                  snapshot={clothShown.snapshot}
+                  chapter={chapter}
+                  details={clothShown.details}
+                  accessibilityLabel={clothShown.label}
+                  before={handoff}
+                  fallback={<BookCloth book={book} chapter={chapter} />}
+                  onInspect={sealed ? setInspected : undefined}
+                  inspecting={sealed ? (inspected?.[0]?.id ?? null) : null}
+                  replayHistory={sealed ? replayHistory : null}
+                  replayStatus={replayStatus}
+                  replayMode={replayMode}
+                  replayRunId={replayRunId}
+                  onReplayProgress={replay.setReplayFrame}
+                  onReplayComplete={replay.done}
+                  onReplayCancel={replay.cancelled}
+                />
+              ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
             </View>
-          )}
-          <OverviewLink book={justFinishedBook} lead="And now," />
-        </>
-      ) : null}
-
-      {canWriteHeadnote && !headnote && (
-        <RuledRow icon="pen" title="Write a headnote" detail="A thought to return to" onPress={onWriteHeadnote} />
-      )}
-      {canWriteHeadnote && headnote && (
-        <View style={[styles.headnoteBlock, { borderLeftColor: palette.mark }]}>
-          <Text style={[styles.headnote, { color: palette.ink }]}>{headnote.text}</Text>
-          <View style={styles.headnoteMeta}>
-            <Text style={[styles.headnoteRef, { color: palette.muted }]}>{headnoteReference(headnote)}</Text>
-            <ActionButton label="Edit" variant="link" onPress={onWriteHeadnote} />
-          </View>
-        </View>
-      )}
-
-      {!bookEndOffer && (
-        <RuledRow icon="memory" title="Learn a passage" detail="Choose the verses to remember" onPress={onLearn} />
-      )}
-      {bookEndOffer && justFinishedBook && (
-        <View style={styles.promoteBlock}>
-          <Text style={label}>Learn any of what you marked?</Text>
-          {candidates.map((p) => {
-            const learning = learnedIds.has(p.id);
-            const on = !learning && picked.includes(p.id);
-            const ref = reference(justFinishedBook, p);
-            return (
-              <Pressable
-                key={p.id}
-                style={[
-                  styles.candidateRow,
-                  { borderColor: palette.rule },
-                  (learning || on) && { backgroundColor: palette.soft, borderColor: palette.accent },
-                ]}
-                onPress={() => togglePick(p.id)}
-                disabled={learning}
-                accessibilityRole="checkbox"
-                accessibilityState={{ disabled: learning, checked: on }}
-                accessibilityLabel={learning ? `${ref}, learning` : ref}
-              >
-                <Text style={[styles.candidateText, { color: palette.ink }]}>
-                  {ref}
-                  {learning ? '  · Learning ✓' : on ? '  · Picked ✓' : '  · Pick'}
+            <View style={styles.statusRow}>
+              {replayLine ? (
+                <Text style={[styles.statusLead, { color: palette.accent }]} accessibilityLiveRegion="polite">
+                  {replayLine}
                 </Text>
+              ) : !sealed ? (
+                readyToSeal ? (
+                  <Text style={[styles.statusLead, { color: palette.accent }]}>Ready to seal</Text>
+                ) : (
+                  <View />
+                )
+              ) : (
+                <View style={styles.statusLeadRow}>
+                  <LineIcon name="check" size={14} color={palette.accent} />
+                  <Text style={[styles.statusLead, { color: palette.accent }]} accessibilityRole="header">
+                    Reading sealed
+                  </Text>
+                </View>
+              )}
+              {replayStatus === 'paused' ? (
+                <ActionButton label="Stop replay" variant="link" onPress={replay.stop} />
+              ) : !sealed ? (
+                <Text style={[styles.statusCount, { color: palette.muted }]}>{openCount}</Text>
+              ) : !replayLine && journal?.status === 'ready' ? (
+                <Text style={[styles.statusCount, { color: palette.muted }]}>{chaptersWovenLine(journal.summary)}</Text>
+              ) : null}
+            </View>
+            {journal ? <JournalSummaryBlock journal={journal} onRetry={onRetryJournal} /> : null}
+            {/* S07: a tapped patch's dates take the caption's place; the same patch again restores it. */}
+            {inspected ? (
+              <View style={styles.caption} accessibilityLiveRegion="polite">
+                {inspected.map((r) => {
+                  const facts = gapFacts(r);
+                  return (
+                    <View key={r.id} style={styles.captionPart}>
+                      <Text style={[styles.captionLine, { color: palette.ink }]}>{facts.line}</Text>
+                      <RuledCaps text={facts.material} color={palette.muted} rule={palette.rule} />
+                    </View>
+                  );
+                })}
+              </View>
+            ) : currentPick && currentPickExcerpt && canOpenPicker ? (
+              <Pressable
+                ref={pickerOpenerRef}
+                onPress={openPicker}
+                accessibilityRole="button"
+                accessibilityLabel={`Woven detail: ${pickerActionLabel}, “${currentPickExcerpt}”. Open to change or remove.`}
+                style={({ pressed }) => [styles.caption, pressed && { backgroundColor: palette.soft }]}
+              >
+                <Text style={[styles.captionLine, { color: palette.ink }]}>“{currentPickExcerpt}”</Text>
+                <RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.rule} chevron />
               </Pressable>
-            );
-          })}
-          {pickedNow.length > 0 && !plan && !asking ? (
-            <ActionButton label={`Start learning ${pickedNow.length}`} onPress={() => startPicked()} />
-          ) : null}
-          {asking && !plan ? (
-            <View style={styles.planBlock}>
-              <Text style={[styles.planText, { color: palette.ink }]}>
-                {`You picked ${pickedNow.length} but haven't started ${pickedNow.length === 1 ? 'it' : 'them'}. Marks you don't start stay in Later.`}
-              </Text>
+            ) : canOpenPicker ? (
               <ActionButton
-                label={`Start learning ${pickedNow.length} picked ${pickedNow.length === 1 ? 'passage' : 'passages'}`}
-                onPress={() => startPicked(true)}
-              />
-              <ActionButton label="Keep in Later" variant="secondary" onPress={() => start([], true)} />
-              <ActionButton label="Back to my picks" variant="link" onPress={() => setAsking(false)} />
-            </View>
-          ) : null}
-          {plan ? (
-            <View style={styles.planBlock}>
-              <Text style={[styles.planText, { color: palette.ink }]}>
-                {`You picked ${plan.batch.length + plan.remainder.length}. The suggested batch is ${plan.batch.length}; the rest can wait in Later.`}
-              </Text>
-              <ActionButton
-                label={`Start ${plan.batch.length}, keep ${plan.remainder.length} in Later`}
-                onPress={() => start(plan.batch)}
-              />
-              <ActionButton
-                label={`Start all ${plan.batch.length + plan.remainder.length}`}
-                variant="secondary"
-                onPress={() => start([...plan.batch, ...plan.remainder])}
-              />
-              <ActionButton
-                label="Cancel"
+                ref={pickerOpenerRef}
+                label={pickerActionLabel}
+                icon={currentPick ? undefined : 'plus'}
                 variant="link"
-                onPress={() => {
-                  setPlan(null);
-                  setFinishAfter(false);
-                }}
-              />
-            </View>
-          ) : null}
-          {!asking && !plan ? <ActionButton label="Done" variant="secondary" onPress={done} /> : null}
-        </View>
-      )}
-      {/* The combined outcome stays visible after Done, too. */}
-      {justFinishedBook && promotionMessage ? (
-        <Text style={[styles.promotionMessage, { color: palette.mark }]} accessibilityLiveRegion="polite">
-          {promotionMessage}
-        </Text>
-      ) : null}
-
-      <RuledRow icon="read" title="Read again" detail={readingLabel} onPress={onReadAgain} />
-      {justFinishedBook && !finishedContents && onContents ? (
-        <ActionButton label={`Contents of ${bookName(justFinishedBook)}`} variant="link" onPress={onContents} style={styles.centerLink} />
-      ) : null}
-      {pendingReading ? (
-        <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
-      ) : null}
-
-      {justFinishedBook !== null && needsNextBookPick && (
-        <View style={styles.queueBlock}>
-          <Text style={label}>What&apos;s next, after {bookName(justFinishedBook)}?</Text>
-          <BookPicker excludeId={justFinishedBook} selected={pending} onSelect={setPending} />
-          {pending && (
-            <ActionButton
-              label={`Queue ${bookName(pending)}`}
-              onPress={() => onPickNextBook(pending)}
-              style={styles.queueBtn}
-            />
-          )}
-        </View>
-      )}
-
-      {children ? <View style={styles.offers}>{children}</View> : null}
-
-      {terminalReady && onMemory ? (
-        <ActionButton label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory} style={styles.memoryLink} />
-      ) : null}
-
-      {/* S09 freeze 2: drawn in the app's own window (no RN Modal), so the offer
-          never opens a separate Android window over the journal's Skia surface.
-          fidelity (plates screen-choose, screen-change): a partial sheet over the
-          dimmed journal, its title left and Skip (or Remove, once chosen) right. */}
-      <Sheet
-        inTree
-        partial
-        visible={pickerOpen}
-        onRequestClose={closePicker}
-        initialFocusRef={pickerHeaderRef}
-        returnFocusRef={pickerOpenerRef}
-      >
-        <View
-          style={[
-            styles.pickSheet,
-            { backgroundColor: palette.paper, borderTopColor: palette.accent, paddingBottom: insets.bottom, maxHeight: windowHeight * PARTIAL_MAX },
-          ]}
-        >
-          <View style={styles.pickHeader}>
-            <Text ref={pickerHeaderRef} style={[styles.pickTitle, { color: palette.ink }]} accessibilityRole="header">
-              Weave a verse in?
-            </Text>
-            {currentPick ? (
-              <ActionButton
-                label="Remove"
-                variant="link"
-                accessibilityLabel="Remove chosen verse detail"
-                onPress={() => attemptSave(null, null)}
-              />
-            ) : (
-              <ActionButton label="Skip" variant="link" onPress={closePicker} />
-            )}
-          </View>
-          <View style={[styles.pickRule, { backgroundColor: palette.rule }]} />
-          {pickError ? (
-            <View style={[styles.pickErrorBox, { borderColor: palette.mark }]}>
-              <Text style={[styles.pickErrorText, { color: palette.mark }]} accessibilityRole="alert">
-                {pickError}
-              </Text>
-              {retryTarget ? <ActionButton label="Try again" variant="link" onPress={retrySave} style={styles.pickRetry} /> : null}
-            </View>
-          ) : null}
-          <ScrollView style={styles.pickList} contentContainerStyle={styles.pickListContent}>
-            {choices.map((c) => (
-              <ChoiceRow
-                key={c.key}
-                choice={c}
-                selected={currentPick?.verse === c.verse}
-                onPress={() => attemptSave(c.verse, c.previewKey)}
-                thumbnail={
-                  artwork && pickState ? (
-                    <TapestryThumbnail
-                      snapshot={pickState.preChoiceWeave}
-                      chapter={chapter}
-                      details={[...pickState.priorDetails, c.placement]}
-                      crop={c.crop}
-                      width={THUMB_W}
-                      height={THUMB_H}
-                      accessibilityLabel={c.accessibilityLabel}
-                    />
-                  ) : null
+                onPress={openPicker}
+                accessibilityLabel={
+                  currentPick
+                    ? `Woven detail: ${pickerActionLabel}. Open to change or remove.`
+                    : 'Weave a verse in? Optional verse detail choices.'
                 }
+                style={styles.pickCaption}
               />
-            ))}
-          </ScrollView>
+            ) : null}
+          </View>
+          {sealed ? (
+            <>
+              {justFinishedBook ? (
+                <>
+                  <Text style={[styles.finished, { color: palette.accent }]}>You finished {bookName(justFinishedBook)}.</Text>
+                  {finishedContents && (
+                    <View style={styles.contentsBlock}>
+                      <Text style={[styles.bookName, { color: palette.accent }]} accessibilityRole="header">
+                        {bookName(justFinishedBook)}
+                      </Text>
+                      <Text style={label}>Contents</Text>
+                      <Contents rows={finishedContents} />
+                      <View style={styles.tailpiece}>
+                        <Ornament kind="tail" />
+                      </View>
+                    </View>
+                  )}
+                  <OverviewLink book={justFinishedBook} lead="And now," />
+                </>
+              ) : null}
+
+              {canWriteHeadnote && !headnote && (
+                <RuledRow icon="pen" title="Write a headnote" detail="A thought to return to" onPress={onWriteHeadnote} />
+              )}
+              {canWriteHeadnote && headnote && (
+                <View style={[styles.headnoteBlock, { borderLeftColor: palette.mark }]}>
+                  <Text style={[styles.headnote, { color: palette.ink }]}>{headnote.text}</Text>
+                  <View style={styles.headnoteMeta}>
+                    <Text style={[styles.headnoteRef, { color: palette.muted }]}>{headnoteReference(headnote)}</Text>
+                    <ActionButton label="Edit" variant="link" onPress={onWriteHeadnote} />
+                  </View>
+                </View>
+              )}
+
+              {!bookEndOffer && (
+                <RuledRow icon="memory" title="Learn a passage" detail="Choose the verses to remember" onPress={onLearn} />
+              )}
+              {bookEndOffer && justFinishedBook && (
+                <View style={styles.promoteBlock}>
+                  <Text style={label}>Learn any of what you marked?</Text>
+                  {candidates.map((p) => {
+                    const learning = learnedIds.has(p.id);
+                    const on = !learning && picked.includes(p.id);
+                    const ref = reference(justFinishedBook, p);
+                    return (
+                      <Pressable
+                        key={p.id}
+                        style={[
+                          styles.candidateRow,
+                          { borderColor: palette.rule },
+                          (learning || on) && { backgroundColor: palette.soft, borderColor: palette.accent },
+                        ]}
+                        onPress={() => togglePick(p.id)}
+                        disabled={learning}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ disabled: learning, checked: on }}
+                        accessibilityLabel={learning ? `${ref}, learning` : ref}
+                      >
+                        <Text style={[styles.candidateText, { color: palette.ink }]}>
+                          {ref}
+                          {learning ? '  · Learning ✓' : on ? '  · Picked ✓' : '  · Pick'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  {pickedNow.length > 0 && !plan && !asking ? (
+                    <ActionButton label={`Start learning ${pickedNow.length}`} onPress={() => startPicked()} />
+                  ) : null}
+                  {asking && !plan ? (
+                    <View style={styles.planBlock}>
+                      <Text style={[styles.planText, { color: palette.ink }]}>
+                        {`You picked ${pickedNow.length} but haven't started ${pickedNow.length === 1 ? 'it' : 'them'}. Marks you don't start stay in Later.`}
+                      </Text>
+                      <ActionButton
+                        label={`Start learning ${pickedNow.length} picked ${pickedNow.length === 1 ? 'passage' : 'passages'}`}
+                        onPress={() => startPicked(true)}
+                      />
+                      <ActionButton label="Keep in Later" variant="secondary" onPress={() => start([], true)} />
+                      <ActionButton label="Back to my picks" variant="link" onPress={() => setAsking(false)} />
+                    </View>
+                  ) : null}
+                  {plan ? (
+                    <View style={styles.planBlock}>
+                      <Text style={[styles.planText, { color: palette.ink }]}>
+                        {`You picked ${plan.batch.length + plan.remainder.length}. The suggested batch is ${plan.batch.length}; the rest can wait in Later.`}
+                      </Text>
+                      <ActionButton
+                        label={`Start ${plan.batch.length}, keep ${plan.remainder.length} in Later`}
+                        onPress={() => start(plan.batch)}
+                      />
+                      <ActionButton
+                        label={`Start all ${plan.batch.length + plan.remainder.length}`}
+                        variant="secondary"
+                        onPress={() => start([...plan.batch, ...plan.remainder])}
+                      />
+                      <ActionButton
+                        label="Cancel"
+                        variant="link"
+                        onPress={() => {
+                          setPlan(null);
+                          setFinishAfter(false);
+                        }}
+                      />
+                    </View>
+                  ) : null}
+                  {!asking && !plan ? <ActionButton label="Done" variant="secondary" onPress={done} /> : null}
+                </View>
+              )}
+              {/* The combined outcome stays visible after Done, too. */}
+              {justFinishedBook && promotionMessage ? (
+                <Text style={[styles.promotionMessage, { color: palette.mark }]} accessibilityLiveRegion="polite">
+                  {promotionMessage}
+                </Text>
+              ) : null}
+
+              <RuledRow icon="read" title="Read again" detail={readingLabel} onPress={onReadAgain} />
+              {justFinishedBook && !finishedContents && onContents ? (
+                <ActionButton label={`Contents of ${bookName(justFinishedBook)}`} variant="link" onPress={onContents} style={styles.centerLink} />
+              ) : null}
+              {pendingReading ? (
+                <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
+              ) : null}
+
+              {justFinishedBook !== null && needsNextBookPick && (
+                <View style={styles.queueBlock}>
+                  <Text style={label}>What&apos;s next, after {bookName(justFinishedBook)}?</Text>
+                  <BookPicker excludeId={justFinishedBook} selected={pending} onSelect={setPending} />
+                  {pending && (
+                    <ActionButton
+                      label={`Queue ${bookName(pending)}`}
+                      onPress={() => onPickNextBook(pending)}
+                      style={styles.queueBtn}
+                    />
+                  )}
+                </View>
+              )}
+
+              {children ? <View style={styles.offers}>{children}</View> : null}
+
+              {terminalReady && onMemory ? (
+                <ActionButton label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory} style={styles.memoryLink} />
+              ) : null}
+
+              {/* S09 freeze 2: drawn in the app's own window (no RN Modal), so the offer
+                  never opens a separate Android window over the journal's Skia surface.
+                  fidelity (plates screen-choose, screen-change): a partial sheet over the
+                  dimmed journal, its title left and Skip (or Remove, once chosen) right. */}
+              <Sheet
+                inTree
+                partial
+                visible={pickerOpen}
+                onRequestClose={closePicker}
+                initialFocusRef={pickerHeaderRef}
+                returnFocusRef={pickerOpenerRef}
+              >
+                <View
+                  style={[
+                    styles.pickSheet,
+                    { backgroundColor: palette.paper, borderTopColor: palette.accent, paddingBottom: insets.bottom, maxHeight: windowHeight * PARTIAL_MAX },
+                  ]}
+                >
+                  <View style={styles.pickHeader}>
+                    <Text ref={pickerHeaderRef} style={[styles.pickTitle, { color: palette.ink }]} accessibilityRole="header">
+                      Weave a verse in?
+                    </Text>
+                    {currentPick ? (
+                      <ActionButton
+                        label="Remove"
+                        variant="link"
+                        accessibilityLabel="Remove chosen verse detail"
+                        onPress={() => attemptSave(null, null)}
+                      />
+                    ) : (
+                      <ActionButton label="Skip" variant="link" onPress={closePicker} />
+                    )}
+                  </View>
+                  <View style={[styles.pickRule, { backgroundColor: palette.rule }]} />
+                  {pickError ? (
+                    <View style={[styles.pickErrorBox, { borderColor: palette.mark }]}>
+                      <Text style={[styles.pickErrorText, { color: palette.mark }]} accessibilityRole="alert">
+                        {pickError}
+                      </Text>
+                      {retryTarget ? <ActionButton label="Try again" variant="link" onPress={retrySave} style={styles.pickRetry} /> : null}
+                    </View>
+                  ) : null}
+                  <ScrollView style={styles.pickList} contentContainerStyle={styles.pickListContent}>
+                    {choices.map((c) => (
+                      <ChoiceRow
+                        key={c.key}
+                        choice={c}
+                        selected={currentPick?.verse === c.verse}
+                        onPress={() => attemptSave(c.verse, c.previewKey)}
+                        thumbnail={
+                          artwork && pickState ? (
+                            <TapestryThumbnail
+                              snapshot={pickState.preChoiceWeave}
+                              chapter={chapter}
+                              details={[...pickState.priorDetails, c.placement]}
+                              crop={c.crop}
+                              width={THUMB_W}
+                              height={THUMB_H}
+                              accessibilityLabel={c.accessibilityLabel}
+                            />
+                          ) : null
+                        }
+                      />
+                    ))}
+                  </ScrollView>
+                </View>
+              </Sheet>
+            </>
+          ) : null}
         </View>
-      </Sheet>
+      ) : null}
+      {sealed ? null : seal}
     </View>
   );
 }
@@ -1047,6 +1046,8 @@ const THUMB_W = 104;
 const THUMB_H = 74;
 
 const styles = StyleSheet.create({
+  // The open cloth or the journal, with the seal under or over it (seal handoff variant A).
+  stage: { alignSelf: 'stretch' },
   zone: {
     minHeight: 300,
     justifyContent: 'center',
@@ -1135,7 +1136,9 @@ const styles = StyleSheet.create({
     paddingTop: tokens.space[6],
     gap: tokens.space[3],
   },
-  readyHeading: { gap: tokens.space[1] },
+  // The heading's date line over its title, the same gap before and after the seal.
+  headingBlock: { gap: tokens.space[1] },
+  readyCloth: { alignSelf: 'stretch' },
   // The offer: a partial sheet with a gold top edge, title left, Skip/Remove right, ruled rows.
   pickSheet: {
     borderTopWidth: 1.5,
