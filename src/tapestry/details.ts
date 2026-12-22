@@ -1202,7 +1202,7 @@ const MIN_WAVE_RUN = 48;
 const MIN_MIST_RUN = 120;
 /** Authored ornament lanes of the coast: the only places a ring or a crown may lie. */
 const LANES = {
-  crown: { id: 'ornament/laurel', x: 650, y: 374, desc: 'among the wheat below the olive' },
+  crown: { id: 'ornament/laurel', x: 616, y: 379, desc: 'among the wheat below the olive' },
   ring: { id: 'ornament/ring', x: 206, y: 325, desc: 'on the near bank of the bay' },
 } as const;
 
@@ -1367,7 +1367,13 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
         if (inCols(geo.water, b.x, b.y - 2)) reasons.push(`wet-root:${round(b.x)}`);
         else if (!wovenAt(b.x, b.y - 2)) reasons.push(`unwoven-root:${round(b.x)}`);
       }
-      if (!woven(box)) reasons.push('unwoven');
+      // Each bloom stands in woven cloth (the meadow's outer box also spans the band's open sky).
+      for (const b of blooms) {
+        const one = new Pen('measure', 1.25);
+        drawMeadow(one, [b]);
+        const own = nodeBounds(one.root.items)!;
+        if (!woven(boxFrom(own.x0, own.y0, own.x1, min(own.y1, Y1)))) reasons.push(`unwoven-bloom:${round(b.x)}`);
+      }
       add(
         {
           ...flat,
@@ -1469,24 +1475,77 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
       const ridge = ridges[0];
       if (!ridge || !geo.sea) return out;
       const crest = curveOf(ridge.d);
-      const [x, y] = [72, 217];
+      // loom.js's own site (plates/j04-v13): on the far shore, just right of the sun.
+      const [x, y] = [245, 215];
       const box = placeBox(localBox(`village:${spec.chapter}`, (pen) => drawVillage(pen, 0, 0, spec.chapter)), x, y, 1, 0);
       const reasons: string[] = [];
       const feet = VILLAGE.map(([u, v]) => [x + u, y + v] as Pt);
       for (const [fx, fy] of feet) {
         // A buildable terrace: on the hill's face, above the water line.
-        if (curveY(crest, fx) > fy + 1 || inCols(geo.water, fx, fy - 0.5)) reasons.push('no-terrace');
+        // The front row stands on the waterfront, as on the plate: at most QUAY below the water's far edge.
+        const wet = inCols(geo.water, fx, fy - 0.5) && !(colAt(geo.water, fx) ?? []).some(([a, b]) => a <= fy && fy <= b && fy - a <= QUAY);
+        if (curveY(crest, fx) > fy + 1 || wet) reasons.push('no-terrace');
         else if (!wovenAt(fx, fy - 1)) reasons.push('unwoven-terrace');
       }
       if (!woven(box)) reasons.push('unwoven');
-      add(
-        { ...flat, poseId: 'far-shore', supportId: ridge.id, x, y, q: 0, box, contact: line(feet), clipRule: 'woven', desc: 'on the terrace of the far shore' },
-        [...new Set(reasons)],
-      );
+      // Protected shapes are tried house by house and tree by tree (the town's joint box has empty corners).
+      // As on the plate, the western spires and first roof rise into the sun's halo just below its disk:
+      // the one exemption, for this site alone.
+      for (const part of villageParts(spec.chapter)) {
+        const hit = protectedHit(placeBox(part, x, y, 1, 0), geo, CITY_EXEMPT);
+        if (hit) reasons.push(`protected:${hit}`);
+      }
+      out.push({
+        ...flat,
+        poseId: 'far-shore',
+        supportId: ridge.id,
+        x,
+        y,
+        q: 0,
+        box,
+        contact: line(feet),
+        clipRule: 'woven',
+        desc: 'on the terrace of the far shore',
+        reasons: [...new Set(reasons)],
+      });
       return out;
     }
 
     case 'songbird': {
+      // loom.js's own pose (plates/j03-v7): on its twig, which springs from the trunk at the long left limb.
+      {
+        const [x, y] = BIRD_STUDY;
+        const box = placeBox(localBox('songbird:twig', (pen) => drawSongbird(pen, 0, 0, 1, 0, false, true)), x, y, 1, 0);
+        const root = placePt(TWIG_ROOT[0], TWIG_ROOT[1], x, y, 1, 0);
+        const limb = nearestLimbStart(scene, root, 8);
+        const reasons: string[] = [];
+        if (!limb) reasons.push('no-limb');
+        else if (!ahead && !branchWoven(geo, limb.points!, 0, 0.2)) reasons.push('severed');
+        if (!woven(box)) reasons.push('unwoven');
+        // Protected shapes are tried against the bird and its twig apart: their joint box has an empty corner
+        // beside the tall cypress that neither silhouette paints. As on the plate, the bird sits in front of
+        // the small lit cypress behind it (the one exemption; every other perch keeps clear of it).
+        for (const part of [
+          localBox('songbird', (pen) => drawSongbird(pen, 0, 0, 1, 0, false)),
+          localBox('songbird:twig-only', (pen) => drawTwig(pen)),
+        ]) {
+          const hit = protectedHit(placeBox(part, x, y, 1, 0), geo, TWIG_EXEMPT);
+          if (hit) reasons.push(`protected:${hit}`);
+        }
+        out.push({
+          ...flat,
+          poseId: 'twig',
+          supportId: limb?.id ?? 'none',
+          x,
+          y,
+          q: 0,
+          box,
+          contact: line([root, root]),
+          clipRule: 'woven',
+          desc: 'on a twig of the olive',
+          reasons: [...new Set(reasons)],
+        });
+      }
       const local = localBox('songbird', (pen) => drawSongbird(pen, 0, 0, 1, 0, false));
       for (const limb of scene.supports) {
         if (limb.kind !== 'branch' || !limb.points || limb.points.length < 6) continue;
@@ -1521,7 +1580,7 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
               scale: 1,
               angle,
               mirror,
-              q: abs(angle) <= 0.3 && w >= 4 ? 0 : 1,
+              q: abs(angle) <= 0.3 && w >= 4 ? 1 : 2,
               box,
               contact: line(BIRD_TOES.map((toe) => placePt(toe, ay, x, y, 1, angle, mirror))),
               clipRule: 'woven',
@@ -1536,6 +1595,22 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
 
     case 'olive': {
       const local = localBox('olive', (pen) => drawSprig(pen, 0, 0, false));
+      // loom.js's own pose (plates/j03-v12): hanging low beside the trunk, its tip grafted on the bole.
+      {
+        const [x, y] = SPRIG_STUDY;
+        const k = SPRIG_K;
+        const box = placeBox(local, x, y, k, SPRIG_ANGLE);
+        const tip = placePt(SPRIG_TIP[0], SPRIG_TIP[1], x, y, k, SPRIG_ANGLE);
+        const limb = nearestLimb(scene, tip, 16);
+        const reasons: string[] = [];
+        if (!limb) reasons.push('no-limb');
+        else if (!ahead && !branchWoven(geo, limb.points!, 0, 0.5)) reasons.push('severed');
+        if (!woven(box)) reasons.push('unwoven');
+        add(
+          { poseId: 'hanging', supportId: limb?.id ?? 'none', sample: 0, x, y, scale: k, angle: SPRIG_ANGLE, mirror: false, q: 0, box, contact: line([tip, tip]), clipRule: 'woven', desc: 'hanging beside the olive trunk' },
+          reasons,
+        );
+      }
       const seen = new Set<string>();
       for (const limb of scene.supports) {
         if (limb.kind !== 'branch' || !limb.points || limb.points.length < 6) continue;
@@ -1545,8 +1620,8 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
         if (seen.has(at)) continue;
         seen.add(at);
         for (const [poseId, mirror, q] of [
-          ['sprig', false, 0],
-          ['sprig-left', true, 1],
+          ['sprig', false, 1],
+          ['sprig-left', true, 2],
         ] as const) {
           const k = SPRIG_K;
           const o0 = placePt(SPRIG_FOOT[0], SPRIG_FOOT[1], 0, 0, k, SPRIG_ANGLE, mirror);
@@ -1570,6 +1645,23 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
 }
 
 const PERCHES = [0.35, 0.5, 0.65] as const;
+/** loom.js songbird(513, 267): the study's perch, on its own twig. */
+const BIRD_STUDY: Pt = [513, 267];
+/** The twig's root (local), where it meets the tree. */
+const TWIG_ROOT: Pt = [80, 19];
+const TWIG_EXEMPT: ReadonlySet<string> = new Set(['cypress/1']);
+
+/** The branch of at least `w` width whose start (its joint with the tree) lies nearest `at`, within 12. */
+function nearestLimbStart(scene: Scene, at: Pt, w: number): Support | null {
+  let best: Support | null = null;
+  let d = 12;
+  for (const s of scene.supports) {
+    if (s.kind !== 'branch' || !s.points || s.points.length < 6 || (s.width ?? 0) < w) continue;
+    const e = hypot(s.points[0] - at[0], s.points[1] - at[1]);
+    if (e < d) [best, d] = [s, e];
+  }
+  return best;
+}
 /** The songbird's feet (local): the toe line from x -20 to 2 at y 28, centred at -9. */
 const BIRD_FEET: Pt = [-9, 28];
 const BIRD_TOES = [-20, 2] as const;
@@ -1577,16 +1669,51 @@ const SPRIG_K = 0.98;
 const SPRIG_ANGLE = -0.12;
 /** The sprig's stem foot (local), set on the joint. */
 const SPRIG_FOOT: Pt = [-39, 35];
-/** The coastal city's houses: offset of each foot from the pose (back row, then front). */
-const VILLAGE: readonly Pt[] = [
-  [-40, 0],
-  [-13, 0],
-  [14, 0],
-  [40, 0],
-  [-26, 4],
-  [0, 4],
-  [27, 4],
-];
+/** loom.js place(568, 361, .98, -.12): the study's sprig, and its stem tip (local) where it meets the trunk. */
+const SPRIG_STUDY: Pt = [568, 361];
+const SPRIG_TIP: Pt = [60, -59];
+
+/** The branch of at least `w` width whose centreline passes nearest `at`, within its own half-width plus 12. */
+function nearestLimb(scene: Scene, at: Pt, w: number): Support | null {
+  let best: Support | null = null;
+  let d = Infinity;
+  for (const s of scene.supports) {
+    if (s.kind !== 'branch' || !s.points || s.points.length < 6 || (s.width ?? 0) < w) continue;
+    for (let i = 0; i <= 32; i++) {
+      const [px, py] = limbAt(s.points, i / 32).pt;
+      const e = hypot(px - at[0], py - at[1]);
+      if (e < d && e <= s.width! / 2 + 12) [best, d] = [s, e];
+    }
+  }
+  return best;
+}
+/** How far below the water's far edge a waterfront house may stand. */
+const QUAY = 16;
+const CITY_EXEMPT: ReadonlySet<string> = new Set(['sun']);
+
+/** The coastal city's trees and houses, each on its own (local boxes, in drawing order). */
+function villageParts(chapter: number): readonly Box[] {
+  const hit = parts.get(chapter);
+  if (hit) return hit;
+  const r = seed(351 + chapter * 11);
+  const out: Box[] = [];
+  const measure = (draw: (pen: Pen) => void) => {
+    const pen = new Pen('measure', 1.25);
+    draw(pen);
+    const b = nodeBounds(pen.root.items);
+    if (b) out.push(b);
+  };
+  for (const [u, v] of VILLAGE) {
+    measure((pen) => drawTree(pen, u - 14, v, 25 + 18 * r(), r, true));
+    measure((pen) => drawHouse(pen, u, v, 0.3 + 0.13 * r()));
+  }
+  parts.set(chapter, out);
+  return out;
+}
+const parts = new Map<number, readonly Box[]>();
+
+/** The coastal city's houses: offset of each foot from the pose (loom.js: back row of four, then front of three). */
+const VILLAGE: readonly Pt[] = Array.from({ length: 7 }, (_, j) => [(j % 4) * 32 - 48 + (j > 3 ? 13 : 0), (j < 4 ? 0 : 15) + 5 * cos(j)] as Pt);
 
 /** Distance from a point to a limb's upper edge (its centreline raised by half its width). */
 function edgeDistance(p: readonly number[], w: number, x: number, y: number): number {
@@ -1607,8 +1734,8 @@ function meadow(slope: readonly Pt[], chapter: number): { x: number; y: number; 
   const out: { x: number; y: number; k: number; a: number }[] = [];
   for (let i = 0; i < 11; i++) {
     const x = 238 + i * 27;
-    // Smaller than the study's (0.73–1.4) so the meadow stands within the first band it grows in.
-    const k = 0.6 + r() * 0.4;
+    // loom.js's own scale (0.73–1.4), as on plates/j01-v11.
+    const k = 0.73 + r() * 0.67;
     const tilt = (r() - 0.5) * 0.56;
     const y = curveY(slope, x) + 4;
     const incline = atan2(curveY(slope, x + 2) - curveY(slope, x - 2), 4);
@@ -1736,7 +1863,7 @@ function emitFitted(pen: Pen, symbol: FittedSymbol, data: PoseCandidateData, cha
       drawVillage(pen, x, y, chapter);
       return;
     case 'songbird':
-      drawSongbird(pen, x, y, scale, angle, mirror);
+      drawSongbird(pen, x, y, scale, angle, mirror, data.poseId === 'twig');
       return;
     case 'olive':
       pen.place(x, y, mirror ? -scale : scale, angle, () => drawSprig(pen, 0, 0, false), scale);
@@ -1920,16 +2047,19 @@ function drawHouse(pen: Pen, x: number, y: number, k: number) {
 function drawVillage(pen: Pen, x: number, y: number, chapter: number) {
   const r = seed(351 + chapter * 11);
   pen.place(x, y, 1, 0, () => {
-    // Two small trees frame the town; the back row is drawn first, the front row over it.
-    drawTree(pen, -60, 1, 24 + 6 * r(), r, true);
-    drawTree(pen, 60, 1, 22 + 6 * r(), r, true);
-    for (const [u, v] of VILLAGE) drawHouse(pen, u, v, 0.3 + 0.1 * r());
+    // loom.js: seven houses, each with a small cypress at its left shoulder; the back row first.
+    for (const [u, v] of VILLAGE) {
+      drawTree(pen, u - 14, v, 25 + 18 * r(), r, true);
+      drawHouse(pen, u, v, 0.3 + 0.13 * r());
+    }
   });
 }
 
-function drawSongbird(pen: Pen, x: number, y: number, k: number, angle: number, mirror: boolean) {
+function drawSongbird(pen: Pen, x: number, y: number, k: number, angle: number, mirror: boolean, twig = false) {
   pen.place(x, y, mirror ? -k : k, angle, () => {
-    // The feet close on the real branch beneath them: no twig of its own.
+    // loom.js: the toes close over a twig, the long primaries follow the wing.
+    if (twig) drawTwig(pen);
+    // Otherwise the feet close on the real branch beneath them: no twig of its own.
     for (const u of [-16, -5]) pen.draw(`M${u} 9l4 15 -8 4m8 -4 3 4`, null, INK, 2.1);
     pen.draw('M12 -6L60 10 51 12 58 20 5 9Z', INK, PAPER, 1.6);
     pen.line(15, 1, 50, 13, '#63bbc4', 2);
@@ -1945,6 +2075,14 @@ function drawSongbird(pen: Pen, x: number, y: number, k: number, angle: number, 
     for (let j = 0; j < 5; j++) pen.dot(-11 + j * 4, -9 + j * 2, 1.35, IVORY);
     for (let j = 0; j < 3; j++) pen.draw(`M-24 ${-8 + 3 * j}l2 3 2 -3`, null, GOLD, 1.4);
   }, k);
+}
+
+/** loom.js songbird's twig and its two leaves (local to the bird). */
+function drawTwig(pen: Pen) {
+  pen.draw('M-47 31Q-8 18 37 31L80 19', null, INK, 6);
+  pen.draw('M-47 31Q-8 18 37 31L80 19', null, GOLD, 2.1);
+  drawLeaf(pen, 37, 31, 0.27, 29, 18, '#187660', PAPER);
+  drawLeaf(pen, -27, 26, 3.68, 29, 15, '#125143', PAPER);
 }
 
 /** loom.js olive sprig, with its stem foot at local (-39, 35). */

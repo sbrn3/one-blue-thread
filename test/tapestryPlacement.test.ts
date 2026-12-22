@@ -95,12 +95,60 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
     const limb77 = report(3, 7, cut).filter((t) => t.supportId === 'olive/limb77');
     expect(limb77.length).toBeGreaterThan(0);
     for (const t of limb77) expect(t.reasons).toContain('severed');
-    expect(resolveDetail(entry(3, 7), cut)).toBeNull();
-    const whole = resolveDetail(entry(3, 7), cloth([1, 2, 3]))!;
+    // The study's twig springs from the long left limb's base (x ≈ 595), still whole at 2:21; cut at 2:20 it is not.
+    expect(resolveDetail(entry(3, 7), cut)!.poseId).toBe('twig');
+    const shorter = cloth([1, [2, upTo(2, 20)], 3]);
+    expect(report(3, 7, shorter).find((t) => t.poseId === 'twig')!.reasons).toContain('severed');
+    expect(resolveDetail(entry(3, 7), shorter)).toBeNull();
+    // With the twig's west end held, the bird perches on the low limb instead.
+    const s = cloth([1, 2, 3]);
+    const twig = resolveDetail(entry(3, 7), s)!;
+    expect([twig.poseId, twig.supportId]).toEqual(['twig', 'olive/limb31']);
+    const whole = resolveDetail(entry(3, 7), s, [{ id: 'west', boxes: [{ x0: 465, y0: 240, x1: 540, y1: 300 }] }])!;
     expect(whole.supportId).toBe('olive/limb77');
     // The toes sit on the branch's upper edge, within one unit, with no twig of their own.
     expect(boundsOf(whole.contact).y1 - boundsOf(whole.contact).y0).toBeLessThan(12);
     expect(report(3, 7, cloth([1, 2, 3])).some((t) => t.reasons.includes('loose-toes'))).toBe(true);
+  });
+
+  it('holds the crown, flowers, songbird, sprig and city to loom.js and their plates within 2%', () => {
+    // plates/j01-v12, j01-v11, j03-v7, j03-v12, j04-v13: loom.js landscapeDetail/accessory, 760 × 504.
+    // The registration rule: silhouettes within 2% of the scene's width, either way.
+    const dx = 760 * 0.02;
+    const dy = dx;
+    const at = (ch: number, v: number, x: number, y: number) => {
+      const d = resolveDetail(entry(ch, v), cloth(Array.from({ length: ch }, (_, i) => i + 1)))!;
+      expect(d, `${ch}:${v}`).not.toBeNull();
+      expect(Math.abs(d.transform.x - x), `${ch}:${v} x`).toBeLessThanOrEqual(dx);
+      expect(Math.abs(d.transform.y - y), `${ch}:${v} y`).toBeLessThanOrEqual(dy);
+      return d;
+    };
+    const crown = at(1, 12, 616, 380);
+    expect(crown.bounds.y1).toBeLessThanOrEqual(420);
+    // Eleven blooms at x 238 + 27i on y 416 + 6 sin i, at loom.js's scale: the tallest reach y ≈ 361.
+    const flowers = at(1, 11, 373, 424);
+    const roots = pointsOf(flowers.contact);
+    expect(roots.map(([x]) => x)).toEqual(Array.from({ length: 11 }, (_, i) => 238 + 27 * i));
+    roots.forEach(([, y], i) => expect(Math.abs(y - (416 + 6 * Math.sin(i))), `bloom ${i}`).toBeLessThanOrEqual(dy));
+    expect(Math.abs(flowers.bounds.y0 - 361)).toBeLessThanOrEqual(dy);
+    // The songbird on its own twig at (513, 267), facing west; the sprig hanging at (568, 361).
+    expect(at(3, 7, 513, 267).poseId).toBe('twig');
+    const sprig = at(3, 12, 568, 361);
+    expect(sprig.poseId).toBe('hanging');
+    expect(sprig.transform.scale).toBeCloseTo(0.98, 1);
+    expect(sprig.transform.angle).toBeCloseTo(-0.12, 1);
+    // The plate poses of 3:7 and 3:12 overlap: on one cloth (a reread) the second is not offered (as before).
+    const s3 = cloth([1, 2, 3]);
+    const bird = resolveDetail(entry(3, 7), s3)!;
+    const after = resolveDetail(entry(3, 12), s3, [{ id: '3:7', boxes: [...bird.reserved] }]);
+    expect(after).toBeNull();
+    const birdAfter = resolveDetail(entry(3, 7), s3, [{ id: '3:12', boxes: [...sprig.reserved] }]);
+    expect(birdAfter).toBeNull();
+    // The city at (245, 215): seven houses, four behind and three in front.
+    const city = at(4, 13, 245, 215);
+    const feet = pointsOf(city.contact);
+    expect(feet).toHaveLength(7);
+    expect(feet.map(([x]) => x)).toEqual([197, 229, 261, 293, 210, 242, 274]);
   });
 
   it('checks the hull and the mast separately: partial hull, blocked mast, dry hull', () => {
@@ -176,20 +224,26 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
   it('breaks ties by quality band, then Room for later chapters, then stable id', () => {
     const s = cloth([1, 2, 3]);
     const fits = report(3, 12, s).filter((t) => t.reasons.length === 0);
+    // The study's hanging sprig is the one best band; the joint sprigs are its fallbacks.
     const best = fits.filter((t) => t.quality === Math.min(...fits.map((f) => f.quality)));
-    expect(best.map((t) => t.supportId)).toEqual(['olive/limb0', 'olive/limb77']);
+    expect(best.map((t) => `${t.supportId}/${t.poseId}`)).toEqual(['olive/limb0/hanging']);
+    expect(resolveDetail(entry(3, 12), s, [], [{ id: '9:any', sites: [best[0].box] }])!.poseId).toBe('hanging');
+    // Hold only the hanging sprig's low corner: the joint sprigs tie in the next band.
+    const low: Reservation[] = [{ id: 'low', boxes: [{ x0: 525, y0: 392, x1: 575, y1: 412 }] }];
+    const next = fits.filter((t) => t.quality === 1);
+    expect(next.map((t) => t.supportId)).toEqual(['olive/limb0', 'olive/limb77']);
     // No future subjects: the stable id order.
-    const plain = resolveDetail(entry(3, 12), s)!;
-    expect(plain.supportId).toBe('olive/limb0');
+    const plain = resolveDetail(entry(3, 12), s, low)!;
+    expect([plain.supportId, plain.poseId]).toEqual(['olive/limb0', 'sprig']);
     // A scarce future site inside only the first sprig's room: the second keeps it open.
     const scarce: FutureSubject = { id: '9:scarce', sites: [{ x0: 600, y0: 347, x1: 620, y1: 358 }] };
-    expect(resolveDetail(entry(3, 12), s, [], [scarce])!.supportId).toBe('olive/limb77');
+    expect(resolveDetail(entry(3, 12), s, low, [scarce])!.supportId).toBe('olive/limb77');
     // Equal costs (a site both rooms cover) fall back to the stable id order.
     const shared: FutureSubject = { id: '9:shared', sites: [{ x0: 640, y0: 280, x1: 660, y1: 300 }] };
-    expect(resolveDetail(entry(3, 12), s, [], [shared])!.supportId).toBe('olive/limb0');
+    expect(resolveDetail(entry(3, 12), s, low, [shared])!.supportId).toBe('olive/limb0');
     // A future subject already without a site costs nothing.
     const gone: FutureSubject = { id: '9:gone', sites: [] };
-    expect(resolveDetail(entry(3, 12), s, [], [gone])!.supportId).toBe('olive/limb0');
+    expect(resolveDetail(entry(3, 12), s, low, [gone])!.supportId).toBe('olive/limb0');
     // The sole valid placement today is kept, even if it takes a later subject's last site.
     const ship = resolveDetail(entry(3, 4), s)!;
     const behind: FutureSubject = { id: '9:behind', sites: [ship.bounds] };
