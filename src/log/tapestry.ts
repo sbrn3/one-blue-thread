@@ -439,6 +439,43 @@ export function loadSealPickState(
   };
 }
 
+/** fidelity (plate screen-open): the book's cloth as it stands before today's seal. */
+export interface OpenClothState {
+  /** Every seal so far, with the open tail of days away since the last one. */
+  readonly weave: WeaveSnapshot;
+  /** The verse details already chosen on the panel holding `chapter`. */
+  readonly details: readonly ResolvedDetail[];
+  readonly chaptersWoven: number;
+  readonly chapterTotal: number;
+}
+
+/**
+ * The cloth on the loom before the reader seals `chapter` today (read-only):
+ * the book's coverage through every seal so far, a pause since the last seal
+ * left as open warp until the return (daysAway with `day`), and the details
+ * chosen on earlier seals of the same panel. A book with no seal yet is bare
+ * warp. Null when the book is unknown.
+ */
+export function loadOpenCloth(
+  db: SqlDb,
+  canon: Canon,
+  target: { day: string; book: string; chapter: number },
+  buildScene: (weave: WeaveSnapshot, chapter: number) => Scene | null = wovenCloth,
+): OpenClothState | null {
+  const chapterTotal = canon.chapterTotal(target.book);
+  if (chapterTotal <= 0) return null;
+  const stream = readWeaveStream(db);
+  const seals = stream.filter((e) => e.type === 'seal');
+  const history = project(seals, canon);
+  const bookHist = history.books.get(target.book);
+  if (!bookHist) {
+    return { weave: { book: target.book, chapterTotal, chapters: [] }, details: [], chaptersWoven: 0, chapterTotal };
+  }
+  const prior = earlierOnPanel(resolvePickStream(stream, canon, { buildScene }).picksBySeal, Number.MAX_SAFE_INTEGER, target.book, target.chapter);
+  const weave = holdDetails(weaveOf(bookHist, canon, awayFor(bookHist, history, daysAway(seals, target.day))), prior.held);
+  return { weave, details: Object.freeze(prior.details), chaptersWoven: bookHist.chaptersComplete, chapterTotal: bookHist.chapterTotal };
+}
+
 /**
  * Append a `tapestry_pick` event inside one synchronous `db.tx` (tapestry-art S09).
  *

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
-import type { ExpectedSeal, SavePickResult, SealPickState } from '../log/tapestry';
+import type { ExpectedSeal, OpenClothState, SavePickResult, SealPickState } from '../log/tapestry';
 import type { Passage } from '../log/types';
-import { eligibleChoices } from '../tapestry/choices';
+import { choiceExcerpt, eligibleChoices, type VerseChoice } from '../tapestry/choices';
 import { gapFacts, sealedClock, type JournalSnapshot, type JournalSummary } from '../tapestry/history';
 import {
-  replayProgressText,
+  replayCaption,
   type ReplayFrame,
   type ReplayHistory,
   type ReplayStatus,
@@ -20,13 +21,13 @@ import { hasCloth, panelProgress } from '../tapestry/valley';
 import { PANEL_CHAPTERS, holdDetails, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
-import { ActionButton, RuledRow } from '../ui/controls';
+import { ActionButton, IconButton, RuledRow } from '../ui/controls';
+import { LineIcon, type LineIconName } from '../ui/LineIcon';
 import { useMotion } from '../ui/motion';
 import { Ornament } from '../ui/Ornament';
 import { OverviewLink } from '../ui/OverviewLink';
-import { Page, PageHeader } from '../ui/Page';
-import { Sheet } from '../ui/Sheet';
-import { tokens } from '../ui/tokens';
+import { PARTIAL_MAX, Sheet } from '../ui/Sheet';
+import { tokens, type Light } from '../ui/tokens';
 
 interface DismissalZoneProps {
   book: string;
@@ -125,9 +126,14 @@ export function sealedPassage(s: JournalSummary): string | null {
   return `${chapterBookName(s.book)} ${s.chapter}:${first === last ? first : `${first}–${last}`}`;
 }
 
+/** "3 of 5 chapters woven" from the two counts. */
+export function wovenCount(woven: number, total: number): string {
+  return `${woven} of ${total} ${total === 1 ? 'chapter' : 'chapters'} woven`;
+}
+
 /** "3 of 5 chapters woven" — whole chapters only, every sealed part counted together. */
 export function chaptersWovenLine(s: JournalSummary): string {
-  return `${s.chaptersWoven} of ${s.chapterTotal} ${s.chapterTotal === 1 ? 'chapter' : 'chapters'} woven`;
+  return wovenCount(s.chaptersWoven, s.chapterTotal);
 }
 
 /**
@@ -148,6 +154,10 @@ export function versesWovenLine(s: JournalSummary): string | null {
   return `Chapter ${s.chapter}: ${s.versesWoven} of ${s.verseTotal} verses woven`;
 }
 
+// fidelity (plates screen-flask, screen-dates): the sealed reading's facts sit
+// on one small row under the cloth ("✓ Reading sealed · 5 of 5 chapters
+// woven"); a long book's panel, a part-read chapter and a part sitting add a
+// quiet line each, so no fact the reader had is lost.
 function JournalSummaryBlock({ journal, onRetry }: { journal: JournalSnapshot; onRetry?: () => void }) {
   const { palette } = useAppearance();
   if (journal.status === 'missing') return null;
@@ -162,16 +172,107 @@ function JournalSummaryBlock({ journal, onRetry }: { journal: JournalSnapshot; o
     );
   }
   const { summary } = journal;
-  const passage = sealedPassage(summary);
   const verses = versesWovenLine(summary);
+  const passage = verses || !coversChapter(summary) ? sealedPassage(summary) : null;
   const panel = panelWovenLine(journal.weave, summary.chapter);
+  if (!passage && !panel && !verses) return null;
   return (
     <View style={styles.journal}>
-      {passage ? <Text style={[styles.journalPassage, { color: palette.ink }]}>{passage}</Text> : null}
-      <Text style={[styles.journalLine, { color: palette.muted }]}>{chaptersWovenLine(summary)}</Text>
+      {passage ? <Text style={[styles.journalLine, { color: palette.muted }]}>{passage}</Text> : null}
       {panel ? <Text style={[styles.journalLine, { color: palette.muted }]}>{panel}</Text> : null}
       {verses ? <Text style={[styles.journalLine, { color: palette.muted }]}>{verses}</Text> : null}
     </View>
+  );
+}
+
+/** The sitting covered its whole chapter (or its range is unknown). */
+function coversChapter(s: JournalSummary): boolean {
+  return !s.sealedRange || (s.sealedRange.first <= 1 && s.sealedRange.last >= s.verseTotal);
+}
+
+/** A small capitals line between two short rules, as the plates' "— UNDYED LINEN —". */
+function RuledCaps({ text, color, rule, chevron = false }: { text: string; color: string; rule: string; chevron?: boolean }) {
+  return (
+    <View style={styles.ruled}>
+      <View style={[styles.ruledLine, { backgroundColor: rule }]} />
+      <Text style={[styles.caps, { color }]}>{text}</Text>
+      {chevron ? <LineIcon name="down" size={12} color={color} /> : null}
+      <View style={[styles.ruledLine, { backgroundColor: rule }]} />
+    </View>
+  );
+}
+
+/** The sealed time's light, by the sky icons Settings uses for the reading light. */
+const SKY_ICON: Record<Light, LineIconName> = { dawn: 'skyDawn', day: 'skyDay', dusk: 'skyDusk', night: 'skyNight' };
+
+/**
+ * fidelity (plate screen-open): before the seal, the cloth on the loom as it
+ * stands (every earlier seal, open warp above, a pause since the last seal
+ * still open warp) and how much of the book is woven; "Ready to seal" once the
+ * reader has reached the seal. Nothing here is interactive or written.
+ */
+export function ReadyToSeal({ book, chapter, cloth, ready }: { book: string; chapter: number; cloth: OpenClothState; ready: boolean }) {
+  const { palette, artwork } = useAppearance();
+  if (!artwork || !hasCloth(cloth.weave)) return null;
+  const count = wovenCount(cloth.chaptersWoven, cloth.chapterTotal);
+  return (
+    <View style={styles.ready}>
+      <Tapestry
+        snapshot={cloth.weave}
+        chapter={chapter}
+        details={cloth.details}
+        accessibilityLabel={`${bookName(book)} tapestry, ${count}`}
+        fallback={<BookCloth book={book} chapter={chapter} />}
+      />
+      <View style={styles.statusRow}>
+        {ready ? <Text style={[styles.statusLead, { color: palette.accent }]}>Ready to seal</Text> : <View />}
+        <Text style={[styles.statusCount, { color: palette.muted }]}>{count}</Text>
+      </View>
+    </View>
+  );
+}
+
+interface ChoiceRowProps {
+  choice: VerseChoice;
+  selected: boolean;
+  thumbnail: ReactNode;
+  onPress: () => void;
+}
+
+/**
+ * fidelity (plates screen-choose, screen-change): one offered verse as a ruled
+ * row, the whole row the target: its picture, the motif in the accent, the
+ * pictured words in quotation marks and the reference in small capitals. The
+ * chosen row's picture is framed in the accent with a tick at the right.
+ */
+function ChoiceRow({ choice: c, selected, thumbnail, onPress }: ChoiceRowProps) {
+  const { palette } = useAppearance();
+  const [focused, setFocused] = useState(false);
+  const ref = `${c.reference}${c.showSourceLabel ? ` · ${c.sourceLabel}` : ''}`;
+  return (
+    <Pressable
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${c.label}, “${c.excerpt}”, ${ref}${selected ? ', chosen' : ''}`}
+      accessibilityHint={selected ? undefined : 'Weaves this detail into the cloth'}
+      style={({ pressed }) => [
+        styles.choiceRow,
+        { borderBottomColor: palette.rule },
+        pressed && { backgroundColor: palette.soft },
+        focused && { outlineWidth: 2, outlineStyle: 'solid', outlineColor: palette.focus, outlineOffset: -2 },
+      ]}
+    >
+      <View style={[styles.choiceThumb, { borderColor: selected ? palette.accent : 'transparent' }]}>{thumbnail}</View>
+      <View style={styles.choiceCopy}>
+        <Text style={[styles.choiceLabel, { color: palette.accent }]}>{c.label}</Text>
+        <Text style={[styles.choiceExcerpt, { color: palette.ink }]}>“{c.excerpt}”</Text>
+        <Text style={[styles.caps, styles.choiceRef, { color: palette.muted }]}>{ref}</Text>
+      </View>
+      {selected ? <LineIcon name="check" size={16} color={palette.accent} /> : null}
+    </Pressable>
   );
 }
 
@@ -370,14 +471,14 @@ export function DismissalZone({
   );
 
   const isAnimating = replayStatus === 'resumed' || replayStatus === 'paused';
-  const progressLine = replayFrame
-    ? replayProgressText(replayFrame)
-    : reduced && replayStatus === 'complete' && journal?.status === 'ready'
-      ? chaptersWovenLine(journal.summary)
-      : null;
+  // fidelity (plate screen-replay): while the cloth is woven again, the sealed
+  // row says what is on the loom ("Weaving James 1…"); it is never "Complete"
+  // until the last step has finished (replay.ts previewAt).
+  const replayLine = isAnimating && replayFrame ? replayCaption(replayFrame, chapterBookName(book)) : null;
 
   // S06: the sealed time, only for the day's own seal of this passage.
-  const clock = journal?.status === 'ready' && journal.summary.book === book ? sealedClock(journal.summary.sealedAt) : null;
+  const sealedAt = journal?.status === 'ready' && journal.summary.book === book ? journal.summary.sealedAt : null;
+  const clock = sealedClock(sealedAt);
 
   // S09: verse choice sheet — filtered through eligibility and placement.ts
   // against the pre-choice scene (without this seal's current choice).
@@ -400,7 +501,7 @@ export function DismissalZone({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [retryTarget, setRetryTarget] = useState<{ verse: number | null; previewKey: string | null } | null>(null);
-  const pickerHeaderRef = useRef<View | null>(null);
+  const pickerHeaderRef = useRef<Text | null>(null);
   const pickerOpenerRef = useRef<View | null>(null);
 
   // Generation change (tab blur, restore, day switch, reading change) closes any open sheet.
@@ -476,18 +577,45 @@ export function DismissalZone({
   const pickerActionLabel = currentPick
     ? `${currentPickRef} · ${currentPick.resolved.label}${currentPickWebTag}`
     : 'Weave a verse in?';
+  // fidelity (plate screen-flask): the chosen detail's words, quoted under the cloth.
+  const currentPickExcerpt = useMemo(
+    () => (currentPick ? choiceExcerpt(currentPick.book, currentPick.chapter, currentPick.verse) : null),
+    [currentPick],
+  );
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const replayIcon: { name: LineIconName; label: string; onPress: () => void } =
+    replayStatus === 'resumed'
+      ? { name: 'pause', label: 'Pause replay', onPress: handlePause }
+      : replayStatus === 'paused'
+        ? { name: 'play', label: 'Resume replay', onPress: handleResume }
+        : { name: 'reset', label: 'Replay the weaving', onPress: handleReplay };
 
   return (
     <View style={styles.zone}>
       {/* interface-audit S14: completion first, the moment the seal commits. */}
       <View style={styles.completion}>
-        <Text style={[styles.eyebrow, { color: palette.muted }]}>
-          {journalDate(day)}
-          {clock ? ` · ${clock}` : null}
-        </Text>
-        <Text style={[styles.title, { color: palette.ink }]} accessibilityRole="header">
-          {readingLabel}
-        </Text>
+        <View style={styles.eyebrowRow}>
+          <Text style={[styles.eyebrow, { color: palette.muted }]}>{journalDate(day)}</Text>
+          {clock && sealedAt ? (
+            <View style={styles.clock} accessible accessibilityLabel={`Sealed at ${clock}`}>
+              <LineIcon name={SKY_ICON[sealedAt.light]} size={15} color={palette.accent} />
+              <Text style={[styles.clockText, { color: palette.accent }]}>{clock}</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.titleRow}>
+          <Text style={[styles.title, { color: palette.ink }]} accessibilityRole="header">
+            {readingLabel}
+          </Text>
+          {/* S08: replay, pause and resume at the journal's top right (plate screen-replay's
+              header icon). Under reduced motion the finished cloth is the progress: no replay. */}
+          {hasTapestry && !reduced ? (
+            <IconButton accessibilityLabel={replayIcon.label} onPress={replayIcon.onPress}>
+              <LineIcon name={replayIcon.name} size={20} color={palette.muted} />
+            </IconButton>
+          ) : null}
+        </View>
         <View style={styles.cloth}>
           {artwork && weave ? (
             // tapestry-art S02–S08: a book with a woven hanging shows it (a long book, the
@@ -510,53 +638,55 @@ export function DismissalZone({
             />
           ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
         </View>
-        {hasTapestry ? (
-          <View style={styles.replayControls}>
-            {isAnimating ? (
-              <>
-                {replayStatus === 'resumed' ? (
-                  <ActionButton label="Pause replay" variant="link" onPress={handlePause} />
-                ) : (
-                  <ActionButton label="Resume replay" variant="link" onPress={handleResume} />
-                )}
-                <ActionButton label="Stop replay" variant="link" onPress={handleStop} />
-              </>
-            ) : (
-              <ActionButton label="Replay the weaving" variant="link" onPress={handleReplay} />
-            )}
-            {progressLine && (isAnimating || (reduced && replayStatus === 'complete')) ? (
-              <Text style={[styles.replayProgress, { color: palette.muted }]} accessibilityLiveRegion="polite">
-                {progressLine}
+        <View style={styles.statusRow}>
+          {replayLine ? (
+            <Text style={[styles.statusLead, { color: palette.accent }]} accessibilityLiveRegion="polite">
+              {replayLine}
+            </Text>
+          ) : (
+            <View style={styles.statusLeadRow}>
+              <LineIcon name="check" size={14} color={palette.accent} />
+              <Text style={[styles.statusLead, { color: palette.accent }]} accessibilityRole="header">
+                Reading sealed
               </Text>
-            ) : null}
-          </View>
-        ) : null}
-        <Text style={[styles.sealedHeading, { color: palette.ink }]} accessibilityRole="header">
-          Reading sealed
-        </Text>
+            </View>
+          )}
+          {replayStatus === 'paused' ? (
+            <ActionButton label="Stop replay" variant="link" onPress={handleStop} />
+          ) : !replayLine && journal?.status === 'ready' ? (
+            <Text style={[styles.statusCount, { color: palette.muted }]}>{chaptersWovenLine(journal.summary)}</Text>
+          ) : null}
+        </View>
+        {journal ? <JournalSummaryBlock journal={journal} onRetry={onRetryJournal} /> : null}
+        {/* S07: a tapped patch's dates take the caption's place; the same patch again restores it. */}
         {inspected ? (
-          <View style={styles.gapFacts} accessibilityLiveRegion="polite">
+          <View style={styles.caption} accessibilityLiveRegion="polite">
             {inspected.map((r) => {
               const facts = gapFacts(r);
               return (
-                <View key={r.id} style={styles.gapFact}>
-                  <Text style={[styles.gapLine, { color: palette.ink }]}>{facts.line}</Text>
-                  <Text style={[styles.gapMaterial, { color: palette.muted }]}>{facts.material}</Text>
+                <View key={r.id} style={styles.captionPart}>
+                  <Text style={[styles.captionLine, { color: palette.ink }]}>{facts.line}</Text>
+                  <RuledCaps text={facts.material} color={palette.muted} rule={palette.rule} />
                 </View>
               );
             })}
-            <ActionButton label="Hide the dates" variant="link" onPress={() => setInspected(null)} style={styles.gapHide} />
           </View>
-        ) : (
-          <Text style={[styles.sealedNote, { color: palette.muted }]}>
-            One more row in your cloth. You can come back to this passage at any time.
-          </Text>
-        )}
-        {journal ? <JournalSummaryBlock journal={journal} onRetry={onRetryJournal} /> : null}
-        {canOpenPicker ? (
+        ) : currentPick && currentPickExcerpt && canOpenPicker ? (
+          <Pressable
+            ref={pickerOpenerRef}
+            onPress={openPicker}
+            accessibilityRole="button"
+            accessibilityLabel={`Woven detail: ${pickerActionLabel}, “${currentPickExcerpt}”. Open to change or remove.`}
+            style={({ pressed }) => [styles.caption, pressed && { backgroundColor: palette.soft }]}
+          >
+            <Text style={[styles.captionLine, { color: palette.ink }]}>“{currentPickExcerpt}”</Text>
+            <RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.rule} chevron />
+          </Pressable>
+        ) : canOpenPicker ? (
           <ActionButton
             ref={pickerOpenerRef}
             label={pickerActionLabel}
+            icon={currentPick ? undefined : 'plus'}
             variant="link"
             onPress={openPicker}
             accessibilityLabel={
@@ -710,93 +840,79 @@ export function DismissalZone({
       ) : null}
 
       {/* S09 freeze 2: drawn in the app's own window (no RN Modal), so the offer
-          never opens a separate Android window over the journal's Skia surface. */}
+          never opens a separate Android window over the journal's Skia surface.
+          fidelity (plates screen-choose, screen-change): a partial sheet over the
+          dimmed journal, its title left and Skip (or Remove, once chosen) right. */}
       <Sheet
         inTree
+        partial
         visible={pickerOpen}
         onRequestClose={closePicker}
         initialFocusRef={pickerHeaderRef}
         returnFocusRef={pickerOpenerRef}
       >
-        <Page
-          header={<PageHeader title="Weave a verse in?" onBack={closePicker} backLabel="Close" titleRef={pickerHeaderRef} />}
-          footer={
-            <View style={styles.pickerFooter}>
-              {currentPick ? (
-                <ActionButton
-                  label="Remove"
-                  variant="secondary"
-                  accessibilityLabel="Remove chosen verse detail"
-                  onPress={() => attemptSave(null, null)}
-                />
-              ) : null}
-              <ActionButton label="Skip" variant="quiet" onPress={closePicker} />
-            </View>
-          }
+        <View
+          style={[
+            styles.pickSheet,
+            { backgroundColor: palette.paper, borderTopColor: palette.accent, paddingBottom: insets.bottom, maxHeight: windowHeight * PARTIAL_MAX },
+          ]}
         >
-          <View style={styles.pickerBody}>
-            {pickError ? (
-              <View style={[styles.pickErrorBox, { borderColor: palette.mark }]}>
-                <Text style={[styles.pickErrorText, { color: palette.mark }]} accessibilityRole="alert">
-                  {pickError}
-                </Text>
-                {retryTarget ? (
-                  <ActionButton label="Try again" variant="link" onPress={retrySave} style={styles.pickRetry} />
-                ) : null}
-              </View>
-            ) : null}
-            {choices.map((c) => {
-              const selected = currentPick?.verse === c.verse;
-              return (
-                <View
-                  key={c.key}
-                  style={[
-                    styles.pickCard,
-                    { borderColor: selected ? palette.accent : palette.rule },
-                    selected && { backgroundColor: palette.soft },
-                  ]}
-                >
-                  <View style={styles.pickCardTop}>
-                    {artwork && pickState ? (
-                      <TapestryThumbnail
-                        snapshot={pickState.preChoiceWeave}
-                        chapter={chapter}
-                        details={[...pickState.priorDetails, c.placement]}
-                        crop={c.crop}
-                        width={108}
-                        height={78}
-                        accessibilityLabel={c.accessibilityLabel}
-                      />
-                    ) : null}
-                    <View style={styles.pickCardCopy}>
-                      <Text style={[styles.pickRef, { color: palette.ink }]}>
-                        {c.reference}
-                        {c.showSourceLabel ? ` · ${c.sourceLabel}` : ''}
-                      </Text>
-                      <Text style={[styles.pickLabel, { color: palette.muted }]}>{c.label}</Text>
-                      <Text style={[styles.pickExcerpt, { color: palette.ink }]}>{c.excerpt}</Text>
-                    </View>
-                  </View>
-                  <ActionButton
-                    label={selected ? 'Selected ✓' : 'Choose'}
-                    variant={selected ? 'primary' : 'secondary'}
-                    accessibilityLabel={
-                      selected
-                        ? `${c.reference}, ${c.label}, selected`
-                        : `Choose ${c.reference}, ${c.label}`
-                    }
-                    onPress={() => attemptSave(c.verse, c.previewKey)}
-                    style={styles.pickSelectBtn}
-                  />
-                </View>
-              );
-            })}
+          <View style={styles.pickHeader}>
+            <Text ref={pickerHeaderRef} style={[styles.pickTitle, { color: palette.ink }]} accessibilityRole="header">
+              Weave a verse in?
+            </Text>
+            {currentPick ? (
+              <ActionButton
+                label="Remove"
+                variant="link"
+                accessibilityLabel="Remove chosen verse detail"
+                onPress={() => attemptSave(null, null)}
+              />
+            ) : (
+              <ActionButton label="Skip" variant="link" onPress={closePicker} />
+            )}
           </View>
-        </Page>
+          <View style={[styles.pickRule, { backgroundColor: palette.rule }]} />
+          {pickError ? (
+            <View style={[styles.pickErrorBox, { borderColor: palette.mark }]}>
+              <Text style={[styles.pickErrorText, { color: palette.mark }]} accessibilityRole="alert">
+                {pickError}
+              </Text>
+              {retryTarget ? <ActionButton label="Try again" variant="link" onPress={retrySave} style={styles.pickRetry} /> : null}
+            </View>
+          ) : null}
+          <ScrollView style={styles.pickList} contentContainerStyle={styles.pickListContent}>
+            {choices.map((c) => (
+              <ChoiceRow
+                key={c.key}
+                choice={c}
+                selected={currentPick?.verse === c.verse}
+                onPress={() => attemptSave(c.verse, c.previewKey)}
+                thumbnail={
+                  artwork && pickState ? (
+                    <TapestryThumbnail
+                      snapshot={pickState.preChoiceWeave}
+                      chapter={chapter}
+                      details={[...pickState.priorDetails, c.placement]}
+                      crop={c.crop}
+                      width={THUMB_W}
+                      height={THUMB_H}
+                      accessibilityLabel={c.accessibilityLabel}
+                    />
+                  ) : null
+                }
+              />
+            ))}
+          </ScrollView>
+        </View>
       </Sheet>
     </View>
   );
 }
+
+/** The offer's thumbnails, as the plate's (about 104 × 74 at phone width). */
+const THUMB_W = 104;
+const THUMB_H = 74;
 
 const styles = StyleSheet.create({
   zone: {
@@ -825,49 +941,91 @@ const styles = StyleSheet.create({
     marginTop: tokens.space[1],
   },
   cloth: { alignSelf: 'stretch', alignItems: 'center', marginTop: tokens.space[3], marginBottom: tokens.space[4] },
-  replayControls: {
+  memoryLink: { alignSelf: 'flex-start' },
+  eyebrowRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: tokens.space[2] },
+  clock: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
+  clockText: { fontFamily: tokens.font.display, fontWeight: '600', fontSize: 13, lineHeight: 18 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tokens.space[2] },
+  // The plates' small sealed row: "✓ Reading sealed" left, the woven count right.
+  statusRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: tokens.space[3],
+    rowGap: tokens.space[1],
+    minHeight: 24,
+  },
+  statusLeadRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] + 2 },
+  statusLead: { fontFamily: tokens.font.display, fontWeight: '600', fontSize: 13, lineHeight: 18 },
+  statusCount: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
+  journal: { alignSelf: 'stretch', gap: tokens.space[1] },
+  journalLine: { fontFamily: tokens.font.display, fontSize: 12, lineHeight: 17 },
+  // The caption under the row: a verse's words or a pause's dates, centred over short rules.
+  caption: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
     gap: tokens.space[2],
-    marginBottom: tokens.space[1],
+    marginTop: tokens.space[4],
+    paddingVertical: tokens.space[1],
+    minHeight: tokens.control.minTarget,
+    borderRadius: tokens.radius.control,
   },
-  replayProgress: {
-    fontFamily: tokens.font.mono,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  memoryLink: { alignSelf: 'flex-start' },
-  sealedHeading: {
+  captionPart: { alignItems: 'center', gap: tokens.space[2] },
+  captionLine: {
     fontFamily: tokens.font.scriptureDisplay,
-    fontWeight: '500',
-    fontSize: 26,
-    lineHeight: 32,
-    textAlign: 'left',
+    fontStyle: 'italic',
+    fontSize: 20,
+    lineHeight: 26,
+    textAlign: 'center',
+    paddingHorizontal: tokens.space[3],
   },
-  sealedNote: {
+  ruled: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: tokens.space[2], flexWrap: 'wrap' },
+  ruledLine: { width: 28, height: StyleSheet.hairlineWidth * 2, opacity: 0.9 },
+  caps: {
     fontFamily: tokens.font.display,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'left',
-  },
-  offers: { alignSelf: 'stretch', gap: tokens.space[4] },
-  // S07: the facts of a pause, as the mockup's: an italic line, then the material in small capitals.
-  gapFacts: { alignSelf: 'stretch', alignItems: 'center', gap: tokens.space[2] },
-  gapFact: { alignItems: 'center', gap: tokens.space[1] },
-  gapLine: { fontFamily: tokens.font.scriptureDisplay, fontStyle: 'italic', fontSize: 20, lineHeight: 26, textAlign: 'center' },
-  gapMaterial: {
-    fontFamily: tokens.font.display,
-    fontWeight: '600',
-    fontSize: 11,
-    lineHeight: 16,
-    letterSpacing: 1.3,
+    fontWeight: '700',
+    fontSize: 10.5,
+    lineHeight: 15,
+    letterSpacing: 1.1,
     textTransform: 'uppercase',
   },
-  gapHide: { alignSelf: 'center' },
-  journal: { alignSelf: 'stretch', gap: tokens.space[1], marginTop: tokens.space[2] },
-  journalPassage: { fontFamily: tokens.font.scriptureDisplay, fontSize: 16, lineHeight: 22 },
-  journalLine: { fontFamily: tokens.font.mono, fontSize: 12, lineHeight: 18 },
+  pickCaption: { alignSelf: 'center', marginTop: tokens.space[3] },
+  // fidelity (plate screen-open): the cloth before the seal, then its small row.
+  ready: {
+    alignSelf: 'stretch',
+    paddingHorizontal: tokens.reading.gutter,
+    paddingTop: tokens.space[6],
+    gap: tokens.space[3],
+  },
+  // The offer: a partial sheet with a gold top edge, title left, Skip/Remove right, ruled rows.
+  pickSheet: {
+    borderTopWidth: 1.5,
+    borderTopLeftRadius: tokens.radius.control,
+    borderTopRightRadius: tokens.radius.control,
+    paddingHorizontal: tokens.reading.gutter,
+    paddingTop: tokens.space[4],
+  },
+  pickHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tokens.space[2] },
+  pickTitle: { flex: 1, fontFamily: tokens.font.scriptureDisplay, fontWeight: '500', fontSize: 24, lineHeight: 30 },
+  pickRule: { height: StyleSheet.hairlineWidth, marginTop: tokens.space[2] },
+  // Large text: the rows scroll inside the sheet, the header stays.
+  pickList: { flexGrow: 0, flexShrink: 1 },
+  pickListContent: { paddingBottom: tokens.space[3] },
+  choiceRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.space[3],
+    minHeight: 48,
+    paddingVertical: tokens.space[3],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  choiceThumb: { borderWidth: 1.5, borderRadius: 5, padding: 1 },
+  choiceCopy: { flex: 1, minWidth: 0, gap: 3 },
+  choiceLabel: { fontFamily: tokens.font.display, fontWeight: '700', fontSize: 14, lineHeight: 19 },
+  choiceExcerpt: { fontFamily: tokens.font.scriptureDisplay, fontStyle: 'italic', fontSize: 16, lineHeight: 21 },
+  choiceRef: { marginTop: 2 },
+  offers: { alignSelf: 'stretch', gap: tokens.space[4] },
   journalRetry: { alignSelf: 'flex-start' },
   progress: {
     fontFamily: tokens.font.mono,
@@ -944,20 +1102,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
     alignSelf: 'center',
   },
-  pickCaption: {
-    alignSelf: 'flex-start',
-    marginTop: tokens.space[1],
-  },
-  pickerBody: {
-    gap: tokens.space[3],
-    paddingBottom: tokens.space[4],
-  },
-  pickerFooter: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    gap: tokens.space[2],
-  },
   pickErrorBox: {
     borderLeftWidth: 2,
     paddingLeft: tokens.space[3],
@@ -969,41 +1113,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   pickRetry: {
-    alignSelf: 'flex-start',
-  },
-  pickCard: {
-    borderWidth: 1,
-    borderRadius: tokens.radius.control,
-    padding: tokens.space[3],
-    gap: tokens.space[3],
-  },
-  pickCardTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: tokens.space[3],
-  },
-  pickCardCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: tokens.space[1],
-  },
-  pickRef: {
-    fontFamily: tokens.font.mono,
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  pickLabel: {
-    fontFamily: tokens.font.display,
-    fontWeight: '600',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  pickExcerpt: {
-    fontFamily: tokens.font.scriptureDisplay,
-    fontSize: 16,
-    lineHeight: 22,
-  },
-  pickSelectBtn: {
     alignSelf: 'flex-start',
   },
 });

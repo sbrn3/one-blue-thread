@@ -448,6 +448,9 @@ const ClothCanvas = memo(
     a.progress === b.progress,
 );
 
+/** A linen patch's tap target draws nothing of its own (fidelity, plate screen-dates). */
+const QUIET_TARGET = { backgroundColor: 'transparent', borderWidth: 0 } as const;
+
 interface ActiveStep {
   prevDrawn: Drawn | null;
   nextDrawn: Drawn;
@@ -719,10 +722,12 @@ export function Tapestry({
             accessibilityHint={selected ? 'Shows the reading caption again' : 'Shows these dates under the cloth'}
             selected={selected}
             onPress={() => onInspect?.(selected ? null : under)}
-            // The linen stays visible under a selected target: an outline, never a fill.
+            // fidelity (plate screen-dates): nothing is drawn over the linen, selected or
+            // not; the dates under the cloth show which patch is open (and the
+            // target's selected state says so to a screen reader). Focus keeps its ring.
             style={[
               { position: 'absolute', left: t.left, top: t.top, width: t.width, height: t.height, borderRadius: 4 },
-              selected ? { backgroundColor: 'transparent', borderWidth: 2 } : null,
+              QUIET_TARGET,
             ]}
           >
             {null}

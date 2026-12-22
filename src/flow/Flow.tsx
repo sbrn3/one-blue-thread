@@ -19,9 +19,11 @@ import {
 } from '../library/entries';
 import { meta } from '../log/log';
 import {
+  loadOpenCloth,
   loadSealPickState,
   savePick,
   type ExpectedSeal,
+  type OpenClothState,
   type SavePickResult,
   type SealPickState,
 } from '../log/tapestry';
@@ -43,7 +45,7 @@ import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
 import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './ScriptureZone';
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
-import { DismissalZone } from './DismissalZone';
+import { DismissalZone, ReadyToSeal } from './DismissalZone';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
@@ -596,6 +598,29 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     setPickState(loadSealPickState(db, JOURNAL_CANON, { day: today, book: session.book, chapter: session.chapter }));
   }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch]);
   const retryJournal = useCallback(() => setJournalEpoch((n) => n + 1), []);
+  // fidelity (plate screen-open): before the seal, the book's cloth as it stands
+  // over the seal, read once the reading is idle. Read-only; artwork off or a
+  // failed read shows nothing, never a blocked seal.
+  const openClothReady =
+    session.status === 'ready' && !session.sealedToday && session.day === today && !rehearsing && appearance.artwork;
+  const [openCloth, setOpenCloth] = useState<OpenClothState | null>(null);
+  useEffect(() => {
+    if (!openClothReady) {
+      setOpenCloth(null);
+      return;
+    }
+    if (!active) return;
+    const book = session.book;
+    const chapter = session.chapter;
+    const id = requestIdleCallback(() => {
+      try {
+        setOpenCloth(loadOpenCloth(db, JOURNAL_CANON, { day: today, book, chapter }));
+      } catch {
+        setOpenCloth(null);
+      }
+    });
+    return () => cancelIdleCallback(id);
+  }, [openClothReady, active, db, today, session.book, session.chapter, session.readingId]);
   const handlePickOfferConsumed = useCallback(() => setPickOfferArmed(false), []);
   const handleSavePick = useCallback(
     (
@@ -1036,6 +1061,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           palette={palette}
           insetLeft={12}
         />
+        {openCloth && !session.sealedToday ? (
+          <ReadyToSeal book={session.book} chapter={session.chapter} cloth={openCloth} ready={canSeal || rehearsing} />
+        ) : null}
         <SealZone
           sealed={sealShown}
           reducedMotion={reducedMotion}
