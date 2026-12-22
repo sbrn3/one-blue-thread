@@ -11,7 +11,7 @@ import {
 import { applyDetailsToScene, detailSites, isFitted, resolveDetail, type ResolvedDetail } from '../src/tapestry/details';
 import { JAMES, jamesCloth } from '../src/tapestry/james';
 import { overlaps, type Reservation } from '../src/tapestry/placement';
-import { W, drawsOf, groupsOf, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
+import { W, boundsOf, drawsOf, groupsOf, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
 import { bundledVerseIds } from '../src/text';
 
 // tapestry-art S10 — Keep details across James: the sixteen James verse
@@ -223,5 +223,32 @@ describe('James 5:18 rain covers the whole sky (loom.js rain, plates j05-v18 and
       { x0: 20, y0: 46, x1: 130, y1: 196 },
       { x0: 20, y0: 46, x1: 128, y1: 118 },
     ]);
+  });
+});
+
+describe('James 5:2 moths fly with wings spread (loom.js moth, plates j05-v2 and j-many)', () => {
+  // loom.js moth(): each wing pair is drawn once and mirrored by c.scale(side, 1),
+  // so the eye-spots sit either side of the body; three moths at (x+11, y, .96),
+  // (x-44, y+20, .44) and (x+53, y-31, .36).
+  it('mirrors each wing pair across the body, not top to bottom', () => {
+    const moths = catalogueEntry('james', 5, 2)!;
+    const placed = resolveDetail(moths, cloth('prefix5', prefix(5)))!;
+    expect(placed.poseId).toBe('primary');
+    const { x, y, scale } = placed.transform;
+    const spots = drawsOf({ kind: 'group', id: 'm', items: [...placed.nodes] })
+      .filter((n) => n.style === 'fill' && n.paint === '#167577')
+      .map((n) => boundsOf(n.d))
+      .map((b) => ({ cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, w: b.x1 - b.x0 }));
+    // Two eye-spots per moth.
+    expect(spots).toHaveLength(6);
+    const [a, b] = [...spots].sort((p, q) => q.w - p.w);
+    // The big moth's spots lie left and right of its body, about 17 · .96 out (within 2%).
+    const body = x + 11 * scale;
+    expect(Math.min(a.cx, b.cx)).toBeLessThan(body - 10);
+    expect(Math.max(a.cx, b.cx)).toBeGreaterThan(body + 10);
+    expect(Math.abs((a.cx + b.cx) / 2 - body)).toBeLessThan(0.02 * W);
+    // Both above the body's midline, as on the plate: not one flipped below it.
+    expect(Math.abs(a.cy - b.cy)).toBeLessThan(0.02 * W);
+    expect(Math.max(a.cy, b.cy)).toBeLessThan(y + 4);
   });
 });

@@ -661,12 +661,14 @@ function roundRect(pen: Pen, x: number, y: number, w: number, h: number, c: numb
 type Inks = Readonly<Record<'paper' | 'ink' | 'sun' | 'shade' | 'shine', string>>;
 const INK_ROLES: Inks = { paper: '@ground', ink: '@ink', sun: '@accent', shade: '@shade', shine: '@ground' };
 
-function landmark(pen: Pen, lm: Landmark, book: string, cloth: boolean) {
+function landmark(pen: Pen, lm: Landmark, book: string, cloth: boolean, shown = true) {
   const [x, y, w, h] = lm.frame;
   const outline = roundRect(pen, x, y, w, h, 7).d;
   // Reserved before it is woven: placement never builds over a landmark to come.
   pen.protect(`landmark/${lm.chapter}`, outline);
   pen.support({ id: `landmark/${lm.chapter}/frame`, kind: 'arc', d: outline, depth: 8 });
+  // Not yet woven: a neighbour's band shows the landscape beneath, not part of the frame (panel-next).
+  if (!shown) return;
   const inks: Inks = cloth
     ? { paper: bindingFor(book).dye, ink: MARK_GOLD, sun: '#ffb25a', shade: SHADOW, shine: IVORY }
     : INK_ROLES;
@@ -784,7 +786,7 @@ function makeArt(book: string, family: TextileFamily, panel: number, chapters: n
   const landmarks = placeLandmarks(book, family, first, shape, rng('landmarks'));
   // The stars hang in a deeper sky, so their constellations read.
   const skyDye = family === 'stars' ? ['#0b1c44', D[0], D[6], D[2]] : [D[0], D[1], D[2], D[3]];
-  const plate = (pen: Pen) => {
+  const plate = (pen: Pen, woven?: (chapter: number) => boolean) => {
     pen.layer('sky/dye', () => {
       pen.rect(0, Y0, W, Y1 - Y0, pen.linear(Y0, TOP + 70 * SY - Y0, skyDye));
       const sunX = SUN_X[family] * SX;
@@ -792,7 +794,7 @@ function makeArt(book: string, family: TextileFamily, panel: number, chapters: n
     });
     weft(pen, rng('weft'));
     walk(pen, engraving.root, { family, cloth: { r: rng('glints') } });
-    for (const lm of landmarks) landmark(pen, lm, book, true);
+    for (const lm of landmarks) landmark(pen, lm, book, true, woven ? woven(lm.chapter) : true);
   };
   const ink = (pen: Pen) =>
     pen.clip(pen.path().rect(0, Y0, W, Y1 - Y0), () => {

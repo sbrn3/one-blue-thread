@@ -336,8 +336,9 @@ function drawLeaf(pen: Pen, x: number, y: number, a: number, length: number, wid
 
 function drawMoth(pen: Pen, x: number, y: number, k: number, turn: number) {
   pen.place(x, y, k, turn, () => {
+    // loom.js c.scale(side, 1): mirror each wing pair across the body (x), not y.
     for (const side of [-1, 1]) {
-      pen.place(0, 0, 1, 0, () => {
+      pen.place(0, 0, side, 0, () => {
         const lower = pen.draw('M1 3Q26 -7 29 14Q22 30 12 25Q2 22 1 3Z', '#bd4931', INK, 2.2);
         pen.clip(lower, () => {
           for (let j = 0; j < 9; j++) pen.line(0, 1, 8 + j * 3, 28 - j, IVORY, 1.3);
@@ -354,7 +355,7 @@ function drawMoth(pen: Pen, x: number, y: number, k: number, turn: number) {
         });
         pen.draw('M0 -6Q3 -20 11 -22', null, INK, 1.65);
         pen.dot(11, -22, 1.8, GOLD, INK, 1);
-      }, side);
+      }, 1);
     }
     pen.draw('M0 -10Q9 -5 0 21Q-9 -5 0 -10Z', INK, GOLD, 1.2);
     for (let j = 0; j < 4; j++) pen.line(-2, -3 + 4 * j, 2, -3 + 4 * j, IVORY, 1);
@@ -421,11 +422,11 @@ function emitFlask(pen: Pen, x: number, y: number, scale: number, angle: number)
   pen.place(x, y, scale, angle, () => {
     pen.draw('M-47 0Q-12 -9 44 0Q29 10 -47 0Z', INK, GOLD, 1.4);
     for (const side of [-1, 1]) {
-      pen.place(0, 0, 1, 0, () => {
+      pen.place(0, 0, side, 0, () => {
         pen.draw('M7 -60C36 -77 33 -40 17 -33', null, INK, 8);
         pen.draw('M7 -60C36 -77 33 -40 17 -33', null, PAPER, 4);
         pen.draw('M7 -60C36 -77 33 -40 17 -33', null, '#c4672e', 1.5);
-      }, side);
+      }, 1);
     }
     const vase = pen.draw(
       'M-10 -69H10L7 -49C38 -33 19 -15 10 -7L16 -2H-16L-10 -7C-19 -15 -38 -33 -7 -49Z',
