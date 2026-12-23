@@ -1999,9 +1999,15 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(canvas).toMatch(/const fell = usePathValue\(\(path\) => \{\s*'worklet';\s*for \(const run of fellRuns\(weaving, progress\.value\)\) path\.addPoly\(run, false\);/);
     expect(canvas).toMatch(/shuttleAt\(weaving, progress\.value\)/);
     expect(canvas).toMatch(/const under = useDerivedValue\(\(\) => \(progress\.value >= 1 \? rect\(0, 0, 0, 0\) : rect\(0, 0, W, H\)\)\);/);
-    expect(canvas).not.toMatch(/record\(|pictureFor|createPicture/);
+    expect(canvas).toMatch(/const atStart = useDerivedValue\(\(\) => \(progress\.value <= 0 \?/);
+    expect(canvas).toMatch(/const between = useDerivedValue\(\(\) => \(progress\.value > 0 && progress\.value < 1 \?/);
+    expect(canvas).toMatch(/const atEnd = useDerivedValue\(\(\) => \(progress\.value >= 1 \?/);
+    expect(canvas).toMatch(/const glintOpacity = useDerivedValue\(\(\) => shuttleLight\(weaving, progress\.value\)\);/);
+    expect(tapestry).toMatch(/prevQuiet: quietOf\(prevDrawn, weaving\?\.from\),\s*nextQuiet: quietOf\(nextDrawn, weaving\?\.to\),/);
+    expect(canvas).not.toMatch(/record\(|pictureFor|createPicture|quietOf/);
     // The earlier picture whole, then the woven part of the next, then line and glint inside the border.
-    expect(canvas).toMatch(/\{prev \? \(\s*<Group clip=\{under\}>\s*<Picture picture=\{prev\} \/>\s*<\/Group>\s*\) : null\}\s*<Group clip=\{clip\}>\s*<Picture picture=\{picture\} \/>\s*<\/Group>\s*\{weaving \? \(\s*<Group clip=\{rect\(0, Y0, W, Y1 - Y0\)\}>/);
+    // (A part-read chapter's cloths are drawn without their resting glint between the first frame and the last.)
+    expect(canvas).toMatch(/\{prev \? \(\s*<Group clip=\{prevQuiet \? atStart : under\}>\s*<Picture picture=\{prev\} \/>\s*<\/Group>\s*\) : null\}\s*\{prevQuiet \? \(\s*<Group clip=\{between\}>\s*<Picture picture=\{prevQuiet\} \/>\s*<\/Group>\s*\) : null\}\s*\{quiet \? \(\s*<Group clip=\{between\}>\s*<Group clip=\{clip\}>\s*<Picture picture=\{quiet\} \/>\s*<\/Group>\s*<\/Group>\s*\) : null\}\s*<Group clip=\{quiet \? atEnd : clip\}>\s*<Picture picture=\{picture\} \/>\s*<\/Group>\s*\{weaving \? \(\s*<Group clip=\{rect\(0, Y0, W, Y1 - Y0\)\}>/);
     expect(canvas).toMatch(/<Path path=\{fell\}[^>]*strokeWidth=\{4\.5\}[^>]*color=\{SHADOW\} \/>\s*<Path path=\{fell\}[^>]*strokeWidth=\{2\}[^>]*color=\{PAPER\} \/>/);
     expect(canvas).toMatch(/<Group transform=\{shuttle\} opacity=\{glintOpacity\}>/);
     expect(canvas).toMatch(/<Circle cx=\{0\} cy=\{0\} r=\{GLINT_GLOW_R\}>/);
