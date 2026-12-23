@@ -1174,7 +1174,8 @@ describe('finishing a reading (interface-audit S14)', () => {
     const flow = read('src/flow/Flow.tsx');
     const label = flow.slice(flow.indexOf('const sealedLabel ='), flow.indexOf('return (', flow.indexOf('const sealedLabel =')));
     expect(label).not.toMatch(/\bbookName\(/);
-    expect(label).toMatch(/chapterBookName\(session\.book\)/);
+    expect(label).toMatch(/readingTitle\(session\)/);
+    expect(read('src/flow/readingTitle.ts')).toMatch(/const name = chapterBookName\(r\.book\);/);
     // Go to Memory is the Memory tab, through the same select as the tab bar.
     expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{\(\) => select\('memory'\)\}/);
   });
@@ -1742,9 +1743,9 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
       'Reading sealed',
       '{chaptersWovenLine(journal.summary)}',
       '{inspected ? (',
-      '<RuledCaps text={facts.material}',
+      '<RuledCaps text={facts.material} color={palette.accent} rule={palette.accent} />',
       '“{currentPickExcerpt}”',
-      '<RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.rule} chevron />',
+      '<RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.accent} chevron />',
       "icon={currentPick ? undefined : 'plus'}",
     ];
     let at = z.indexOf('<View style={sealed ? styles.cloth : styles.readyCloth}>');
@@ -1789,6 +1790,31 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(z).toMatch(/onInspect=\{sealed \? setInspected : undefined\}/);
     expect(z).toMatch(/const journal = sealed \? journalProp : null;/);
     expect(z).toMatch(/const pickState = sealed \? pickStateProp : null;/);
+  });
+
+  // Emulator pass 8: the cloth was 88% of the screen; the plates run it past the text to ~95%.
+  it('the cloth runs past the text by the same amount before and after the seal', () => {
+    const z = zone();
+    expect(z).toMatch(/const CLOTH_BLEED = tokens\.reading\.gutter - 10;/);
+    expect(z).toMatch(/\bcloth: \{[^}]*marginHorizontal: -CLOTH_BLEED/);
+    expect(z).toMatch(/\breadyCloth: \{[^}]*marginHorizontal: -CLOTH_BLEED/);
+    // Both stand in the same gutter, so the cloth keeps its width and place across the seal.
+    expect(z).toMatch(/\bzone: \{[^}]*paddingHorizontal: tokens\.reading\.gutter/);
+    expect(z).toMatch(/\bready: \{[^}]*paddingHorizontal: tokens\.reading\.gutter/);
+    // The cloth takes the box's measured width (tap targets, reveal and replay follow it): none is passed in.
+    const tapestry = z.slice(z.indexOf('<Tapestry\n'), z.indexOf('/>', z.indexOf('onReplayCancel={replay.cancelled}')));
+    expect(tapestry).not.toMatch(/\bwidth=/);
+    const phone = 411;
+    const plate = 357 / 376; // screen-open and screen-journal
+    expect(Math.abs((phone - 2 * 10) / phone - plate)).toBeLessThan(0.02);
+  });
+
+  it('"You finished James." lines up with the rows, and dates keep the verse caption\'s height', () => {
+    const z = zone();
+    const finished = z.match(/\bfinished: \{[^}]*\}/)?.[0] ?? '';
+    expect(finished).toMatch(/fontSize: 15/);
+    expect(finished).not.toMatch(/textAlign/);
+    expect(z).toMatch(/\bcaption: \{[^}]*justifyContent: 'center'[^}]*minHeight: 90/);
   });
 
   // Plate audit 2026-12-23 (screen-open FAIL): the plate shows the journal's

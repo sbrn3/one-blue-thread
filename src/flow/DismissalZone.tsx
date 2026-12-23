@@ -29,6 +29,7 @@ import { Ornament } from '../ui/Ornament';
 import { OverviewLink } from '../ui/OverviewLink';
 import { PARTIAL_MAX, Sheet } from '../ui/Sheet';
 import { tokens, type Light } from '../ui/tokens';
+import { PickRetry } from './PickRetry';
 
 interface DismissalZoneProps {
   book: string;
@@ -790,7 +791,7 @@ export function DismissalZone({
                   return (
                     <View key={r.id} style={styles.captionPart}>
                       <Text style={[styles.captionLine, { color: palette.ink }]}>{facts.line}</Text>
-                      <RuledCaps text={facts.material} color={palette.muted} rule={palette.rule} />
+                      <RuledCaps text={facts.material} color={palette.accent} rule={palette.accent} />
                     </View>
                   );
                 })}
@@ -804,7 +805,7 @@ export function DismissalZone({
                 style={({ pressed }) => [styles.caption, pressed && { backgroundColor: palette.soft }]}
               >
                 <Text style={[styles.captionLine, { color: palette.ink }]}>“{currentPickExcerpt}”</Text>
-                <RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.rule} chevron />
+                <RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.accent} chevron />
               </Pressable>
             ) : canOpenPicker ? (
               <ActionButton
@@ -1000,12 +1001,7 @@ export function DismissalZone({
                   </View>
                   <View style={[styles.pickRule, { backgroundColor: palette.rule }]} />
                   {pickError ? (
-                    <View style={[styles.pickErrorBox, { borderColor: palette.mark }]}>
-                      <Text style={[styles.pickErrorText, { color: palette.mark }]} accessibilityRole="alert">
-                        {pickError}
-                      </Text>
-                      {retryTarget ? <ActionButton label="Try again" variant="link" onPress={retrySave} style={styles.pickRetry} /> : null}
-                    </View>
+                    <PickRetry message={pickError} onRetry={retryTarget ? retrySave : null} />
                   ) : null}
                   <ScrollView style={styles.pickList} contentContainerStyle={styles.pickListContent}>
                     {choices.map((c) => (
@@ -1045,6 +1041,13 @@ export function DismissalZone({
 const THUMB_W = 104;
 const THUMB_H = 74;
 
+/**
+ * The cloth runs past the text on both sides (plates screen-open, screen-journal;
+ * tapestry.css .tp-piece), to 10 points from the screen's edges: about 95% of a
+ * phone's width. The same before and after the seal, so the cloth never moves.
+ */
+const CLOTH_BLEED = tokens.reading.gutter - 10;
+
 const styles = StyleSheet.create({
   // The open cloth or the journal, with the seal under or over it (seal handoff variant A).
   stage: { alignSelf: 'stretch' },
@@ -1076,7 +1079,7 @@ const styles = StyleSheet.create({
     lineHeight: 40,
     marginTop: tokens.space[1],
   },
-  cloth: { alignSelf: 'stretch', alignItems: 'center', marginTop: tokens.space[3], marginBottom: tokens.space[4] },
+  cloth: { alignSelf: 'stretch', alignItems: 'center', marginHorizontal: -CLOTH_BLEED, marginTop: tokens.space[3], marginBottom: tokens.space[4] },
   memoryLink: { alignSelf: 'flex-start' },
   eyebrowRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: tokens.space[2] },
   clock: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
@@ -1103,10 +1106,13 @@ const styles = StyleSheet.create({
   caption: {
     alignSelf: 'stretch',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: tokens.space[2],
     marginTop: tokens.space[4],
     paddingVertical: tokens.space[1],
-    minHeight: tokens.control.minTarget,
+    // The plates' caption box: a verse and a pause's one line of dates stand in the
+    // same height, so tapping the linen never moves the rows under it.
+    minHeight: 90,
     borderRadius: tokens.radius.control,
   },
   captionPart: { alignItems: 'center', gap: tokens.space[2] },
@@ -1119,7 +1125,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space[3],
   },
   ruled: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: tokens.space[2], flexWrap: 'wrap' },
-  ruledLine: { width: 28, height: StyleSheet.hairlineWidth * 2, opacity: 0.9 },
+  ruledLine: { width: 28, height: StyleSheet.hairlineWidth * 2, opacity: 0.55 },
   caps: {
     fontFamily: tokens.font.display,
     fontWeight: '700',
@@ -1138,7 +1144,7 @@ const styles = StyleSheet.create({
   },
   // The heading's date line over its title, the same gap before and after the seal.
   headingBlock: { gap: tokens.space[1] },
-  readyCloth: { alignSelf: 'stretch' },
+  readyCloth: { alignSelf: 'stretch', marginHorizontal: -CLOTH_BLEED },
   // The offer: a partial sheet with a gold top edge, title left, Skip/Remove right, ruled rows.
   pickSheet: {
     borderTopWidth: 1.5,
@@ -1178,9 +1184,9 @@ const styles = StyleSheet.create({
   },
   finished: {
     fontFamily: tokens.font.display,
-    fontWeight: '700',
-    fontSize: 18,
-    textAlign: 'center',
+    fontWeight: '600',
+    fontSize: 15,
+    lineHeight: 20,
   },
   promoteBlock: {
     width: '100%',
@@ -1242,18 +1248,5 @@ const styles = StyleSheet.create({
   queueBtn: {
     marginTop: 8,
     alignSelf: 'center',
-  },
-  pickErrorBox: {
-    borderLeftWidth: 2,
-    paddingLeft: tokens.space[3],
-    gap: tokens.space[1],
-  },
-  pickErrorText: {
-    fontFamily: tokens.font.display,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  pickRetry: {
-    alignSelf: 'flex-start',
   },
 });

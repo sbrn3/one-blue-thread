@@ -7,6 +7,7 @@
   "src/flow/DismissalZone.tsx": ["operation-consent-error", "behavioural-fact", "attributed-human-commentary", "reader-owned", "scripture"],
   "src/flow/Flow.tsx": ["operation-consent-error"],
   "src/flow/HeadnoteSheet.tsx": ["reader-owned", "operation-consent-error"],
+  "src/flow/PickRetry.tsx": ["operation-consent-error"],
   "src/flow/RecallZone.tsx": ["scripture", "operation-consent-error"],
   "src/flow/ScriptureZone.tsx": ["scripture", "operation-consent-error"],
   "src/flow/SealZone.tsx": ["operation-consent-error"],

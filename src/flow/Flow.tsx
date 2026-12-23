@@ -46,6 +46,7 @@ import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
 import { DismissalZone } from './DismissalZone';
+import { readingTitle, sittingCount } from './readingTitle';
 import { deferJournalLoad } from './sealHandoff';
 import { afterFirstFrame } from '../ui/frames';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
@@ -1016,12 +1017,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
 
   const canSeal = hasReachedEnd;
   // The sealed reading's title, for the journal and Read again: "Psalm 23", never "Psalms 23".
-  const sealedLabel =
-    session.portionChapters.length > 1
-      ? `${chapterBookName(session.book)} ${session.portionChapters[0]}–${session.portionChapters[session.portionChapters.length - 1]}`
-      : session.sittings.length > 1
-        ? `${chapterBookName(session.book)} ${session.chapter} · sitting ${session.sittingIndex + 1} of ${session.sittings.length}`
-        : `${chapterBookName(session.book)} ${session.chapter}`;
+  const sealedLabel = readingTitle(session);
 
   return (
     <View
@@ -1050,7 +1046,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           chapter={session.chapter}
           verses={sittingVerses}
           sittingIndex={session.sittingIndex}
-          sittingsTotal={session.sittings.length}
+          sittingsTotal={sittingCount(session.sittings)}
           daysInBook={session.daysInBook}
           translation={provider ? provider.toUpperCase() : 'WEB'}
           translationName={translationName(provider)}
