@@ -37,3 +37,4 @@ Keep this table and `STATUS.md`'s Active Plans table in sync.
 | [whats-new-popup](whats-new-popup/plan.html) | Show unseen release notes once after an update | ✅ shipped `v0.14.5` | C2, issue #93. |
 | [library-contrast](library-contrast/plan.md) | Library chapters and introductions follow the reading light | ✅ shipped `v0.14.4` | C1, issue #91. |
 | prayer-list | A Pray tab for prayer points, included in backups and the full reset | ✅ shipped `v0.14.3` | C4. Outcome in `OUTCOME.md`. |
+| [prayer-repeat](prayer-repeat/plan.html) | Prayer points repeat on chosen days of the week (#110) | 📋 queued | C4, V17 migration. Approved 2026-12-23. |

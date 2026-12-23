@@ -1,0 +1,8 @@
+[
+  { "id": "C1", "kind": "auto", "ask": "Due on its days only, on the logical day; labels Every morning / Every Sunday / Weekdays / Weekends / a list", "expect": "Tests pass", "test": "test/prayer.test.ts" },
+  { "id": "C2", "kind": "auto", "ask": "Save writes NULL for all seven days and the mask otherwise; a days change restarts the timing; drafts round-trip the days", "expect": "Tests pass", "test": "test/prayer.test.ts" },
+  { "id": "C3", "kind": "auto", "ask": "V17 is additive: existing rows keep every value and read as every day; the column refuses 0, 127 and 128", "expect": "Tests pass", "test": "test/schema.test.ts" },
+  { "id": "C4", "kind": "auto", "ask": "Backups round-trip the days; a schema-16 file restores as every day; bad days are refused naming only the row", "expect": "Tests pass", "test": "test/backup.test.ts" },
+  { "id": "C5", "kind": "auto", "ask": "The gate", "expect": "npm test and npm run typecheck pass", "test": "npm test" },
+  { "id": "C6", "kind": "you", "ask": "After the release installs, add a point that repeats on one day; look at Pray on that day and the next", "why": "Only you can judge whether it's flexible enough and still uncluttered", "pass": "On its day only, and the form felt no busier", "fail": "It shows every day, or the form feels cluttered" }
+]

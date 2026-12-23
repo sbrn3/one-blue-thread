@@ -1,0 +1,110 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Repeat on chosen days (#110)</title>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400..600&display=swap" rel="stylesheet">
+<style>
+/* Day palette from src/ui/tokens.ts. Synthetic data only. Extends the prayer
+   form's existing grammar: the When chips, then a grid of day chips (as Monthly
+   already uses), then the quiet preview line. */
+:root { --paper:#FAF5E8; --ink:#171C27; --muted:#575347; --rule:#CDC5B1; --accent:#203989; --on:#FAF5E8; --soft:#E7E9F4; --new:#B33118; }
+* { box-sizing: border-box; }
+body { margin:0; padding:2rem 1.2rem 3rem; background:#e9e5da; font-family:'Schibsted Grotesk',system-ui,sans-serif; color:var(--ink); }
+h1 { font-family:'Newsreader',Georgia,serif; font-weight:400; margin:0 0 .3rem; }
+.lead { margin:0 0 1.6rem; color:#4b4a44; max-width:72ch; }
+.row { display:flex; flex-wrap:wrap; gap:1.6rem; align-items:flex-start; }
+figure { margin:0; }
+figcaption { font-size:.85rem; max-width:300px; margin-top:.6rem; color:#3d3c37; }
+figcaption b { display:block; color:var(--ink); }
+.phone { width:300px; height:600px; background:var(--paper); border-radius:28px; border:8px solid #1c1c1c; overflow:hidden; padding:18px; }
+.top { display:flex; justify-content:space-between; font-size:.85rem; margin-bottom:10px; }
+.back { color:var(--accent); font-weight:600; }
+.ttl { font-family:'Newsreader',serif; font-size:1.45rem; margin:2px 0 12px; }
+.lbl { font-size:.78rem; font-weight:600; color:var(--muted); margin-bottom:4px; }
+.field { border:1px solid var(--rule); border-radius:8px; padding:10px; font-family:'Newsreader',serif; font-size:1rem; margin-bottom:14px; background:#fffdf7; }
+.sec { font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; font-weight:600; color:var(--muted); margin:6px 0 8px; }
+.chips { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:12px; }
+.chip { border:1px solid var(--rule); border-radius:4px; padding:7px 12px; font-size:.82rem; min-height:36px; display:flex; align-items:center; }
+.chip.on { background:var(--accent); color:var(--on); border-color:var(--accent); }
+.days { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin-bottom:8px; padding:4px; outline:2px dashed var(--new); outline-offset:2px; border-radius:8px; }
+.d { min-height:44px; border:1px solid var(--rule); border-radius:4px; display:flex; align-items:center; justify-content:center; gap:2px; font-size:.8rem; font-weight:600; }
+.d.on { background:var(--accent); color:var(--on); border-color:var(--accent); }
+.d.on::before { content:'\2713'; font-size:.65rem; }
+.quiet { font-size:.8rem; color:var(--muted); margin:2px 0 10px; }
+.preview { font-family:'Newsreader',serif; font-size:1rem; margin-top:8px; }
+.save { margin-top:18px; min-height:48px; border-radius:24px; background:var(--accent); color:var(--on); display:flex; align-items:center; justify-content:center; font-weight:600; }
+.ruled { border-bottom:1px solid var(--rule); padding:10px 0; }
+.ruled .t { font-family:'Newsreader',serif; font-size:1.02rem; }
+.ruled .s { font-size:.78rem; color:var(--muted); }
+.ruled .s.new { color:var(--new); }
+.h2 { font-family:'Newsreader',serif; font-size:1.6rem; margin:4px 0 4px; }
+.date { font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+</style>
+</head>
+<body>
+<h1>Repeat on chosen days · mockup</h1>
+<p class="lead">Synthetic data. "Every morning" becomes <b>Repeats</b>, and one row of seven day buttons (Monday first) appears under it, the same chips the form uses for days of the month (a small rectangle, with a check when on). All seven are on by default, which is today's "every morning". Red marks show what's new.</p>
+
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="back">‹ Pray</span></div>
+      <div class="ttl">New prayer point</div>
+      <div class="lbl">Prayer point</div>
+      <div class="field">Sam's new job</div>
+      <div class="sec">When</div>
+      <div class="chips"><span class="chip on">Repeats</span><span class="chip">For a while</span><span class="chip">Leading up to a date</span><span class="chip">Monthly</span></div>
+      <div class="days"><span class="d on">M</span><span class="d on">T</span><span class="d on">W</span><span class="d on">T</span><span class="d on">F</span><span class="d on">S</span><span class="d on">S</span></div>
+      <div class="preview">Every morning, until you move it to Past.</div>
+      <div class="save">Save</div>
+    </div>
+    <figcaption><b>1 · Default: every day</b>A new point starts with all seven days on, so nothing changes unless you tap a day.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="back">‹ Pray</span></div>
+      <div class="ttl">New prayer point</div>
+      <div class="lbl">Prayer point</div>
+      <div class="field">The church plant in Logan</div>
+      <div class="sec">When</div>
+      <div class="chips"><span class="chip on">Repeats</span><span class="chip">For a while</span><span class="chip">Leading up to a date</span><span class="chip">Monthly</span></div>
+      <div class="days"><span class="d">M</span><span class="d">T</span><span class="d">W</span><span class="d">T</span><span class="d">F</span><span class="d">S</span><span class="d on">S</span></div>
+      <div class="preview">Every Sunday, until you move it to Past.</div>
+      <div class="save">Save</div>
+    </div>
+    <figcaption><b>2 · Weekly</b>Six taps leave Sunday. The last day on can't be turned off, so a point always has a day.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="back">‹ Pray</span></div>
+      <div class="ttl">New prayer point</div>
+      <div class="lbl">Prayer point</div>
+      <div class="field">Wisdom at work</div>
+      <div class="sec">When</div>
+      <div class="chips"><span class="chip on">Repeats</span><span class="chip">For a while</span><span class="chip">Leading up to a date</span><span class="chip">Monthly</span></div>
+      <div class="days"><span class="d on">M</span><span class="d">T</span><span class="d on">W</span><span class="d">T</span><span class="d on">F</span><span class="d">S</span><span class="d">S</span></div>
+      <div class="preview">Mon, Wed and Fri, until you move it to Past.</div>
+      <div class="save">Save</div>
+    </div>
+    <figcaption><b>3 · A few days</b>Any mix. Mon–Fri reads "Weekdays", Sat and Sun "Weekends".</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top"><span></span></div>
+      <div class="h2">Pray</div>
+      <div class="date">Sunday 3 January</div>
+      <div class="ruled"><div class="t">The church plant in Logan</div><div class="s new">Every Sunday</div></div>
+      <div class="ruled"><div class="t">Sam's new job</div><div class="s">Every morning</div></div>
+      <div class="ruled"><div class="t">Rest for Jo</div><div class="s new">Weekends</div></div>
+      <div class="ruled"><div class="t">Mum's surgery</div><div class="s">Leading up to Fri 8 Jan</div></div>
+    </div>
+    <figcaption><b>4 · The Pray list on a Sunday</b>A repeating point appears only on its days, and says which. "Wisdom at work" (Mon, Wed, Fri) isn't listed on Sunday.</figcaption>
+  </figure>
+</div>
+</body>
+</html>
