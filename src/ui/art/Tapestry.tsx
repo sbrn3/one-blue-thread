@@ -12,13 +12,15 @@ import {
 } from '../../tapestry/glint';
 import { gapFacts } from '../../tapestry/history';
 import { coverTargets, inspectTargets } from '../../tapestry/linen';
-import { fellRuns, revealOf, revealShape, shuttleAt, shuttleLit, type Reveal } from '../../tapestry/reveal';
+import { STEP_SPAN, fellRuns, revealOf, revealShape, shuttleAt, shuttleLit, stepProgress, type Reveal } from '../../tapestry/reveal';
 import {
   REPLAY_GAP_PAUSE_MS,
   SEAL_GAP_PAUSE_MS,
   SEAL_REVEAL_MS,
   previewAt,
   replayFromSnapshot,
+  sealStart,
+  stepWeave,
   type ReplayFrame,
   type ReplayHistory,
   type ReplayStatus,
@@ -115,11 +117,14 @@ type SkPath = import('@shopify/react-native-skia').SkPath;
 // a picture copies each path when it draws it, so a node's parsed path is
 // kept with the node and reused.
 const parsed = new WeakMap<object, { d: string; path: SkPath }>();
-function pathOf(S: SkiaModule, node: object, d: string, what: string): SkPath {
+// A cloth sealed in several lights draws the same paths once per light
+// (scene.ts clothScene): `shapes` parses each once for the whole recording.
+function pathOf(S: SkiaModule, node: object, d: string, what: string, shapes: Map<string, SkPath>): SkPath {
   const hit = parsed.get(node);
   if (hit && hit.d === d) return hit.path;
-  const path = S.Skia.Path.MakeFromSVGString(d);
+  const path = shapes.get(d) ?? S.Skia.Path.MakeFromSVGString(d);
   if (!path) throw new Error(what);
+  shapes.set(d, path);
   parsed.set(node, { d, path });
   return path;
 }
@@ -145,25 +150,26 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
       ? Skia.Shader.MakeLinearGradient({ x: g.x0, y: g.y0 }, { x: g.x1, y: g.y1 }, colours, at, TileMode.Clamp)
       : Skia.Shader.MakeRadialGradient({ x: g.cx, y: g.cy }, g.r, colours, at, TileMode.Clamp);
   };
+  const shapes = new Map<string, SkPath>();
   return createPicture(
     (canvas) => {
       const draw = (node: Node) => {
         if (node.kind === 'group') {
           canvas.save();
           if (node.clip) {
-            const clip = pathOf(S, node, node.clip, `clip ${node.id}`);
+            const clip = pathOf(S, node, node.clip, `clip ${node.id}`, shapes);
             canvas.clipPath(clip, ClipOp.Intersect, true);
           }
           if (node.exclude) {
             // S07/S08/S09: protected shapes, nearer foliage and linen patches stay whole.
-            const cut = pathOf(S, excludeKey(node), node.exclude, `exclude ${node.id}`);
+            const cut = pathOf(S, excludeKey(node), node.exclude, `exclude ${node.id}`, shapes);
             canvas.clipPath(cut, ClipOp.Difference, true);
           }
           node.items.forEach(draw);
           canvas.restore();
           return;
         }
-        const path = pathOf(S, node, node.d, `path ${node.id}`);
+        const path = pathOf(S, node, node.d, `path ${node.id}`, shapes);
         const paint = Skia.Paint();
         paint.setAntiAlias(true);
         if (typeof node.paint === 'string') {
@@ -431,7 +437,8 @@ const ClothCanvas = memo(
     prev,
     width,
     height,
-    progress,
+    clock,
+    start,
     weaving,
   }: {
     picture: SkPicture;
@@ -441,64 +448,20 @@ const ClothCanvas = memo(
     prev: SkPicture | null;
     width: number;
     height: number;
-    /** 0..1: how far this step is woven. */
-    progress: SharedValue<number>;
+    /** The clock the steps are woven by, and where on it this one starts (reveal.ts stepProgress). */
+    clock: SharedValue<number>;
+    start: number;
     /** How the step's band is woven in (reveal.ts), or null for a plain wipe with no shuttle. */
     weaving: Reveal | null;
   }) {
-    const { Canvas, Circle, Group, Path, Picture, RadialGradient, rect, usePathValue, vec } = loadSkia()!;
-    // fidelity (plates e-return1, j-return1): the fell line rises across the
-    // whole width while the picks lower down change behind the shuttle. Only
-    // these two small paths and the glint move; both pictures stay as recorded.
-    const clip = usePathValue((path) => {
-      'worklet';
-      for (const polygon of revealShape(weaving, progress.value)) path.addPoly(polygon, true);
-    });
-    // Whole until the step is woven, then gone: the last frame is the next cloth
-    // alone, with none of the earlier one through the gaps in its fringe.
-    const under = useDerivedValue(() => (progress.value >= 1 ? rect(0, 0, 0, 0) : rect(0, 0, W, H)));
-    const fell = usePathValue((path) => {
-      'worklet';
-      for (const run of fellRuns(weaving, progress.value)) path.addPoly(run, false);
-    });
-    // The shuttle's glint rides that line, hidden before the first pick, once
-    // the step is woven and wherever a reread passes bare warp. Both stay under the border, as loom.js stamps its edge last.
-    const shuttle = useDerivedValue(() => {
-      const at = weaving ? shuttleAt(weaving, progress.value) : { x: 0, y: 0 };
-      return [{ translateX: at.x }, { translateY: at.y }];
-    });
-    const glintOpacity = useDerivedValue(() => (shuttleLit(weaving, progress.value) ? 1 : 0));
+    const { Canvas, Group, Picture } = loadSkia()!;
     return (
       <Canvas style={{ width, height }} pointerEvents="none">
         <Group transform={[{ scale: width / W }]}>
           {revealing ? (
-            <>
-              {prev ? (
-                <Group clip={under}>
-                  <Picture picture={prev} />
-                </Group>
-              ) : null}
-              <Group clip={clip}>
-                <Picture picture={picture} />
-              </Group>
-              {weaving ? (
-                <Group clip={rect(0, Y0, W, Y1 - Y0)}>
-                  <Path path={fell} style="stroke" strokeWidth={4.5} strokeCap="round" strokeJoin="round" color={SHADOW} />
-                  <Path path={fell} style="stroke" strokeWidth={2} strokeCap="round" strokeJoin="round" color={PAPER} />
-                  <Group transform={shuttle} opacity={glintOpacity}>
-                    <Circle cx={0} cy={0} r={GLINT_GLOW_R}>
-                      <RadialGradient
-                        c={vec(0, 0)}
-                        r={GLINT_GLOW_R}
-                        colors={[GLINT_GLOW, GLINT_GLOW_FADE]}
-                        positions={[0, 1]}
-                      />
-                    </Circle>
-                    <Path path={STAR_PATH} color={GLINT_STAR} />
-                  </Group>
-                </Group>
-              ) : null}
-            </>
+            // Keyed by its step: each step's layers bring their own clip, so no
+            // clip worked out for one step is ever laid over another's pictures.
+            <StepLayers key={start} picture={picture} prev={prev} clock={clock} start={start} weaving={weaving} />
           ) : (
             <Picture picture={picture} />
           )}
@@ -512,9 +475,77 @@ const ClothCanvas = memo(
     a.prev === b.prev &&
     a.width === b.width &&
     a.height === b.height &&
-    a.progress === b.progress &&
+    a.clock === b.clock &&
+    a.start === b.start &&
     a.weaving === b.weaving,
 );
+
+/** One step of a reveal or replay: the next picture, clipped to what is woven so far, over the previous one. */
+function StepLayers({
+  picture,
+  prev,
+  clock,
+  start,
+  weaving,
+}: {
+  picture: SkPicture;
+  prev: SkPicture | null;
+  clock: SharedValue<number>;
+  start: number;
+  weaving: Reveal | null;
+}) {
+  const { Circle, Group, Path, Picture, RadialGradient, rect, usePathValue, vec } = loadSkia()!;
+  // fidelity (plates e-return1, j-return1): the fell line rises across the
+  // whole width while the picks lower down change behind the shuttle. Only
+  // these two small paths and the glint move; both pictures stay as recorded.
+  const clip = usePathValue((path) => {
+    'worklet';
+    for (const polygon of revealShape(weaving, stepProgress(clock.value, start))) path.addPoly(polygon, true);
+  });
+  // Whole until the step is woven, then gone: the last frame is the next cloth
+  // alone, with none of the earlier one through the gaps in its fringe.
+  const under = useDerivedValue(() => (stepProgress(clock.value, start) >= 1 ? rect(0, 0, 0, 0) : rect(0, 0, W, H)));
+  const fell = usePathValue((path) => {
+    'worklet';
+    for (const run of fellRuns(weaving, stepProgress(clock.value, start))) path.addPoly(run, false);
+  });
+  // The shuttle's glint rides that line, hidden before the first pick, once
+  // the step is woven and wherever a reread passes bare warp. Both stay under the border, as loom.js stamps its edge last.
+  const shuttle = useDerivedValue(() => {
+    const at = weaving ? shuttleAt(weaving, stepProgress(clock.value, start)) : { x: 0, y: 0 };
+    return [{ translateX: at.x }, { translateY: at.y }];
+  });
+  const glintOpacity = useDerivedValue(() => (shuttleLit(weaving, stepProgress(clock.value, start)) ? 1 : 0));
+  return (
+    <>
+      {prev ? (
+        <Group clip={under}>
+          <Picture picture={prev} />
+        </Group>
+      ) : null}
+      <Group clip={clip}>
+        <Picture picture={picture} />
+      </Group>
+      {weaving ? (
+        <Group clip={rect(0, Y0, W, Y1 - Y0)}>
+          <Path path={fell} style="stroke" strokeWidth={4.5} strokeCap="round" strokeJoin="round" color={SHADOW} />
+          <Path path={fell} style="stroke" strokeWidth={2} strokeCap="round" strokeJoin="round" color={PAPER} />
+          <Group transform={shuttle} opacity={glintOpacity}>
+            <Circle cx={0} cy={0} r={GLINT_GLOW_R}>
+              <RadialGradient
+                c={vec(0, 0)}
+                r={GLINT_GLOW_R}
+                colors={[GLINT_GLOW, GLINT_GLOW_FADE]}
+                positions={[0, 1]}
+              />
+            </Circle>
+            <Path path={STAR_PATH} color={GLINT_STAR} />
+          </Group>
+        </Group>
+      ) : null}
+    </>
+  );
+}
 
 /** The glint's star outline, centred on the shuttle (built once). */
 const STAR_PATH = glintStarPath();
@@ -535,6 +566,8 @@ interface ActiveStep {
   frame: ReplayFrame;
   /** How this step's band is woven in (null: a pause, or no art). */
   weaving: Reveal | null;
+  /** Where this step starts on the clock (reveal.ts stepProgress); its own, kept through a pause. */
+  start: number;
 }
 
 export function Tapestry({
@@ -573,13 +606,16 @@ export function Tapestry({
     [needsTimeline, replayHistory, key, chapter],
   );
 
-  // Reanimated shared value driving the woven clip over cached Skia pictures.
-  const maskProgress = useSharedValue(1);
+  // The clock driving the woven clip over cached Skia pictures (reveal.ts stepProgress).
+  const clock = useSharedValue(0);
+  const startRef = useRef(0);
+  /** A start on the clock past every step so far: on it, each of them stands complete. */
+  const nextStart = () => (startRef.current += STEP_SPAN);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** When the running step's clock started; null while it waits for its first drawn frame, or is paused. */
   const clockRef = useRef<number | null>(null);
-  /** A step's clock, to start once its commit has been drawn (a fresh seal's steps). */
-  const beginRef = useRef<(() => void) | null>(null);
+  /** A step's clock, to start once its layers are committed (`drawn`: once they have been drawn too). */
+  const beginRef = useRef<{ run: () => void; drawn: boolean } | null>(null);
   const cancelWaitRef = useRef<(() => void) | null>(null);
   const activeRef = useRef<ActiveStep | null>(null);
   activeRef.current = active;
@@ -609,7 +645,7 @@ export function Tapestry({
     return () => {
       mountedRef.current = false;
       clearTimer();
-      cancelAnimation(maskProgress);
+      cancelAnimation(clock);
       const wasActive = statusRef.current === 'resumed' || statusRef.current === 'paused';
       if (wasActive) callbacksRef.current.onReplayCancel?.(modeRef.current);
     };
@@ -643,8 +679,8 @@ export function Tapestry({
     [beforeKey],
   );
   const beforeRef = useRef<Drawn | null>(null);
-  /** Set at a fresh seal's start: its first step weaves over `before`. */
-  const handoffRef = useRef(false);
+  /** The cloth a fresh seal weaves over, for the whole of its reveal. */
+  const groundRef = useRef<{ snapshot: WeaveSnapshot; drawn: Drawn } | null>(null);
   beforeRef.current = beforeDrawn;
   const beforeShown = beforeDrawn && w > 0 ? beforeDrawn : null;
   // A fresh seal's reveal weaves over `before`: until its first step is set,
@@ -652,16 +688,54 @@ export function Tapestry({
   const awaitingReveal = beforeShown !== null && replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;
   const shown = awaitingReveal ? beforeShown : (finalDrawn ?? held ?? beforeShown);
 
+  /** Put a step on the loom, `from` 0..1 of it already woven; its clock starts once its layers are committed. */
+  const startStep = (step: ActiveStep, from: number) => {
+    setActive(step);
+    clearTimer();
+    cancelAnimation(clock);
+    clock.value = step.start + from;
+    // The clip's animation and the step's timer are one clock, started together.
+    const run = () => {
+      if (!mountedRef.current || statusRef.current !== 'resumed') return;
+      clockRef.current = Date.now();
+      clock.value = withTiming(step.start + 1, { duration: step.remainingMs, easing: easing('linear') });
+      timerRef.current = setTimeout(() => {
+        if (!mountedRef.current || statusRef.current !== 'resumed') return;
+        runStep(step.stepIndex + 1);
+      }, step.remainingMs);
+    };
+    // A fresh seal's step waits for its own commit to be drawn: started here, the
+    // clock ran on the UI thread before Skia had this step's layers, and a slow
+    // first draw used up the whole reveal (old cloth, then the new one complete).
+    // A replay, or a step resumed part way, has its cloth moving already.
+    beginRef.current = { run, drawn: modeRef.current === 'seal' && from === 0 };
+    callbacksRef.current.onReplayProgress?.(step.frame);
+
+    // Record the next step's picture while this one plays, so the next step
+    // starts at once (the last step is the final picture, already built).
+    if (timeline && step.stepIndex + 2 < timeline.steps.length) {
+      const ahead = timeline.steps[step.stepIndex + 1].weave;
+      setTimeout(() => {
+        if (mountedRef.current && statusRef.current === 'resumed') safePictureFor(ahead, chapter);
+      }, 0);
+    }
+  };
+
+  /** Back to the cloth at rest. */
+  const rest = () => {
+    clearTimer();
+    cancelAnimation(clock);
+    clock.value = nextStart();
+    setActive(null);
+  };
+
   // Step runner: schedules one step at a time over cached pictures.
-  const runStep = (stepIndex: number, fromProgress: number, overrideRemaining?: number, keepPrev?: Drawn | null) => {
+  const runStep = (stepIndex: number) => {
     if (!mountedRef.current || !finalDrawn || !timeline || timeline.steps.length === 0) return;
     const steps = timeline.steps;
 
     if (stepIndex >= steps.length) {
-      clearTimer();
-      cancelAnimation(maskProgress);
-      maskProgress.value = 1;
-      setActive(null);
+      rest();
       callbacksRef.current.onReplayProgress?.(previewAt(timeline, 1));
       callbacksRef.current.onReplayComplete?.(modeRef.current);
       return;
@@ -670,69 +744,34 @@ export function Tapestry({
     const total = steps.length;
     const step = steps[stepIndex];
     const isLast = stepIndex === total - 1;
-    const nextSnap = isLast ? timeline.finalWeave : step.weave;
-    const prevSnap = stepIndex === 0 ? timeline.startWeave : steps[stepIndex - 1].weave;
-    const nextDrawn = isLast ? finalDrawn : (safePictureFor(nextSnap, chapter) ?? finalDrawn);
     // A fresh seal weaves its band in over the cloth that was on screen (plates
-    // e-return0…2): the same picture, details and all, so nothing jumps.
-    // A resumed step keeps the picture it started over.
-    const handoff = handoffRef.current ? beforeRef.current : null;
-    handoffRef.current = false;
-    const prevDrawn = keepPrev !== undefined ? keepPrev : (handoff ?? safePictureFor(prevSnap, chapter));
-    const weaving = step.kind === 'contribution' ? revealOf(prevSnap, nextSnap, chapter, step.chapter) : null;
+    // e-return0…2): the same picture, details and all, so nothing jumps, and
+    // only the verses that cloth didn't have.
+    const ground = groundRef.current;
+    const { prev, next, chapter: rising } = stepWeave(timeline, stepIndex, ground && { before: ground.snapshot, chapter });
+    const pause = step.kind === 'open-gap';
+    const nextDrawn = isLast ? finalDrawn : ground && pause ? ground.drawn : (safePictureFor(next, chapter) ?? finalDrawn);
+    const prevDrawn = ground ? ground.drawn : safePictureFor(prev, chapter);
+    const weaving = pause ? null : revealOf(prev, next, chapter, rising);
 
-    const baseStepMs =
+    const stepMs =
       modeRef.current === 'seal'
-        ? step.kind === 'open-gap'
+        ? pause
           ? SEAL_GAP_PAUSE_MS
           : SEAL_REVEAL_MS
-        : step.kind === 'open-gap'
+        : pause
           ? REPLAY_GAP_PAUSE_MS
           : Math.max(250, Math.round(timeline.durationMs / Math.max(1, total)));
-    const remainingMs = Math.max(16, overrideRemaining ?? Math.round(baseStepMs * (1 - fromProgress)));
 
-    const frame = previewAt(timeline, (stepIndex + 0.5) / total);
-    const nextActive: ActiveStep = {
-      prevDrawn,
-      nextDrawn,
-      stepIndex,
-      totalSteps: total,
-      stepMs: baseStepMs,
-      remainingMs,
-      frame,
-      weaving,
-    };
-    setActive(nextActive);
-    callbacksRef.current.onReplayProgress?.(frame);
-
-    // Record the next step's picture while this one plays, so the next step
-    // starts at once (the last step is the final picture, already built).
-    if (stepIndex + 2 < total) {
-      const ahead = steps[stepIndex + 1].weave;
-      setTimeout(() => {
-        if (mountedRef.current && statusRef.current === 'resumed') safePictureFor(ahead, chapter);
-      }, 0);
+    let frame = previewAt(timeline, (stepIndex + 0.5) / total);
+    if (ground && !pause) {
+      // The caption names the chapter just sealed, which need not be the timeline's last.
+      frame = { ...frame, chapter: rising, phase: frame.phase === 'repeat' && weaving?.runs.length ? 'weave' : frame.phase };
     }
-
-    clearTimer();
-    cancelAnimation(maskProgress);
-    maskProgress.value = fromProgress;
-    // The mask's animation and the step's timer are one clock, started together.
-    const begin = () => {
-      if (!mountedRef.current || statusRef.current !== 'resumed') return;
-      clockRef.current = Date.now();
-      maskProgress.value = withTiming(1, { duration: remainingMs, easing: easing('linear') });
-      timerRef.current = setTimeout(() => {
-        if (!mountedRef.current || statusRef.current !== 'resumed') return;
-        runStep(stepIndex + 1, 0);
-      }, remainingMs);
-    };
-    // A fresh seal's step waits for its own commit to be drawn: started here, the
-    // clock ran on the UI thread before Skia had this step's layers, and a slow
-    // first draw used up the whole reveal (old cloth, then the new one complete).
-    // A replay, or a step resumed part way, has its cloth moving already.
-    if (modeRef.current === 'seal' && fromProgress === 0) beginRef.current = begin;
-    else begin();
+    startStep(
+      { prevDrawn, nextDrawn, stepIndex, totalSteps: total, stepMs, remainingMs: Math.max(16, stepMs), frame, weaving, start: nextStart() },
+      0,
+    );
   };
 
   // After the step's commit (Skia's own render ran in its layout effects).
@@ -740,9 +779,10 @@ export function Tapestry({
     const begin = beginRef.current;
     if (!begin || active === null) return;
     beginRef.current = null;
+    if (!begin.drawn) return begin.run();
     cancelWaitRef.current = afterDrawnFrame(() => {
       cancelWaitRef.current = null;
-      begin();
+      begin.run();
     });
   }, [active]);
 
@@ -751,10 +791,7 @@ export function Tapestry({
     const runToken = `${key}|${replayMode}|${replayRunId}`;
 
     if (replayStatus === 'stopped' || replayStatus === 'complete') {
-      clearTimer();
-      cancelAnimation(maskProgress);
-      maskProgress.value = 1;
-      setActive(null);
+      rest();
       if (replayStatus === 'stopped') runKeyRef.current = null;
       return;
     }
@@ -763,10 +800,7 @@ export function Tapestry({
 
     // Under reduced motion (OS or in-app): skip animation immediately and emit static final progress.
     if (reduced) {
-      clearTimer();
-      cancelAnimation(maskProgress);
-      maskProgress.value = 1;
-      setActive(null);
+      rest();
       if (runKeyRef.current !== runToken) {
         runKeyRef.current = runToken;
         callbacksRef.current.onReplayProgress?.(previewAt(timeline, 1));
@@ -779,7 +813,7 @@ export function Tapestry({
       // Paused before its first frame, a step has spent nothing.
       const elapsed = clockRef.current === null ? 0 : Math.max(0, Date.now() - clockRef.current);
       clearTimer();
-      cancelAnimation(maskProgress);
+      cancelAnimation(clock);
       const cur = activeRef.current;
       if (cur) {
         const remainingMs = Math.max(16, cur.remainingMs - elapsed);
@@ -791,28 +825,24 @@ export function Tapestry({
     // replayStatus === 'resumed'
     const cur = activeRef.current;
     if (cur && runKeyRef.current === runToken) {
-      // Resume directly from the frozen shared value and remaining step duration.
+      // The same step, over the same pictures, from where it was paused.
       const frac = Math.min(1, Math.max(0, 1 - cur.remainingMs / Math.max(1, cur.stepMs)));
-      runStep(cur.stepIndex, frac, cur.remainingMs, cur.prevDrawn);
+      startStep({ ...cur }, frac);
       return;
     }
 
     // Fresh run: seal reveals only the newest interval (plus its open gap if any);
     // replay walks the entire bounded history from bare warp.
     runKeyRef.current = runToken;
-    handoffRef.current = replayMode === 'seal';
+    const ground = replayMode === 'seal' && before ? (beforeRef.current ?? safePictureFor(before.snapshot, chapter, before.details)) : null;
+    groundRef.current = before && ground ? { snapshot: before.snapshot, drawn: ground } : null;
     const total = timeline.steps.length;
     if (total === 0) {
       callbacksRef.current.onReplayProgress?.(previewAt(timeline, 1));
       callbacksRef.current.onReplayComplete?.(replayMode);
       return;
     }
-    let startIndex = 0;
-    if (replayMode === 'seal') {
-      startIndex = total - 1;
-      if (total >= 2 && timeline.steps[total - 2].kind === 'open-gap') startIndex = total - 2;
-    }
-    runStep(startIndex, 0);
+    runStep(replayMode === 'seal' ? sealStart(timeline, groundRef.current?.snapshot) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replayStatus, replayMode, replayRunId, reduced, key, finalDrawn !== null]);
 
@@ -853,7 +883,8 @@ export function Tapestry({
               prev={animating ? (active.prevDrawn?.picture ?? null) : null}
               width={w}
               height={h}
-              progress={maskProgress}
+              clock={clock}
+              start={animating ? active.start : 0}
               weaving={animating ? active.weaving : null}
             />
           </Guard>

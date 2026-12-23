@@ -585,9 +585,13 @@ function engravedCoast(pen: Pen) {
   }));
 }
 
+/** The moon hangs in the night dye only. */
+const skyOf = (light: Dye) => (light === 'night' ? 'moon' : 'sun');
+const dyedSky = (pen: Pen, light: Dye) => sky(pen, rng('sky'), skyOf(light) === 'moon', 174, 136, 53);
+
 /** The dyed coast (loom.js fabricFor, James, with no gap, reread or detail), under the sky of `light`. */
 function plate(pen: Pen, _woven?: (chapter: number) => boolean, light: Dye = 'dawn') {
-  sky(pen, rng('sky'), light === 'night', 174, 136, 53);
+  dyedSky(pen, light);
   hills(pen, rng('hills'), 204);
   water(pen, rng('water'), 221, 174);
   vapour(pen, rng('vapour'));
@@ -602,6 +606,7 @@ export const JAMES: BookArt = {
   chapters: 5,
   ripple: (x) => 26 * cos((x - 385) * 0.009) + 6 * sin(x * 0.023),
   plate,
+  sky: { of: skyOf, draw: dyedSky },
   ink: engravedCoast,
   dyes: { ...COAST_DYES, day: DAY_DYES },
   // Chapter windows [left, top, width]; the last pulls back to the whole panorama.

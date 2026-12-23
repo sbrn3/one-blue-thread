@@ -216,7 +216,7 @@ describe('the valley’s sky follows the light', () => {
   });
 
   it('weaves each light its own sky over one land, that of the lowest woven verse', () => {
-    const mixed = valleyCloth(snap(['night', 'night', 'dawn', 'day', 'dusk', 'night', 'day', 'day', 'day', 'day', 'night', 'dusk']));
+    const mixed = valleyCloth(snap(['night', 'night', 'dawn', 'day', 'dusk', 'night', 'day', 'dawn', 'day', 'day', 'night', 'dusk']));
     expect(mixed.dyes!.map((d) => d.dye)).toEqual(['dawn', 'day', 'dusk', 'night']);
     for (const dye of ['dawn', 'day', 'dusk']) {
       expect(layer(mixed, `${dye}:sky/sun`), dye).toBeDefined();

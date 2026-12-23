@@ -7,7 +7,7 @@
 
 import type { WeaveEvent } from '../log/tapestry';
 import { awayFor, daysAway, gapFacts, project, weaveOf, type Canon, type History } from './history';
-import type { WeaveSnapshot, WovenRepeat } from './scene';
+import type { WeaveSnapshot, WovenChapter, WovenFade, WovenRepair, WovenRepeat } from './scene';
 
 /** Playback lifecycle states (stopped, paused, resumed, complete). */
 export type ReplayStatus = 'stopped' | 'paused' | 'resumed' | 'complete';
@@ -355,10 +355,40 @@ export function replayFromHistory(history: History, book: string, canon: Canon):
 }
 
 /**
+ * The pause each fade recovers from. Both lists run in reading order, and a
+ * pause's first fade is its own return's threads (history.ts awayFor), so a
+ * fade belongs to the latest return at or before it.
+ */
+function pausesOfFades(fades: readonly WovenFade[], repairs: readonly WovenRepair[]): (WovenRepair | null)[] {
+  let next = 0;
+  let of: WovenRepair | null = null;
+  return fades.map((f) => {
+    for (let i = next; i < repairs.length; i++) {
+      const back = repairs[i].sites[repairs[i].sites.length - 1];
+      if (repairs[i].open || back?.chapter !== f.chapter || JSON.stringify(back.verses) !== JSON.stringify(f.verses)) continue;
+      of = repairs[i];
+      next = i + 1;
+      break;
+    }
+    return of;
+  });
+}
+
+/** A chapter with only these of its covered verses, each keeping its own light. */
+function partOf(c: WovenChapter, verses: ReadonlySet<number>): WovenChapter {
+  const at = c.covered.flatMap((v, i) => (verses.has(v) ? [i] : []));
+  return { ...c, covered: at.map((i) => c.covered[i]), ...(c.light ? { light: at.map((i) => c.light![i]) } : {}) };
+}
+
+/**
  * Build a replay timeline from a `WeaveSnapshot` alone (used when the host
  * passes only the journal snapshot without raw events). Shows each woven
- * chapter in order, an open-gap frame before each closed repair, and repeat
- * deepening steps. Final frame (t >= 1) exactly equals `snapshot`.
+ * chapter in order and repeat deepening steps. Each pause plays as it
+ * happened: the threads before it land without its linen, its warp opens, and
+ * its linen (and the pale threads after it) are woven with the return. A pause
+ * inside one chapter parts that chapter; a return already woven, or on another
+ * panel, lays the linen in a step of its own. Final frame (t >= 1) exactly
+ * equals `snapshot`.
  */
 export function replayFromSnapshot(snapshot: WeaveSnapshot, panelChapter = 1): ReplayHistory {
   const startWeave = emptyWeave(snapshot.book, snapshot.chapterTotal);
@@ -388,96 +418,92 @@ export function replayFromSnapshot(snapshot: WeaveSnapshot, panelChapter = 1): R
   const fades = snapshot.fades ?? [];
   const repeats = snapshot.repeats ?? [];
   const raw: ReplayStep[] = [];
-  const built: WeaveSnapshot['chapters'][number][] = [];
-  const shownChapters = new Set<number>();
-  const emittedGaps = new Set<string>();
-
-  for (const ch of chapters) {
-    // Emit each closed repair's open-gap frame once, right before its returning chapter.
-    const landingRepairs = repairs.filter((r) => {
-      if (r.open || emittedGaps.has(r.from)) return false;
-      const onPanelSites = r.sites.filter((s) => chapters.some((c) => c.chapter === s.chapter));
-      if (onPanelSites.length === 0) return false;
-      const targetChapter = onPanelSites[onPanelSites.length - 1].chapter;
-      return targetChapter === ch.chapter;
-    });
-    for (const rep of landingRepairs) {
-      emittedGaps.add(rep.from);
-      const openSnap: WeaveSnapshot = freezeWeave({
-        book: snapshot.book,
-        chapterTotal: snapshot.chapterTotal,
-        chapters: built.length > 0 ? [...built] : [ch],
-        repairs: [{ ...rep, open: true }],
-      });
-      const facts = gapFacts(rep);
-      raw.push(
-        Object.freeze({
-          index: raw.length,
-          kind: 'open-gap' as const,
-          phase: 'open-gap' as const,
-          throughEventId: raw.length,
-          chapter: ch.chapter,
-          label: facts.line,
-          isRepeat: false,
-          hasGap: true,
-          weave: openSnap,
-        }),
-      );
-    }
-
-    built.push(ch);
-    shownChapters.add(ch.chapter);
-    const activeRepairs = repairs.filter((r) => r.sites.some((s) => shownChapters.has(s.chapter)));
-    const activeFades = fades.filter((f) => shownChapters.has(f.chapter));
-    const snap = freezeWeave({
-      book: snapshot.book,
-      chapterTotal: snapshot.chapterTotal,
-      chapters: [...built],
-      ...(activeRepairs.length ? { repairs: activeRepairs } : {}),
-      ...(activeFades.length ? { fades: activeFades } : {}),
-    });
-    const hasGap = landingRepairs.length > 0;
-    raw.push(
-      Object.freeze({
-        index: raw.length,
-        kind: 'contribution' as const,
-        phase: hasGap ? 'repair' : 'weave',
-        throughEventId: raw.length,
-        chapter: ch.chapter,
-        label: hasGap ? `Returned · Chapter ${ch.chapter}` : `Chapter ${ch.chapter}`,
-        isRepeat: false,
-        hasGap,
-        weave: snap,
-      }),
-    );
-  }
-
-  // Append repeat steps after initial coverage so rereads deepen existing cloth.
+  /** The cloth so far: its chapters in order, and the pauses whose linen is laid. */
+  const built = new Map<number, WovenChapter>();
+  const laid = new Set<WovenRepair>();
+  const pauseOf = pausesOfFades(fades, repairs);
   const activeRepeats: WovenRepeat[] = [];
-  for (const rep of repeats.filter((r) => shownChapters.has(r.chapter))) {
-    activeRepeats.push(rep);
-    const snap = freezeWeave({
+  const shownWeave = (opened?: WovenRepair): WeaveSnapshot => {
+    const shownRepairs = repairs.filter((r) => laid.has(r));
+    if (opened) shownRepairs.push({ ...opened, open: true });
+    const shownFades = fades.filter((f, i) => built.has(f.chapter) && (!pauseOf[i] || laid.has(pauseOf[i])));
+    return freezeWeave({
       book: snapshot.book,
       chapterTotal: snapshot.chapterTotal,
-      chapters: [...built],
-      ...(repairs.length ? { repairs } : {}),
-      ...(fades.length ? { fades } : {}),
-      repeats: [...activeRepeats],
+      chapters: [...built.values()],
+      ...(shownRepairs.length ? { repairs: shownRepairs } : {}),
+      ...(shownFades.length ? { fades: shownFades } : {}),
+      ...(activeRepeats.length ? { repeats: [...activeRepeats] } : {}),
     });
-    raw.push(
-      Object.freeze({
-        index: raw.length,
-        kind: 'contribution' as const,
-        phase: 'repeat' as const,
-        throughEventId: raw.length,
-        chapter: rep.chapter,
-        label: `Reread · Chapter ${rep.chapter}`,
-        isRepeat: true,
-        hasGap: false,
-        weave: snap,
-      }),
-    );
+  };
+  const push = (step: Pick<ReplayStep, 'kind' | 'phase' | 'chapter' | 'label' | 'isRepeat' | 'hasGap' | 'weave'>) =>
+    raw.push(Object.freeze({ index: raw.length, throughEventId: raw.length, ...step }));
+  const land = (chapter: number, returned: boolean) =>
+    push({
+      kind: 'contribution',
+      phase: returned ? 'repair' : 'weave',
+      chapter,
+      label: returned ? `Returned · Chapter ${chapter}` : `Chapter ${chapter}`,
+      isRepeat: false,
+      hasGap: returned,
+      weave: shownWeave(),
+    });
+  const pause = (r: WovenRepair, chapter: number) =>
+    push({ kind: 'open-gap', phase: 'open-gap', chapter, label: gapFacts(r).line, isRepeat: false, hasGap: true, weave: shownWeave(r) });
+
+  const onPanel = new Set(chapters.map((c) => c.chapter));
+  /** The chapter a pause plays at: by then all its threads on this panel are woven. */
+  const playsAt = (r: WovenRepair) => Math.max(...r.sites.filter((s) => onPanel.has(s.chapter)).map((s) => s.chapter));
+  for (const ch of chapters) {
+    const here = repairs.filter((r) => !r.open && playsAt(r) === ch.chapter);
+    const woven = new Set<number>();
+    let shown = 0;
+    /** Weave these verses of the chapter too; whether that added any. */
+    const weaveIn = (verses: readonly number[]) => {
+      for (const v of verses) woven.add(v);
+      const part = woven.size >= ch.covered.length ? ch : partOf(ch, woven);
+      if (part.covered.length === shown) return false;
+      shown = part.covered.length;
+      built.set(ch.chapter, part);
+      return true;
+    };
+    here.forEach((r, i) => {
+      const last = i === here.length - 1;
+      const back = r.sites[r.sites.length - 1];
+      const returnsHere = back.chapter === ch.chapter;
+      const before = r.sites.length > 1 && r.sites[0].chapter === ch.chapter ? r.sites[0] : null;
+      if (before || !returnsHere) {
+        // The threads before the pause: what that sitting read and the verses leading up to it,
+        // but none that a return is still to weave. Without a return here, all that is left.
+        const later = new Set(here.slice(i).flatMap((q) => (q.sites[q.sites.length - 1].chapter === ch.chapter ? q.sites[q.sites.length - 1].verses : [])));
+        const upTo = before ? Math.max(...before.verses) : 0;
+        const early = ch.covered.filter((v) => (last && !returnsHere) || before?.verses.includes(v) || (v < upTo && !later.has(v)));
+        if (weaveIn(early)) land(ch.chapter, false);
+      }
+      // Nothing woven yet on this panel: no cloth for the warp to open in.
+      if (built.size > 0) pause(r, back.chapter);
+      if (returnsHere) weaveIn(last ? ch.covered : back.verses);
+      laid.add(r);
+      land(back.chapter, true);
+    });
+    if (weaveIn(ch.covered)) land(ch.chapter, false);
   }
+  // Append repeat steps after initial coverage so rereads deepen existing cloth.
+  for (const rep of repeats.filter((r) => onPanel.has(r.chapter))) {
+    activeRepeats.push(rep);
+    push({
+      kind: 'contribution',
+      phase: 'repeat',
+      chapter: rep.chapter,
+      label: `Reread · Chapter ${rep.chapter}`,
+      isRepeat: true,
+      hasGap: false,
+      weave: shownWeave(),
+    });
+  }
+
+  // A pause with no return yet: everything lands, then its warp opens and stays open.
+  for (const r of repairs) if (r.open && r.sites.some((s) => onPanel.has(s.chapter))) pause(r, r.sites[0].chapter);
 
   const sampled = boundSteps(raw, MAX_REPLAY_STEPS).map((step, i, arr) =>
     Object.freeze({
@@ -498,6 +524,37 @@ export function replayFromSnapshot(snapshot: WeaveSnapshot, panelChapter = 1): R
     finalWeave,
     durationMs: replayDurationMs(sampled.length, gapCount, 'replay'),
   });
+}
+
+/**
+ * What one step weaves: the cloth before it, the cloth after it, and the
+ * chapter whose band rises. A fresh seal weaves over the cloth that was on
+ * screen (`before`), which already holds the chapter's earlier sittings; the
+ * timeline's own steps are whole chapters, so by those alone a second sitting
+ * would rise across the first one's verses too.
+ */
+export function stepWeave(
+  history: ReplayHistory,
+  index: number,
+  sealed: { before: WeaveSnapshot; chapter: number } | null = null,
+): { prev: WeaveSnapshot; next: WeaveSnapshot; chapter: number } {
+  const step = history.steps[index];
+  const next = index === history.steps.length - 1 ? history.finalWeave : step.weave;
+  if (sealed) return { prev: sealed.before, next: step.kind === 'open-gap' ? sealed.before : next, chapter: sealed.chapter };
+  return { prev: index === 0 ? history.startWeave : history.steps[index - 1].weave, next, chapter: step.chapter };
+}
+
+/**
+ * Where a fresh seal's reveal starts: its own step, or the pause it returns
+ * from. A pause whose linen was already on the cloth before the seal is an
+ * older one, and isn't told again.
+ */
+export function sealStart(history: ReplayHistory, before: WeaveSnapshot | null = null): number {
+  const last = history.steps.length - 1;
+  const gap = history.steps[last - 1];
+  if (gap?.kind !== 'open-gap') return Math.max(0, last);
+  const from = gap.weave.repairs?.find((r) => r.open)?.from;
+  return before?.repairs?.some((r) => !r.open && r.from === from) ? last : last - 1;
 }
 
 /**

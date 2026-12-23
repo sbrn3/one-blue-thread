@@ -16,6 +16,7 @@
 // - band masks: each canonical chapter clips its own band, bottom up, and only
 //   the recorded horizontal verse intervals inside it are woven.
 
+import { slabs, visible } from './cull';
 import { coursesFor, layLinen, lanesFor, linenBounds, linenColumns, picksFor, weftOf } from './linen';
 import { choose, union, type Box, type Candidate, type FutureSubject, type Reservation } from './placement';
 import { Pool } from './pool';
@@ -912,6 +913,13 @@ export interface BookArt {
    * supports and protected areas must be the same in every light.
    */
   plate: (pen: Pen, woven?: (chapter: number) => boolean, light?: Dye) => void;
+  /**
+   * S06: the plate's 'sky' layer, where it changes with the light: `of` names
+   * the sky a light has, `draw` draws that layer alone, just as `plate` does.
+   * All else on the plate is the same drawing in every light, so a cloth of
+   * several lights draws it once. Absent: nothing changes but the dyes.
+   */
+  sky?: { of: (light: Dye) => string; draw: (pen: Pen, light: Dye) => void };
   /** The landscape as a fixed ink impression: no history input. */
   ink: (pen: Pen) => void;
   /** [left, top, width] per chapter on Read; the last pulls back to the whole. */
@@ -1036,6 +1044,19 @@ export function dyeMasks(art: BookArt, snapshot: WeaveSnapshot, pen = new Pen())
     }
   }
   return DYES.filter((dye) => out.has(dye)).map((dye) => ({ dye, d: out.get(dye)! }));
+}
+
+/** Each closed outline of a mask we emitted, as its points. */
+const outlinesOf = (d: string): [number, number][][] => d.split(/(?=M)/).map(pointsOf);
+
+/** The same drawing in another light: its paints through `tint`, its ids through `rename`. */
+function redyed(node: Node, tint: ReadonlyMap<string, string> | null, rename: (id: string) => string): Node {
+  const id = rename(node.id);
+  if (node.kind === 'group') return { ...node, id, items: node.items.map((n) => redyed(n, tint, rename)) };
+  const { paint } = node;
+  if (!tint) return { ...node, id };
+  if (typeof paint === 'string') return { ...node, id, paint: tint.get(paint) ?? paint };
+  return { ...node, id, paint: { ...paint, stops: paint.stops.map((s) => ({ ...s, color: tint.get(s.color) ?? s.color })) } };
 }
 
 /** One woven run of a band and the light it was sealed in. */
@@ -1240,6 +1261,17 @@ function grain(pen: Pen) {
   );
 }
 
+let grainCache: Node[] | null = null;
+/** The grain is the same on every cloth: drawn once, and its long paths parsed once. */
+function grainNodes(): Node[] {
+  if (!grainCache) {
+    const pen = new Pen('cloth', CLOTH_COARSE);
+    pen.alpha(0.53, () => grain(pen));
+    grainCache = pen.root.items;
+  }
+  return grainCache;
+}
+
 /**
  * The tapestry for one book through one seal: bare warp, the dyed plate
  * revealed only through the woven band intervals, the seams at an unwoven
@@ -1267,12 +1299,31 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
   } else if (woven && layers) {
     // S06: several lights. The same plate, once per light, each under the mask
     // of the threads sealed in it; placement facts come from the first pass only.
-    layers.forEach(({ dye, d }, k) => {
-      const kept = [pen.supports.length, pen.protectedAreas.length, pen.occluders.length];
-      const tint = dyeMap(dyes, base, dye);
-      pen.clip(d, () => pen.clip(area(), () => pen.dyed(tint, `${dye}:`, () => pen.inlaid(inlays, () => art.plate(pen, wovenChapter, dye))), `plate/${dye}`), `woven/${dye}`);
-      if (k > 0) [pen.supports.length, pen.protectedAreas.length, pen.occluders.length] = kept;
-    });
+    // Drawing the plate is the slow part, so it is drawn once, in the art's own
+    // dyes (and its sky once more where the light changes it), then recoloured
+    // for each light, less what can't show through that light's bands (speed:
+    // device pass 8, j-mixed). Paths that stay are the same strings, so the
+    // renderer parses each once for every light.
+    const first = layers[0].dye;
+    const ns = `${first}:`;
+    const at = pen.root.items.length;
+    pen.clip(area(), () => pen.dyed(null, ns, () => pen.inlaid(inlays, () => art.plate(pen, wovenChapter, first))), `plate/${first}`);
+    const plate = pen.root.items.splice(at)[0] as Group;
+    const skies = new Map<string, Node[] | null>([[art.sky?.of(first) ?? '', null]]);
+    for (const { dye, d } of layers) {
+      const sky = art.sky?.of(dye) ?? '';
+      if (!skies.has(sky)) {
+        const own = new Pen('sky', CLOTH_COARSE);
+        own.dyed(null, ns, () => art.sky!.draw(own, dye));
+        skies.set(sky, own.root.items);
+      }
+      const other = skies.get(sky);
+      const whole = other ? { ...plate, items: plate.items.flatMap((n) => (n.id === `${ns}sky` ? other : [n])) } : plate;
+      const rename = (id: string) =>
+        id.startsWith(ns) ? `${dye}:${id.slice(ns.length)}` : id.replace(`plate/${first}`, `plate/${dye}`);
+      const shown = visible(whole, slabs(outlinesOf(d))) ?? { ...whole, items: [] };
+      pen.root.items.push({ kind: 'group', id: `woven/${dye}`, clip: d, items: [redyed(shown, dyeMap(dyes, base, dye), rename)] });
+    }
   } else {
     // Bare warp: the plate's geometry still exists for placement, never its paint.
     const ghost = new Pen('ghost', CLOTH_COARSE);
@@ -1312,7 +1363,7 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
       pen.protect(`count/${i + 1}`, pen.path().moveTo(x, 427).lineTo(x + 17, 439).lineTo(x, 451).lineTo(x - 17, 439).closePath());
     }
   });
-  pen.alpha(0.53, () => grain(pen));
+  pen.root.items.push(...grainNodes());
   return {
     version: SCENE_VERSION,
     book: art.book,
@@ -1692,8 +1743,7 @@ function linenPaint(art: BookArt) {
 
 /**
  * The plate's inlays for the repairs that lie on its terrace: each strip lays
- * its repairs, in order, right after the plate draws it. Every light that
- * weaves the plate lays them again under its own mask; the first records where.
+ * its repairs, in order, right after the plate draws it.
  */
 function terraceInlays(art: BookArt, plan: readonly PlannedRepair[], pen: Pen): Map<string, () => void> | null {
   const byStrip = new Map<number, PlannedRepair[]>();

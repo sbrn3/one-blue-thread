@@ -27,6 +27,8 @@ import {
   replayDurationMs,
   replayFromHistory,
   replayFromSnapshot,
+  sealStart,
+  stepWeave,
   replayCaption,
   replayControl,
   replayProgressText,
@@ -40,6 +42,7 @@ import {
   repeatWashAlpha,
   type Scene,
 } from '../src/tapestry/scene';
+import { fellRuns, revealOf, revealShape, shuttleAt } from '../src/tapestry/reveal';
 import { VALLEY, valleyCloth } from '../src/tapestry/valley';
 import { bundledChapterCount, bundledVerseIds } from '../src/text';
 import { openTestDb } from './util/testDb';
@@ -549,5 +552,138 @@ describe('the replay control names what a press will do (accessibility)', () => 
     expect(zone).toMatch(/const replay = useClothReplay\(onReplayComplete, onReplayCancel, sealed \? 'sealed' : 'open'\);/);
     // The heading's control is the live one: its accessible name is the computed label.
     expect(zone).toMatch(/<IconButton accessibilityLabel=\{control\.label\}/);
+  });
+});
+
+// Emulator pass 8 (v8-rj-m.png): the linen wove in with the chapter before the
+// pause, came out as its warp opened, and wove in again with the return.
+describe('a full replay lays each pause’s linen with the return, never before (journal snapshot)', () => {
+  const snapOf = (events: WeaveEvent[], book: string) => {
+    const h = project(events, canon);
+    return weaveOf(h.books.get(book)!, canon, awayFor(h.books.get(book)!, h, daysAway(events)));
+  };
+  const all: [number, number] = [1, 999];
+  type Plan = [day: string, chapter: number, range?: [number, number], book?: string][];
+  const CASES: [string, string, number, Plan, string[]][] = [
+    ['one pause (James 5 on the device)', 'james', 5, [['01', 1], ['02', 2], ['06', 3], ['07', 4], ['08', 5]],
+      ['Chapter 1', 'Chapter 2', '3 away', 'Returned 3', 'Chapter 4', 'Chapter 5']],
+    ['several pauses', 'james', 5, [['01', 1], ['03', 2], ['04', 3], ['08', 4], ['11', 5]],
+      ['Chapter 1', '1 away', 'Returned 2', 'Chapter 3', '3 away', 'Returned 4', '2 away', 'Returned 5']],
+    ['a pause within one chapter', 'james', 3, [['01', 1], ['02', 2], ['03', 3, [1, 8]], ['06', 3, [9, 18]]],
+      ['Chapter 1', 'Chapter 2', 'Chapter 3', '2 away', 'Returned 3']],
+    ['two pauses within one chapter', 'james', 1, [['01', 1, [1, 9]], ['03', 1, [10, 18]], ['06', 1, [19, 27]]],
+      ['Chapter 1', '1 away', 'Returned 1', '2 away', 'Returned 1']],
+    ['a return that only rereads', 'james', 2, [['01', 1], ['02', 2], ['05', 2]],
+      ['Chapter 1', 'Chapter 2', '2 away', 'Returned 2', 'Reread 2']],
+    ['a return to an earlier chapter', 'james', 5, [['01', 3], ['04', 1], ['05', 2]],
+      ['Chapter 1', 'Chapter 2', 'Chapter 3', '2 away', 'Returned 1']],
+    ['a pause across panels, on the panel before it', 'psalms', 20, [['01', 19], ['02', 20], ['05', 21], ['06', 22]],
+      ['Chapter 19', 'Chapter 20', '2 away', 'Returned 21']],
+    ['a pause across panels, on the panel after it', 'psalms', 22, [['01', 19], ['02', 20], ['05', 21], ['06', 22]],
+      ['Returned 21', 'Chapter 22']],
+    ['a pause after another book', 'james', 2, [['01', 1], ['02', 1, all, 'ruth'], ['05', 2]],
+      ['Chapter 1', '2 away', 'Returned 2']],
+  ];
+
+  it.each(CASES)('%s', (_name, book, panelChapter, plan, story) => {
+    const events = plan.map(([day, chapter, range = all, b = book], i) => ev(`2026-12-${day}`, chapter, range, b, i));
+    const snap = snapOf(events, book);
+    const r = replayFromSnapshot(snap, panelChapter);
+    const told = r.steps.map((s) => (s.phase === 'open-gap' ? s.label.replace(/ days? away.*/, ' away') : `${{ repair: 'Returned', repeat: 'Reread' }[s.phase as string] ?? 'Chapter'} ${s.chapter}`));
+    expect(told).toEqual(story);
+    // The end is the finished cloth, exactly.
+    expect(r.steps[r.steps.length - 1].weave).toEqual(snap);
+    expect(previewAt(r, 1).weave).toEqual(snap);
+
+    const linen = (i: number) => (i < 0 ? [] : (r.steps[i].weave.repairs ?? []).filter((x) => !x.open).map((x) => x.from));
+    const open = (i: number) => (r.steps[i].weave.repairs ?? []).filter((x) => x.open).map((x) => x.from);
+    const pale = (i: number) => (i < 0 ? [] : (r.steps[i].weave.fades ?? []).map((f) => JSON.stringify(f)));
+    const threads = (i: number) => (i < 0 ? [] : r.steps[i].weave.chapters.flatMap((c) => c.covered.map((v) => `${c.chapter}:${v}`)));
+    r.steps.forEach((s, i) => {
+      // Nothing once woven ever comes out again: threads, linen or paleness.
+      expect(linen(i)).toEqual(expect.arrayContaining(linen(i - 1)));
+      expect(pale(i)).toEqual(expect.arrayContaining(pale(i - 1)));
+      expect(threads(i)).toEqual(expect.arrayContaining(threads(i - 1)));
+      const fresh = linen(i).filter((x) => !linen(i - 1).includes(x));
+      if (s.phase === 'open-gap') {
+        // The pause changes nothing but its own warp.
+        expect(open(i)).toHaveLength(1);
+        expect([linen(i), pale(i), threads(i)]).toEqual([linen(i - 1), pale(i - 1), threads(i - 1)]);
+      } else {
+        expect(open(i)).toEqual([]);
+        // Linen arrives only on a return, right after its own open warp (when there was cloth to open).
+        expect(s.phase === 'repair').toBe(fresh.length > 0);
+        if (fresh.length && i > 0) expect(open(i - 1)).toEqual(fresh);
+      }
+      // No threads are paler than the light of day before their pause's linen is laid.
+      if (linen(i).length === 0) expect(pale(i)).toEqual([]);
+    });
+  });
+
+  it('keeps each verse’s own light in a chapter parted by a pause', () => {
+    const events = [ev('2026-12-01', 1, [1, 9], 'james', 0), ev('2026-12-04', 1, [10, 27], 'james', 1)];
+    const snap = snapOf(events, 'james');
+    const lit = { ...snap, chapters: snap.chapters.map((c) => ({ ...c, light: c.covered.map((v) => (v <= 9 ? ('dawn' as const) : ('night' as const))) })) };
+    const first = replayFromSnapshot(lit, 1).steps[0].weave.chapters[0];
+    expect(first.covered).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(first.light).toEqual(first.covered.map(() => 'dawn'));
+  });
+
+  it('a pause with no return yet opens once everything has landed', () => {
+    const events = [ev('2026-12-01', 1, all, 'james'), ev('2026-12-02', 2, all, 'james'), ev('2026-12-02', 1, all, 'james')];
+    const h = project(events, canon);
+    const b = h.books.get('james')!;
+    const snap = weaveOf(b, canon, awayFor(b, h, daysAway(events, '2026-12-06')));
+    expect(snap.repairs?.map((x) => x.open)).toEqual([true]);
+    const r = replayFromSnapshot(snap, 1);
+    expect(r.steps.map((s) => s.phase)).toEqual(['weave', 'weave', 'repeat', 'open-gap']);
+    expect(r.steps.slice(0, -1).some((s) => s.weave.repairs)).toBe(false);
+    expect(previewAt(r, 1).weave).toEqual(snap);
+  });
+});
+
+// Emulator pass 8 (v8-rest-z.png): while the second half of a chapter wove in,
+// the rising line and the glint crossed the finished first half. The journal's
+// timeline holds whole chapters, so its one step rose across every verse.
+describe('a fresh seal weaves over the cloth that was on screen', () => {
+  const weaveAt = (events: WeaveEvent[], today?: string) => {
+    const h = project(events, canon);
+    const b = h.books.get('james')!;
+    return weaveOf(b, canon, awayFor(b, h, daysAway(events, today)));
+  };
+
+  it('a second sitting’s line and glint stay over the verses it adds', () => {
+    const events = [ev('2026-12-01', 1, [1, 13], 'james', 0), ev('2026-12-01', 1, [14, 27], 'james', 1)];
+    const before = weaveAt(events.slice(0, 1));
+    const history = replayFromSnapshot(weaveAt(events), 1);
+    const cut = (13 / 27) * 760;
+    const reveal = (sealed: Parameters<typeof stepWeave>[2]) => {
+      const { prev, next, chapter } = stepWeave(history, sealStart(history, before), sealed);
+      return revealOf(prev, next, 1, chapter)!;
+    };
+    // By the timeline alone the whole chapter rose: the fault on the device.
+    expect(reveal(null).runs).toEqual([[0, 760]]);
+    const r = reveal({ before, chapter: 1 });
+    for (let p = 0.01; p < 1; p += 0.01) {
+      for (const at of fellRuns(r, p).flat()) expect(at.x).toBeGreaterThan(cut - 1);
+      expect(shuttleAt(r, p).x).toBeGreaterThan(cut - 1);
+    }
+    expect(revealShape(r, 1)).toEqual([[{ x: 0, y: 0 }, { x: 760, y: 0 }, { x: 760, y: 504 }, { x: 0, y: 504 }]]);
+  });
+
+  it('raises the sealed chapter’s band, even when later chapters are already woven', () => {
+    const events = [ev('2026-12-01', 3, [1, 18], 'james'), ev('2026-12-02', 1, [1, 27], 'james')];
+    const before = weaveAt(events.slice(0, 1));
+    const history = replayFromSnapshot(weaveAt(events), 1);
+    const { prev, next, chapter } = stepWeave(history, sealStart(history, before), { before, chapter: 1 });
+    expect(revealOf(prev, next, 1, chapter)).toMatchObject({ band: 1, runs: [[0, 760]] });
+  });
+
+  it('tells the pause it returns from, not one already mended', () => {
+    const events = [ev('2026-12-01', 3, [1, 18], 'james'), ev('2026-12-04', 1, [1, 27], 'james'), ev('2026-12-05', 2, [1, 26], 'james')];
+    const returning = replayFromSnapshot(weaveAt(events.slice(0, 2)), 1);
+    expect(returning.steps[sealStart(returning, weaveAt(events.slice(0, 1), '2026-12-04'))].phase).toBe('open-gap');
+    const later = replayFromSnapshot(weaveAt(events), 1);
+    expect(sealStart(later, weaveAt(events.slice(0, 2), '2026-12-05'))).toBe(later.steps.length - 1);
   });
 });

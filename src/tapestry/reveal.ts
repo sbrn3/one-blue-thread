@@ -63,6 +63,22 @@ function unit(p: number): number {
   return Math.max(0, Math.min(1, p));
 }
 
+/**
+ * The clock every step is woven by. Each step owns one stretch of it, from its
+ * own start to 1 past it, and a later step's start lies beyond every earlier
+ * stretch. The clock moves on the UI thread as soon as it is set, the pictures
+ * only when React commits them, so a step's layers read the clock through
+ * their own start: set on to the next step they stand complete, and one not
+ * yet reached shows nothing woven. No step can show another's progress.
+ */
+export const STEP_SPAN = 2;
+
+/** 0..1: how far the step that starts at `start` is woven when the clock stands at `clock`. */
+export function stepProgress(clock: number, start: number): number {
+  'worklet';
+  return unit(clock - start);
+}
+
 /** scene.ts boundary() at any `amount` of bands, from the sampled ripple. */
 export function edgeAt(r: Reveal, amount: number, x: number): number {
   'worklet';
