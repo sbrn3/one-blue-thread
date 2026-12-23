@@ -7,7 +7,7 @@
 // the shape is the part of the next picture shown over the earlier one. Pure
 // geometry; everything that runs per frame is a worklet over plain numbers.
 
-import { H, W, Y0, Y1, intervalsOf, type WeaveSnapshot } from './scene';
+import { H, W, Y0, Y1, boundary, intervalsOf, type BookArt, type WeaveSnapshot } from './scene';
 import { tapestryArt } from './valley';
 
 /** Samples of the band edge's ripple, evenly spaced from x = 0 to x = W (8 units apart). */
@@ -16,6 +16,10 @@ export const RIPPLE_SAMPLES = 96;
 export const SHUTTLE_LEAD = 1.22;
 /** Reaches past a fell line's own stroke (4.5 wide), so the old line goes as the new one rises. */
 export const FELL_LIP = 3;
+/** How much of a step the shuttle takes to leave a resting place, or to come down onto one. */
+export const SETTLE = 0.12;
+/** The light at a resting place: the cloth's own resting glint lies under the grain, a little dimmer. */
+export const REST_LIGHT = 0.8;
 
 export type Point = { x: number; y: number };
 
@@ -27,6 +31,23 @@ export interface Reveal {
   readonly ripple: readonly number[];
   /** [x0, x1] runs this step adds to the band; none for a reread of a woven band. */
   readonly runs: readonly (readonly [number, number])[];
+  /**
+   * The resting glint a part-read chapter shows on its open edge (scene.ts
+   * seams), in the earlier picture and in the next one; null for a whole band.
+   * While the step runs both are left out of the cloth (glint.ts) and the
+   * shuttle carries the one light from `from` to `to`.
+   */
+  readonly from: Point | null;
+  readonly to: Point | null;
+}
+
+/** Where a part-read chapter's shuttle rests, as scene.ts draws it; null when its last run reaches the edge. */
+function restOf(art: BookArt, s: WeaveSnapshot, chapter: number, band: number): Point | null {
+  const c = s.chapters.find((k) => k.chapter === chapter);
+  const run = c ? intervalsOf(c).at(-1) : undefined;
+  if (!run || run[1] >= W || band >= art.chapters) return null;
+  const x = run[1];
+  return { x, y: (boundary(art, band, x) + boundary(art, band - 1, x)) / 2 };
 }
 
 /** The verses `next` adds to the chapter, as runs across the cloth. */
@@ -52,6 +73,8 @@ export function revealOf(prev: WeaveSnapshot, next: WeaveSnapshot, panelChapter:
     chapters: art.chapters,
     ripple: Array.from({ length: RIPPLE_SAMPLES + 1 }, (_, i) => art.ripple((i / RIPPLE_SAMPLES) * W)),
     runs: addedRuns(prev, next, chapter),
+    from: restOf(art, prev, chapter, band),
+    to: restOf(art, next, chapter, band),
   };
 }
 
@@ -119,12 +142,51 @@ export function fellRuns(r: Reveal | null, p: number): Point[][] {
   return r.runs.map(([x0, x1]) => edge(r, r.band - 1 + p, x0, x1, 0));
 }
 
-/** Where the shuttle's light is at `p`: crossing what this step weaves, on its fell line. */
+function ease(t: number): number {
+  'worklet';
+  const u = unit(t);
+  return u * u * (3 - 2 * u);
+}
+
+/** How far down onto its next resting place the shuttle is, 0 to 1: at rest as it reaches the band's open edge. */
+function landed(r: Reveal, t: number): number {
+  'worklet';
+  if (!r.to) return 0;
+  const arrives = r.runs.length > 0 ? 1 : r.to.x / W;
+  return ease((t - arrives) / SETTLE + 1);
+}
+
+/**
+ * Where the shuttle's light is at `p`: crossing what this step weaves, on its
+ * fell line. In a part-read chapter it sets out from the earlier resting place
+ * and comes to rest exactly on the next one (a reread's as the wipe passes it).
+ */
 export function shuttleAt(r: Reveal, p: number): Point {
   'worklet';
   const t = unit(p);
-  if (r.runs.length === 0) return { x: W * t, y: edgeAt(r, r.band, W * t) };
-  const x0 = r.runs[0][0];
-  const x = x0 + (r.runs[r.runs.length - 1][1] - x0) * t;
-  return { x, y: edgeAt(r, r.band - 1 + t, x) };
+  const rising = r.runs.length > 0;
+  const end = r.to ? r.to.x : rising ? r.runs[r.runs.length - 1][1] : W;
+  const x0 = rising ? r.runs[0][0] : 0;
+  let x = rising ? x0 + (end - x0) * t : Math.min(end, W * t);
+  let y = edgeAt(r, rising ? r.band - 1 + t : r.band, x);
+  if (r.to) y += (r.to.y - y) * landed(r, t);
+  if (r.from) {
+    const away = ease(t / SETTLE);
+    x = r.from.x + (x - r.from.x) * away;
+    y = r.from.y + (y - r.from.y) * away;
+  }
+  return { x, y };
+}
+
+/**
+ * How bright the shuttle's light is at `p`: full from the first pick to the
+ * last, out at either end. At a resting place it is as bright as the glint it
+ * takes over from, or hands over to, so neither change shows.
+ */
+export function shuttleLight(r: Reveal | null, p: number): number {
+  'worklet';
+  if (p <= (r?.from ? 0 : 0.004) || p >= (r?.to ? 1 : 0.996)) return 0;
+  if (!r) return 1;
+  const resting = Math.max(landed(r, p), r.from ? 1 - ease(p / SETTLE) : 0);
+  return 1 - (1 - REST_LIGHT) * resting;
 }

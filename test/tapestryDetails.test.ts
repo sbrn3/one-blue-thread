@@ -93,6 +93,35 @@ describe('tapestry-art S10 — James verse details', { timeout: 90_000 }, () => 
     expect(ship.scaleLimits).toEqual({ min: 0.52, max: 0.52 });
   });
 
+  it('drifts the mist off the water and over the hillside, as plate j04-v14 and loom.js plume(x - 100, y - 4, 196)', () => {
+    const full = cloth('prefix4', prefix(4));
+    const mist = resolveDetail(catalogueEntry('james', 4, 14)!, full)!;
+    expect([mist.poseId, mist.transform.x, mist.transform.y]).toEqual(['over-sea', 191, 315]);
+    // Nothing cuts the strands but the woven cloth: no clip at the shore, no hill taken out.
+    const root = { kind: 'group' as const, id: 'm', items: [...mist.nodes] };
+    expect(groupsOf(root).filter((g) => g.clip || g.exclude)).toEqual([]);
+    const strands = drawsOf(root).filter((n) => n.style === 'stroke' && n.paint === '#faefd3').map((n) => boundsOf(n.d));
+    expect(strands).toHaveLength(3);
+    // The plate's strands end at 0.378, 0.358 and 0.338 of the cloth, out over the field.
+    [0.378, 0.358, 0.338].forEach((end, i) => expect(Math.abs(strands[i].x1 / W - end), `strand ${i}`).toBeLessThanOrEqual(0.02));
+    [91, 104, 117].forEach((start, i) => expect(Math.abs(strands[i].x0 - start)).toBeLessThanOrEqual(1));
+    // Its offer picture shows the whole drift.
+    expect(mist.crop[0] + mist.crop[2]).toBeGreaterThan(strands[0].x1);
+  });
+
+  it('the longer mist rules out no verse it did not before: the lit doorway keeps its place, in either order', () => {
+    const full = cloth('prefix5', prefix(5));
+    const [mist, door] = [catalogueEntry('james', 4, 14)!, catalogueEntry('james', 5, 9)!];
+    const [m, d] = [resolveDetail(mist, full)!, resolveDetail(door, full)!];
+    expect(resolveDetail(door, full, [held(m, 1)])?.bounds).toEqual(d.bounds);
+    expect(resolveDetail(mist, full, [held(d, 1)])?.bounds).toEqual(m.bounds);
+    // The unreserved tip still ends short of the door itself.
+    const ink = Math.max(...drawsOf({ kind: 'group', id: 'm', items: [...m.nodes] }).map((n) => boundsOf(n.d).x1 + (n.style === 'stroke' ? n.width / 2 : 0)));
+    expect(ink).toBeLessThan(d.bounds.x0);
+    // All the rest of what it draws is reserved.
+    expect(ink - m.bounds.x1).toBeLessThanOrEqual(9);
+  });
+
   it('leaves the plain scene untouched and draws a repeated detail exactly as before', () => {
     const full = cloth('prefix5', prefix(5));
     const before = digest(full);

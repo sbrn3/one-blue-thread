@@ -873,7 +873,7 @@ export function applyDetailsToScene(scene: Scene, details: readonly ResolvedDeta
 // Each fitted pose is tried on the real scene: its contact (hull on water,
 // toes on a branch, roots on ground, feet on a terrace) is checked against the
 // support itself, its silhouette against the woven mask and protected shapes,
-// and clipped textures (waves, mist) need one connected run over visible water.
+// and textures (waves, mist) need one connected run over visible water.
 // A failed check is a named reason, never a smaller or moved substitute.
 
 /** A still-unwoven subject of this panel, carrying its catalogue entry so its sites are measured on the scene. */
@@ -1201,6 +1201,11 @@ export interface FitTry {
 const D = COAST_DYES.dawn;
 const MIN_WAVE_RUN = 48;
 const MIN_MIST_RUN = 120;
+/**
+ * The tip of the top strand over the hill isn't reserved: it ends in the breathing
+ * room of the lit doorway (5:9), clear of the door itself, and neither rules out the other.
+ */
+const MIST_TIP = 8;
 /** Authored ornament lanes of the coast: the only places a ring or a crown may lie. */
 const LANES = {
   crown: { id: 'ornament/laurel', x: 616, y: 379, desc: 'among the wheat below the olive' },
@@ -1324,14 +1329,16 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
         const angle = waves ? tangent : 0;
         const local = waves ? localBox('waves', (pen) => drawWaves(pen, 0, 0, 0)) : localBox('mist', (pen) => drawMist(pen, 0, 0));
         const whole = placeBox(local, p.x, p.y, 1, angle);
-        const box = waterBox(geo, whole);
+        // Waves are cut to the water they lie on; the mist drifts on over the hill beside it (plate j04-v14).
+        const wet = waterBox(geo, whole);
+        const box = waves ? wet : boxFrom(whole.x0, whole.y0, max(wet?.x1 ?? 0, whole.x1 - MIST_TIP), whole.y1);
         const reasons: string[] = [];
         // The run is measured along the texture's middle line, over water that is seen (and woven).
         const mid = waves ? p.y - 8 : p.y + 4;
         const run = longestRun(whole.x0, whole.x1, mid, (x, y) => inCols(geo.water, x, y) && wovenAt(x, y));
-        if (!box) reasons.push('no-water');
+        if (!wet) reasons.push('no-water');
         if (run < (waves ? MIN_WAVE_RUN : MIN_MIST_RUN)) reasons.push('short-run');
-        if (box && !ahead && !waterWoven(geo, box)) reasons.push('fragment');
+        if (wet && !ahead && !waterWoven(geo, wet)) reasons.push('fragment');
         add(
           {
             ...flat,
@@ -1346,7 +1353,7 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
               [whole.x0, mid],
               [whole.x1, mid],
             ]),
-            clipRule: sea.id,
+            clipRule: waves ? sea.id : 'woven',
             desc: p.desc,
           },
           reasons,
@@ -1840,7 +1847,8 @@ function emitFitted(pen: Pen, symbol: FittedSymbol, data: PoseCandidateData, cha
       if (seaD) pen.clip(seaD, () => drawWaves(pen, x, y, angle), undefined, geo.slopeBelow ?? undefined);
       return;
     case 'mist':
-      if (seaD) pen.clip(seaD, () => drawMist(pen, x, y), undefined, geo.slopeBelow ?? undefined);
+      // Drifts off the water and over the hillside, as loom.js draws it (plate j04-v14): only the woven cloth ends it.
+      drawMist(pen, x, y);
       return;
     case 'flowers': {
       // Rooted again on this scene's slope, exactly as the pose was tried.
