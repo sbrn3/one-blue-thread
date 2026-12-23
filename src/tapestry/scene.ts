@@ -96,6 +96,8 @@ export interface Draw {
   width: number;
   /** [on, off, phase] for a dashed stroke. */
   dash?: [number, number, number];
+  /** S08: darkens what lies beneath instead of covering it (loom.js globalCompositeOperation). Absent: painted over. */
+  blend?: 'multiply';
   d: string;
 }
 
@@ -247,7 +249,7 @@ export type DyeSet = readonly [string, string, string, string, string, string, s
 
 const NEUTRAL: DyeSet = ['#4a5466', '#8d939b', '#cfc6b2', '#c3ab8a', '#1e2430', '#4d5664', '#7a838f', '#9c8668', '#d9c39a'];
 
-/** The coast's light (James and every family landscape): loom.js skyDyes 0, 2, 1 and a day sky. */
+/** The coast's light (every family landscape, and James but for his own day: james.ts): loom.js skyDyes 0, 2, 1 and a day sky. */
 export const COAST_DYES: Readonly<Record<Dye, DyeSet>> = {
   dawn: ['#145c83', '#81c7bb', '#ffd18a', '#fb8234', '#042940', '#03657c', '#209b9b', '#c97721', '#fac052'],
   day: ['#2f6fa3', '#8fc3dc', '#e9e6c4', '#f6cf8a', '#0b2f4e', '#1f6f8f', '#3fa3b0', '#c98a3a', '#f9cc63'],
@@ -404,6 +406,7 @@ export class Pen {
   private groups: Group[];
   private buckets: (Pool | null)[] = [null];
   private fade = 1;
+  private blend: Draw['blend'];
   private gradients = 0;
   /** S06: the dye recolouring in force (a light layer), and its id namespace. */
   private tint: ReadonlyMap<string, string> | null = null;
@@ -599,11 +602,12 @@ export class Pen {
     const start = (all: string) => {
       const draw: Draw = { kind: 'draw', id: `${group.id}:${group.items.length}`, style, paint, alpha, width: w, d: all };
       if (dash) draw.dash = dash;
+      if (this.blend) draw.blend = this.blend;
       group.items.push(draw);
     };
     if (loose) return loose.add(key, style, w, alpha, d, start);
     const last = group.items[group.items.length - 1];
-    if (last && last.kind === 'draw' && keyOf(last) === key) last.d += d;
+    if (last && last.kind === 'draw' && last.blend === this.blend && keyOf(last) === key) last.d += d;
     else start(d);
   }
 
@@ -750,6 +754,16 @@ export class Pen {
       draw();
     } finally {
       this.fade = was;
+    }
+  }
+  /** Draw so as to darken the picture beneath (loom.js 'multiply'). Not for use inside a pool. */
+  multiply(draw: () => void): void {
+    const was = this.blend;
+    this.blend = 'multiply';
+    try {
+      draw();
+    } finally {
+      this.blend = was;
     }
   }
   /**
@@ -1268,9 +1282,12 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     pen.occluders.push(...ghost.occluders);
   }
   const lit = litRuns(art, snapshot);
-  sealWash(pen, art, lit);
-  const repairs = snapshot.repairs?.length || snapshot.fades?.length ? daysAway(pen, art, snapshot, bands, plan) : [];
+  // The study's order (loom.js fabricFor, then draw): the plate and its linen, the chosen
+  // details (applyDetailsToScene lays them here), the rereads, each seal's hour, the paleness of a return.
+  const repairs = plan.length ? bandLinen(pen, art, bands, plan) : [];
   const repeats = snapshot.repeats?.length ? rereads(pen, art, snapshot, bands, repairs) : [];
+  sealWash(pen, art, lit);
+  if (snapshot.fades?.length) returnFades(pen, art, snapshot);
   pen.layer('seams', () => {
     const byBand = new Map(bands.map((b) => [b.band, b]));
     joins(pen, art, lit);
@@ -1281,15 +1298,6 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
         const edge = pen.trace((x) => boundary(art, b.band, x), 2, x0 <= 0 ? -2 : x0, x1 >= W ? W + 2 : x1);
         pen.draw(edge, null, SHADOW, 4.5);
         pen.draw(edge, null, PAPER, 2);
-      }
-      if (!b.complete) {
-        // The shuttle's resting place: the end of the last woven run.
-        const [, x] = b.intervals[b.intervals.length - 1];
-        if (x < W) {
-          const y = (boundary(art, b.band, x) + boundary(art, b.band - 1, x)) / 2;
-          pen.light(x, y, 40, '#ffc853e3');
-          pen.star(x, y, 13, IVORY, 1);
-        }
       }
     }
   });
@@ -1327,17 +1335,19 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
 
 /** Maximum darkening wash alpha applied over intersecting reread fibres. */
 export const MAX_REPEAT_WASH = 0.36;
-const REPEAT_WASH_COLOR = '#3a1a4e';
+/** loom.js fabricFor: a second reading is multiplied by this plum at 0.24. */
+const REPEAT_WASH_COLOR = '#542469';
 const REPEAT_SEAM_SHADOW = '#17214699';
 const REPEAT_GOLD = '#ffcc6a';
 
 /**
- * Capped wash alpha for a bounded repeat count: never grows unbounded, and
- * zero when there is no intersection.
+ * Capped wash alpha for a bounded repeat count: the study's 0.24 for a second
+ * reading, a little deeper for each after it, never past the cap, and zero
+ * when there is no intersection.
  */
 export function repeatWashAlpha(count: number): number {
   if (!(count > 0)) return 0;
-  return Math.min(MAX_REPEAT_WASH, 0.06 + 0.1 * Math.min(3, Math.floor(count)));
+  return Math.min(MAX_REPEAT_WASH, 0.18 + 0.06 * Math.min(3, Math.floor(count)));
 }
 
 /**
@@ -1413,7 +1423,7 @@ function rereads(
         const alpha = repeatWashAlpha(depth);
         pen.clip(
           levelD,
-          () => pen.alpha(alpha, () => pen.rect(0, Y0, W, Y1 - Y0, REPEAT_WASH_COLOR)),
+          () => pen.multiply(() => pen.alpha(alpha, () => pen.rect(0, Y0, W, Y1 - Y0, REPEAT_WASH_COLOR))),
           `repeat/wash/${rep.chapter}/${depth}`,
           exclude,
         );
@@ -1707,34 +1717,32 @@ function terraceInlays(art: BookArt, plan: readonly PlannedRepair[], pen: Pen): 
   return inlays;
 }
 
-/**
- * The pale bands of a return and the linen of each pause along a band, over
- * the woven plate and under the seams (terrace linen is already in the
- * plate). Protected shapes and nearer foliage are cut out of a band's strip,
- * so the sun, buildings and boughs stay whole.
- */
-function daysAway(pen: Pen, art: BookArt, snapshot: WeaveSnapshot, bands: BandMask[], plan: readonly PlannedRepair[]): SceneRepair[] {
+/** The pale bands of a return: over the picture, its details and its rereads, under the seams. */
+function returnFades(pen: Pen, art: BookArt, snapshot: WeaveSnapshot) {
   const first = art.first ?? 1;
-  const onPanel = (chapter: number) => chapter >= first && chapter < first + art.chapters;
   const verseIds = new Map(snapshot.chapters.map((c) => [c.chapter, c]));
-  const masks = new Map(bands.map((b) => [b.chapter, b]));
-  const top = (band: number) => (x: number) => boundary(art, band, x);
-  const foot = (band: number) => (x: number) => (band === 1 ? Y1 : boundary(art, band - 1, x));
-  const runsOf = (chapter: number, verses: readonly number[]): [number, number][] => {
-    const c = verseIds.get(chapter);
-    if (!c) return [];
-    const covered = new Set(c.covered);
-    return intervalsOf({ ...c, covered: verses.filter((v) => covered.has(v)) });
-  };
-
   (snapshot.fades ?? []).forEach((fade, i) => {
-    if (!onPanel(fade.chapter) || !(fade.alpha > 0)) return;
-    const band = fade.chapter - first + 1;
-    const d = runsOf(fade.chapter, fade.verses)
-      .map(([x0, x1]) => bandPolygon(pen, art, band, x0, x1))
+    const c = verseIds.get(fade.chapter);
+    if (!c || fade.chapter < first || fade.chapter >= first + art.chapters || !(fade.alpha > 0)) return;
+    const covered = new Set(c.covered);
+    const d = intervalsOf({ ...c, covered: fade.verses.filter((v) => covered.has(v)) })
+      .map(([x0, x1]) => bandPolygon(pen, art, fade.chapter - first + 1, x0, x1))
       .join('');
     if (d) pen.clip(d, () => pen.alpha(fade.alpha, () => pen.rect(0, Y0, W, Y1 - Y0, UNDYED)), `fade/${i}`);
   });
+}
+
+/**
+ * The linen of each pause along a band, over the woven plate and under the
+ * details (terrace linen is already in the plate). Protected shapes and nearer
+ * foliage are cut out of a band's strip, so the sun, buildings and boughs stay
+ * whole.
+ */
+function bandLinen(pen: Pen, art: BookArt, bands: BandMask[], plan: readonly PlannedRepair[]): SceneRepair[] {
+  const first = art.first ?? 1;
+  const masks = new Map(bands.map((b) => [b.chapter, b]));
+  const top = (band: number) => (x: number) => boundary(art, band, x);
+  const foot = (band: number) => (x: number) => (band === 1 ? Y1 : boundary(art, band - 1, x));
 
   const exclude = [...pen.protectedAreas, ...pen.occluders].map((p) => p.d).join('') || undefined;
   const paint = linenPaint(art);

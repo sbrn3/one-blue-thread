@@ -172,23 +172,25 @@ describe('tapestry-art S10 — placement on the coast', { timeout: 90_000 }, () 
     expect(ship.transform).toEqual({ x: 108, y: 307, scale: 0.5, angle: 0 });
   });
 
-  it('clips waves and the hull to visible water and keeps fire, flowers and the city on real ground', () => {
+  it('clips the hull’s wake to visible water and keeps fire, flowers and the city on real ground', () => {
     const s = cloth([1, 2, 3, 4]);
     const sea = s.supports.find((p) => p.kind === 'water')!;
-    for (const [ch, v] of [
-      [1, 6],
-      [3, 4],
-    ] as const) {
+    for (const [ch, v] of [[3, 4]] as const) {
       const d = resolveDetail(entry(ch, v), s)!;
       const clips = groupsOf({ kind: 'group', id: 'x', items: [...d.nodes] }).filter((g) => g.clip === sea.d);
       expect(clips.length, `${ch}:${v}`).toBe(1);
       // Water hidden by the near slope is cut out too.
       expect(clips[0].exclude).toMatch(/Z$/);
     }
-    // The mist lies over the water too, but drifts on across the hill uncut (plate j04-v14).
-    const mist = resolveDetail(entry(4, 14), s)!;
-    expect(mist.supportId).toBe(sea.id);
-    expect(groupsOf({ kind: 'group', id: 'x', items: [...mist.nodes] }).some((g) => g.clip === sea.d)).toBe(false);
+    // The waves and the mist lie over the water too, but run on across the hill uncut (plates j01-v6, j04-v14).
+    for (const [ch, v] of [
+      [1, 6],
+      [4, 14],
+    ] as const) {
+      const d = resolveDetail(entry(ch, v), s)!;
+      expect(d.supportId).toBe(sea.id);
+      expect(groupsOf({ kind: 'group', id: 'x', items: [...d.nodes] }).some((g) => g.clip === sea.d)).toBe(false);
+    }
     const fire = resolveDetail(entry(3, 5), s)!;
     expect(s.supports.find((p) => p.id === fire.supportId)!.kind).toMatch(/field|bank/);
     const city = resolveDetail(entry(4, 13), s)!;

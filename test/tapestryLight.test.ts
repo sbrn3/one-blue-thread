@@ -216,6 +216,19 @@ describe('the cloth: one plate, its geometry fixed, dyed per contribution', () =
     ev('2026-03-06T23:00:00', 0, 5, 1, 20),
   ];
 
+  it('dyes James’s day as plate j-day, teal water under a warm low sky, and leaves the families’ day alone', () => {
+    // Read off plates/j-day.webp by least squares over the whole cloth (corrected by the same fit on j-dawn and j-dusk).
+    const plate = ['#407ca7', '#8cd0d6', '#feecbc', null, '#213e55', '#30808a', '#55969b', '#cf8032', '#f8c65f'];
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const day = JAMES.dyes!.day;
+    plate.forEach((want, k) => want && rgb(want).forEach((v, i) => expect(Math.abs(v - rgb(day[k])[i]), `dye ${k}`).toBeLessThanOrEqual(6)));
+    // Water no bluer than it is green by more than the plate's; the coast's shared day was 32 over.
+    expect(rgb(day[5])[2] - rgb(day[5])[1]).toBeLessThanOrEqual(16);
+    for (const dye of ['dawn', 'dusk', 'night', 'unknown'] as Dye[]) expect(JAMES.dyes![dye]).toBe(COAST_DYES[dye]);
+    expect(COAST_DYES.day).toEqual(['#2f6fa3', '#8fc3dc', '#e9e6c4', '#f6cf8a', '#0b2f4e', '#1f6f8f', '#3fa3b0', '#c98a3a', '#f9cc63']);
+    expect(tapestryArt('jonah')!.dyes ?? COAST_DYES).toBe(COAST_DYES);
+  });
+
   it('weaves j-mixed in four light layers, in fixed order, each the same geometry in its own dyes', { timeout: 60_000 }, () => {
     const scene = jamesCloth(weave(mixed));
     expect(scene.dyes!.map((d) => d.dye)).toEqual(['dawn', 'day', 'dusk', 'night']);
@@ -234,7 +247,7 @@ describe('the cloth: one plate, its geometry fixed, dyed per contribution', () =
     expect(colours(plateOf(scene, 'night'))).toContain(COAST_DYES.night[0]);
     expect(colours(plateOf(scene, 'night'))).not.toContain(COAST_DYES.dawn[0]);
     expect(colours(plateOf(scene, 'dusk'))).toContain(COAST_DYES.dusk[0]);
-    expect(colours(plateOf(scene, 'day'))).toContain(COAST_DYES.day[0]);
+    expect(colours(plateOf(scene, 'day'))).toContain(JAMES.dyes!.day[0]);
     // Stable unique ids; placement facts once, as for one plate.
     const all = [...groupsOf(scene.root).map((g) => g.id), ...drawsOf(scene.root).map((d) => d.id)];
     expect(new Set(all).size).toBe(all.length);

@@ -505,7 +505,9 @@ interface PoseCandidateData {
 
 const MOTH_POSES = [
   { poseId: 'primary', x: 321, y: 128, scale: 1, angle: 0, q: 0, desc: 'in open sky above the hills' },
-  { poseId: 'sky-high', x: 321, y: 92, scale: 0.85, angle: 0, q: 1, desc: 'in the upper sky pocket' },
+  { poseId: 'sky-high', x: 321, y: 92, scale: 1, angle: 0, q: 1, desc: 'in the upper sky pocket' },
+  // Only where chapter 5 is woven without the cloth beneath it: its own band is too shallow for the full size.
+  { poseId: 'sky-pocket', x: 321, y: 92, scale: 0.85, angle: 0, q: 2, desc: 'in the upper sky pocket' },
 ] as const;
 const mothBox = (p: (typeof MOTH_POSES)[number]) =>
   boxFrom(p.x - 56 * p.scale, p.y - 44 * p.scale, p.x + 68 * p.scale, p.y + 38 * p.scale);
@@ -532,7 +534,8 @@ export function detailSites(spec: DetailSpec): readonly Box[] {
   if (isFitted(spec.symbol)) return [];
   switch (spec.symbol) {
     case 'moths':
-      return MOTH_POSES.map(mothBox);
+      // The sky-high pose holds the pocket inside it, so the pocket alone says whether the upper sky is open.
+      return MOTH_POSES.filter((p) => p.poseId !== 'sky-high').map(mothBox);
     case 'wheat':
       return [wheatBox(spec.swatch[0])];
     case 'door':
@@ -829,10 +832,15 @@ function resolveDetailNow(
   });
 }
 
+/** The scene's own layers that lie over the chosen details, besides each `fade/n`. */
+const OVER_DETAILS: ReadonlySet<string> = new Set(['repeats', 'wash', 'seams', 'fringe', 'border', 'count', 'grain']);
+
 /**
- * Return a copy of `scene` with committed `details` inserted under seams,
- * border, counting diamonds, and the final grain pass. Clipped to the woven
- * mask only: drawn after the linen, a detail on the field lies over it.
+ * Return a copy of `scene` with committed `details` laid where the study lays
+ * them (loom.js fabricFor): straight after the picture and its linen, so a
+ * detail on the field lies over the linen, and a reread's wash and stitching,
+ * the hour's wash and a return's paleness all lie over the detail. Clipped to
+ * the woven mask only.
  */
 export function applyDetailsToScene(scene: Scene, details: readonly ResolvedDetail[]): Scene {
   if (details.length === 0) return scene;
@@ -853,7 +861,7 @@ export function applyDetailsToScene(scene: Scene, details: readonly ResolvedDeta
 
   const items = [...scene.root.items];
   const insertAt = items.findIndex(
-    (n) => n.kind === 'group' && (n.id === 'seams' || n.id === 'fringe' || n.id === 'border' || n.id === 'count' || n.id === 'grain'),
+    (n) => n.kind === 'group' && (OVER_DETAILS.has(n.id) || n.id.startsWith('fade/')),
   );
   if (insertAt >= 0) items.splice(insertAt, 0, group);
   else items.push(group);
@@ -1180,6 +1188,8 @@ interface Try {
   readonly mirror: boolean;
   readonly q: number;
   readonly box: Box;
+  /** All it draws, for its offer picture, when a tip of it isn't reserved. */
+  readonly shown?: Box;
   readonly contact: string;
   readonly clipRule: string;
   readonly desc: string;
@@ -1206,6 +1216,8 @@ const MIN_MIST_RUN = 120;
  * room of the lit doorway (5:9), clear of the door itself, and neither rules out the other.
  */
 const MIST_TIP = 8;
+/** Likewise the crests' last curl over the hill: it ends in the breathing room of the gold ring (2:2), clear of the ring itself. */
+const WAVE_TIP = 10;
 /** Authored ornament lanes of the coast: the only places a ring or a crown may lie. */
 const LANES = {
   crown: { id: 'ornament/laurel', x: 616, y: 379, desc: 'among the wheat below the olive' },
@@ -1329,9 +1341,9 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
         const angle = waves ? tangent : 0;
         const local = waves ? localBox('waves', (pen) => drawWaves(pen, 0, 0, 0)) : localBox('mist', (pen) => drawMist(pen, 0, 0));
         const whole = placeBox(local, p.x, p.y, 1, angle);
-        // Waves are cut to the water they lie on; the mist drifts on over the hill beside it (plate j04-v14).
+        // Both must lie on seen water, and both run on over the hill beside it (plates j01-v6 and j04-v14).
         const wet = waterBox(geo, whole);
-        const box = waves ? wet : boxFrom(whole.x0, whole.y0, max(wet?.x1 ?? 0, whole.x1 - MIST_TIP), whole.y1);
+        const box = boxFrom(whole.x0, whole.y0, max(wet?.x1 ?? 0, whole.x1 - (waves ? WAVE_TIP : MIST_TIP)), whole.y1);
         const reasons: string[] = [];
         // The run is measured along the texture's middle line, over water that is seen (and woven).
         const mid = waves ? p.y - 8 : p.y + 4;
@@ -1348,12 +1360,13 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
             x: p.x,
             y: p.y,
             q: p.q,
-            box: box ?? whole,
+            box,
+            ...(waves ? { shown: whole } : {}),
             contact: line([
               [whole.x0, mid],
               [whole.x1, mid],
             ]),
-            clipRule: waves ? sea.id : 'woven',
+            clipRule: 'woven',
             desc: p.desc,
           },
           reasons,
@@ -1470,7 +1483,8 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
         if (inCols(geo.water, bx, by) || !groundUnder(scene, bx, by)) reasons.push('no-ground');
         else if (!wovenAt(bx, by)) reasons.push('unwoven-ground');
       }
-      if (!woven(box)) reasons.push('unwoven');
+      // Tree by tree, then the fire (their joint box has empty corners below and between the crowns).
+      if (fireParts(spec.chapter).some((part) => !woven(placeBox(part, x, y, 1, 0)))) reasons.push('unwoven');
       add(
         { ...flat, poseId: 'clearing', supportId: ground?.id ?? 'none', x, y, q: 0, box, contact: line([base[0], base[base.length - 1]]), clipRule: 'woven', desc: 'kindled in a woodland clearing' },
         [...new Set(reasons)],
@@ -1699,6 +1713,21 @@ function nearestLimb(scene: Scene, at: Pt, w: number): Support | null {
 const QUAY = 16;
 const CITY_EXEMPT: ReadonlySet<string> = new Set(['sun']);
 
+/** The forest fire's four trees and then its fire, each on its own (local boxes, in drawing order). */
+function fireParts(chapter: number): readonly Box[] {
+  const hit = fires.get(chapter);
+  if (hit) return hit;
+  const r = seed(789 + chapter * 37);
+  const out = [...FIRE_TREES.map((u) => (pen: Pen) => drawFireTree(pen, u, r)), (pen: Pen) => drawFlames(pen, r)].map((draw) => {
+    const pen = new Pen('measure', 1.25);
+    draw(pen);
+    return nodeBounds(pen.root.items)!;
+  });
+  fires.set(chapter, out);
+  return out;
+}
+const fires = new Map<number, readonly Box[]>();
+
 /** The coastal city's trees and houses, each on its own (local boxes, in drawing order). */
 function villageParts(chapter: number): readonly Box[] {
   const hit = parts.get(chapter);
@@ -1754,8 +1783,9 @@ function meadow(slope: readonly Pt[], chapter: number): { x: number; y: number; 
 
 function fittedData(spec: DetailSpec, t: Try): PoseCandidateData {
   const [, , sw] = spec.swatch;
-  const bw = t.box.x1 - t.box.x0;
-  const bh = t.box.y1 - t.box.y0;
+  const view = t.shown ?? t.box;
+  const bw = view.x1 - view.x0;
+  const bh = view.y1 - view.y0;
   const width = min(W, max(sw, bw * 1.2, (bh * 1.2 * 216) / 156));
   return {
     poseId: t.poseId,
@@ -1765,7 +1795,7 @@ function fittedData(spec: DetailSpec, t: Try): PoseCandidateData {
     scale: t.scale,
     angle: t.angle,
     scaleLimits: { min: t.scale, max: t.scale },
-    crop: detailCrop((t.box.x0 + t.box.x1) / 2, (t.box.y0 + t.box.y1) / 2, width),
+    crop: detailCrop((view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2, width),
     contact: t.contact,
     clipRule: t.clipRule,
     protectedFeatures: FEATURES[spec.symbol as FittedSymbol],
@@ -1844,7 +1874,8 @@ function emitFitted(pen: Pen, symbol: FittedSymbol, data: PoseCandidateData, cha
   const seaD = geo.sea?.d ?? null;
   switch (symbol) {
     case 'waves':
-      if (seaD) pen.clip(seaD, () => drawWaves(pen, x, y, angle), undefined, geo.slopeBelow ?? undefined);
+      // The crests break on over the foot of the hill, as loom.js draws them (plate j01-v6): only the woven cloth ends them.
+      drawWaves(pen, x, y, angle);
       return;
     case 'mist':
       // Drifts off the water and over the hillside, as loom.js draws it (plate j04-v14): only the woven cloth ends it.
@@ -2011,26 +2042,56 @@ function drawTree(pen: Pen, x: number, y: number, h: number, r: () => number, li
   pen.line(x, y, x, y - h * 0.51, ground, max(2.2, h * 0.044));
   pen.line(x, y, x, y - h * 0.52, edge, max(1.1, h * 0.018));
   pen.draw(p, bark, lit ? '#edc987' : edge, h > 60 ? 1.32 : 0.76);
-  pen.line(turn(0.66), y - h * 0.075, turn(0.27), y - h * 0.63, lit ? ground : edge, 0.85);
+  // Only a taller tree has bark, and its bark draws from the same stream: the next tree's height follows it.
+  if (h < 35) return;
+  const ink = lit ? ground : edge;
+  pen.clip(p, () =>
+    pen.loose(() => {
+      for (let i = 0; i < round(h * 0.34); i++) {
+        const t = r() * 0.85 + 0.08;
+        const u = turn(t);
+        const v = y - h + 0.93 * t * h;
+        const s = i % 2 ? -1 : 1;
+        pen.line(u - 0.2, v, u + s * outer(t) * 1.25, v - h * (0.047 + r() * 0.112), ink + (s < 0 ? '52' : 'a0'), 0.35 + r() * 0.75);
+      }
+      for (let i = -3; i < 4; i += 2) {
+        const q = pen.path().moveTo(turn(0) + i * outer(0) * 0.185, y - h);
+        for (let j = 1; j <= 50; j++) q.lineTo(turn(j / 50) + i * outer(j / 50) * 0.185, y - h + (j / 50) * h * 0.96);
+        pen.draw(q, null, ink + (i < 0 ? '40' : '9b'), 0.56);
+      }
+    }),
+  );
+  pen.line(turn(0.66), y - h * 0.075, turn(0.27), y - h * 0.63, ink, 0.85);
+}
+
+const FIRE_TREES = [-43, -26, 25, 44] as const;
+
+function drawFireTree(pen: Pen, u: number, r: () => number) {
+  drawTree(pen, u, -5, 37 + 42 * r(), r, u % 2 === 0);
+}
+
+/** The logs, the three flames and their sparks. */
+function drawFlames(pen: Pen, r: () => number) {
+  for (let i = 0; i < 6; i++) {
+    const t = -31 + 12 * i;
+    pen.draw(`M${t} 1l12 -14 -2 -8m2 8 6 -6`, null, INK, 3.7);
+    pen.draw(`M${t} 1l12 -14 -2 -8m2 8 6 -6`, null, GOLD, 1.2);
+  }
+  for (let j = -1; j <= 1; j++) {
+    pen.place(14 * j, -5, j === 0 ? 1 : 0.64, j * 0.36, () => {
+      pen.draw('M0 0Q-33 -2 -15 -35L-11 -21Q-1 -29 -6 -47Q32 -7 0 0Z', '#c44922', INK, 2.7);
+      pen.draw('M0 -2Q-21 -6 -3 -31Q1 -18 8 -24Q18 -9 0 -2Z', '#ffa841', GOLD, 1.32);
+      pen.draw('M0 -2Q-10 -6 0 -18Q9 -7 0 -2', IVORY);
+    });
+  }
+  for (let j = 0; j < 11; j++) pen.star(r() * 53 - 27, -29 - r() * 27, 1 + r() * 3.2, GOLD);
 }
 
 function drawFire(pen: Pen, x: number, y: number, chapter: number) {
   const r = seed(789 + chapter * 37);
   pen.place(x, y, 1, 0, () => {
-    for (const u of [-43, -26, 25, 44]) drawTree(pen, u, -5, 37 + 42 * r(), r, u % 2 === 0);
-    for (let i = 0; i < 6; i++) {
-      const t = -31 + 12 * i;
-      pen.draw(`M${t} 1l12 -14 -2 -8m2 8 6 -6`, null, INK, 3.7);
-      pen.draw(`M${t} 1l12 -14 -2 -8m2 8 6 -6`, null, GOLD, 1.2);
-    }
-    for (let j = -1; j <= 1; j++) {
-      pen.place(14 * j, -5, j === 0 ? 1 : 0.64, j * 0.36, () => {
-        pen.draw('M0 0Q-33 -2 -15 -35L-11 -21Q-1 -29 -6 -47Q32 -7 0 0Z', '#c44922', INK, 2.7);
-        pen.draw('M0 -2Q-21 -6 -3 -31Q1 -18 8 -24Q18 -9 0 -2Z', '#ffa841', GOLD, 1.32);
-        pen.draw('M0 -2Q-10 -6 0 -18Q9 -7 0 -2', IVORY);
-      });
-    }
-    for (let j = 0; j < 11; j++) pen.star(r() * 53 - 27, -29 - r() * 27, 1 + r() * 3.2, GOLD);
+    for (const u of FIRE_TREES) drawFireTree(pen, u, r);
+    drawFlames(pen, r);
   });
 }
 

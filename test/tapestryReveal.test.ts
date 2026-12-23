@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { withoutRestingGlint } from '../src/tapestry/glint';
-import { FELL_LIP, REST_LIGHT, edgeAt, fellRuns, revealOf, revealShape, shuttleAt, shuttleLight, type Point, type Reveal } from '../src/tapestry/reveal';
-import { H, W, Y0, Y1, boundary, boundsOf, type Draw, type Group, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
+import { FELL_LIP, edgeAt, fellRuns, revealOf, revealShape, shuttleAt, shuttleLit, type Point, type Reveal } from '../src/tapestry/reveal';
+import { H, W, Y0, Y1, boundary, drawsOf, type Group, type WeaveSnapshot } from '../src/tapestry/scene';
 import { tapestryArt, tapestryCloth } from '../src/tapestry/valley';
 
 // Plates e-return1 and j-return1, loom.js draw(canvas, m, amount) with
@@ -128,90 +127,51 @@ describe('the reveal of a new band (plates e-return1, j-return1)', () => {
   });
 });
 
-// James 1:1–13 sealed alone: the finished picture has a glint resting on the
-// band's open edge (scene.ts seams), and the reveal's shape cut it into a hard
-// block of gold beside the band. The shuttle now carries the one light.
+// Plate fit-cut: a chapter read in part simply ends. The cloth carries no light
+// of its own; only the shuttle's shows, while a step is being woven.
 describe('a sitting that ends part-way through a chapter', { timeout: 60_000 }, () => {
   const range = (a: number, b: number) => ids(VERSES).filter((v) => v >= a && v <= b);
+  const part = (a: number, b: number) => weave('james', [chapter(1, range(a, b))]);
   const bare = weave('james', []);
-  const half = weave('james', [chapter(1, range(1, 10))]);
-  const more = weave('james', [chapter(1, range(1, 15))]);
-  const reread = { ...half, repeats: [{ chapter: 1, verses: range(1, 10), counts: range(1, 10).map(() => 1), count: 1 }] } as unknown as WeaveSnapshot;
-  const seams = (s: Scene) => s.root.items.find((n): n is Group => n.kind === 'group' && n.id === 'seams')!;
-  /** The glints at rest in a cloth: its seams' fills, a glow and a star each. */
-  const glints = (s: Scene): Point[] =>
-    seams(s).items.filter((n): n is Draw => n.kind === 'draw' && n.style === 'fill').map((n) => {
-      const b = boundsOf(n.d);
-      return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
-    });
-  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 0.2;
-  const STEPS: [string, WeaveSnapshot, WeaveSnapshot][] = [
-    ['a first part', bare, half],
-    ['a middle part', half, more],
-    ['a second part that completes the chapter', half, upTo('james', 1)],
-    ['a reread of a first part', half, reread],
+  const half = part(1, 10);
+  const STEPS: [string, WeaveSnapshot, WeaveSnapshot, number, number][] = [
+    ['a first part', bare, half, 0, W / 2],
+    ['a middle part', half, part(1, 15), W / 2, 0.75 * W],
+    ['a second part that completes the chapter', half, upTo('james', 1), W / 2, W],
+    ['a reread of a first part', half, half, 0, W / 2],
   ];
 
-  it.each(STEPS)('%s: no resting glint shows under the shuttle, and nothing else leaves the cloth', (_, prev, next) => {
-    const r = revealOf(prev, next, 1, 1)!;
-    for (const [weaveOf, rest] of [[prev, r.from], [next, r.to]] as const) {
-      const cloth = tapestryCloth(weaveOf, 1)!;
-      const at = glints(cloth);
-      if (!rest) {
-        expect(at).toEqual([]);
-        continue;
-      }
-      expect(at).toHaveLength(2);
-      for (const g of at) expect(near(g, rest)).toBe(true);
-      const quiet = withoutRestingGlint(cloth, rest);
-      expect(glints(quiet)).toEqual([]);
-      expect(seams(quiet).items).toEqual(seams(cloth).items.filter((n) => n.kind !== 'draw' || n.style !== 'fill'));
-      // Every other layer is the very same node, so its recorded paths are reused.
-      quiet.root.items.forEach((n, i) => n.kind === 'group' && n.id === 'seams' ? null : expect(n).toBe(cloth.root.items[i]));
-    }
+  it.each(['james', 'ecclesiastes', 'psalms'])('%s: nothing glows on the open edge of the finished cloth', (book) => {
+    const s = tapestryCloth(weave(book, [chapter(1, range(1, 10)), chapter(2, range(4, 9))]), 1)!;
+    const seams = s.root.items.find((n): n is Group => n.kind === 'group' && n.id === 'seams')!;
+    expect(drawsOf(seams).length).toBeGreaterThan(0);
+    expect(drawsOf(seams).filter((d) => d.style === 'fill')).toEqual([]);
   });
 
-  it.each(STEPS)('%s: the light leaves and lands exactly on the resting places, without a jump', (_, prev, next) => {
+  it.each(STEPS)('%s: the light crosses only the verses being read, on their edge, and is out at both ends', (_, prev, next, x0, x1) => {
     const r = revealOf(prev, next, 1, 1)!;
-    if (r.from) expect(near(shuttleAt(r, 0), r.from)).toBe(true);
-    if (r.to) expect(near(shuttleAt(r, 1), r.to)).toBe(true);
-    // One 60 Hz frame of a 1650 ms reveal moves it under a glow's radius.
-    for (let i = 1; i <= 100; i++) {
-      const [a, b] = [shuttleAt(r, (i - 1) / 100), shuttleAt(r, i / 100)];
-      expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${i}`).toBeLessThan(40);
-    }
-    // Lit from the resting place at the first moment, and to the last; out at rest, where the cloth's own shows.
-    expect([shuttleLight(r, 0), shuttleLight(r, 1)]).toEqual([0, 0]);
-    expect(shuttleLight(r, 1e-6)).toBeCloseTo(r.from ? REST_LIGHT : 0, 3);
-    expect(shuttleLight(r, 1 - 1e-6)).toBeCloseTo(r.to ? REST_LIGHT : 0, 3);
-  });
-
-  it('while it weaves, the light rides the fell line as in a whole chapter', () => {
-    const r = revealOf(bare, half, 1, 1)!;
-    for (const p of [0.1, 0.4, 0.5, 0.8]) {
+    const rising = r.runs.length > 0;
+    expect([shuttleLit(r, 0), shuttleLit(r, 1)]).toEqual([false, false]);
+    const lit = Array.from({ length: 199 }, (_u, i) => (i + 1) / 200).filter((p) => shuttleLit(r, p));
+    expect(lit.length).toBeGreaterThan(90);
+    for (const p of lit) {
       const at = shuttleAt(r, p);
-      expect(at.x).toBeCloseTo((W / 2) * p, 6);
-      expect(at.y).toBeCloseTo(edgeAt(r, p, at.x), 6);
-      expect(shuttleLight(r, p)).toBe(1);
+      expect(at.x).toBeGreaterThanOrEqual(x0);
+      expect(at.x).toBeLessThanOrEqual(x1);
+      expect(at.y).toBeCloseTo(edgeAt(r, rising ? p : 1, at.x), 6);
     }
+    // It starts at the first of them and gets to the last, in even steps.
+    expect(shuttleAt(r, lit[0]).x - x0).toBeLessThan(8);
+    expect(x1 - shuttleAt(r, lit[lit.length - 1]).x).toBeLessThan(8);
+    for (let i = 1; i < lit.length; i++) expect(shuttleAt(r, lit[i]).x - shuttleAt(r, lit[i - 1]).x).toBeCloseTo(shuttleAt(r, lit[1]).x - shuttleAt(r, lit[0]).x, 6);
+    // Before the first pick only the earlier cloth shows; at the end, the whole of the next.
+    expect([revealShape(r, 0), fellRuns(r, 0), fellRuns(r, 1)]).toEqual([[], [], []]);
+    expect(inside(revealShape(r, 1), W - 1, H - 1)).toBe(true);
   });
 
-  it('a whole chapter has no resting place: its light is as it was', () => {
-    const r = revealOf(upTo('james', 2), upTo('james', 3), 3, 3)!;
-    expect([r.from, r.to]).toEqual([null, null]);
-    expect([0, 0.004, 0.005, 0.5, 0.995, 0.996, 1].map((p) => shuttleLight(r, p))).toEqual([0, 0, 1, 1, 1, 0, 0]);
-    const cloth = tapestryCloth(upTo('james', 3), 3)!;
-    expect(withoutRestingGlint(cloth, { x: W / 2, y: 300 })).toBe(cloth);
-  });
-
-  it("another part-read chapter's glint stays in the cloth", () => {
-    const two = weave('james', [chapter(1, range(1, 10)), chapter(2, range(1, 5))]);
-    const r = revealOf(half, two, 2, 2)!;
-    expect(r.from).toBeNull();
-    const cloth = tapestryCloth(two, 2)!;
-    expect(glints(cloth)).toHaveLength(4);
-    const left = glints(withoutRestingGlint(cloth, r.to!));
-    expect(left).toHaveLength(2);
-    for (const g of left) expect(g.x).toBeCloseTo(W / 2, 0);
+  it('a whole chapter’s light, new or reread, is as it was', () => {
+    for (const r of [revealOf(upTo('james', 2), upTo('james', 3), 3, 3)!, revealOf(upTo('james', 3), upTo('james', 3), 3, 3)!, null]) {
+      expect([0, 0.004, 0.005, 0.5, 0.995, 0.996, 1].map((p) => shuttleLit(r, p))).toEqual([false, false, true, true, true, false, false]);
+    }
   });
 });

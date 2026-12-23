@@ -188,6 +188,19 @@ describe('repeat darkening wash and seam embroidery (S08)', () => {
     expect(draws.some((d) => d.style === 'stroke' && d.paint === '#ffcc6a')).toBe(true);
   });
 
+  it('multiplies the study’s plum over a second reading, as loom.js fabricFor (plates j-reread, e-reread)', () => {
+    for (const book of ['james', VALLEY.book]) {
+      const whole: [number, number] = [1, book === 'james' ? 27 : 18];
+      const scene = makeScene([ev('2026-12-01', 1, whole, book), ev('2026-12-02', 1, whole, book)], book);
+      const wash = drawsOf(groupsOf(scene.root).find((g) => g.id === 'repeat/wash/1/1')!);
+      expect(wash.map((d) => [d.paint, d.alpha, d.blend])).toEqual([['#542469', 0.24, 'multiply']]);
+      // Nothing else on the cloth multiplies, and the renderer draws the blend.
+      expect(drawsOf(scene.root).filter((d) => d.blend)).toHaveLength(1);
+    }
+    const renderer = readFileSync(join(__dirname, '../src/ui/art/Tapestry.tsx'), 'utf8');
+    expect(renderer).toMatch(/node\.blend === 'multiply'\) paint\.setBlendMode\(BlendMode\.Multiply\)/);
+  });
+
   it('caps the wash alpha across repeated passes', () => {
     expect(repeatWashAlpha(0)).toBe(0);
     expect(repeatWashAlpha(1)).toBeGreaterThan(0);
