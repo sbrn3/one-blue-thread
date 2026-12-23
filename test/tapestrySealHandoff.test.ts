@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { deferJournalLoad } from '../src/flow/sealHandoff';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { FINISHED_CLOTH_MS, deferJournalLoad, keepsReplayPlace, offerDelay } from '../src/flow/sealHandoff';
 import { afterDrawnFrame, afterFirstFrame, type FrameScheduler } from '../src/ui/frames';
 import { createPictureCache } from '../src/ui/art/pictureCache';
 
@@ -163,5 +165,66 @@ describe("a fresh seal's reveal starts its clock after its first drawn frame", (
       }
       expect(begun, `cancelled after ${stage}`).toBe(0);
     }
+  });
+});
+
+// Device pass 9: "James 1 · sitting 2 of 2" went two lines → one → two in the
+// first second after the seal, as the replay control left and came back.
+describe('the title keeps its width from the hold to the settled journal', () => {
+  /** Whether the title shares its row with the control or its empty place. */
+  const narrow = (o: { sealed: boolean; journalLoaded: boolean; openCloth: boolean; artwork?: boolean; reduced?: boolean }) => {
+    const { artwork = true, reduced = false } = o;
+    const control = (o.sealed ? o.journalLoaded && artwork : o.openCloth) && !reduced;
+    return control || keepsReplayPlace({ sealed: o.sealed, journalLoaded: o.journalLoaded, artwork, reduced });
+  };
+  const seal = [
+    { sealed: false, journalLoaded: false, openCloth: true },
+    { sealed: true, journalLoaded: false, openCloth: false },
+    { sealed: true, journalLoaded: true, openCloth: false },
+  ];
+
+  it('holds the control’s place while the journal loads', () => {
+    expect(seal.map((s) => narrow(s))).toEqual([true, true, true]);
+    // A book's first seal has no open cloth and so no heading before it; from the seal on it is steady too.
+    expect(seal.slice(1).map((s) => narrow(s))).toEqual([true, true]);
+  });
+
+  it('keeps no place where no control is coming: reduced motion, or artwork off', () => {
+    expect(seal.map((s) => narrow({ ...s, reduced: true }))).toEqual([false, false, false]);
+    expect(seal.slice(1).map((s) => narrow({ ...s, artwork: false }))).toEqual([false, false]);
+  });
+});
+
+// Device pass 9, reduced motion: the old cloth stood until 1.72 s and the offer
+// covered it at 1.85 s, so the new band was never seen before the sheet.
+describe('the verse offer waits for the finished cloth', () => {
+  it('with motion on it opens as the reveal ends, as before', () => {
+    for (const drawn of [null, true, false]) {
+      expect(offerDelay({ woven: true, reduced: false, revealed: false, drawn })).toBeNull();
+      expect(offerDelay({ woven: true, reduced: false, revealed: true, drawn })).toBe(0);
+    }
+  });
+
+  it('under reduced motion it waits until the finished cloth is drawn, then leaves it in view', () => {
+    // The status says complete at once, before anything is drawn: that alone used to open it.
+    expect(offerDelay({ woven: true, reduced: true, revealed: true, drawn: null })).toBeNull();
+    expect(offerDelay({ woven: true, reduced: true, revealed: true, drawn: true })).toBe(FINISHED_CLOTH_MS);
+    expect(FINISHED_CLOTH_MS).toBeGreaterThanOrEqual(600);
+  });
+
+  it('opens at once when there is no cloth to wait for', () => {
+    expect(offerDelay({ woven: true, reduced: true, revealed: true, drawn: false })).toBe(0);
+    for (const reduced of [true, false]) expect(offerDelay({ woven: false, reduced, revealed: false, drawn: null })).toBe(0);
+  });
+
+  it('the cloth reports itself after its frame, by its own key, and the offer listens for this seal’s', () => {
+    const read = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
+    const tapestry = read('src/ui/art/Tapestry.tsx');
+    expect(tapestry).toMatch(/const finished = finalDrawn \? 'drawn' : ready && !ready\.drawn \? 'missing' : null;/);
+    expect(tapestry).toMatch(/return afterDrawnFrame\(\(\) => callbacksRef\.current\.onClothDrawn\?\.\(\{ cloth, drawn: true \}\)\);\s*\}, \[cloth, finished\]\);/);
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/onClothDrawn=\{setClothDrawn\}/);
+    expect(zone).toMatch(/drawn: clothDrawn !== null && clothDrawn\.cloth === finishedCloth \? clothDrawn\.drawn : null,/);
+    expect(zone).toMatch(/const id = setTimeout\(offer, offerIn\);\s*return \(\) => clearTimeout\(id\);/);
   });
 });

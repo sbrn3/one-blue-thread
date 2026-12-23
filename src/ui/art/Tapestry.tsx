@@ -12,7 +12,7 @@ import {
 } from '../../tapestry/glint';
 import { gapFacts } from '../../tapestry/history';
 import { coverTargets, inspectTargets } from '../../tapestry/linen';
-import { STEP_SPAN, fellRuns, revealOf, revealShape, shuttleAt, shuttleLit, stepProgress, type Reveal } from '../../tapestry/reveal';
+import { BODY, STEP_SPAN, clothShape, fellRuns, revealOf, shuttleAt, shuttleLit, stepProgress, type Reveal } from '../../tapestry/reveal';
 import {
   REPLAY_GAP_PAUSE_MS,
   SEAL_GAP_PAUSE_MS,
@@ -324,6 +324,12 @@ export interface TapestryProps {
   /** S08: called when a reveal or replay is cancelled or unmounted mid-flight. */
   onReplayCancel?: (mode: 'seal' | 'replay') => void;
   /**
+   * Called for each cloth once its finished picture has been drawn on screen,
+   * or with drawn false when it can't be (the fallback shows). `cloth` is
+   * clothKey(snapshot, chapter), so an earlier cloth is never taken for this one.
+   */
+  onClothDrawn?: (e: { cloth: string; drawn: boolean }) => void;
+  /**
    * S08 seal handoff (plates e-return0…2): the cloth that was on screen before
    * this one, the open cloth just sealed. While this cloth's picture is being
    * recorded the earlier picture stays (never a blank box or the fallback), and
@@ -444,7 +450,7 @@ const ClothCanvas = memo(
     picture: SkPicture;
     /** A reveal or replay step is running: the woven part of `picture` (reveal.ts) lies over `prev`. */
     revealing: boolean;
-    /** The previous picture under the reveal (none from bare warp). */
+    /** The previous picture under the reveal. Without one, `picture` is drawn whole. */
     prev: SkPicture | null;
     width: number;
     height: number;
@@ -458,7 +464,7 @@ const ClothCanvas = memo(
     return (
       <Canvas style={{ width, height }} pointerEvents="none">
         <Group transform={[{ scale: width / W }]}>
-          {revealing ? (
+          {revealing && prev ? (
             // Keyed by its step: each step's layers bring their own clip, so no
             // clip worked out for one step is ever laid over another's pictures.
             <StepLayers key={start} picture={picture} prev={prev} clock={clock} start={start} weaving={weaving} />
@@ -480,7 +486,15 @@ const ClothCanvas = memo(
     a.weaving === b.weaving,
 );
 
-/** One step of a reveal or replay: the next picture, clipped to what is woven so far, over the previous one. */
+/**
+ * One step of a reveal or replay: the next picture, clipped to what is woven so
+ * far, over the previous one. The previous one lies there whole and unanimated
+ * (its solid part: reveal.ts BODY), so a frame drawn with an old clip shows an
+ * older cloth, never a hole. The clip, the fell line and the glint are plain
+ * derived values of one clock, which Reanimated works out together before
+ * Skia's draw; Skia's usePathValue doesn't say what it writes, so its paths
+ * reached the screen a frame after the rest (device pass 9: blank strips).
+ */
 function StepLayers({
   picture,
   prev,
@@ -489,25 +503,24 @@ function StepLayers({
   weaving,
 }: {
   picture: SkPicture;
-  prev: SkPicture | null;
+  prev: SkPicture;
   clock: SharedValue<number>;
   start: number;
   weaving: Reveal | null;
 }) {
-  const { Circle, Group, Path, Picture, RadialGradient, rect, usePathValue, vec } = loadSkia()!;
+  const { Circle, Group, Path, Picture, RadialGradient, Skia, rect, vec } = loadSkia()!;
   // fidelity (plates e-return1, j-return1): the fell line rises across the
   // whole width while the picks lower down change behind the shuttle. Only
   // these two small paths and the glint move; both pictures stay as recorded.
-  const clip = usePathValue((path) => {
-    'worklet';
-    for (const polygon of revealShape(weaving, stepProgress(clock.value, start))) path.addPoly(polygon, true);
+  const clip = useDerivedValue(() => {
+    const path = Skia.PathBuilder.Make();
+    for (const polygon of clothShape(weaving, stepProgress(clock.value, start))) path.addPoly(polygon, true);
+    return path.build();
   });
-  // Whole until the step is woven, then gone: the last frame is the next cloth
-  // alone, with none of the earlier one through the gaps in its fringe.
-  const under = useDerivedValue(() => (stepProgress(clock.value, start) >= 1 ? rect(0, 0, 0, 0) : rect(0, 0, W, H)));
-  const fell = usePathValue((path) => {
-    'worklet';
+  const fell = useDerivedValue(() => {
+    const path = Skia.PathBuilder.Make();
     for (const run of fellRuns(weaving, stepProgress(clock.value, start))) path.addPoly(run, false);
+    return path.build();
   });
   // The shuttle's glint rides that line, hidden before the first pick, once
   // the step is woven and wherever a reread passes bare warp. Both stay under the border, as loom.js stamps its edge last.
@@ -518,11 +531,9 @@ function StepLayers({
   const glintOpacity = useDerivedValue(() => (shuttleLit(weaving, stepProgress(clock.value, start)) ? 1 : 0));
   return (
     <>
-      {prev ? (
-        <Group clip={under}>
-          <Picture picture={prev} />
-        </Group>
-      ) : null}
+      <Group clip={rect(0, BODY[0], W, BODY[1] - BODY[0])}>
+        <Picture picture={prev} />
+      </Group>
       <Group clip={clip}>
         <Picture picture={picture} />
       </Group>
@@ -587,6 +598,7 @@ export function Tapestry({
   onReplayProgress,
   onReplayComplete,
   onReplayCancel,
+  onClothDrawn,
   before = null,
 }: TapestryProps) {
   const { reduced } = useMotion();
@@ -621,8 +633,8 @@ export function Tapestry({
   activeRef.current = active;
   const runKeyRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
-  const callbacksRef = useRef({ onReplayProgress, onReplayComplete, onReplayCancel });
-  callbacksRef.current = { onReplayProgress, onReplayComplete, onReplayCancel };
+  const callbacksRef = useRef({ onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn });
+  callbacksRef.current = { onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn };
   const modeRef = useRef<'seal' | 'replay'>(replayMode);
   modeRef.current = replayMode;
   const statusRef = useRef<ReplayStatus>(replayStatus);
@@ -688,12 +700,27 @@ export function Tapestry({
   const awaitingReveal = beforeShown !== null && replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;
   const shown = awaitingReveal ? beforeShown : (finalDrawn ?? held ?? beforeShown);
 
-  /** Put a step on the loom, `from` 0..1 of it already woven; its clock starts once its layers are committed. */
-  const startStep = (step: ActiveStep, from: number) => {
+  const finished = finalDrawn ? 'drawn' : ready && !ready.drawn ? 'missing' : null;
+  useEffect(() => {
+    if (finished === null) return;
+    if (finished === 'missing') {
+      callbacksRef.current.onClothDrawn?.({ cloth, drawn: false });
+      return;
+    }
+    return afterDrawnFrame(() => callbacksRef.current.onClothDrawn?.({ cloth, drawn: true }));
+  }, [cloth, finished]);
+
+  /**
+   * Put a step on the loom; its clock starts once its layers are committed. A
+   * step resumed from a pause goes on from where the clock froze on the UI
+   * thread, which can be a little past what JS counted: set back to that count,
+   * a band already complete showed its glint again for a frame.
+   */
+  const startStep = (step: ActiveStep, resumed = false) => {
     setActive(step);
     clearTimer();
     cancelAnimation(clock);
-    clock.value = step.start + from;
+    if (!resumed) clock.value = step.start;
     // The clip's animation and the step's timer are one clock, started together.
     const run = () => {
       if (!mountedRef.current || statusRef.current !== 'resumed') return;
@@ -708,7 +735,7 @@ export function Tapestry({
     // clock ran on the UI thread before Skia had this step's layers, and a slow
     // first draw used up the whole reveal (old cloth, then the new one complete).
     // A replay, or a step resumed part way, has its cloth moving already.
-    beginRef.current = { run, drawn: modeRef.current === 'seal' && from === 0 };
+    beginRef.current = { run, drawn: modeRef.current === 'seal' && step.remainingMs >= step.stepMs };
     callbacksRef.current.onReplayProgress?.(step.frame);
 
     // Record the next step's picture while this one plays, so the next step
@@ -770,7 +797,6 @@ export function Tapestry({
     }
     startStep(
       { prevDrawn, nextDrawn, stepIndex, totalSteps: total, stepMs, remainingMs: Math.max(16, stepMs), frame, weaving, start: nextStart() },
-      0,
     );
   };
 
@@ -825,9 +851,8 @@ export function Tapestry({
     // replayStatus === 'resumed'
     const cur = activeRef.current;
     if (cur && runKeyRef.current === runToken) {
-      // The same step, over the same pictures, from where it was paused.
-      const frac = Math.min(1, Math.max(0, 1 - cur.remainingMs / Math.max(1, cur.stepMs)));
-      startStep({ ...cur }, frac);
+      // The same step, over the same pictures, from where it was paused (a new object, so its commit starts the clock).
+      startStep({ ...cur }, true);
       return;
     }
 
@@ -849,6 +874,8 @@ export function Tapestry({
   if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
 
   const h = w > 0 ? (w * H) / W : 0;
+  /** The step's two pictures are one (a fresh seal's pause, its open warp already on screen): drawn whole, no wipe. */
+  const still = active !== null && active.prevDrawn === active.nextDrawn;
   const animating = active !== null && (replayStatus === 'resumed' || replayStatus === 'paused') && !reduced;
   // S07: each patch of linen is tappable at its own measured place, grown to
   // the 44-point floor; crowded patches share one target that opens them all.
@@ -879,7 +906,7 @@ export function Tapestry({
                 re-presents nothing new as the offer sheet opens. */}
             <ClothCanvas
               picture={animating ? active.nextDrawn.picture : shown.picture}
-              revealing={animating}
+              revealing={animating && !still}
               prev={animating ? (active.prevDrawn?.picture ?? null) : null}
               width={w}
               height={h}

@@ -19,3 +19,31 @@
 export function deferJournalLoad(o: { handoff: boolean; loaded: boolean }): boolean {
   return o.handoff && !o.loaded;
 }
+
+/**
+ * Whether the heading keeps the replay control's place empty: a woven cloth is
+ * coming but its journal hasn't loaded yet. Without it the title had the whole
+ * row for that second, so "James 1 · sitting 2 of 2" went from two lines to
+ * one and back, and the cloth under it jumped ~40 px (device pass 9).
+ */
+export function keepsReplayPlace(o: { sealed: boolean; journalLoaded: boolean; artwork: boolean; reduced: boolean }): boolean {
+  return o.sealed && !o.journalLoaded && o.artwork && !o.reduced;
+}
+
+/** Under reduced motion, how long the finished cloth is on screen before the verse offer covers it (ms). */
+export const FINISHED_CLOTH_MS = 1000;
+
+/**
+ * When the verse offer opens over a fresh seal's cloth: ms from now, or null
+ * while it must still wait. With motion on, the reader has watched the band
+ * rise, so it opens as the reveal ends. Reduced motion has no reveal: the new
+ * band appears all at once, so the offer waits until that cloth is drawn
+ * (`drawn`: true once on screen, false if it can't be, null not yet) and then
+ * leaves it uncovered for a moment (device pass 9: the sheet came with it).
+ */
+export function offerDelay(o: { woven: boolean; reduced: boolean; revealed: boolean; drawn: boolean | null }): number | null {
+  if (!o.woven) return 0;
+  if (!o.reduced) return o.revealed ? 0 : null;
+  if (o.drawn === null) return null;
+  return o.drawn ? FINISHED_CLOTH_MS : 0;
+}

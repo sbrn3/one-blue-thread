@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FELL_LIP, STEP_SPAN, edgeAt, fellRuns, revealOf, revealShape, shuttleAt, shuttleLit, stepProgress, type Point, type Reveal } from '../src/tapestry/reveal';
+import { BODY, FELL_LIP, STEP_SPAN, clothShape, edgeAt, fellRuns, revealOf, revealShape, shuttleAt, shuttleLit, stepProgress, type Point, type Reveal } from '../src/tapestry/reveal';
+import { visible } from '../src/tapestry/cull';
 import { H, W, Y0, Y1, boundary, drawsOf, type Group, type WeaveSnapshot } from '../src/tapestry/scene';
 import { tapestryArt, tapestryCloth } from '../src/tapestry/valley';
 
@@ -206,8 +207,68 @@ describe('a step’s pictures only ever show their own progress', () => {
     const layers = src.slice(src.indexOf('function StepLayers('), src.indexOf('const STAR_PATH'));
     expect(layers.match(/clock\.value/g)!.length).toBe(layers.match(/stepProgress\(clock\.value, start\)/g)!.length);
     expect(src).toMatch(/<StepLayers key=\{start\}/);
-    // Every write is a step's own stretch, or a start past them all.
+    // Every write is a step's own stretch, or a start past them all; a resumed step is never set back.
+    expect(src).toMatch(/if \(!resumed\) clock\.value = step\.start;/);
     const writes = [...src.matchAll(/clock\.value = (.*);/g)].map((m) => m[1].split(',')[0]);
-    expect(writes.sort()).toEqual(['nextStart()', 'step.start + from', 'withTiming(step.start + 1']);
+    expect(writes.sort()).toEqual(['nextStart()', 'step.start', 'withTiming(step.start + 1']);
+  });
+});
+
+// Device pass 9 (v9-e2-w1.png): at the end of a step the earlier picture was
+// already hidden while the next one's clip still stood at an older progress:
+// the right 45% blank, then both borders and the fringe, for 0.14–0.4 s.
+describe('no late or missed update can leave a hole in the cloth', () => {
+  const art = revealOf(upTo('james', 2), upTo('james', 3), 3, 3)!;
+  const SHAPES: [string, Reveal | null][] = [
+    ['a rising band', art],
+    ['part of a chapter', revealOf(weave('james', [chapter(1, ids(10))]), upTo('james', 1), 1, 1)],
+    ['a reread', revealOf(upTo('james', 5), upTo('james', 5), 2, 2)],
+    ['a pause', null],
+  ];
+  const points = xs.map((x) => Math.min(W - 0.5, x + 0.5)).flatMap((x) => Array.from({ length: 126 }, (_, i) => [x, i * 4 + 0.5] as const));
+  /** The earlier picture: whatever the progress. */
+  const earlier = (y: number) => y > BODY[0] && y < BODY[1];
+
+  it.each(SHAPES)('%s: at every progress each point has the earlier picture or the next', (_, r) => {
+    for (const p of [-1, 0, 0.004, ...PS, 0.996, 0.9999, 1, 2]) {
+      const shape = clothShape(r, p);
+      const bare = points.filter(([x, y]) => !earlier(y) && !inside(shape, x, y));
+      expect(bare, `p ${p}`).toEqual([]);
+    }
+  });
+
+  it.each(SHAPES)('%s: only the earlier cloth at 0, only the next at 1', (_, r) => {
+    const [start, end] = [clothShape(r, 0), clothShape(r, 1)];
+    for (const [x, y] of points) {
+      // The edging is the next picture's from the start; it is the same on both.
+      if (y > BODY[0] + 1 && y < BODY[1] - 1) expect(inside(start, x, y)).toBe(false);
+      expect(inside(end, x, y)).toBe(true);
+    }
+    // The two overlap at the seams, so no hairline parts them there.
+    for (const y of [BODY[0] + 0.5, BODY[1] - 0.5]) expect(inside(start, W / 2, y)).toBe(true);
+  });
+
+  it('the edging is the same on every cloth, so it may always be the next picture’s', { timeout: 60_000 }, () => {
+    const edging = (s: WeaveSnapshot) =>
+      JSON.stringify(visible(tapestryCloth(s, 1)!.root, [{ x0: 0, y0: 0, x1: W, y1: BODY[0] + 1 }, { x0: 0, y0: BODY[1] - 1, x1: W, y1: H }]));
+    const bare = edging(weave('james', []));
+    expect(bare.length).toBeGreaterThan(10_000);
+    for (const s of [upTo('james', 3), upTo('james', 5), upTo('ecclesiastes', 12), { ...upTo('jonah', 4), chapterTotal: 4 }]) expect(edging(s) === bare, s.book).toBe(true);
+  });
+
+  it('every cloth is solid through BODY: opaque ground from border edge to border edge', () => {
+    const root = tapestryCloth(weave('james', []), 1)!.root;
+    // Full-width opaque rectangles, top to bottom, that meet with no gap.
+    const grounds = drawsOf(root)
+      .filter((d) => d.style === 'fill' && d.alpha === 1)
+      .flatMap((d) => [...d.d.matchAll(/M0 ([\d.]+)L760 \1L760 ([\d.]+)L0 \2Z/g)].map((m) => [Number(m[1]), Number(m[2])]))
+      .sort((a, b) => a[0] - b[0]);
+    let to = grounds[0][0];
+    expect(to).toBeLessThan(BODY[0]);
+    for (const [y0, y1] of grounds) {
+      expect(y0).toBeLessThanOrEqual(to);
+      to = Math.max(to, y1);
+    }
+    expect(to).toBeGreaterThan(BODY[1]);
   });
 });
