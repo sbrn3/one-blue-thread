@@ -21,6 +21,7 @@ import {
   viewFor,
   type BookArt,
   type Dye,
+  type DyeSet,
   type Pen,
   type Scene,
   type WeaveSnapshot,
@@ -40,6 +41,13 @@ const GOLD = '#ffcc6a';
  * each seal's own threads to the light it was sealed in (COAST_DYES).
  */
 const D = COAST_DYES.dawn;
+
+/**
+ * The day dyes, fitted to plate j-day (loom.js has no day preset): a softer
+ * blue over a warm lower sky, teal water and hills. James's own, so the family
+ * landscapes keep the coast's shared day.
+ */
+const DAY_DYES: DyeSet = ['#407ca7', '#8cd0d6', '#feecbc', '#f6cf8a', '#213e55', '#30808a', '#55969b', '#cf8032', '#f8c65f'];
 
 /** The engraving's pigments, as print roles the renderer resolves from the reading light. */
 export interface Print {
@@ -595,6 +603,7 @@ export const JAMES: BookArt = {
   ripple: (x) => 26 * cos((x - 385) * 0.009) + 6 * sin(x * 0.023),
   plate,
   ink: engravedCoast,
+  dyes: { ...COAST_DYES, day: DAY_DYES },
   // Chapter windows [left, top, width]; the last pulls back to the whole panorama.
   views: [
     [0, 163, 377],

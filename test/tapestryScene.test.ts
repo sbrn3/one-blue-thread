@@ -364,11 +364,12 @@ const angle = (a: number) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
 
 describe('James is untouched by the valley', () => {
   it('draws byte-identical James commands, supports and windows to S02', { timeout: 30_000 }, () => {
-    // Re-pinned 2026-12-23 when overlapping shapes went back to the study's paint order (tapestryPaintOrder).
+    // Re-pinned 2026-12-23 when overlapping shapes went back to the study's paint order (tapestryPaintOrder);
+    // the partial cloth again when its resting gold star went (plate fit-cut), from cb9baf6c….
     expect(digest(jamesInk())).toBe('6b9d3dbf9c2244c4c6d34c7fd0d34aebe900611b0432e1c6531ac13946b13d26');
     expect(digest(jamesCloth(FULL))).toBe('f63323b8ff93d2ba934d51f6dbfb2400322f5420ac84103ab75ff653c24fb69f');
     expect(digest(jamesCloth(EMPTY))).toBe('78a7aef7be76c06188e9807bd43fd2caf1b506b45de7006a6942c45b31d06701');
-    expect(digest(jamesCloth(snap([[1, ids(12)], [3, ids(18)]])))).toBe('cb9baf6c4ab1108ccf8b458a4283b34dc3ab15881a1ecc3c58075294b8e39ec6');
+    expect(digest(jamesCloth(snap([[1, ids(12)], [3, ids(18)]])))).toBe('96a236ac90ddf39cca7ba89912dec0f5dc42983fc6c64b5d71a8506ca6682c33');
     expect(digest([1, 2, 3, 4, 5, 9].map(jamesView))).toBe('91aa4c760b37f19358d27db3bae53050df9e305f5b678a788f06bf1f5b4c51fb');
   });
 });

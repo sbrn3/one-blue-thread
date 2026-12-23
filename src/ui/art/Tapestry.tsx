@@ -9,11 +9,10 @@ import {
   GLINT_GLOW_R,
   GLINT_STAR,
   glintStarPath,
-  withoutRestingGlint,
 } from '../../tapestry/glint';
 import { gapFacts } from '../../tapestry/history';
 import { coverTargets, inspectTargets } from '../../tapestry/linen';
-import { fellRuns, revealOf, revealShape, shuttleAt, shuttleLight, type Point, type Reveal } from '../../tapestry/reveal';
+import { fellRuns, revealOf, revealShape, shuttleAt, shuttleLit, type Reveal } from '../../tapestry/reveal';
 import {
   REPLAY_GAP_PAUSE_MS,
   SEAL_GAP_PAUSE_MS,
@@ -87,8 +86,6 @@ export const MAX_PICTURES = 4;
 interface Drawn {
   picture: SkPicture;
   repairs: SceneRepair[];
-  /** What it was recorded from: a split sitting's reveal records it again without its resting glint. */
-  scene: Scene;
 }
 /** Bounded, plus the cloth on screen pinned for the seal handoff (pictureCache.ts). */
 const pictures = createPictureCache<Drawn>(MAX_PICTURES);
@@ -135,7 +132,7 @@ function excludeKey(node: object): object {
 }
 
 function record(S: SkiaModule, scene: Scene): SkPicture {
-  const { Skia, ClipOp, PaintStyle, StrokeCap, StrokeJoin, TileMode, createPicture } = S;
+  const { Skia, BlendMode, ClipOp, PaintStyle, StrokeCap, StrokeJoin, TileMode, createPicture } = S;
   const colour = (hex: string, alpha: number) => {
     const c = Skia.Color(hex);
     c[3] = alpha;
@@ -183,6 +180,7 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
           paint.setStrokeJoin(StrokeJoin.Round);
           if (node.dash) paint.setPathEffect(Skia.PathEffect.MakeDash([node.dash[0], node.dash[1]], node.dash[2]));
         } else paint.setStyle(PaintStyle.Fill);
+        if (node.blend === 'multiply') paint.setBlendMode(BlendMode.Multiply);
         canvas.drawPath(path, paint);
       };
       draw(scene.root);
@@ -200,33 +198,9 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly
   if (hit) return hit;
   const scene = wovenWithDetails(snapshot, chapter, details);
   if (!scene || drawsOf(scene.root).length === 0) return null;
-  const drawn = { picture: record(S, scene), repairs: scene.repairs ?? [], scene };
+  const drawn = { picture: record(S, scene), repairs: scene.repairs ?? [] };
   pictures.set(key, drawn);
   return drawn;
-}
-
-/** Kept with its cloth, so a paused step resumes on the same picture. */
-const quiets = new WeakMap<Drawn, { x: number; y: number; picture: SkPicture | null }>();
-/**
- * The same cloth without the glint resting at `rest` (glint.ts), for the frames
- * in which the shuttle carries that light; null for a cloth with none there.
- * Only a part-read chapter needs one. Its nodes, and so their parsed paths, are
- * the cloth's own.
- */
-function quietOf(drawn: Drawn | null, rest: Point | null | undefined): SkPicture | null {
-  const S = loadSkia();
-  if (!S || !drawn || !rest) return null;
-  const hit = quiets.get(drawn);
-  if (hit && hit.x === rest.x && hit.y === rest.y) return hit.picture;
-  let picture: SkPicture | null = null;
-  try {
-    const scene = withoutRestingGlint(drawn.scene, rest);
-    if (scene !== drawn.scene) picture = record(S, scene);
-  } catch {
-    picture = null;
-  }
-  quiets.set(drawn, { x: rest.x, y: rest.y, picture });
-  return picture;
 }
 
 export { MAX_THUMBNAILS } from './thumbnailImage';
@@ -455,8 +429,6 @@ const ClothCanvas = memo(
     picture,
     revealing,
     prev,
-    quiet,
-    prevQuiet,
     width,
     height,
     progress,
@@ -467,12 +439,6 @@ const ClothCanvas = memo(
     revealing: boolean;
     /** The previous picture under the reveal (none from bare warp). */
     prev: SkPicture | null;
-    /**
-     * `picture` and `prev` without the woven chapter's resting glint, in their
-     * place between the first frame and the last (null: that cloth has none).
-     */
-    quiet: SkPicture | null;
-    prevQuiet: SkPicture | null;
     width: number;
     height: number;
     /** 0..1: how far this step is woven. */
@@ -491,46 +457,28 @@ const ClothCanvas = memo(
     // Whole until the step is woven, then gone: the last frame is the next cloth
     // alone, with none of the earlier one through the gaps in its fringe.
     const under = useDerivedValue(() => (progress.value >= 1 ? rect(0, 0, 0, 0) : rect(0, 0, W, H)));
-    // A split sitting: the cloths with their resting glint are whole at the very
-    // first frame and the very last. Between them the quiet ones are drawn, and
-    // the shuttle's is the only light. Never more than two pictures in a frame.
-    const atStart = useDerivedValue(() => (progress.value <= 0 ? rect(0, 0, W, H) : rect(0, 0, 0, 0)));
-    const between = useDerivedValue(() => (progress.value > 0 && progress.value < 1 ? rect(0, 0, W, H) : rect(0, 0, 0, 0)));
-    const atEnd = useDerivedValue(() => (progress.value >= 1 ? rect(0, 0, W, H) : rect(0, 0, 0, 0)));
     const fell = usePathValue((path) => {
       'worklet';
       for (const run of fellRuns(weaving, progress.value)) path.addPoly(run, false);
     });
-    // The shuttle's glint rides that line, hidden before the first pick and once
-    // the band is whole (a part-read band's comes to rest on its open edge). Both stay under the border, as loom.js stamps its edge last.
+    // The shuttle's glint rides that line, hidden before the first pick, once
+    // the step is woven and wherever a reread passes bare warp. Both stay under the border, as loom.js stamps its edge last.
     const shuttle = useDerivedValue(() => {
       const at = weaving ? shuttleAt(weaving, progress.value) : { x: 0, y: 0 };
       return [{ translateX: at.x }, { translateY: at.y }];
     });
-    const glintOpacity = useDerivedValue(() => shuttleLight(weaving, progress.value));
+    const glintOpacity = useDerivedValue(() => (shuttleLit(weaving, progress.value) ? 1 : 0));
     return (
       <Canvas style={{ width, height }} pointerEvents="none">
         <Group transform={[{ scale: width / W }]}>
           {revealing ? (
             <>
               {prev ? (
-                <Group clip={prevQuiet ? atStart : under}>
+                <Group clip={under}>
                   <Picture picture={prev} />
                 </Group>
               ) : null}
-              {prevQuiet ? (
-                <Group clip={between}>
-                  <Picture picture={prevQuiet} />
-                </Group>
-              ) : null}
-              {quiet ? (
-                <Group clip={between}>
-                  <Group clip={clip}>
-                    <Picture picture={quiet} />
-                  </Group>
-                </Group>
-              ) : null}
-              <Group clip={quiet ? atEnd : clip}>
+              <Group clip={clip}>
                 <Picture picture={picture} />
               </Group>
               {weaving ? (
@@ -562,8 +510,6 @@ const ClothCanvas = memo(
     a.picture === b.picture &&
     a.revealing === b.revealing &&
     a.prev === b.prev &&
-    a.quiet === b.quiet &&
-    a.prevQuiet === b.prevQuiet &&
     a.width === b.width &&
     a.height === b.height &&
     a.progress === b.progress &&
@@ -582,9 +528,6 @@ const QUIET_TARGET = { backgroundColor: 'transparent', borderWidth: 0 } as const
 interface ActiveStep {
   prevDrawn: Drawn | null;
   nextDrawn: Drawn;
-  /** The two pictures without the woven chapter's resting glint, where they have one (quietOf). */
-  prevQuiet: SkPicture | null;
-  nextQuiet: SkPicture | null;
   stepIndex: number;
   totalSteps: number;
   stepMs: number;
@@ -752,8 +695,6 @@ export function Tapestry({
     const nextActive: ActiveStep = {
       prevDrawn,
       nextDrawn,
-      prevQuiet: quietOf(prevDrawn, weaving?.from),
-      nextQuiet: quietOf(nextDrawn, weaving?.to),
       stepIndex,
       totalSteps: total,
       stepMs: baseStepMs,
@@ -910,8 +851,6 @@ export function Tapestry({
               picture={animating ? active.nextDrawn.picture : shown.picture}
               revealing={animating}
               prev={animating ? (active.prevDrawn?.picture ?? null) : null}
-              quiet={animating ? active.nextQuiet : null}
-              prevQuiet={animating ? active.prevQuiet : null}
               width={w}
               height={h}
               progress={maskProgress}

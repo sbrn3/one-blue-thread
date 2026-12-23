@@ -8,10 +8,11 @@ import {
   queryBundledVerse,
   repairIndex,
 } from '../src/tapestry/choices';
-import { applyDetailsToScene, detailSites, isFitted, resolveDetail, type ResolvedDetail } from '../src/tapestry/details';
+import { applyDetailsToScene, cropScene, detailSites, isFitted, resolveDetail, type ResolvedDetail } from '../src/tapestry/details';
 import { JAMES, jamesCloth } from '../src/tapestry/james';
 import { overlaps, type Reservation } from '../src/tapestry/placement';
-import { W, boundsOf, drawsOf, groupsOf, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
+import { W, boundsOf, drawsOf, groupsOf, pointsOf, seed, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
+import { tapestryCloth } from '../src/tapestry/valley';
 import { bundledVerseIds } from '../src/text';
 
 // tapestry-art S10 — Keep details across James: the sixteen James verse
@@ -120,6 +121,113 @@ describe('tapestry-art S10 — James verse details', { timeout: 90_000 }, () => 
     expect(ink).toBeLessThan(d.bounds.x0);
     // All the rest of what it draws is reserved.
     expect(ink - m.bounds.x1).toBeLessThanOrEqual(9);
+  });
+
+  it('breaks the waves over the foot of the hill, as plate j01-v6 and loom.js waves(126, 381), and rules nothing out', () => {
+    const full = cloth('prefix5', prefix(5));
+    const [wave, gold] = [catalogueEntry('james', 1, 6)!, catalogueEntry('james', 2, 2)!];
+    const [w, g] = [resolveDetail(wave, full)!, resolveDetail(gold, full)!];
+    expect([w.poseId, w.transform.x, w.transform.y]).toEqual(['shore', 126, 381]);
+    const root = { kind: 'group' as const, id: 'w', items: [...w.nodes] };
+    expect(groupsOf(root).filter((n) => n.clip || n.exclude)).toEqual([]);
+    // Three crests, each -62…53 about (118 + 8j, 369 + 8j) at 1 - 0.08j.
+    const crests = drawsOf(root).filter((n) => n.style === 'fill' && (n.paint === '#153960' || n.paint === '#11889a')).map((n) => boundsOf(n.d));
+    expect(crests).toHaveLength(3);
+    crests.forEach((b, j) => {
+      const k = 1 - j * 0.08;
+      expect(Math.abs(b.x0 - (118 + 8 * j - 62 * k))).toBeLessThan(0.2);
+      expect(Math.abs(b.x1 - (118 + 8 * j + 53 * k))).toBeLessThan(0.2);
+    });
+    // Its offer picture shows all of it; the ring keeps its place beside it, in either order.
+    const ink = Math.max(...drawsOf(root).map((n) => boundsOf(n.d).x1 + (n.style === 'stroke' ? n.width / 2 : 0)));
+    expect(w.crop[0] + w.crop[2]).toBeGreaterThan(ink + 4);
+    expect(resolveDetail(gold, full, [held(w, 1)])?.bounds).toEqual(g.bounds);
+    expect(resolveDetail(wave, full, [held(g, 1)])?.bounds).toEqual(w.bounds);
+    expect(ink - w.bounds.x1).toBeLessThanOrEqual(11);
+    // The unreserved tip passes well below the ring itself (centre 206, 325, reach 27).
+    for (const d of drawsOf(root)) for (const [x, y] of pointsOf(d.d)) expect(Math.hypot(x - 206, y - 325)).toBeGreaterThan(27 + 20);
+  });
+
+  it('grows the fire’s four trees from loom.js’s one stream, bark and all (plate j03-v5)', () => {
+    const fire = resolveDetail(catalogueEntry('james', 3, 5)!, cloth('prefix3', prefix(3)))!;
+    // loom.js tree(): a height, a width and a lean, 170 edge points, then three draws for each bark thread.
+    const r = seed(789 + 3 * 37);
+    const heights = [0, 1, 2, 3].map(() => {
+      const h = 37 + 42 * r();
+      for (let i = 0; i < 172 + 3 * Math.round(h * 0.34); i++) r();
+      return h;
+    });
+    const root = { kind: 'group' as const, id: 'f', items: [...fire.nodes] };
+    // Dark, lit, dark, lit: the crown is the clip its bark is drawn in.
+    const crowns = groupsOf(root).filter((g) => g.clip);
+    expect(crowns).toHaveLength(4);
+    [-43, -26, 25, 44].forEach((u, i) => {
+      const b = boundsOf(crowns[i].clip!);
+      expect(Math.abs(b.y0 - (325 - 5 - heights[i])), `tree ${i}`).toBeLessThan(0.2);
+      expect(Math.abs((b.x0 + b.x1) / 2 - (664 + u))).toBeLessThan(2);
+      const fill = drawsOf(root).find((d) => d.style === 'fill' && d.d === crowns[i].clip)!;
+      expect(fill.paint).toBe(i % 2 ? '#ffdfa1' : '#042940');
+      expect(drawsOf(crowns[i]).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('flies the moths at the plate’s size when the city takes their usual sky (plate j-many)', () => {
+    const full = cloth('prefix5', prefix(5));
+    const [moths, city] = [catalogueEntry('james', 5, 2)!, catalogueEntry('james', 4, 13)!];
+    const town = resolveDetail(city, full)!;
+    const high = resolveDetail(moths, full, [held(town, 1)])!;
+    expect([high.poseId, high.transform.x, high.transform.y, high.transform.scale]).toEqual(['sky-high', 321, 92, 1]);
+    expect(overlaps(high.bounds, town.reserved[0])).toBe(false);
+    // Exactly the usual moths, lifted: the same wingspan.
+    const usual = resolveDetail(moths, full)!;
+    expect(high.bounds.x1 - high.bounds.x0).toBe(usual.bounds.x1 - usual.bounds.x0);
+    // Chapter 5 woven alone is too shallow for them: there they keep the smaller size they had.
+    const alone = resolveDetail(moths, cloth('five', snap([5])))!;
+    expect([alone.poseId, alone.transform.y, alone.transform.scale]).toEqual(['sky-pocket', 92, 0.875]);
+  });
+
+  it('lays details where loom.js does: over the linen, under rereads, the hour’s wash and a return’s paleness', () => {
+    const every = (ch: number) => ({ chapter: ch, verses: ids(ch) });
+    const busy = jamesCloth({
+      ...prefix(5),
+      chapters: prefix(5).chapters.map((c) => ({ ...c, light: c.covered.map(() => 'dawn' as const) })),
+      repairs: [{ from: '2026-12-12', to: '2026-12-14', days: 3, open: false, sites: [every(2)] }],
+      fades: [{ ...every(3), alpha: 0.3 }],
+      repeats: [{ ...every(1), counts: ids(1).map(() => 1), count: 1, previous: [] }],
+    });
+    const ship = resolveDetail(catalogueEntry('james', 3, 4)!, busy)!;
+    const scene = applyDetailsToScene(busy, [ship]);
+    const order = scene.root.items.map((n) => n.id);
+    const at = (id: string) => {
+      expect(order, id).toContain(id);
+      return order.indexOf(id);
+    };
+    expect(at('details')).toBeGreaterThan(order.findIndex((id) => id.startsWith('woven')));
+    const over = ['repeats', 'wash', 'fade/0', 'seams', 'fringe', 'border', 'count', 'grain'].map(at);
+    expect(over).toEqual([...over].sort((a, b) => a - b));
+    expect(at('details')).toBe(over[0] - 1);
+    // Everything else is as it was, and its offer picture keeps the same order.
+    expect(scene.root.items.filter((n) => n.id !== 'details')).toEqual(busy.root.items);
+    const thumb = cropScene(scene, ship.crop).root.items.map((n) => n.id);
+    expect(thumb).toContain('details');
+    expect(thumb.indexOf('details')).toBeLessThan(thumb.indexOf('fade/0'));
+    // Only one layer each: a return with nothing reread puts them straight under its paleness.
+    const pale = applyDetailsToScene(jamesCloth({ ...prefix(3), fades: [{ ...every(3), alpha: 0.3 }] }), [ship]).root.items.map((n) => n.id);
+    expect(pale.indexOf('details')).toBeLessThan(pale.indexOf('fade/0'));
+  });
+
+  it('lays a family’s band linen below the return’s paleness too, so a detail can lie between them', () => {
+    const verses = bundledVerseIds('jonah', 1);
+    const s = tapestryCloth({
+      book: 'jonah',
+      chapterTotal: 4,
+      chapters: [{ chapter: 1, verseIds: verses, covered: verses }],
+      repairs: [{ from: '2026-12-12', to: '2026-12-14', days: 3, open: false, sites: [{ chapter: 1, verses }] }],
+      fades: [{ chapter: 1, verses, alpha: 0.3 }],
+    })!;
+    const order = s.root.items.map((n) => n.id);
+    expect(order.indexOf('linen/2026-12-12')).toBeGreaterThan(0);
+    expect(order.indexOf('linen/2026-12-12')).toBeLessThan(order.indexOf('fade/0'));
   });
 
   it('leaves the plain scene untouched and draws a repeated detail exactly as before', () => {
