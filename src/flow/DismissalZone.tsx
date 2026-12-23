@@ -19,7 +19,7 @@ import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { Tapestry, TapestryThumbnail } from '../ui/art/Tapestry';
 import { hasCloth, panelProgress } from '../tapestry/valley';
-import { PANEL_CHAPTERS, holdDetails, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
+import { PANEL_CHAPTERS, clothKey, holdDetails, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
@@ -30,6 +30,7 @@ import { OverviewLink } from '../ui/OverviewLink';
 import { PARTIAL_MAX, Sheet } from '../ui/Sheet';
 import { tokens, type Light } from '../ui/tokens';
 import { PickRetry } from './PickRetry';
+import { keepsReplayPlace, offerDelay } from './sealHandoff';
 
 interface DismissalZoneProps {
   book: string;
@@ -336,6 +337,7 @@ function JournalHeading({
   time,
   timeLabel,
   control,
+  controlComing = false,
 }: {
   day: string;
   title: string;
@@ -344,6 +346,8 @@ function JournalHeading({
   timeLabel: (clock: string) => string;
   /** The replay control, or null (no woven cloth, or reduced motion). */
   control: { label: string; icon: LineIconName; onPress: () => void } | null;
+  /** The control is on its way: its place is kept, so the title never re-wraps when it comes. */
+  controlComing?: boolean;
 }) {
   const { palette } = useAppearance();
   const clock = sealedClock(time);
@@ -368,6 +372,8 @@ function JournalHeading({
           <IconButton accessibilityLabel={control.label} onPress={control.onPress} style={styles.replayButton}>
             <LineIcon name={control.icon} size={20} color={palette.muted} />
           </IconButton>
+        ) : controlComing ? (
+          <View style={styles.replayPlace} />
         ) : null}
       </View>
     </>
@@ -594,6 +600,8 @@ export function DismissalZone({
 
   // S06: the sealed time, only for the day's own seal of this passage.
   const sealedAt = journal?.status === 'ready' && journal.summary.book === book ? journal.summary.sealedAt : null;
+  // While the open cloth stands in for the journal, so does its clock: the date line keeps its height.
+  const headingTime = !sealed || (journal === null && handoff) ? now : sealedAt;
 
   // S09: verse choice sheet — filtered through eligibility and placement.ts
   // against the pre-choice scene (without this seal's current choice).
@@ -628,7 +636,18 @@ export function DismissalZone({
     setRetryTarget(null);
   }, [pickGeneration]);
 
-  // Auto-open the one-shot picker after reveal completes (or immediately when reduced).
+  // The cloth last on screen whole (Tapestry onClothDrawn), and whether that is this seal's.
+  const [clothDrawn, setClothDrawn] = useState<{ cloth: string; drawn: boolean } | null>(null);
+  const finishedCloth = useMemo(() => (heldWeave ? clothKey(heldWeave, chapter) : null), [heldWeave, chapter]);
+  const offerIn = offerDelay({
+    woven: hasTapestry,
+    reduced,
+    revealed: replayStatus === 'complete',
+    drawn: clothDrawn !== null && clothDrawn.cloth === finishedCloth ? clothDrawn.drawn : null,
+  });
+
+  // Auto-open the one-shot picker after reveal completes (under reduced motion,
+  // once the finished cloth has been seen: sealHandoff.ts offerDelay).
   // Suppresses automatic prompts when artwork is off or when no verses are eligible.
   useEffect(() => {
     if (!pickOfferArmed) return;
@@ -636,13 +655,20 @@ export function DismissalZone({
       if (!artwork || pickState !== null) onPickOfferConsumed?.();
       return;
     }
-    const readyToShow = !hasTapestry || reduced || replayStatus === 'complete';
-    if (!readyToShow) return;
-    setPickError(null);
-    setRetryTarget(null);
-    setPickerOpen(true);
-    onPickOfferConsumed?.();
-  }, [pickOfferArmed, artwork, choices.length, pickState, hasTapestry, reduced, replayStatus, onPickOfferConsumed]);
+    if (offerIn === null) return;
+    const offer = () => {
+      setPickError(null);
+      setRetryTarget(null);
+      setPickerOpen(true);
+      onPickOfferConsumed?.();
+    };
+    if (offerIn === 0) {
+      offer();
+      return;
+    }
+    const id = setTimeout(offer, offerIn);
+    return () => clearTimeout(id);
+  }, [pickOfferArmed, artwork, choices.length, pickState, offerIn, onPickOfferConsumed]);
 
   const openPicker = useCallback(() => {
     setPickError(null);
@@ -725,9 +751,10 @@ export function DismissalZone({
               <JournalHeading
                 day={day}
                 title={readingLabel}
-                time={sealed ? sealedAt : now}
-                timeLabel={(clock) => (sealed ? `Sealed at ${clock}` : now ? `${clock}, ${now.light}` : clock)}
+                time={headingTime}
+                timeLabel={(clock) => (sealedAt ? `Sealed at ${clock}` : headingTime ? `${clock}, ${headingTime.light}` : clock)}
                 control={(sealed ? hasTapestry : open !== null) && !reduced ? replayIcon : null}
+                controlComing={keepsReplayPlace({ sealed, journalLoaded: journal !== null, artwork, reduced })}
               />
             </View>
             <View style={sealed ? styles.cloth : styles.readyCloth}>
@@ -752,6 +779,7 @@ export function DismissalZone({
                   onReplayProgress={replay.setReplayFrame}
                   onReplayComplete={replay.done}
                   onReplayCancel={replay.cancelled}
+                  onClothDrawn={setClothDrawn}
                 />
               ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
             </View>
@@ -1087,6 +1115,8 @@ const styles = StyleSheet.create({
   // A long title wraps in its own column; the replay control never shrinks or leaves the screen.
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: tokens.space[2] },
   replayButton: { flexShrink: 0 },
+  // As large as the IconButton it stands in for (controls.tsx iconButton).
+  replayPlace: { flexShrink: 0, minWidth: tokens.control.minTarget, minHeight: tokens.control.minTarget },
   // The plates' small sealed row: "✓ Reading sealed" left, the woven count right.
   statusRow: {
     flexDirection: 'row',

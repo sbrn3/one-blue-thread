@@ -131,6 +131,28 @@ export function revealShape(r: Reveal | null, p: number): Point[][] {
   ];
 }
 
+/**
+ * The cloth's solid part, [top, bottom]: from just inside the top border's
+ * edge to just inside the bottom one's, every cloth is opaque right across, so
+ * the next picture laid over an earlier one hides it there completely.
+ */
+export const BODY = [4, 457] as const;
+/** How far the edging (borders' outer edges, fringe) reaches into the body, so the two never part at a seam. */
+const SEAM = 1;
+
+/**
+ * Where the next picture shows while the earlier one lies whole beneath it in
+ * BODY: what is woven so far, and always the edging outside BODY, which is the
+ * same on every cloth and thin enough that two copies would show as heavier
+ * threads. The earlier picture never waits on the progress, so whatever `p`
+ * a frame is drawn with, late or not, one picture or the other is everywhere.
+ */
+export function clothShape(r: Reveal | null, p: number): Point[][] {
+  'worklet';
+  if (p >= 1) return [box(W, 0, H)];
+  return [box(W, 0, BODY[0] + SEAM), box(W, BODY[1] - SEAM, H), ...revealShape(r, p)];
+}
+
 /** The risen fell line at `p`, one open line per run (none when no band rises, or at either end). */
 export function fellRuns(r: Reveal | null, p: number): Point[][] {
   'worklet';
