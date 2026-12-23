@@ -221,10 +221,14 @@ describe('the cloth: one plate, its geometry fixed, dyed per contribution', () =
     expect(scene.dyes!.map((d) => d.dye)).toEqual(['dawn', 'day', 'dusk', 'night']);
     const legacy = jamesCloth({ ...weave(mixed), chapters: weave(mixed).chapters.map((c) => ({ ...c, light: undefined })) });
     const base = drawsOf(plateOf(legacy)).map(geometry);
+    /** Everything but the sky, whose disc is a moon at night (tapestryPaintOrder). */
+    const land = (g: Group) => g.items.flatMap((n) => (/(^|:)sky$/.test(n.id) ? [] : drawsOf(n))).map(geometry);
     for (const dye of ['dawn', 'day', 'dusk', 'night'] as Dye[]) {
       // Geometry byte-identical to the single plate; only pigment differs.
-      expect(drawsOf(plateOf(scene, dye)).map(geometry), dye).toEqual(base);
+      if (dye !== 'night') expect(drawsOf(plateOf(scene, dye)).map(geometry), dye).toEqual(base);
+      expect(land(plateOf(scene, dye)), dye).toEqual(land(plateOf(legacy)));
     }
+    expect(land(plateOf(legacy)).length).toBeGreaterThan(500);
     // Dawn is the coast's own dye: its layer is the legacy plate exactly, pigment and all.
     expect(drawsOf(plateOf(scene, 'dawn')).map(look)).toEqual(drawsOf(plateOf(legacy)).map(look));
     expect(colours(plateOf(scene, 'night'))).toContain(COAST_DYES.night[0]);

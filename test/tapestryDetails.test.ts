@@ -159,7 +159,7 @@ describe('tapestry-art S10 — James verse details', { timeout: 90_000 }, () => 
     expect(repaired.repairs).toHaveLength(1);
     expect(repaired.repairs![0].bounds).toEqual({ x0: 128, y0: 341.125, x1: 760, y1: 420 });
     expect(digest(repaired.repairs)).toBe('134666e7a0cbb6877b37ee2c5ef08bf272ed16216ec9f2dadc8ff1cc17c1ec26');
-    expect(digest(repaired)).toBe('fdbb20dae035192453f87f4f814a16221fff188e60fc31820547b4b5e1ea6ccb');
+    expect(digest(repaired)).toBe('6cb78c1bcecddfb228fe80870f0a09b52984bd98bba26bafe8ecd2a188432a97');
   });
 
   it('every fitted detail stays clear of overlap with any other in the same seal-order history', () => {

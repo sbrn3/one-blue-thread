@@ -18,6 +18,7 @@
 
 import { coursesFor, layLinen, lanesFor, linenBounds, linenColumns, picksFor, weftOf } from './linen';
 import { choose, union, type Box, type Candidate, type FutureSubject, type Reservation } from './placement';
+import { Pool } from './pool';
 
 export const SCENE_VERSION = 1;
 export const W = 760;
@@ -314,19 +315,14 @@ export function lighten(a: string, t: number): string {
 }
 
 /**
- * The engraving's seven pigments from the reading light's paper, ink and sun
- * (the study's light and dark prints, derived instead of fixed).
+ * The engraving's seven pigments: the reading light's paper, ink and sun, and
+ * the study's own highlight and three tones for its light and dark prints
+ * (loom.js engrave).
  */
 export function printPalette(ground: string, ink: string, accent: string, dark: boolean): PrintPalette {
-  return {
-    ground,
-    ink,
-    accent,
-    bright: dark ? lighten(ink, 0.4) : ink,
-    mid: mixHex(ink, ground, dark ? 0.25 : 0.62),
-    soft: mixHex(ground, ink, dark ? 0.12 : 0.1),
-    shade: mixHex(ground, ink, dark ? 0.06 : 0.04),
-  };
+  return dark
+    ? { ground, ink, accent, bright: '#dae3ec', mid: '#8ca2be', soft: '#263c5a', shade: '#1b304b' }
+    : { ground, ink, accent, bright: ink, mid: '#abb5d0', soft: '#e2dece', shade: '#f1e4cb' };
 }
 
 // ---------------------------------------------------------------------------
@@ -599,24 +595,16 @@ export class Pen {
     }
     const key =
       typeof paint === 'string' ? `${style}|${paint}|${alpha}|${w}|${dash ? dash.join(',') : ''}` : `gradient|${paint.id}`;
-    const group = (style === 'fill' ? loose?.fills : loose?.strokes) ?? this.group;
-    if (loose) {
-      const hit = loose.map.get(key);
-      if (hit) {
-        hit.d += d;
-        return;
-      }
-    } else {
-      const last = group.items[group.items.length - 1];
-      if (last && last.kind === 'draw' && keyOf(last) === key) {
-        last.d += d;
-        return;
-      }
-    }
-    const draw: Draw = { kind: 'draw', id: `${group.id}:${group.items.length}`, style, paint, alpha, width: w, d };
-    if (dash) draw.dash = dash;
-    group.items.push(draw);
-    loose?.map.set(key, draw);
+    const group = this.group;
+    const start = (all: string) => {
+      const draw: Draw = { kind: 'draw', id: `${group.id}:${group.items.length}`, style, paint, alpha, width: w, d: all };
+      if (dash) draw.dash = dash;
+      group.items.push(draw);
+    };
+    if (loose) return loose.add(key, style, w, alpha, d, start);
+    const last = group.items[group.items.length - 1];
+    if (last && last.kind === 'draw' && keyOf(last) === key) last.d += d;
+    else start(d);
   }
 
   /** loom.js path(): fill, then stroke. */
@@ -743,6 +731,8 @@ export class Pen {
     this.inlays?.get(id)?.();
   }
   private nest(g: Group, draw: () => void) {
+    // Whatever is pooled so far lies under this group.
+    this.buckets[this.buckets.length - 1]?.flush();
     this.group.items.push(g);
     this.groups.push(g);
     this.buckets.push(null);
@@ -763,24 +753,20 @@ export class Pen {
     }
   }
   /**
-   * Strokes and fills whose mutual order doesn't show (hatching, glints, grain)
-   * are pooled by paint so thousands of threads become a handful of paths.
+   * Draw many small shapes as few paths (pool.ts). Shapes that overlap keep the
+   * study's paint order; the rest share a path per paint. `'free'` skips the
+   * overlap test for work whose order is known not to matter, such as the grain.
+   * (`true` once asked for fills under outlines; it is ordered like any other.)
    */
-  loose(draw: () => void, layered = false): void {
+  loose(draw: () => void, order: boolean | 'free' = false): void {
     const at = this.buckets.length - 1;
     const was = this.buckets[at];
     if (was) return draw(); // already pooling: nested pools share it
-    const pool: Pool = { map: new Map() };
-    if (layered) {
-      // Every fill under every outline: overlapping leaves keep their edges.
-      const id = `${this.group.id}/pool${this.group.items.length}`;
-      pool.fills = { kind: 'group', id: `${id}/fills`, items: [] };
-      pool.strokes = { kind: 'group', id: `${id}/strokes`, items: [] };
-      this.group.items.push(pool.fills, pool.strokes);
-    }
+    const pool = new Pool(order === 'free');
     this.buckets[at] = pool;
     try {
       draw();
+      pool.flush();
     } finally {
       this.buckets[at] = was;
     }
@@ -809,12 +795,6 @@ export class Pen {
   occlude(id: string, d: PathBuilder | string): void {
     this.occluders.push({ id, d: typeof d === 'string' ? d : d.d });
   }
-}
-
-interface Pool {
-  map: Map<string, Draw>;
-  fills?: Group;
-  strokes?: Group;
 }
 
 function keyOf(d: Draw): string {
@@ -913,9 +893,11 @@ export interface BookArt {
    * The landscape, dyed, in the woven area (drawn inside the band mask).
    * `woven` says which chapters have threads on this cloth (absent: all), so a
    * family panel's cartouche shows only once its own chapter is woven
-   * (panel-next), never as a dark patch in a neighbour's band.
+   * (panel-next), never as a dark patch in a neighbour's band. `light` is the
+   * light this pass is woven in, for a sky that shows a moon by night; its
+   * supports and protected areas must be the same in every light.
    */
-  plate: (pen: Pen, woven?: (chapter: number) => boolean) => void;
+  plate: (pen: Pen, woven?: (chapter: number) => boolean, light?: Dye) => void;
   /** The landscape as a fixed ink impression: no history input. */
   ink: (pen: Pen) => void;
   /** [left, top, width] per chapter on Read; the last pulls back to the whole. */
@@ -1042,6 +1024,70 @@ export function dyeMasks(art: BookArt, snapshot: WeaveSnapshot, pen = new Pen())
   return DYES.filter((dye) => out.has(dye)).map((dye) => ({ dye, d: out.get(dye)! }));
 }
 
+/** One woven run of a band and the light it was sealed in. */
+interface LitRun {
+  band: number;
+  dye: Dye;
+  x0: number;
+  x1: number;
+}
+
+/** Every woven run on the panel by its light, bottom up; without light, the art's own. */
+function litRuns(art: BookArt, snapshot: WeaveSnapshot): LitRun[] {
+  const first = art.first ?? 1;
+  return [...snapshot.chapters]
+    .filter((c) => c.chapter >= first && c.chapter < first + art.chapters)
+    .sort((a, b) => a.chapter - b.chapter)
+    .flatMap((c) =>
+      DYES.flatMap((dye) => {
+        const covered = c.covered.filter((_, i) => (c.light ? (c.light[i] ?? 'unknown') : (art.dye ?? 'dawn')) === dye);
+        return intervalsOf({ ...c, covered }).map(([x0, x1]) => ({ band: c.chapter - first + 1, dye, x0, x1 }));
+      }),
+    );
+}
+
+/**
+ * The study's faint colour of each seal's hour over its own band (loom.js draw,
+ * m.inks): hand-dyed thread is never quite even, so the strength drifts from
+ * band to band by the study's own sum. It has none for the day.
+ */
+const SEAL_INK: Partial<Record<Dye, { colour: string; minutes: number }>> = {
+  dawn: { colour: '#ffce7d', minutes: 384 },
+  dusk: { colour: '#ff6947', minutes: 1066 },
+  night: { colour: '#3130aa', minutes: 1214 },
+};
+/** The books the study weaves; the family landscapes have no such wash. */
+const STUDY_BOOKS = new Set(['james', 'ecclesiastes']);
+
+export function sealWashAlpha(dye: Dye, band: number, bands: number): number {
+  const ink = SEAL_INK[dye];
+  if (!ink) return 0;
+  const t = ink.minutes + (band === bands ? 0 : round(sin((band - 1) * 7.7 + bands) * 28));
+  return 0.065 + 0.058 * sin(t * 0.21);
+}
+
+function sealWash(pen: Pen, art: BookArt, lit: readonly LitRun[]) {
+  if (!STUDY_BOOKS.has(art.book) || !lit.some((r) => SEAL_INK[r.dye])) return;
+  pen.layer('wash', () => {
+    for (const { band, dye, x0, x1 } of lit) {
+      const ink = SEAL_INK[dye];
+      if (ink) pen.alpha(sealWashAlpha(dye, band, art.chapters), () => pen.draw(bandPolygon(pen, art, band, x0, x1), ink.colour));
+    }
+  });
+}
+
+/** Where two bands sealed in different lights meet, a fine dark thread parts them (j-mixed). */
+function joins(pen: Pen, art: BookArt, lit: readonly LitRun[]) {
+  for (const a of lit) {
+    for (const b of lit) {
+      if (b.band !== a.band + 1 || b.dye === a.dye) continue;
+      const [x0, x1] = [Math.max(a.x0, b.x0), Math.min(a.x1, b.x1)];
+      if (x1 - x0 < 1) continue;
+      pen.draw(pen.trace((x) => boundary(art, a.band, x), 2, x0 <= 0 ? -2 : x0, x1 >= W ? W + 2 : x1), null, `${SHADOW}b8`, 1.1);
+    }
+  }
+}
+
 /** [x0, x1] runs of `a` not covered by `b`. */
 function subtract(a: [number, number][], b: [number, number][]): [number, number][] {
   let out = a.map(([x, y]) => [x, y] as [number, number]);
@@ -1076,7 +1122,7 @@ function warp(pen: Pen) {
         pen.line(x, Y0, x, Y1, '#080e2266', 2.2);
         pen.line(x + 1, Y0, x + 1, Y1, x % 12 === 1 ? '#f2d49b88' : '#e3b98251', 1.46);
       }
-    });
+    }, 'free');
   }, 'warp');
 }
 
@@ -1085,7 +1131,10 @@ function border(pen: Pen) {
   const pitch = W / 23;
   pen.layer('fringe', () =>
     pen.loose(() => {
+      // Bundles only brush their neighbours: every other one first, so the whole row shares its layers.
+      const bundles: (() => void)[][] = [[], []];
       for (let i = 0; i < 76; i++) {
+        const threads: (() => void)[] = [];
         const x = 5 + i * 10;
         const h = 22 + 10 * r();
         const s = (r() - 0.5) * 6;
@@ -1094,11 +1143,18 @@ function border(pen: Pen) {
           const v = 456 + h + r() * 10;
           const p = pen.path().moveTo(z, 451);
           p.quadraticCurveTo(x, 464, z + s, v);
-          pen.draw(p, null, '#0b142b', 2.5);
-          pen.draw(p, null, ['#d9b77e', '#8e7760', '#f6d6a2', '#c3a682'][j % 4], 1.34 + r() * 0.62);
+          const w = 1.34 + r() * 0.62;
+          threads.push(() => {
+            pen.draw(p, null, '#0b142b', 2.5);
+            pen.draw(p, null, ['#d9b77e', '#8e7760', '#f6d6a2', '#c3a682'][j % 4], w);
+          });
         }
-        for (let j = 0; j < 3; j++) pen.line(x - 2.7, 459 + j * 1.25, x + 2.8, 460 + j * 1.23, j % 2 ? '#ca9d5d' : PAPER, 0.9);
+        threads.push(() => {
+          for (let j = 0; j < 3; j++) pen.line(x - 2.7, 459 + j * 1.25, x + 2.8, 460 + j * 1.23, j % 2 ? '#ca9d5d' : PAPER, 0.9);
+        });
+        bundles[i % 2].push(() => threads.forEach((t) => t()));
       }
+      bundles.flat().forEach((b) => b());
     }),
   );
   pen.layer('border', () => {
@@ -1146,6 +1202,7 @@ function border(pen: Pen) {
 
 function grain(pen: Pen) {
   const r = seed(566);
+  // The warp's threads never meet and the specks are too fine to tell which came first.
   pen.layer('grain', () =>
     pen.loose(() => {
       // Two-ply warp. Highlights alternate over and under each crossing.
@@ -1165,7 +1222,7 @@ function grain(pen: Pen) {
         const y = 4 + 450 * r();
         pen.fleck(x, y, 0.54 + r() * 1.4, 0.54 + r(), r() > 0.48 ? '#ffedc22d' : '#0808192c');
       }
-    }),
+    }, 'free'),
   );
 }
 
@@ -1190,15 +1247,16 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
   const wovenChapter = (chapter: number) => chaptersWoven.has(chapter);
   if (woven && (!layers || layers.length === 1)) {
     // One light: the plate as it always was, recoloured if the light isn't its own.
-    const tint = dyeMap(dyes, base, layers?.[0].dye ?? base);
-    pen.clip(woven, () => pen.clip(area(), () => pen.dyed(tint, '', () => pen.inlaid(inlays, () => art.plate(pen, wovenChapter))), 'plate'), 'woven');
+    const light = layers?.[0].dye ?? base;
+    const tint = dyeMap(dyes, base, light);
+    pen.clip(woven, () => pen.clip(area(), () => pen.dyed(tint, '', () => pen.inlaid(inlays, () => art.plate(pen, wovenChapter, light))), 'plate'), 'woven');
   } else if (woven && layers) {
     // S06: several lights. The same plate, once per light, each under the mask
     // of the threads sealed in it; placement facts come from the first pass only.
     layers.forEach(({ dye, d }, k) => {
       const kept = [pen.supports.length, pen.protectedAreas.length, pen.occluders.length];
       const tint = dyeMap(dyes, base, dye);
-      pen.clip(d, () => pen.clip(area(), () => pen.dyed(tint, `${dye}:`, () => pen.inlaid(inlays, () => art.plate(pen, wovenChapter))), `plate/${dye}`), `woven/${dye}`);
+      pen.clip(d, () => pen.clip(area(), () => pen.dyed(tint, `${dye}:`, () => pen.inlaid(inlays, () => art.plate(pen, wovenChapter, dye))), `plate/${dye}`), `woven/${dye}`);
       if (k > 0) [pen.supports.length, pen.protectedAreas.length, pen.occluders.length] = kept;
     });
   } else {
@@ -1209,10 +1267,13 @@ export function clothScene(art: BookArt, snapshot: WeaveSnapshot): Scene {
     pen.protectedAreas.push(...ghost.protectedAreas);
     pen.occluders.push(...ghost.occluders);
   }
+  const lit = litRuns(art, snapshot);
+  sealWash(pen, art, lit);
   const repairs = snapshot.repairs?.length || snapshot.fades?.length ? daysAway(pen, art, snapshot, bands, plan) : [];
   const repeats = snapshot.repeats?.length ? rereads(pen, art, snapshot, bands, repairs) : [];
   pen.layer('seams', () => {
     const byBand = new Map(bands.map((b) => [b.band, b]));
+    joins(pen, art, lit);
     for (const b of bands) {
       if (b.band >= art.chapters) continue;
       const open = subtract(b.intervals, byBand.get(b.band + 1)?.intervals ?? []);
@@ -1280,10 +1341,25 @@ export function repeatWashAlpha(count: number): number {
 }
 
 /**
+ * The ornaments of every band's seam, bottom up, as the study sets them
+ * (loom.js embroidery): one run of numbers for the whole panel, so a stop never
+ * moves when more of its band is read again.
+ */
+function embroideryStops(chapters: number): { x: number; k: number }[][] {
+  const r = seed(chapters * 223);
+  return Array.from({ length: chapters }, () => {
+    const stops: { x: number; k: number }[] = [];
+    for (let x = 21 + r() * 36; x < 750; x += 54) stops.push({ x, k: 0.6 + r() * 0.37 });
+    return stops;
+  });
+}
+
+/**
  * Darken only intersecting fibres with a capped wash, and add running
  * embroidery with small gold ornaments along the actual curved seam of each
- * repeated interval. Preserves linen repair patches, protected shapes and
- * foreground occluders via clip exclusion.
+ * repeated interval. Both lie over the whole picture, sun, cottage and boughs
+ * included, as in the study (loom.js fabricFor); only the undyed linen of the
+ * days away stays clear of them.
  */
 function rereads(
   pen: Pen,
@@ -1297,8 +1373,10 @@ function rereads(
   const chapterByNum = new Map(snapshot.chapters.map((c) => [c.chapter, c]));
   const masks = new Map(bands.map((b) => [b.chapter, b]));
   const dyes = (art.dyes ?? COAST_DYES)[art.dye ?? 'dawn'];
-  const exclude =
-    [...pen.protectedAreas, ...pen.occluders, ...repairs].map((p) => p.d).join('') || undefined;
+  const exclude = repairs.map((p) => p.d).join('') || undefined;
+  // An ornament is taller than its seam is deep: it may lie over the band above, but only on woven cloth.
+  const woven = bands.map((b) => b.d).join('');
+  const stops = embroideryStops(art.chapters);
   const out: SceneRepeat[] = [];
 
   pen.layer('repeats', () => {
@@ -1342,11 +1420,10 @@ function rereads(
       }
 
       // Running embroidery along the actual curved seam of each intersecting run,
-      // kept inside the woven area and excluding linen patches, protected areas and occluders.
-      const r = seed(hash(`${SCENE_VERSION}|repeat|${art.book}|${rep.chapter}`));
-      const seamY = (x: number) => Math.max(Y0 + 6, Math.min(Y1 - 6, boundary(art, band, x) + 5));
+      // kept inside the woven area and off the linen.
+      const seamY = (x: number) => boundary(art, band, x) + 5;
       pen.clip(
-        fullD,
+        woven,
         () => {
           for (const [x0, x1] of allIntervals) {
             const a = x0 <= 0 ? -2 : x0;
@@ -1354,24 +1431,16 @@ function rereads(
             const seam = pen.trace(seamY, 2, a, b);
             pen.draw(seam, null, REPEAT_SEAM_SHADOW, 3.6);
             pen.draw(seam, null, IVORY, 2.3, [5, 3, 0]);
-            const span = x1 - x0;
-            if (span >= 16) {
-              const positions: number[] = [];
-              if (span < 64) {
-                positions.push((x0 + x1) / 2);
-              } else {
-                const start = x0 + 18 + r() * Math.min(24, span * 0.2);
-                for (let x = start; x <= x1 - 12; x += 54) positions.push(x);
-                if (positions.length === 0) positions.push((x0 + x1) / 2);
-              }
-              for (const x of positions) {
-                const k = 0.6 + r() * 0.37;
+            if (x1 - x0 < 16) continue;
+            const here = stops[band - 1].filter(({ x }) => (x0 <= 0 || x >= x0 + 12) && (x1 >= W || x <= x1 - 12));
+            pen.loose(() => {
+              for (const { x, k } of here.length ? here : [{ x: (x0 + x1) / 2, k: 0.6 }]) {
                 pen.place(x, seamY(x), k, 0, () => {
                   pen.diamond(0, 0, 11, 8, dyes[4], REPEAT_GOLD, 2);
                   pen.star(0, 0, 6, PAPER);
                 });
               }
-            }
+            });
           }
         },
         `repeat/embroidery/${rep.chapter}`,
@@ -1604,9 +1673,10 @@ function linenMask(pen: Pen, spec: Parameters<typeof layLinen>[1]): { d: string;
   return { d, bounds: clampBox(bounds) };
 }
 
-/** The linen's colours on this art: the plate's own field shade and ink. */
+/** The linen's colours on this art (loom.js terrace): the field it lies in, its ink and its edge. */
 function linenPaint(art: BookArt) {
   const dyes = (art.dyes ?? COAST_DYES)[art.dye ?? 'dawn'];
+  if (art.book === 'ecclesiastes') return { ground: dyes[4], ink: '#101635', pale: '#a6b6de' };
   return { ground: dyes[5], ink: dyes[4], pale: LINEN_PALE };
 }
 

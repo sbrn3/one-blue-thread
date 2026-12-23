@@ -20,6 +20,7 @@ import {
   seed,
   viewFor,
   type BookArt,
+  type Dye,
   type Pen,
   type Scene,
   type WeaveSnapshot,
@@ -79,13 +80,17 @@ export type R = () => number;
 export type Dyes = readonly string[];
 
 export function stitches(pen: Pen, curve: (x: number) => number, num: number, dy: number, col: string, weight: number, offset = 0) {
-  for (let i = 1; i <= num; i++) {
-    pen.draw(
-      pen.trace((x) => curve(x + offset * i) + i * dy + 0.56 * sin(x * 0.15 + i * 0.8), 3),
-      null,
-      col,
-      weight + (i % 5 === 0 ? 0.47 : 0),
-    );
+  // The rows never meet, so the plain ones share a path, and so does every fifth, heavier row.
+  for (const heavy of [false, true]) {
+    for (let i = 1; i <= num; i++) {
+      if ((i % 5 === 0) !== heavy) continue;
+      pen.draw(
+        pen.trace((x) => curve(x + offset * i) + i * dy + 0.56 * sin(x * 0.15 + i * 0.8), 3),
+        null,
+        col,
+        weight + (heavy ? 0.47 : 0),
+      );
+    }
   }
 }
 
@@ -328,9 +333,7 @@ function olive(pen: Pen, x: number, y: number, k: number, r: R, print?: Print) {
         }
       };
       pen.draw('M-57 1Q-2 -13 -20 -74Q-17 -98 -33 -118L-2 -107Q-9 -55 16 -30Q13 -11 56 5Q9 -2 -57 1Z', ground, trim, print ? 1.9 : 2.8);
-      // Limbs pool by paint: every outline under every limb reads as one silhouette.
       pen.loose(() => branches.forEach(([a, b, angle, len, w, n]) => limb(a, b, angle, len, w, n, 4)));
-      const berries: [number, number][] = [];
       pen.loose(() => {
         for (const [u, v, a] of tips) {
           const count = 7 + floor(r() * 5);
@@ -344,13 +347,12 @@ function olive(pen: Pen, x: number, y: number, k: number, r: R, print?: Print) {
             if (!print) leaf(pen, dx, dy, t, 17 + length * 20, 7 + width * 9, fill, fill === edge ? ground : '#f5d896');
             else if (j % 4 !== 2) leaf(pen, dx, dy, t, 15 + length * 17, 6 + width * 7, fill, fill === print.mid ? ground : print.bright);
           }
-          if (r() > 0.26) berries.push([u, v]);
+          // The olive lies on its own spray: later sprays may cover it.
+          if (r() > 0.26) {
+            pen.dot(u, v + 5, 4.8, print?.ground ?? '#17283b', trim, print ? 1.2 : 1.8);
+            pen.dot(u - 1.4, v + 3.4, 1.2, edge);
+          }
         }
-      }, true);
-      // Olives sit over the leaves, each with its own highlight.
-      pen.loose(() => {
-        for (const [u, v] of berries) pen.dot(u, v + 5, 4.8, print?.ground ?? '#17283b', trim, print ? 1.2 : 1.8);
-        for (const [u, v] of berries) pen.dot(u - 1.4, v + 3.4, 1.2, edge);
       });
       pen.draw('M-67 4Q-31 -8 3 -7T68 4Q23 10 -67 4Z', ground, trim, print ? 1.45 : 2);
       pen.line(-42, 4, 46, 2, edge, 1.64);
@@ -372,7 +374,7 @@ function wheat(pen: Pen, x: number, y: number, k: number, tilt: number, r: R, pr
       }
     }
     leaf(pen, 0, -109, -PI / 2, 27, 11, print?.ground ?? IVORY, vein);
-  }, true));
+  }));
 }
 
 function harvest(pen: Pen, r: R) {
@@ -387,8 +389,7 @@ function harvest(pen: Pen, r: R) {
           y = slope(x) + 5;
         wheat(pen, x, y, 0.19 + r() * 0.31, (r() - 0.5) * 0.6, r);
       }
-    }, true);
-    for (const [x, k, a] of [
+        for (const [x, k, a] of [
       [28, 0.87, -0.19],
       [50, 1.1, 0.19],
       [95, 0.74, 0.5],
@@ -399,6 +400,7 @@ function harvest(pen: Pen, r: R) {
       [615, 0.63, -0.4],
     ])
       wheat(pen, x, 422, k, a, r);
+    });
   });
 }
 
@@ -428,8 +430,13 @@ function vapour(pen: Pen, r: R) {
   });
 }
 
-/** The dyed sky: dawn gradient, weft streaks, the sun and its rays, four birds. */
-function sky(pen: Pen, r: R, x = 195, y = 150, radius = 57) {
+/**
+ * The dyed sky (loom.js sky): gradient and weft streaks, then the sun, its rays
+ * and four birds, or by night the stars and a crescent in the same place. The
+ * disc keeps one protected area in every light, under one id, so no verse
+ * detail can move with the hour of a seal.
+ */
+function sky(pen: Pen, r: R, night: boolean, x = 195, y = 150, radius = 57) {
   pen.layer('sky', () => {
     pen.rect(0, Y0, W, Y1 - Y0, pen.linear(Y0, 210, [D[0], D[1], D[2], D[3]]));
     pen.loose(() => {
@@ -439,8 +446,19 @@ function sky(pen: Pen, r: R, x = 195, y = 150, radius = 57) {
         pen.line(a, b, a + r() * 63, b + 0.2, r() > 0.45 ? '#fff4c934' : '#1a1d3d20', 0.36 + r());
       }
     });
-    pen.layer('sky/sun', () => {
-      pen.light(x, y, radius * 2.54, '#ffde85c2');
+    if (night) {
+      pen.loose(() => {
+        for (let i = 0; i < 166; i++) {
+          const a = r() * W,
+            b = 49 + r() * 151;
+          if (Math.hypot(x - a, y - b) < radius + 14) continue;
+          if (i % 6 === 0) pen.star(a, b, 3 + r() * 4, IVORY);
+          else pen.dot(a, b, 0.5 + r(), PAPER);
+        }
+      });
+    }
+    pen.layer(night ? 'sky/moon' : 'sky/sun', () => {
+      pen.light(x, y, radius * 2.54, night ? '#7ea5ff4c' : '#ffde85c2');
       pen.loose(() => {
         for (let i = 0; i < 116; i++) {
           const a = (i * TAU) / 116,
@@ -452,11 +470,17 @@ function sky(pen: Pen, r: R, x = 195, y = 150, radius = 57) {
       pen.dot(x, y, radius + 5, null, IVORY, 1.43);
       const disk = pen.path().circle(x, y, radius);
       pen.protect('sun', pen.path().circle(x, y, radius + 9));
-      pen.clip(disk, () => {
-        pen.draw(disk, pen.linear(y - radius, 2 * radius, ['#fffac9', '#ffe49a', '#ffbe59']));
+      // The crescent is the disc less a reversed circle (the study's even-odd cut).
+      const lit = pen.path().circle(x, y, radius);
+      if (night) lit.add(pen.path().circle(x + radius * 0.45, y - radius * 0.32, radius * 0.9, true));
+      const shine = () => {
+        pen.draw(lit, pen.linear(y - radius, 2 * radius, ['#fffac9', '#ffe49a', '#ffbe59']));
         for (let i = 0; i < radius * 2; i += 3.5) pen.line(x - radius, y - radius + i, x + radius, y - radius + i, '#b75b3266', 1.27);
-      });
+      };
+      pen.clip(disk, () => (night ? pen.clip(lit, shine) : shine()));
+      if (night) pen.star(x + radius * 0.46, y - radius * 0.2, 10, IVORY);
     });
+    if (night) return;
     pen.layer('sky/birds', () => {
       for (let i = 0; i < 4; i++) {
         const a = x + 99 + 38 * i;
@@ -485,7 +509,9 @@ function engravedSky(pen: Pen, r: R, print: Print) {
       const disk = pen.path().circle(cx, cy, 47);
       pen.protect('sun', pen.path().circle(cx, cy, 56));
       pen.clip(disk, () => {
-        for (let j = -46; j <= 46; j += 3) pen.line(cx - 48, cy + j, cx + 48, cy + j, accent, 0.77 + (1.15 * (j + 46)) / 92);
+        pen.loose(() => {
+          for (let j = -46; j <= 46; j += 3) pen.line(cx - 48, cy + j, cx + 48, cy + j, accent, 0.77 + (1.15 * (j + 46)) / 92);
+        });
       });
       pen.draw(disk, null, accent, 1.37);
     });
@@ -536,7 +562,7 @@ function engravedCoast(pen: Pen) {
   field(pen, rng('field'), 265, true, print);
   cottage(pen, rng('cottage'), print);
   olive(pen, 610, 349, 0.974, rng('olive'), print);
-  pen.layer('wheat', () => {
+  pen.layer('wheat', () => pen.loose(() => {
     for (const [x, k, a] of [
       [18, 0.91, -0.09],
       [58, 1.08, 0.18],
@@ -548,12 +574,12 @@ function engravedCoast(pen: Pen) {
       [620, 0.51, -0.34],
     ])
       wheat(pen, x, 384, k, a, r, print);
-  });
+  }));
 }
 
-/** The dyed coast (loom.js fabricFor, James, with no gap, reread or detail). */
-function plate(pen: Pen) {
-  sky(pen, rng('sky'), 174, 136, 53);
+/** The dyed coast (loom.js fabricFor, James, with no gap, reread or detail), under the sky of `light`. */
+function plate(pen: Pen, _woven?: (chapter: number) => boolean, light: Dye = 'dawn') {
+  sky(pen, rng('sky'), light === 'night', 174, 136, 53);
   hills(pen, rng('hills'), 204);
   water(pen, rng('water'), 221, 174);
   vapour(pen, rng('vapour'));
