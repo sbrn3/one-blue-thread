@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FELL_LIP, edgeAt, fellRuns, revealOf, revealShape, shuttleAt, shuttleLit, type Point, type Reveal } from '../src/tapestry/reveal';
+import { FELL_LIP, STEP_SPAN, edgeAt, fellRuns, revealOf, revealShape, shuttleAt, shuttleLit, stepProgress, type Point, type Reveal } from '../src/tapestry/reveal';
 import { H, W, Y0, Y1, boundary, drawsOf, type Group, type WeaveSnapshot } from '../src/tapestry/scene';
 import { tapestryArt, tapestryCloth } from '../src/tapestry/valley';
 
@@ -173,5 +175,39 @@ describe('a sitting that ends part-way through a chapter', { timeout: 60_000 }, 
     for (const r of [revealOf(upTo('james', 2), upTo('james', 3), 3, 3)!, revealOf(upTo('james', 3), upTo('james', 3), 3, 3)!, null]) {
       expect([0, 0.004, 0.005, 0.5, 0.995, 0.996, 1].map((p) => shuttleLit(r, p))).toEqual([false, false, true, true, true, false, false]);
     }
+  });
+});
+
+// Emulator pass 8 (v8-rp3-c.png): at 2 of ~20 step changes the cloth fell back
+// a chapter for 0.15–0.6 s. The progress was set to 0 for the next step while
+// the earlier step's pictures were still on screen, so they un-wove.
+describe('a step’s pictures only ever show their own progress', () => {
+  const [one, two, three] = [1, 2, 3].map((n) => n * STEP_SPAN);
+
+  it('the clock set on to the next step leaves the earlier one complete, however late React commits', () => {
+    const r = revealOf(upTo('james', 1), upTo('james', 2), 2, 2)!;
+    for (const clock of [one + 1, two, two + 0.3, two + 1, three]) {
+      expect(revealShape(r, stepProgress(clock, one))).toEqual(revealShape(r, 1));
+      expect(shuttleLit(r, stepProgress(clock, one))).toBe(false);
+    }
+  });
+
+  it('pictures committed before the clock reaches them show nothing woven yet', () => {
+    const r = revealOf(upTo('james', 2), upTo('james', 3), 3, 3)!;
+    for (const clock of [0, one, one + 0.6, one + 1, two]) expect(revealShape(r, stepProgress(clock, two))).toEqual([]);
+  });
+
+  it('runs 0 to 1 over its own stretch', () => {
+    expect([0, 0.25, 0.5, 1].map((p) => stepProgress(three + p, three))).toEqual([0, 0.25, 0.5, 1]);
+  });
+
+  it('the cloth reads the clock only through its step, in layers of that step’s own', () => {
+    const src = readFileSync(join(__dirname, '..', 'src/ui/art/Tapestry.tsx'), 'utf8');
+    const layers = src.slice(src.indexOf('function StepLayers('), src.indexOf('const STAR_PATH'));
+    expect(layers.match(/clock\.value/g)!.length).toBe(layers.match(/stepProgress\(clock\.value, start\)/g)!.length);
+    expect(src).toMatch(/<StepLayers key=\{start\}/);
+    // Every write is a step's own stretch, or a start past them all.
+    const writes = [...src.matchAll(/clock\.value = (.*);/g)].map((m) => m[1].split(',')[0]);
+    expect(writes.sort()).toEqual(['nextStart()', 'step.start + from', 'withTiming(step.start + 1']);
   });
 });

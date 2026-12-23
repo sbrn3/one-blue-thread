@@ -1949,10 +1949,10 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(tapestry).toMatch(/const awaitingReveal = beforeShown !== null && replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;/);
     // Its first frame is drawn at the last measured width, not an empty box awaiting layout.
     expect(tapestry).toMatch(/const \[measured, setMeasured\] = useState\(lastMeasured\);/);
-    // A fresh seal's first step weaves over that same picture; a resumed step keeps its own.
-    expect(tapestry).toMatch(/handoffRef\.current = replayMode === 'seal';/);
-    expect(tapestry).toMatch(/const prevDrawn = keepPrev !== undefined \? keepPrev : \(handoff \?\? safePictureFor\(prevSnap, chapter\)\);/);
-    expect(tapestry).toMatch(/runStep\(cur\.stepIndex, frac, cur\.remainingMs, cur\.prevDrawn\)/);
+    // A fresh seal's steps weave over that same picture; a resumed step is the same step, pictures and all.
+    expect(tapestry).toMatch(/const ground = replayMode === 'seal' && before \? \(beforeRef\.current \?\? safePictureFor\(before\.snapshot, chapter, before\.details\)\) : null;/);
+    expect(tapestry).toMatch(/const prevDrawn = ground \? ground\.drawn : safePictureFor\(prev, chapter\);/);
+    expect(tapestry).toMatch(/startStep\(\{ \.\.\.cur \}, frac\)/);
   });
 
   // Device check of variant A (2026-12-23): the remounted seal showed "Hold to
@@ -1976,15 +1976,15 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
 
   it("a fresh seal's reveal clock starts after the step is drawn, and a pause before that spends nothing", () => {
     const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
-    const run = tapestry.slice(tapestry.indexOf('const runStep = '), tapestry.indexOf("if (replayStatus === 'stopped'"));
-    // The mask and the step timer start together, in begin() only.
-    const begin = run.slice(run.indexOf('const begin = () => {'), run.indexOf("if (modeRef.current === 'seal' && fromProgress === 0)"));
-    expect(begin).toMatch(/clockRef\.current = Date\.now\(\);\s*maskProgress\.value = withTiming\(1,/);
+    const run = tapestry.slice(tapestry.indexOf('const startStep = '), tapestry.indexOf("if (replayStatus === 'stopped'"));
+    // The clip's clock and the step timer start together, in run() only.
+    const begin = run.slice(run.indexOf('const run = () => {'), run.indexOf('beginRef.current = { run'));
+    expect(begin).toMatch(/clockRef\.current = Date\.now\(\);\s*clock\.value = withTiming\(step\.start \+ 1,/);
     expect(begin).toMatch(/timerRef\.current = setTimeout\(/);
-    expect(tapestry.match(/maskProgress\.value = withTiming\(/g)).toHaveLength(1);
-    expect(run).toMatch(/if \(modeRef\.current === 'seal' && fromProgress === 0\) beginRef\.current = begin;\s*else begin\(\);/);
-    // Begun from an effect on the step's own commit, not from the task that set it.
-    expect(run).toMatch(/cancelWaitRef\.current = afterDrawnFrame\(\(\) => \{\s*cancelWaitRef\.current = null;\s*begin\(\);\s*\}\);\s*\}, \[active\]\);/);
+    expect(tapestry.match(/clock\.value = withTiming\(/g)).toHaveLength(1);
+    expect(run).toMatch(/beginRef\.current = \{ run, drawn: modeRef\.current === 'seal' && from === 0 \};/);
+    // Begun from an effect on the step's own commit, not from the task that set it; a replay's at once.
+    expect(run).toMatch(/if \(!begin\.drawn\) return begin\.run\(\);\s*cancelWaitRef\.current = afterDrawnFrame\(\(\) => \{\s*cancelWaitRef\.current = null;\s*begin\.run\(\);\s*\}\);\s*\}, \[active\]\);/);
     expect(tapestry).toMatch(/const clearTimer = \(\) => \{\s*clockRef\.current = null;\s*beginRef\.current = null;\s*cancelWaitRef\.current\?\.\(\);/);
     expect(tapestry).toMatch(/const elapsed = clockRef\.current === null \? 0 : Math\.max\(0, Date\.now\(\) - clockRef\.current\);\s*clearTimer\(\);/);
   });
@@ -1995,11 +1995,11 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
     const canvas = tapestry.slice(tapestry.indexOf('const ClothCanvas = memo('), tapestry.indexOf('const STAR_PATH'));
     // Per frame: two small paths and the glint's place, as worklets. Never a picture.
-    expect(canvas).toMatch(/const clip = usePathValue\(\(path\) => \{\s*'worklet';\s*for \(const polygon of revealShape\(weaving, progress\.value\)\) path\.addPoly\(polygon, true\);/);
-    expect(canvas).toMatch(/const fell = usePathValue\(\(path\) => \{\s*'worklet';\s*for \(const run of fellRuns\(weaving, progress\.value\)\) path\.addPoly\(run, false\);/);
-    expect(canvas).toMatch(/shuttleAt\(weaving, progress\.value\)/);
-    expect(canvas).toMatch(/const under = useDerivedValue\(\(\) => \(progress\.value >= 1 \? rect\(0, 0, 0, 0\) : rect\(0, 0, W, H\)\)\);/);
-    expect(canvas).toMatch(/const glintOpacity = useDerivedValue\(\(\) => \(shuttleLit\(weaving, progress\.value\) \? 1 : 0\)\);/);
+    expect(canvas).toMatch(/const clip = usePathValue\(\(path\) => \{\s*'worklet';\s*for \(const polygon of revealShape\(weaving, stepProgress\(clock\.value, start\)\)\) path\.addPoly\(polygon, true\);/);
+    expect(canvas).toMatch(/const fell = usePathValue\(\(path\) => \{\s*'worklet';\s*for \(const run of fellRuns\(weaving, stepProgress\(clock\.value, start\)\)\) path\.addPoly\(run, false\);/);
+    expect(canvas).toMatch(/shuttleAt\(weaving, stepProgress\(clock\.value, start\)\)/);
+    expect(canvas).toMatch(/const under = useDerivedValue\(\(\) => \(stepProgress\(clock\.value, start\) >= 1 \? rect\(0, 0, 0, 0\) : rect\(0, 0, W, H\)\)\);/);
+    expect(canvas).toMatch(/const glintOpacity = useDerivedValue\(\(\) => \(shuttleLit\(weaving, stepProgress\(clock\.value, start\)\) \? 1 : 0\)\);/);
     expect(canvas).not.toMatch(/record\(|pictureFor|createPicture/);
     // Two recorded pictures at most while weaving, the earlier cloth and the next; one at rest.
     expect(canvas.match(/<Picture\b/g)).toHaveLength(3);
@@ -2011,7 +2011,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(canvas).toMatch(/<Path path=\{STAR_PATH\} color=\{GLINT_STAR\} \/>/);
     expect(canvas.match(/<Canvas\b/g)).toHaveLength(1);
     expect(canvas).toMatch(/a\.weaving === b\.weaving/);
-    expect(tapestry).toMatch(/const weaving = step\.kind === 'contribution' \? revealOf\(prevSnap, nextSnap, chapter, step\.chapter\) : null;/);
+    expect(tapestry).toMatch(/const weaving = pause \? null : revealOf\(prev, next, chapter, rising\);/);
     expect(tapestry).toMatch(/weaving=\{animating \? active\.weaving : null\}/);
   });
 

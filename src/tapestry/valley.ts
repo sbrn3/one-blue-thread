@@ -714,6 +714,7 @@ export function valleyInk(): Scene {
 
 /** The crescent hangs in the night dye only (and in the neutral one, whose hour is unknown: the book's own plate is moonlit). */
 const skyOf = (dye: Dye): SkyBody => (dye === 'night' || dye === 'unknown' ? 'moon' : 'sun');
+const sky: BookArt['sky'] = { of: skyOf, draw: (pen, light) => dyedSky(pen, seed(SKY_SEED), skyOf(light)) };
 
 /**
  * The valley's cloth through one seal. Each light weaves its own sky, as the
@@ -726,12 +727,9 @@ const skyOf = (dye: Dye): SkyBody => (dye === 'night' || dye === 'unknown' ? 'mo
  * Nothing in the app asks for it yet: S11 weaves Ecclesiastes 12:5.
  */
 export function valleyCloth(snapshot: WeaveSnapshot, bloom = false): Scene {
-  // clothScene draws the plate once per light, in this order.
-  const lights = dyeMasks(VALLEY, snapshot)?.map((l) => l.dye) ?? [];
   const lowest = snapshot.chapters.filter((c) => c.covered.length > 0).sort((a, b) => a.chapter - b.chapter)[0];
   const body = skyOf(lowest?.light ? (firstLight(lowest) ?? 'unknown') : 'night');
-  let pass = 0;
-  return clothScene({ ...VALLEY, plate: (pen) => plate(pen, skyOf(lights[pass++] ?? 'night'), body, bloom) }, snapshot);
+  return clothScene({ ...VALLEY, plate: (pen, _woven, light = 'night') => plate(pen, skyOf(light), body, bloom), sky }, snapshot);
 }
 
 /** The light of a chapter's first woven verse. */

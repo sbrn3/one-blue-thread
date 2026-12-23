@@ -10,6 +10,7 @@
 // and the committed tapestry draw the exact same resolved commands under the
 // final grain pass. Nothing here reads the clock, the log, or Math.random().
 
+import { PATH_NUMBER, PATH_SEGMENT, cull } from './cull';
 import {
   choose,
   roomOf,
@@ -37,6 +38,8 @@ import {
   type Scene,
   type Support,
 } from './scene';
+
+export { pathContours } from './cull';
 
 const { sin, cos, hypot, max, min, abs, atan2, round, pow, PI } = Math;
 const TAU = PI * 2;
@@ -2173,91 +2176,6 @@ function drawSprig(pen: Pen, x: number, y: number, mirror: boolean) {
 // ---------------------------------------------------------------------------
 // Thumbnail crop: the committed scene, culled to what can show in the crop
 
-const PATH_SEGMENT = /[MLHVQCAZmlhvqcazSsTt][^MLHVQCAZmlhvqcazSsTt]*/g;
-const PATH_NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
-const ARGS: Readonly<Record<string, number>> = { M: 2, L: 2, H: 1, V: 1, Q: 4, C: 6, A: 7, Z: 0, l: 2, h: 1, v: 1 };
-
-/**
- * A path split at each absolute moveto into its contours, each with a
- * conservative box (end and control points; an arc grows by its reach). The
- * pieces join back to exactly `d`. Null for anything not parsed with
- * certainty (relative moveto or curves, smooth curves): callers then keep
- * the whole path.
- */
-export function pathContours(d: string): { text: string; box: Box }[] | null {
-  const segs = d.match(PATH_SEGMENT);
-  if (!segs || segs.join('') !== d || segs[0][0] !== 'M') return null;
-  const out: { text: string; box: Box }[] = [];
-  let cur: { text: string; x0: number; y0: number; x1: number; y1: number } | null = null;
-  let x = 0;
-  let y = 0;
-  let sx = 0;
-  let sy = 0;
-  const grow = (px: number, py: number, r = 0) => {
-    cur!.x0 = min(cur!.x0, px - r);
-    cur!.y0 = min(cur!.y0, py - r);
-    cur!.x1 = max(cur!.x1, px + r);
-    cur!.y1 = max(cur!.y1, py + r);
-  };
-  const close = () => {
-    if (cur) out.push({ text: cur.text, box: { x0: cur.x0, y0: cur.y0, x1: cur.x1, y1: cur.y1 } });
-  };
-  for (const seg of segs) {
-    const c = seg[0];
-    const arity = ARGS[c];
-    if (arity === undefined) return null;
-    const n = (seg.slice(1).match(PATH_NUMBER) ?? []).map(Number);
-    if (arity === 0 ? n.length !== 0 : n.length === 0 || n.length % arity !== 0) return null;
-    if (n.some((v) => !Number.isFinite(v))) return null;
-    if (c === 'M') {
-      close();
-      cur = { text: '', x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-      [x, y] = [n[0], n[1]];
-      [sx, sy] = [x, y];
-      grow(x, y);
-      for (let i = 2; i < n.length; i += 2) grow((x = n[i]), (y = n[i + 1]));
-    } else {
-      grow(x, y);
-      for (let i = 0; i < n.length; i += arity) {
-        const a = n.slice(i, i + arity);
-        if (c === 'L' || c === 'Q' || c === 'C') {
-          for (let k = 0; k < a.length; k += 2) grow(a[k], a[k + 1]);
-          [x, y] = [a[a.length - 2], a[a.length - 1]];
-        } else if (c === 'H') grow((x = a[0]), y);
-        else if (c === 'V') grow(x, (y = a[0]));
-        else if (c === 'h') grow((x += a[0]), y);
-        else if (c === 'v') grow(x, (y += a[0]));
-        else if (c === 'l') grow((x += a[0]), (y += a[1]));
-        else if (c === 'A') {
-          // The arc never leaves its ellipse, which holds both ends: reach covers it, radii scaled up or not.
-          const reach = max(2 * max(Math.abs(a[0]), Math.abs(a[1])), hypot(a[5] - x, a[6] - y));
-          grow(x, y, reach);
-          [x, y] = [a[5], a[6]];
-          grow(x, y, reach);
-        }
-      }
-      if (c === 'Z') [x, y] = [sx, sy];
-    }
-    cur!.text += seg;
-  }
-  close();
-  return out;
-}
-
-const touches = (b: Box, c: Box, pad: number) => b.x1 + pad >= c.x0 && b.x0 - pad <= c.x1 && b.y1 + pad >= c.y0 && b.y0 - pad <= c.y1;
-
-// S09 speed: every offer's thumbnail crops the same woven cloth, so each
-// path is split into contours once (per drawn node, which is never changed
-// after it is built) and reused by every later crop.
-const contourCache = new WeakMap<object, { d: string; parts: ReturnType<typeof pathContours> }>();
-function contoursOf(node: object, d: string): ReturnType<typeof pathContours> {
-  const hit = contourCache.get(node);
-  if (hit && hit.d === d) return hit.parts;
-  const parts = pathContours(d);
-  contourCache.set(node, { d, parts });
-  return parts;
-}
-
 /**
  * S09 thumbnails: the same scene, keeping only the commands that can reach
  * the crop. Every kept draw is the original draw (same id, paint, width,
@@ -2270,33 +2188,7 @@ function contoursOf(node: object, d: string): ReturnType<typeof pathContours> {
  */
 export function cropScene(scene: Scene, crop: readonly [number, number, number, number]): Scene {
   const [cx, cy, cw, ch] = crop;
-  const view: Box = { x0: cx, y0: cy, x1: cx + cw, y1: cy + ch };
-  const visit = (node: Node): Node | null => {
-    if (node.kind === 'draw') {
-      const parts = contoursOf(node, node.d);
-      if (!parts) return node;
-      // One logical unit for antialiasing, plus half a round-capped stroke.
-      const pad = 1 + (node.style === 'stroke' ? node.width / 2 : 0);
-      const kept = parts.filter((p) => touches(p.box, view, pad));
-      if (kept.length === parts.length) return node;
-      if (kept.length === 0) return null;
-      return { ...node, d: kept.map((p) => p.text).join('') };
-    }
-    if (node.clip) {
-      const clip = contoursOf(node, node.clip);
-      if (clip && !clip.some((p) => touches(p.box, view, 1))) return null;
-    }
-    const items: Node[] = [];
-    let same = true;
-    for (const item of node.items) {
-      const next = visit(item);
-      if (next !== item) same = false;
-      if (next) items.push(next);
-    }
-    if (same) return node;
-    return items.length === 0 ? null : { ...node, items };
-  };
-  const root = visit(scene.root);
+  const root = cull(scene.root, [{ x0: cx, y0: cy, x1: cx + cw, y1: cy + ch }]);
   return { ...scene, root: root && root.kind === 'group' ? root : { ...scene.root, items: [] } };
 }
 

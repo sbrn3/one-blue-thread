@@ -9,11 +9,14 @@ import {
   COAST_DYES,
   DYES,
   VALLEY_DYES,
+  W,
+  boundary,
   clothKey,
   drawsOf,
   dyeMap,
   dyeMasks,
   groupsOf,
+  intervalsOf,
   type Draw,
   type Dye,
   type Group,
@@ -22,6 +25,7 @@ import {
   type WeaveSnapshot,
 } from '../src/tapestry/scene';
 import { JAMES } from '../src/tapestry/james';
+import { flatten } from '../src/tapestry/pool';
 import { VALLEY, tapestryArt, tapestryCloth } from '../src/tapestry/valley';
 import { bundledChapterCount, bundledVerseIds } from '../src/text';
 import { openTestDb } from './util/testDb';
@@ -63,6 +67,46 @@ const plateOf = (s: Scene, dye?: Dye): Group => {
 const wovenOf = (s: Scene, dye?: Dye): Group => groupsOf(s.root).find((x) => x.id === (dye ? `woven/${dye}` : 'woven'))!;
 const colours = (n: Node): Set<string> =>
   new Set(drawsOf(n).flatMap((d) => (typeof d.paint === 'string' ? [d.paint] : d.paint.stops.map((s) => s.color))));
+
+/** The same history, every thread sealed in this one light. */
+const allIn = (s: WeaveSnapshot, dye: Dye): WeaveSnapshot => ({ ...s, chapters: s.chapters.map((c) => ({ ...c, light: c.covered.map(() => dye) })) });
+
+/**
+ * One light's layer against the whole plate in that light: the same commands
+ * in the same order, less some that this checks can't show. A left-out draw
+ * never comes within its stroke and a hair of the light's own bands.
+ */
+function expectLayerOf(layer: Draw[], whole: Draw[], s: WeaveSnapshot, dye: Dye): number {
+  const art = tapestryArt(s.book, s.chapters[0].chapter)!;
+  const bands = s.chapters.flatMap((c) => {
+    const n = c.chapter - (art.first ?? 1) + 1;
+    return intervalsOf({ ...c, covered: c.covered.filter((_, i) => c.light![i] === dye) }).map(([x0, x1]) => ({ n, x0, x1 }));
+  });
+  const shows = (x: number, y: number, pad: number) =>
+    bands.some((b) => x > b.x0 - pad && x < b.x1 + pad && y > boundary(art, b.n, x) - pad && y < boundary(art, b.n - 1, x) + pad);
+  const keys = layer.map((d) => JSON.stringify(look(d)));
+  let at = 0;
+  let left = 0;
+  for (const d of whole) {
+    if (at < keys.length && JSON.stringify(look(d)) === keys[at]) {
+      at++;
+      continue;
+    }
+    left++;
+    const pad = 0.5 + (d.style === 'stroke' ? d.width / 2 : 0);
+    for (const run of flatten(d.d)) {
+      for (let i = 0; i + 3 < run.length; i += 2) {
+        const steps = Math.max(1, Math.ceil(Math.hypot(run[i + 2] - run[i], run[i + 3] - run[i + 1]) / 3));
+        for (let k = 0; k <= steps; k++) {
+          const [x, y] = [run[i] + ((run[i + 2] - run[i]) * k) / steps, run[i + 1] + ((run[i + 3] - run[i + 1]) * k) / steps];
+          if (x >= 0 && x <= W && shows(x, y, pad)) throw new Error(`${dye} left out ${d.id}, which shows at ${x}, ${y}`);
+        }
+      }
+    }
+  }
+  expect(at, `${dye}: every command is the plate's own, in its order`).toBe(keys.length);
+  return left;
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -233,21 +277,16 @@ describe('the cloth: one plate, its geometry fixed, dyed per contribution', () =
     const scene = jamesCloth(weave(mixed));
     expect(scene.dyes!.map((d) => d.dye)).toEqual(['dawn', 'day', 'dusk', 'night']);
     const legacy = jamesCloth({ ...weave(mixed), chapters: weave(mixed).chapters.map((c) => ({ ...c, light: undefined })) });
-    const base = drawsOf(plateOf(legacy)).map(geometry);
-    /** Everything but the sky, whose disc is a moon at night (tapestryPaintOrder). */
-    const land = (g: Group) => g.items.flatMap((n) => (/(^|:)sky$/.test(n.id) ? [] : drawsOf(n))).map(geometry);
     for (const dye of ['dawn', 'day', 'dusk', 'night'] as Dye[]) {
-      // Geometry byte-identical to the single plate; only pigment differs.
-      if (dye !== 'night') expect(drawsOf(plateOf(scene, dye)).map(geometry), dye).toEqual(base);
-      expect(land(plateOf(scene, dye)), dye).toEqual(land(plateOf(legacy)));
+      // Each layer is that light's own plate, pigment, geometry and sky, less only what its bands can't show.
+      const whole = drawsOf(plateOf(jamesCloth(allIn(weave(mixed), dye))));
+      expect(whole.length).toBeGreaterThan(900);
+      expect(expectLayerOf(drawsOf(plateOf(scene, dye)), whole, weave(mixed), dye), dye).toBeGreaterThan(300);
     }
-    expect(land(plateOf(legacy)).length).toBeGreaterThan(500);
-    // Dawn is the coast's own dye: its layer is the legacy plate exactly, pigment and all.
-    expect(drawsOf(plateOf(scene, 'dawn')).map(look)).toEqual(drawsOf(plateOf(legacy)).map(look));
     expect(colours(plateOf(scene, 'night'))).toContain(COAST_DYES.night[0]);
     expect(colours(plateOf(scene, 'night'))).not.toContain(COAST_DYES.dawn[0]);
     expect(colours(plateOf(scene, 'dusk'))).toContain(COAST_DYES.dusk[0]);
-    expect(colours(plateOf(scene, 'day'))).toContain(JAMES.dyes!.day[0]);
+    expect(colours(plateOf(scene, 'day'))).toContain(JAMES.dyes!.day[5]);
     // Stable unique ids; placement facts once, as for one plate.
     const all = [...groupsOf(scene.root).map((g) => g.id), ...drawsOf(scene.root).map((d) => d.id)];
     expect(new Set(all).size).toBe(all.length);
@@ -265,7 +304,13 @@ describe('the cloth: one plate, its geometry fixed, dyed per contribution', () =
     const before = jamesCloth(weave(mixed.slice(0, 2)));
     const after = jamesCloth(weave(mixed));
     for (const dye of ['dawn', 'night'] as Dye[]) {
-      expect(drawsOf(plateOf(after, dye)).map(look), dye).toEqual(drawsOf(plateOf(before, dye)).map(look));
+      // A later band in the same light may bring more of the plate into view, never change what was there.
+      const later = drawsOf(plateOf(after, dye)).map((d) => JSON.stringify(look(d)));
+      let at = 0;
+      for (const d of drawsOf(plateOf(before, dye))) {
+        at = later.indexOf(JSON.stringify(look(d)), at) + 1;
+        expect(at, d.id).toBeGreaterThan(0);
+      }
     }
     // The first band's mask is unchanged by bands woven above it.
     expect(dyeMasks(JAMES, weave(mixed))!.find((m) => m.dye === 'night')!.d.startsWith(wovenOf(before, 'night').clip!)).toBe(true);
@@ -283,6 +328,16 @@ describe('the cloth: one plate, its geometry fixed, dyed per contribution', () =
     const xs = (d: string) => d.match(/-?\d+(\.\d+)?/g)!.map(Number).filter((_, i) => i % 2 === 0);
     expect(Math.max(...xs(masks[0].d))).toBeCloseTo(seam, 1);
     expect(Math.min(...xs(masks[1].d))).toBeCloseTo(seam, 1);
+  });
+
+  // Emulator pass 8: j-mixed stood empty for 5–7 s on a cold start, its whole plate drawn once per light.
+  it('several lights cost little more than one: each layer holds what its bands show, on shared paths', { timeout: 60_000 }, () => {
+    const paths = (n: Node) => new Set(drawsOf(n).map((d) => d.d));
+    const cost = (s: Scene) => ({ draws: drawsOf(s.root).length, parsed: [...paths(s.root)].reduce((n, d) => n + d.length, 0) });
+    const one = cost(jamesCloth(allIn(weave(mixed), 'dawn')));
+    const four = cost(jamesCloth(weave(mixed)));
+    expect(four.draws).toBeLessThan(2 * one.draws); // was 3.7 times
+    expect(four.parsed).toBeLessThan(1.15 * one.parsed); // the second sky and the bands' own washes
   });
 
   it('one light only draws one plate, with the legacy ids; the legacy cloth is unchanged without light', { timeout: 60_000 }, () => {
@@ -305,10 +360,14 @@ describe('the cloth: one plate, its geometry fixed, dyed per contribution', () =
     expect(colours(plateOf(scene, 'dawn'))).toContain(VALLEY_DYES.dawn[0]);
     expect(colours(plateOf(scene, 'dawn'))).not.toContain(VALLEY_DYES.night[0]);
     // One land across the cloth, whatever the lights; only the sky differs (tapestryValleyStudy.test.ts).
-    for (const id of ['dial', 'hills', 'fields', 'river', 'grove/west', 'bough/west', 'grove/east', 'bough/east', 'flowers']) {
-      const land = (dye: 'dawn' | 'night') => drawsOf(groupsOf(plateOf(scene, dye)).find((g) => g.id === `${dye}:${id}`)!).map(geometry);
-      expect(land('dawn'), id).toEqual(land('night'));
-    }
+    // The land is that of the lowest woven verse, sealed by night.
+    const whole = drawsOf(plateOf(tapestryCloth(allIn(s, 'night'), 1)!));
+    expectLayerOf(drawsOf(plateOf(scene, 'night')), whole, s, 'night');
+    const land = (g: Group) => g.items.flatMap((n) => (/(^|:)sky$/.test(n.id) ? [] : drawsOf(n))).map((d) => JSON.stringify(geometry(d)));
+    const all = new Set(whole.map((d) => JSON.stringify(geometry(d))));
+    const dawn = land(plateOf(scene, 'dawn'));
+    expect(dawn.length).toBeGreaterThan(100);
+    expect(dawn.filter((d) => !all.has(d))).toEqual([]);
   });
 
   it('a family landscape keeps its geometry across lights too (Amos, a river panel)', { timeout: 60_000 }, () => {
@@ -316,7 +375,9 @@ describe('the cloth: one plate, its geometry fixed, dyed per contribution', () =
     const s = weave(events, 'amos');
     const scene = tapestryCloth(s, 1)!;
     expect(scene.dyes!.map((d) => d.dye)).toEqual(['day', 'dusk']);
-    expect(drawsOf(plateOf(scene, 'day')).map(geometry)).toEqual(drawsOf(plateOf(scene, 'dusk')).map(geometry));
+    for (const dye of ['day', 'dusk'] as Dye[]) {
+      expectLayerOf(drawsOf(plateOf(scene, dye)), drawsOf(plateOf(tapestryCloth(allIn(s, dye), 1)!)), s, dye);
+    }
     expect(tapestryArt('amos')!.dye ?? 'dawn').toBe('dawn');
   });
 
