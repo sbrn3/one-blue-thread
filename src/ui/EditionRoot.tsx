@@ -124,6 +124,12 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     dispatch({ type: 'push', frame: { key: 'book', id: book }, generation: navRef.current.generation });
   }, []);
   const onFocusedChange = useCallback((focused: boolean) => dispatch({ type: 'review', open: focused }), []);
+  // tapestry-art S13: My tapestries from the journal (or an enlarged piece),
+  // guarded like any route: a dirty draft holds it, an older generation drops it.
+  const openTapestries = useCallback(
+    (piece?: string) => dispatch({ type: 'tapestries', piece: piece ?? null, generation: navRef.current.generation }),
+    [],
+  );
   // S12: an unsaved headnote or note draft over Read holds Back, a tab switch
   // and its own dismissal until the reader chooses Keep editing or Discard.
   const setDraftDirty = useCallback((dirty: boolean) => dispatch({ type: 'dirty', dirty, overlay: true }), []);
@@ -252,6 +258,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             select={select}
             back={back}
             openBook={openBook}
+            openTapestries={openTapestries}
             onFocusedChange={onFocusedChange}
             draftGuard={draftGuard}
             routePush={routePush}
@@ -305,6 +312,7 @@ function EditionShell({
   select,
   back,
   openBook,
+  openTapestries,
   onFocusedChange,
   draftGuard,
   routePush,
@@ -348,6 +356,7 @@ function EditionShell({
   select: (tab: Tab) => void;
   back: () => void;
   openBook: (book: string) => void;
+  openTapestries: (piece?: string) => void;
   onFocusedChange: (focused: boolean) => void;
   draftGuard: DraftGuard;
   routePush: (frame: Frame) => void;
@@ -398,6 +407,7 @@ function EditionShell({
               settingsAttention={settingsAttention}
               draftGuard={draftGuard}
               onMemory={() => select('memory')}
+              onTapestries={openTapestries}
               onLaunched={onLaunched}
             />
           </SafeAreaInsetsContext.Provider>
@@ -464,6 +474,7 @@ function EditionShell({
                 study={services.study}
                 stack={nav.stacks.library}
                 active={nav.tab === 'library'}
+                section={nav.section !== null && nav.section.generation === nav.generation ? nav.section : null}
                 place={place}
                 refreshKey={headnoteEpoch}
                 onPush={routePush}

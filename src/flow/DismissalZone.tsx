@@ -19,7 +19,8 @@ import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { Tapestry, TapestryThumbnail } from '../ui/art/Tapestry';
 import { hasCloth, panelProgress } from '../tapestry/valley';
-import { PANEL_CHAPTERS, clothKey, holdDetails, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
+import { PANEL_CHAPTERS, clothKey, holdDetails, panelOf, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
+import { pieceKey } from '../tapestry/collection';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
@@ -64,6 +65,11 @@ interface DismissalZoneProps {
   animateCloth?: boolean;
   /** "→ Go to Memory": the Memory tab. */
   onMemory?: () => void;
+  /**
+   * tapestry-art S13: My tapestries, the Library's section (no argument), or
+   * this cloth enlarged there by its detail key (`book:panel`).
+   */
+  onTapestries?: (piece?: string) => void;
   justFinishedBook: string | null;
   /** Unpromoted candidates from the just-finished book (§21) — offered once, at book end. */
   candidates: Passage[];
@@ -453,6 +459,7 @@ export function DismissalZone({
   readingLabel,
   animateCloth = false,
   onMemory,
+  onTapestries,
   justFinishedBook,
   candidates,
   onPromote,
@@ -724,6 +731,13 @@ export function DismissalZone({
   );
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  // S13 (plate screen-zoom): the sealed cloth enlarges as its piece in My
+  // tapestries. A tap on the cloth opens it; with no linen patches to inspect
+  // the cloth itself is the accessible "Enlarge" button (with patches, each
+  // patch keeps its own target and My tapestries below leads to the piece).
+  const enlargeable = sealed && hasTapestry && onTapestries !== undefined && !isAnimating;
+  const enlargeOwnsFocus = enlargeable && (weave?.snapshot.repairs?.length ?? 0) === 0;
+  const enlarge = useCallback(() => onTapestries?.(pieceKey(book, panelOf(chapter))), [onTapestries, book, chapter]);
   // The control says what a press will do now: pause while the cloth is being
   // woven (the seal's reveal or a replay), resume once paused, else replay.
   const control = replayControl(replayStatus);
@@ -758,6 +772,15 @@ export function DismissalZone({
               />
             </View>
             <View style={sealed ? styles.cloth : styles.readyCloth}>
+              {/* S13: the cloth enlarges as its piece in My tapestries. Always this Pressable, in both
+                  phases (disabled before the seal), so the cloth's Canvas keeps one element path. */}
+              <Pressable
+                onPress={enlargeable ? enlarge : undefined}
+                disabled={!enlargeable}
+                accessible={enlargeOwnsFocus}
+                accessibilityRole={enlargeOwnsFocus ? 'button' : undefined}
+                accessibilityLabel={enlargeOwnsFocus && weave ? `Enlarge ${weave.label}` : undefined}
+              >
               {artwork && clothShown ? (
                 // tapestry-art S02–S08: a book with a woven hanging shows it (a long book, the
                 // sealed chapter's panel); the cloth stays its fallback. Until the journal
@@ -782,6 +805,7 @@ export function DismissalZone({
                   onClothDrawn={setClothDrawn}
                 />
               ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
+              </Pressable>
             </View>
             <View style={styles.statusRow}>
               {replayLine ? (
@@ -870,6 +894,11 @@ export function DismissalZone({
                   )}
                   <OverviewLink book={justFinishedBook} lead="And now," />
                 </>
+              ) : null}
+
+              {/* S13 (journal → plate screen-library): every piece, the current book's and earlier ones. */}
+              {onTapestries ? (
+                <RuledRow icon="grid" title="My tapestries" onPress={() => onTapestries()} />
               ) : null}
 
               {canWriteHeadnote && !headnote && (

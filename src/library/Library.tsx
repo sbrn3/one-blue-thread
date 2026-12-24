@@ -1,17 +1,25 @@
-import { type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, InteractionManager, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
 import { ReadingHistory } from './ReadingHistory';
 import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
-import type { Frame } from '../state/navigation';
+import type { Frame, SectionRequest } from '../state/navigation';
+import { readWeaveStream } from '../log/tapestry';
+import { drawnPieces, loadCollection, pieceDetail, pieceLabel, type Collection, type CollectionPiece } from '../tapestry/collection';
+import { gapFacts, type Canon } from '../tapestry/history';
+import { replayControl, type ReplayStatus } from '../tapestry/replay';
+import type { SceneRepair } from '../tapestry/scene';
+import { useAppearance } from '../ui/Appearance';
+import { Tapestry, TapestryThumbnail } from '../ui/art/Tapestry';
+import { useMotion } from '../ui/motion';
 import type { StudyProvider } from '../study';
 import { BookIntroductions, DictionaryArticle, DictionarySearch, StudySources } from '../study/DictionaryLibrary';
-import { bundledChapterCount, bundledPassage, UNLABELLED_SOURCE } from '../text';
+import { bundledChapterCount, bundledPassage, bundledVerseIds, UNLABELLED_SOURCE } from '../text';
 import { bookName } from '../text/canon';
 import type { TextProvider } from '../text/provider';
-import { BookCover } from '../ui/art/Binding';
+import { BookCloth, BookCover } from '../ui/art/Binding';
 import { ActionButton, IconButton, LabelledField, RuledRow } from '../ui/controls';
 import { FeedbackState } from '../ui/FeedbackState';
 import { LineIcon } from '../ui/LineIcon';
@@ -65,8 +73,10 @@ import {
 // and opening the saved anchor always goes to Read: a chapter opened here only browses.
 
 const LAYOUT_KEY = 'library_layout';
-const TABS = ['Books', 'Headnotes', 'Saved'] as const;
-type TabIndex = 0 | 1 | 2;
+// tapestry-art S13: Tapestries is the fourth section (plate screen-library), never a fifth tab.
+const TABS = ['Books', 'Headnotes', 'Saved', 'Tapestries'] as const;
+type TabIndex = 0 | 1 | 2 | 3;
+const TAPESTRIES: TabIndex = 3;
 
 export interface LibraryProps {
   db: SqlDb;
@@ -76,6 +86,8 @@ export interface LibraryProps {
   stack: readonly Frame[];
   /** The Library is the tab on screen: the shelf re-reads its order. */
   active: boolean;
+  /** S13: a one-shot request (from the journal) to show the Tapestries section; null when none is pending. */
+  section?: SectionRequest | null;
   /** The reader's saved anchor on Read, or null before a reading exists. */
   place: Place | null;
   /** Moves after every committed headnote, note or bookmark (useHeadnoteEpoch). */
@@ -106,6 +118,18 @@ export function Library(props: LibraryProps) {
   const [query, setQuery] = useState('');
   const [dictQuery, setDictQuery] = useState('');
   const [layout, setLayoutState] = useState<'covers' | 'list'>(() => (meta.get(db, LAYOUT_KEY) === 'list' ? 'list' : 'covers'));
+  // S13: the journal's My tapestries lands here once per request; a stale one never does (EditionRoot drops it).
+  const sectionSeen = useRef<string | null>(null);
+  const sectionKey = props.section ? `${props.section.generation}:${props.section.seq}` : null;
+  useEffect(() => {
+    if (!sectionKey || sectionSeen.current === sectionKey) return;
+    sectionSeen.current = sectionKey;
+    setTab(TAPESTRIES);
+  }, [sectionKey]);
+  // My tapestries is read on each visit and shared by the list and an enlarged piece.
+  const wantsTapestries = tab === TAPESTRIES || stack.some((f) => f.key === 'tapestry');
+  const tapestries = useTapestries(db, props.active && wantsTapestries);
+  const [notice, setNotice] = useState<string | null>(null);
   const toggleLayout = useCallback(() => {
     setLayoutState((l) => {
       const next = l === 'covers' ? 'list' : 'covers';
@@ -138,6 +162,9 @@ export function Library(props: LibraryProps) {
               setDictQuery={setDictQuery}
               layout={layout}
               toggleLayout={toggleLayout}
+              tapestries={tapestries}
+              notice={notice}
+              setNotice={setNotice}
             />
           </View>
         );
@@ -157,6 +184,10 @@ interface PageProps extends LibraryProps {
   setDictQuery: (q: string) => void;
   layout: 'covers' | 'list';
   toggleLayout: () => void;
+  tapestries: TapestriesState;
+  /** S13: an accessible status over My tapestries (an enlarged piece that has gone). */
+  notice: string | null;
+  setNotice: (n: string | null) => void;
 }
 
 function LibraryPage(p: PageProps) {
@@ -235,6 +266,8 @@ function LibraryPage(p: PageProps) {
           <BookIntroductions study={p.study} book={frame.id ?? ''} />
         </Page>
       );
+    case 'tapestry':
+      return <TapestryPage {...p} id={frame.id ?? ''} />;
     case 'sources':
       return (
         <Page header={header('Sources and licence')} scroll={false}>
@@ -258,7 +291,7 @@ function LibraryHome(p: PageProps) {
   const t = readerTone(useReaderPalette());
   const { db, tab, setTab, top, titleRef } = p;
   // Lists mount on their first visit and then stay, each keeping its own offset.
-  const [seen, setSeen] = useState<Record<TabIndex, boolean>>({ 0: true, 1: false, 2: false });
+  const [seen, setSeen] = useState<Record<TabIndex, boolean>>({ 0: true, 1: false, 2: false, 3: false });
   const select = (t: TabIndex) => {
     setSeen((s) => (s[t] ? s : { ...s, [t]: true }));
     setTab(t);
@@ -274,9 +307,12 @@ function LibraryHome(p: PageProps) {
           Library
         </Text>
         <View style={styles.icons}>
-          <IconButton accessibilityLabel="Search library" onPress={() => p.onPush({ key: 'search' })}>
-            <LineIcon name="search" color={t?.icon ?? tokens.color.ink} />
-          </IconButton>
+          {/* Plates screen-library, proposal-*: Tapestries' head carries only Settings. */}
+          {tab !== TAPESTRIES ? (
+            <IconButton accessibilityLabel="Search library" onPress={() => p.onPush({ key: 'search' })}>
+              <LineIcon name="search" color={t?.icon ?? tokens.color.ink} />
+            </IconButton>
+          ) : null}
           {tab === 0 ? (
             <IconButton accessibilityLabel={p.layout === 'covers' ? 'Show list' : 'Show covers'} onPress={p.toggleLayout}>
               <LineIcon name={p.layout === 'covers' ? 'list' : 'grid'} color={t?.icon ?? tokens.color.ink} />
@@ -335,6 +371,11 @@ function LibraryHome(p: PageProps) {
               empty="Select a verse in Read and tap Save bookmark."
               onOpen={(e) => openEntry(p, e)}
             />
+          </View>
+        ) : null}
+        {seen[TAPESTRIES] ? (
+          <View style={[styles.fill, tab !== TAPESTRIES && styles.gone]}>
+            <TapestryList {...p} />
           </View>
         ) : null}
       </View>
@@ -652,6 +693,285 @@ function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: num
   );
 }
 
+// ── My tapestries (tapestry-art S13) ─────────────────────────────────────
+// Every visited panel, latest seal first (src/tapestry/collection.ts). The
+// list draws a thumbnail only for the pieces on screen and one either side,
+// each a bounded image (TapestryThumbnail: no Skia Canvas per row); an
+// enlarged piece is a Library page with the one Canvas of its cloth. Browsing
+// reads the log and writes nothing; headnotes are never read for artwork.
+
+const TAPESTRY_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledChapterCount };
+const VIEWABILITY = { itemVisiblePercentThreshold: 10 };
+/** The whole hanging, border and fringe included, in logical units. */
+const WHOLE: readonly [number, number, number, number] = [0, 0, 760, 504];
+
+interface TapestriesState {
+  status: 'loading' | 'ready' | 'error';
+  /** The last collection read; kept on screen while a fresh read runs, so a return never blanks the list. */
+  data: Collection | null;
+  retry: () => void;
+}
+
+/** Reads My tapestries whenever it comes into view (the Library shown again, the section chosen, Try again). */
+function useTapestries(db: SqlDb, wanted: boolean): TapestriesState {
+  const [state, setState] = useState<{ status: TapestriesState['status']; data: Collection | null }>({ status: 'loading', data: null });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    // After the section has drawn its "Gathering your readings…", never in the tap that opened it.
+    const task = InteractionManager.runAfterInteractions(() => {
+      if (!live) return;
+      try {
+        const data = loadCollection(readWeaveStream(db), TAPESTRY_CANON);
+        if (live) setState({ status: 'ready', data });
+      } catch {
+        if (live) setState((s) => ({ status: 'error', data: s.data }));
+      }
+    });
+    return () => {
+      live = false;
+      task.cancel?.();
+    };
+  }, [db, wanted, attempt]);
+  const retry = useCallback(() => {
+    setState({ status: 'loading', data: null });
+    setAttempt((n) => n + 1);
+  }, []);
+  return { ...state, retry };
+}
+
+/** The section's quiet states (plates proposal-empty, proposal-loading, proposal-error). */
+function TapestryState({ title, line, action }: { title: string; line?: string; action?: { label: string; onPress: () => void } }) {
+  const { palette } = useAppearance();
+  return (
+    <View style={styles.tpState} accessibilityLiveRegion="polite">
+      <Text style={[styles.tpStateTitle, { color: palette.ink }]} accessibilityRole="header">
+        {title}
+      </Text>
+      {line ? <Text style={[styles.tpStateLine, { color: palette.muted }]}>{line}</Text> : null}
+      {action ? <ActionButton label={action.label} variant="link" onPress={action.onPress} /> : null}
+    </View>
+  );
+}
+
+const loadingState = <TapestryState title="Gathering your readings…" />;
+
+function TapestryList(p: PageProps) {
+  const { palette, artwork } = useAppearance();
+  const { status, data, retry } = p.tapestries;
+  const pieces = useMemo(() => data?.pieces ?? [], [data]);
+  const keys = useMemo(() => pieces.map((x) => x.key), [pieces]);
+  const [visible, setVisible] = useState<string[]>([]);
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    setVisible(viewableItems.map((v) => String(v.key)));
+  }).current;
+  const drawn = useMemo(() => drawnPieces(keys, visible), [keys, visible]);
+  // Only the drawn pieces' cloths are woven (each a projection, never the picture itself).
+  const details = useMemo(() => {
+    const out = new Map<string, ReturnType<typeof pieceDetail>>();
+    if (!data || !artwork) return out;
+    for (const k of drawn) {
+      try {
+        out.set(k, pieceDetail(data, k, TAPESTRY_CANON));
+      } catch {
+        out.set(k, null);
+      }
+    }
+    return out;
+  }, [data, drawn, artwork]);
+  const [width, setWidth] = useState(0);
+
+  if (status === 'error') {
+    return <TapestryState title="Tapestries unavailable" line="Your readings are safe." action={{ label: 'Try again', onPress: retry }} />;
+  }
+  if (!data) return loadingState;
+  if (pieces.length === 0) return <TapestryState title="My tapestries" line="Seal a reading to begin your first tapestry." />;
+  return (
+    <View style={styles.fill} onLayout={(e) => setWidth(Math.max(0, e.nativeEvent.layout.width - 2 * tokens.reading.gutter))}>
+      {p.notice ? (
+        <Text style={[styles.notice, { color: palette.muted }]} accessibilityLiveRegion="polite">
+          {p.notice}
+        </Text>
+      ) : null}
+      <FlatList
+        data={pieces}
+        keyExtractor={(x) => x.key}
+        renderItem={({ item }) => (
+          <PieceRow
+            piece={item}
+            artwork={artwork}
+            detail={details.get(item.key) ?? null}
+            width={width}
+            onOpen={() => {
+              p.setNotice(null);
+              p.onPush({ key: 'tapestry', id: item.key });
+            }}
+          />
+        )}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={VIEWABILITY}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+        removeClippedSubviews
+        contentContainerStyle={styles.gallery}
+        style={styles.fill}
+      />
+    </View>
+  );
+}
+
+/** One piece: the hanging, then its title and "✓ 5 of 5 chapters" (plate screen-library); words only with artwork off. */
+function PieceRow({
+  piece,
+  artwork,
+  detail,
+  width,
+  onOpen,
+}: {
+  piece: CollectionPiece;
+  artwork: boolean;
+  detail: ReturnType<typeof pieceDetail>;
+  width: number;
+  onOpen: () => void;
+}) {
+  const { palette } = useAppearance();
+  const showArt = artwork && piece.artwork;
+  const height = Math.round((width * WHOLE[3]) / WHOLE[2]);
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={pieceLabel(piece)}
+      accessibilityHint="Opens it enlarged"
+      style={({ pressed }) => [styles.piece, !showArt && [styles.pieceText, { borderBottomColor: palette.rule }], pressed && styles.pressed]}
+    >
+      {showArt ? (
+        <View style={[styles.pieceArt, { backgroundColor: palette.soft }]}>
+          {detail && width > 0 ? (
+            <TapestryThumbnail
+              snapshot={detail.weave}
+              chapter={detail.chapter}
+              details={detail.details}
+              crop={WHOLE}
+              width={width}
+              height={height}
+              accessibilityLabel={pieceLabel(piece)}
+              style={styles.thumb}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      <View style={styles.pieceRow}>
+        <Text style={[styles.pieceTitle, { color: palette.ink }]}>{piece.title}</Text>
+        <View style={styles.pieceCountRow}>
+          {piece.complete ? <LineIcon name="check" size={14} color={palette.accent} /> : null}
+          <Text style={[styles.pieceCount, { color: palette.muted }]}>{piece.summary}</Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+const ZOOM_ICON = { pause: 'pause', resume: 'play', replay: 'reset' } as const;
+
+/**
+ * An enlarged piece (plate screen-zoom): the whole cloth, its dates and its
+ * chosen verses, with a read-only replay. A key that no longer names a piece
+ * (a restore brought another history) returns to the refreshed collection
+ * with a status line.
+ */
+function TapestryPage(p: PageProps & { id: string }) {
+  const { palette, artwork } = useAppearance();
+  const { reduced } = useMotion();
+  const { status, data, retry } = p.tapestries;
+  const detail = useMemo(() => {
+    if (!data) return null;
+    try {
+      return pieceDetail(data, p.id, TAPESTRY_CANON);
+    } catch {
+      return null;
+    }
+  }, [data, p.id]);
+  const expired = status === 'ready' && data !== null && detail === null;
+  const { top, onBack, setNotice } = p;
+  useEffect(() => {
+    if (!expired || !top) return;
+    setNotice('That tapestry is no longer in your collection.');
+    onBack();
+  }, [expired, top, onBack, setNotice]);
+
+  const [replayStatus, setReplayStatus] = useState<ReplayStatus>('stopped');
+  const [runId, setRunId] = useState(0);
+  const [inspected, setInspected] = useState<SceneRepair[] | null>(null);
+  useEffect(() => setInspected(null), [detail]);
+  const control = replayControl(replayStatus);
+  const onControl = () => {
+    if (control.action === 'pause') setReplayStatus('paused');
+    else if (control.action === 'resume') setReplayStatus('resumed');
+    else {
+      setInspected(null);
+      setRunId((n) => n + 1);
+      setReplayStatus('resumed');
+    }
+  };
+  const showArt = artwork && detail !== null && detail.piece.artwork;
+  const right =
+    showArt && !reduced ? (
+      <IconButton accessibilityLabel={control.label} onPress={onControl}>
+        <LineIcon name={ZOOM_ICON[control.action]} color={palette.ink} />
+      </IconButton>
+    ) : null;
+  const caption = !detail
+    ? ''
+    : inspected && inspected.length > 0
+      ? inspected.map((r) => {
+          const f = gapFacts(r);
+          return `${f.line} · ${f.material}`;
+        }).join('\n')
+      : [detail.dates, `${detail.piece.summary} woven`].filter(Boolean).join(' · ');
+
+  return (
+    <Page header={<PageHeader title={detail?.piece.title ?? 'My tapestries'} onBack={p.onBack} titleRef={p.top ? p.titleRef : undefined} right={right} />}>
+      {!detail ? (
+        status === 'error' ? (
+          <TapestryState title="Tapestries unavailable" line="Your readings are safe." action={{ label: 'Try again', onPress: retry }} />
+        ) : (
+          loadingState
+        )
+      ) : (
+        <View style={styles.zoom}>
+          {showArt ? (
+            <Tapestry
+              snapshot={detail.weave}
+              chapter={detail.chapter}
+              details={detail.details}
+              accessibilityLabel={pieceLabel(detail.piece)}
+              fallback={<BookCloth book={detail.piece.book} chapter={detail.chapter} />}
+              onInspect={setInspected}
+              inspecting={inspected?.[0]?.id ?? null}
+              replayStatus={replayStatus}
+              replayMode="replay"
+              replayRunId={runId}
+              onReplayComplete={() => setReplayStatus('complete')}
+              onReplayCancel={() => setReplayStatus('stopped')}
+            />
+          ) : null}
+          <Text style={[styles.zoomCaption, { color: palette.muted }]} accessibilityLiveRegion="polite">
+            {caption}
+          </Text>
+          {detail.verses.map((v) => (
+            <Text key={v.key} style={[styles.zoomVerse, { color: palette.ink }]}>
+              {v.label}
+            </Text>
+          ))}
+        </View>
+      )}
+    </Page>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: tokens.color.paper },
@@ -688,7 +1008,7 @@ const styles = StyleSheet.create({
   },
   tabs: {
     flexDirection: 'row',
-    gap: tokens.space[6],
+    justifyContent: 'space-between',
     paddingHorizontal: tokens.reading.gutter,
     marginBottom: tokens.space[3],
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -750,4 +1070,21 @@ const styles = StyleSheet.create({
   cellText: { fontFamily: tokens.font.display, fontSize: 15, fontVariant: ['tabular-nums'], color: tokens.color.ink },
   cellTextCurrent: { fontFamily: tokens.font.display, color: tokens.color.paper, fontWeight: '700' },
   search: { gap: tokens.space[2], paddingBottom: tokens.space[8] },
+  // S13 — My tapestries (plates screen-library, screen-day-library, proposal-*, screen-zoom).
+  gallery: { paddingHorizontal: tokens.reading.gutter, paddingTop: tokens.space[2], paddingBottom: tokens.space[8] },
+  piece: { marginBottom: tokens.space[6] },
+  pieceArt: { width: '100%', aspectRatio: 760 / 504, overflow: 'hidden' },
+  thumb: { borderRadius: 0 },
+  pieceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: tokens.space[2], marginTop: tokens.space[2] },
+  pieceTitle: { flexShrink: 1, fontFamily: tokens.font.scriptureDisplay, fontWeight: '500', fontSize: 21, lineHeight: 26, letterSpacing: -0.4 },
+  pieceCountRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pieceCount: { fontFamily: tokens.font.display, fontSize: 12 },
+  pieceText: { paddingBottom: tokens.space[3], borderBottomWidth: StyleSheet.hairlineWidth },
+  tpState: { alignItems: 'center', paddingTop: tokens.space[8], paddingHorizontal: tokens.reading.gutter, gap: tokens.space[2] },
+  tpStateTitle: { fontFamily: tokens.font.scriptureDisplay, fontWeight: '600', fontSize: 19, lineHeight: 24, textAlign: 'center' },
+  tpStateLine: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  notice: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18, paddingHorizontal: tokens.reading.gutter, paddingBottom: tokens.space[2] },
+  zoom: { gap: tokens.space[3], paddingBottom: tokens.space[8] },
+  zoomCaption: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 19, textAlign: 'center' },
+  zoomVerse: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20 },
 });

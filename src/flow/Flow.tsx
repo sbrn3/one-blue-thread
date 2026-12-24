@@ -106,6 +106,8 @@ interface FlowProps {
   draftGuard?: DraftGuard;
   /** The reading journal's "→ Go to Memory": the Memory tab. */
   onMemory?: () => void;
+  /** tapestry-art S13: the journal's My tapestries (the Library's section), or one piece enlarged by its detail key. */
+  onTapestries?: (piece?: string) => void;
   /** The launch weave has gone: the host may now show what's new (whats-new-popup S01). */
   onLaunched?: () => void;
 }
@@ -117,7 +119,7 @@ const JOURNAL_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledC
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, onLaunched }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, onTapestries, onLaunched }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -1138,6 +1140,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           readingLabel={sealedLabel}
           animateCloth={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
           onMemory={onMemory}
+          onTapestries={onTapestries}
           justFinishedBook={session.justFinishedBook}
           candidates={candidates}
           onPromote={handlePromote}

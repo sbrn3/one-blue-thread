@@ -14,7 +14,8 @@ export type Tab = 'read' | 'memory' | 'pray' | 'library';
  * sealed day or one browsed), the dictionary, an article, a book's
  * introductions and the study sources. They share the Library's one stack.
  * Pray's pages: `prayers` (id 'all' | 'past') and `prayer` (id 'new' or a
- * prayer point's id).
+ * prayer point's id). tapestry-art S13: `tapestry` is one enlarged piece of
+ * My tapestries, by its detail key (`book:panel`, src/tapestry/collection.ts).
  */
 export type RouteKey =
   | Tab
@@ -27,7 +28,8 @@ export type RouteKey =
   | 'intro'
   | 'sources'
   | 'prayers'
-  | 'prayer';
+  | 'prayer'
+  | 'tapestry';
 
 export interface Frame {
   key: RouteKey;
@@ -43,6 +45,18 @@ export interface ContextSheet {
   id: string;
   /** Focus key of the control that opened it. */
   caller: string;
+}
+
+/**
+ * tapestry-art S13 — a one-shot request for the Library to show its
+ * Tapestries section (and, with `piece`, the row of the piece enlarged over
+ * it). `seq` moves on each request; one from an older generation is stale.
+ */
+export interface SectionRequest {
+  section: 'tapestries';
+  seq: number;
+  generation: number;
+  piece: string | null;
 }
 
 export interface NavState {
@@ -64,6 +78,10 @@ export interface NavState {
   overlay: boolean;
   /** The tab a dirty draft held back: Discard goes there. */
   held: Tab | null;
+  /** S13: My tapestries asked for while a draft was dirty: Discard carries it out. */
+  heldTapestries: { piece: string | null } | null;
+  /** S13: the Library's pending section request, delivered once by EditionRoot. */
+  section: SectionRequest | null;
   /**
    * Where screen-reader focus goes after this transition: 'heading' for a new
    * page, 'pane:<tab>' for a tab, or the focus key of the control to return to.
@@ -94,7 +112,9 @@ export type NavAction =
   | { type: 'stay' }
   | { type: 'day'; day: string }
   | { type: 'restored' }
-  | { type: 'back' };
+  | { type: 'back' }
+  /** S13: My tapestries, from the journal or the Library: its section, or one piece enlarged. */
+  | { type: 'tapestries'; piece?: string | null; generation: number };
 
 const root = (tab: Tab): Frame[] => [{ key: tab }];
 
@@ -109,6 +129,8 @@ export function initialNav(day: string): NavState {
     confirm: null,
     overlay: false,
     held: null,
+    heldTapestries: null,
+    section: null,
     focus: null,
     day,
     generation: 0,
@@ -128,7 +150,7 @@ function withStack(s: NavState, stack: Frame[]): NavState {
  */
 export function onBack(s: NavState): { state: NavState; handled: boolean } {
   if (s.locked) return { state: s, handled: true };
-  if (s.dirty) return { state: { ...s, confirm: 'discard', held: null }, handled: true };
+  if (s.dirty) return { state: { ...s, confirm: 'discard', held: null, heldTapestries: null }, handled: true };
   return pop(s);
 }
 
@@ -201,10 +223,17 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       if (s.dirty === a.dirty && s.overlay === overlay) return s;
       return a.dirty
         ? { ...s, dirty: true, overlay }
-        : { ...s, dirty: false, overlay: false, confirm: null, held: null };
+        : { ...s, dirty: false, overlay: false, confirm: null, held: null, heldTapestries: null };
     }
     case 'discard': {
-      const clean: NavState = { ...s, dirty: false, confirm: null, overlay: false, held: null };
+      const clean: NavState = { ...s, dirty: false, confirm: null, overlay: false, held: null, heldTapestries: null };
+      if (s.heldTapestries) {
+        // As a held tab: Pray's form goes with its draft; the request then runs as asked.
+        const stack = s.stacks[s.tab];
+        const form = !s.overlay && s.tab === 'pray' && stack.length > 1 && stack[stack.length - 1].key === 'prayer';
+        const base = form ? withStack(clean, stack.slice(0, -1)) : clean;
+        return reduceRoute(base, { type: 'tapestries', piece: s.heldTapestries.piece, generation: s.generation });
+      }
       if (s.held) {
         // A page's draft (Pray's form) goes with its page before the tab moves,
         // so the tab is never left showing a form whose draft was thrown away.
@@ -217,17 +246,36 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       return s.overlay ? clean : pop(clean).state;
     }
     case 'stay':
-      return s.confirm === null ? s : { ...s, confirm: null, held: null };
+      return s.confirm === null ? s : { ...s, confirm: null, held: null, heldTapestries: null };
     case 'day':
       // Reported by the foreground and the 4 AM timer alike: the second is a no-op.
       if (a.day === s.day) return s;
       // A new generation, so nothing started on the old day can route. Pages,
       // the sheet and any dirty draft stay: they hold ids, not the day.
-      return { ...s, day: a.day, generation: s.generation + 1 };
+      // S13: a section request not yet delivered is discarded with the old day.
+      return { ...s, day: a.day, generation: s.generation + 1, section: null };
     case 'restored':
-      return { ...s, locked: true, sheet: null, review: null, dirty: false, confirm: null, overlay: false, held: null, focus: null };
+      return { ...s, locked: true, sheet: null, review: null, dirty: false, confirm: null, overlay: false, held: null, heldTapestries: null, section: null, focus: null };
     case 'back':
       return onBack(s).state;
+    case 'tapestries': {
+      if (a.generation !== s.generation || s.review) return s;
+      const piece = typeof a.piece === 'string' && a.piece.length > 0 ? a.piece : null;
+      if (s.dirty) return { ...s, confirm: 'discard', held: null, heldTapestries: { piece } };
+      // The Library's root keeps its frame (and anchor); pages over it give way
+      // to the section, and an enlarged piece is a page of its own.
+      const rootFrame = s.stacks.library[0] ?? { key: 'library' };
+      const stack: Frame[] = piece ? [rootFrame, { key: 'tapestry', id: piece }] : [rootFrame];
+      return {
+        ...s,
+        tab: 'library',
+        stacks: { ...s.stacks, library: stack },
+        sheet: null,
+        callers: s.tab === 'library' ? s.callers : { ...s.callers, library: s.tab },
+        section: { section: 'tapestries', seq: (s.section?.seq ?? 0) + 1, generation: s.generation, piece },
+        focus: piece ? 'heading' : 'pane:library',
+      };
+    }
   }
 }
 

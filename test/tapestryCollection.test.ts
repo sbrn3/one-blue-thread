@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest';
+import { buildDump, restoreDump } from '../src/backup/dump';
+import type { SqlDb } from '../src/log/db';
+import { Log } from '../src/log/log';
+import { migrate } from '../src/log/schema';
+import { readWeaveStream, type PickStreamResult, type ResolvedPick } from '../src/log/tapestry';
+import {
+  MAX_DRAWN_PIECES,
+  collection,
+  dateSpan,
+  drawnPieces,
+  loadCollection,
+  parsePieceKey,
+  pieceDetail,
+  pieceKey,
+  pieceLabel,
+} from '../src/tapestry/collection';
+import type { ResolvedDetail } from '../src/tapestry/details';
+import { project, type Canon } from '../src/tapestry/history';
+import { bundledChapterCount, bundledVerseIds } from '../src/text';
+import { openTestDb } from './util/testDb';
+
+// tapestry-art S13 — My tapestries in Library. Log → projection → panel list
+// → stable detail key, over the real migrated SQLite path and the bundled WEB.
+
+const CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledChapterCount };
+
+function utc(day: string, hour = 9): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return Date.UTC(y, m - 1, d, hour, 0, 0);
+}
+
+function fixture() {
+  const db = openTestDb();
+  migrate(db);
+  let now = utc('2026-12-01');
+  const log = new Log({ db, buildSha: 'test-sha', now: () => now });
+  const seal = (day: string, book: string, chapter: number, range: 'whole' | 'unknown' | [number, number] = 'whole') => {
+    now = utc(day);
+    const ids = bundledVerseIds(book, chapter);
+    const [first, last] = range === 'whole' ? [ids[0] ?? 1, ids[ids.length - 1] ?? 1] : range === 'unknown' ? [null, null] : range;
+    log.write({ type: 'seal', book, chapter, sitting: 0, before_nudge: 1, verses_count: ids.length, verse_first: first, verse_last: last });
+  };
+  return { db, log, seal, getNow: () => now };
+}
+
+const load = (db: SqlDb) => loadCollection(readWeaveStream(db), CANON);
+const eventCount = (db: SqlDb) => db.get<{ n: number }>('SELECT COUNT(*) AS n FROM events')!.n;
+
+describe('My tapestries — the collection from the log', () => {
+  it('a fresh log lists nothing (the empty state), and reading it writes nothing', () => {
+    const f = fixture();
+    const before = eventCount(f.db);
+    expect(load(f.db).pieces).toEqual([]);
+    expect(eventCount(f.db)).toBe(before);
+  });
+
+  it('one sealed chapter is one piece: its panel, dates and count', () => {
+    const f = fixture();
+    f.seal('2026-12-12', 'james', 1);
+    const [piece, ...rest] = load(f.db).pieces;
+    expect(rest).toEqual([]);
+    expect(piece).toMatchObject({
+      key: 'james:0',
+      book: 'james',
+      panel: 0,
+      first: 1,
+      last: 5,
+      woven: 1,
+      total: 5,
+      title: 'James',
+      summary: '1 of 5 chapters',
+      complete: false,
+      artwork: true,
+      firstDate: '2026-12-12',
+      lastDate: '2026-12-12',
+      lastChapter: 1,
+    });
+  });
+
+  it('orders by latest seal, keeps an archived book, and marks a finished one (plate screen-library)', () => {
+    const f = fixture();
+    for (let c = 1; c <= 5; c++) f.seal(`2026-12-0${c}`, 'james', c);
+    for (let c = 1; c <= 12; c++) f.seal(`2026-12-${String(5 + c).padStart(2, '0')}`, 'ecclesiastes', c);
+    const pieces = load(f.db).pieces;
+    expect(pieces.map((p) => p.key)).toEqual(['ecclesiastes:0', 'james:0']);
+    expect(pieces.map((p) => p.summary)).toEqual(['12 of 12 chapters', '5 of 5 chapters']);
+    expect(pieces.every((p) => p.complete)).toBe(true);
+    // Reading James again brings it back to the top; nothing else moves.
+    f.seal('2026-12-20', 'james', 3);
+    expect(load(f.db).pieces.map((p) => p.key)).toEqual(['james:0', 'ecclesiastes:0']);
+  });
+
+  it('a book over twenty chapters lists each visited panel with its range (plate proposal-panels), and skips unvisited ones', () => {
+    const f = fixture();
+    for (let c = 1; c <= 20; c++) f.seal(`2026-11-${String(c).padStart(2, '0')}`, 'psalms', c);
+    f.seal('2026-11-21', 'psalms', 21);
+    f.seal('2026-11-22', 'psalms', 145);
+    const pieces = load(f.db).pieces;
+    expect(pieces.map((p) => p.key)).toEqual(['psalms:7', 'psalms:1', 'psalms:0']);
+    const byKey = new Map(pieces.map((p) => [p.key, p]));
+    expect(byKey.get('psalms:0')).toMatchObject({ title: 'Psalms 1–20', summary: '20 of 20 chapters', complete: true, panels: 8 });
+    expect(byKey.get('psalms:1')).toMatchObject({ title: 'Psalms 21–40', summary: '1 of 20 chapters', first: 21, last: 40 });
+    expect(byKey.get('psalms:7')).toMatchObject({ title: 'Psalms 141–150', summary: '1 of 10 chapters', first: 141, last: 150 });
+    expect(pieceLabel(byKey.get('psalms:1')!)).toBe('Psalms 21–40 tapestry, 1 of 20 chapters woven');
+  });
+
+  it('keeps a seal whose range is unknown (an undyed mark, never progress) and drops rows naming no real chapter', () => {
+    const f = fixture();
+    f.seal('2026-12-01', 'jude', 1, 'unknown');
+    f.seal('2026-12-02', 'notabook', 1);
+    f.seal('2026-12-03', 'james', 99);
+    const pieces = load(f.db).pieces;
+    expect(pieces.map((p) => p.key)).toEqual(['jude:0']);
+    expect(pieces[0]).toMatchObject({ unknown: 1, woven: 0, summary: '0 of 1 chapter', complete: false });
+  });
+
+  it('the same history after a backup restore lists the same keys, order and words', () => {
+    const f = fixture();
+    f.seal('2026-12-01', 'james', 1);
+    f.seal('2026-12-02', 'psalms', 30);
+    f.seal('2026-12-04', 'james', 2, [1, 10]);
+    const before = load(f.db).pieces;
+    const fresh = openTestDb();
+    migrate(fresh);
+    restoreDump(fresh, buildDump(f.db, f.getNow, { format: 2 }), { now: f.getNow });
+    expect(load(fresh).pieces).toEqual(before);
+    expect(before.map((p) => p.key)).toEqual(['james:0', 'psalms:1']);
+    // A detail key parses back to its book and panel.
+    expect(parsePieceKey(pieceKey('psalms', 1))).toEqual({ book: 'psalms', panel: 1 });
+    expect(parsePieceKey('psalms')).toBeNull();
+    expect(parsePieceKey('psalms:-1')).toBeNull();
+    expect(parsePieceKey(undefined)).toBeNull();
+  });
+});
+
+describe('My tapestries — an enlarged piece', () => {
+  it('weaves the whole book with its days away and lists the panel’s dates', () => {
+    const f = fixture();
+    f.seal('2026-12-12', 'james', 1);
+    f.seal('2026-12-13', 'james', 2);
+    f.seal('2026-12-17', 'james', 3);
+    const c = load(f.db);
+    const d = pieceDetail(c, 'james:0', CANON)!;
+    expect(d.chapter).toBe(3);
+    expect(d.dates).toBe('12–17 December');
+    expect(d.weave.book).toBe('james');
+    expect(d.weave.chapters.map((x) => x.chapter)).toEqual([1, 2, 3]);
+    // The pause between the 13th and the 17th is in the cloth as linen; no open tail after the last seal.
+    expect(d.weave.repairs?.length ?? 0).toBeGreaterThan(0);
+    expect(d.details).toEqual([]);
+  });
+
+  it('shows only the details chosen on its own panel, in seal order', () => {
+    const f = fixture();
+    f.seal('2026-12-01', 'psalms', 1);
+    f.seal('2026-12-02', 'psalms', 23);
+    f.seal('2026-12-03', 'psalms', 2);
+    const stream = readWeaveStream(f.db);
+    const sealIds = stream.filter((e) => e.type === 'seal').map((e) => e.id);
+    const fake = (sealId: number, chapter: number, verse: number, label: string): ResolvedPick => ({
+      eventId: sealId + 100,
+      sealId,
+      localDate: '2026-12-01',
+      book: 'psalms',
+      chapter,
+      sitting: 0,
+      verse,
+      resolved: { label, reserved: [] } as unknown as ResolvedDetail,
+    });
+    const picks: PickStreamResult = {
+      picksBySeal: new Map([
+        [sealIds[2], fake(sealIds[2], 2, 3, 'Stars')],
+        [sealIds[1], fake(sealIds[1], 23, 2, 'Still water')],
+        [sealIds[0], fake(sealIds[0], 1, 3, 'Tree')],
+      ]),
+      latestPickIdBySeal: new Map(),
+      ignoredPicks: 0,
+    };
+    const c = loadCollection(stream, CANON, { picks });
+    expect(pieceDetail(c, 'psalms:0', CANON)!.verses.map((v) => v.label)).toEqual(['Psalm 1:3 · Tree', 'Psalm 2:3 · Stars']);
+    expect(pieceDetail(c, 'psalms:1', CANON)!.verses.map((v) => v.label)).toEqual(['Psalm 23:2 · Still water']);
+  });
+
+  it('an expired key (restored to another history) finds nothing; the refreshed collection recovers', () => {
+    const f = fixture();
+    f.seal('2026-12-01', 'james', 1);
+    const old = load(f.db);
+    expect(pieceDetail(old, 'ruth:0', CANON)).toBeNull();
+    expect(pieceDetail(old, 'nonsense', CANON)).toBeNull();
+    f.seal('2026-12-02', 'ruth', 1);
+    // The old read never invents the new piece; a fresh read finds it.
+    expect(pieceDetail(old, 'ruth:0', CANON)).toBeNull();
+    expect(pieceDetail(load(f.db), 'ruth:0', CANON)?.piece.title).toBe('Ruth');
+  });
+
+  it('a history the bundled book disagrees with keeps its piece, in words only', () => {
+    const shortCanon: Canon = { verseIds: bundledVerseIds, chapterTotal: (b) => (b === 'james' ? 4 : bundledChapterCount(b)) };
+    const f = fixture();
+    f.seal('2026-12-01', 'james', 1);
+    const [piece] = collection(project(readWeaveStream(f.db).filter((e) => e.type === 'seal'), shortCanon));
+    expect(piece).toMatchObject({ key: 'james:0', total: 4 });
+    // James is one of the bespoke hangings, so it keeps its cloth; a family book whose length disagrees does not.
+    const ruthCanon: Canon = { verseIds: bundledVerseIds, chapterTotal: (b) => (b === 'ruth' ? 3 : bundledChapterCount(b)) };
+    f.seal('2026-12-02', 'ruth', 1);
+    const ruth = collection(project(readWeaveStream(f.db).filter((e) => e.type === 'seal'), ruthCanon)).find((p) => p.book === 'ruth')!;
+    expect(ruth.artwork).toBe(false);
+  });
+});
+
+describe('My tapestries — bounded rendering and words', () => {
+  it('draws only the pieces on screen and one either side, never more than the cap', () => {
+    const keys = Array.from({ length: 30 }, (_, i) => `k${i}`);
+    expect([...drawnPieces(keys, [])]).toEqual(['k0', 'k1']);
+    expect([...drawnPieces(keys, ['k0'])].sort()).toEqual(['k0', 'k1']);
+    expect([...drawnPieces(keys, ['k10', 'k11'])].sort()).toEqual(['k10', 'k11', 'k12', 'k9']);
+    const many = drawnPieces(keys, ['k3', 'k4', 'k5', 'k6', 'k7']);
+    expect(many.size).toBe(MAX_DRAWN_PIECES);
+    expect(many.has('k3')).toBe(true);
+    expect([...drawnPieces(keys, ['gone'])]).toEqual(['k0', 'k1']);
+  });
+
+  it('writes the days as the plate’s caption', () => {
+    expect(dateSpan('2026-12-12', '2026-12-14')).toBe('12–14 December');
+    expect(dateSpan('2026-12-12', '2026-12-12')).toBe('12 December');
+    expect(dateSpan('2026-11-28', '2026-12-03')).toBe('28 November – 3 December');
+    expect(dateSpan('2026-12-28', '2027-01-03')).toBe('28 December 2026 – 3 January 2027');
+    expect(dateSpan('bad', '2026-12-03')).toBe('');
+  });
+});

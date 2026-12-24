@@ -499,3 +499,98 @@ describe('navigation — restore lockout (interface-audit S15)', () => {
     expect(initialNav(DAY).locked).toBe(false);
   });
 });
+
+// tapestry-art S13 — My tapestries: the journal (or Library) lands on the
+// Library's Tapestries section, optionally with one piece enlarged. No new
+// top-level tab; the Library keeps one stack and its usual Back rules.
+describe('navigation — My tapestries (tapestry-art S13)', () => {
+  it('from the journal: the Library opens on its Tapestries section, and Back returns to Read', () => {
+    const s = run(initialNav(DAY), { type: 'tapestries', generation: 0 });
+    expect(s.tab).toBe('library');
+    expect(s.callers.library).toBe('read');
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+    expect(s.section).toEqual({ section: 'tapestries', seq: 1, generation: 0, piece: null });
+    expect(s.focus).toBe('pane:library');
+    expect(s.stacks.read).toEqual([{ key: 'read' }]);
+    const r = onBack(s);
+    expect(r.handled).toBe(true);
+    expect(r.state.tab).toBe('read');
+    expect(Object.keys(s.stacks).sort()).toEqual(['library', 'memory', 'pray', 'read']);
+  });
+
+  it('enlarging the journal’s cloth opens that piece over the section; Back steps out one page at a time', () => {
+    let s = run(initialNav(DAY), { type: 'tapestries', piece: 'james:0', generation: 0 });
+    expect(s.stacks.library).toEqual([{ key: 'library' }, { key: 'tapestry', id: 'james:0' }]);
+    expect(s.section?.piece).toBe('james:0');
+    expect(s.focus).toBe('heading');
+    s = onBack(s).state;
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+    expect(s.focus).toBe('tapestry:james:0');
+    s = onBack(s).state;
+    expect(s.tab).toBe('read');
+  });
+
+  it('direct entry inside the Library: a piece is a page in its stack, and each request is a new one-shot', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'push', frame: { key: 'tapestry', id: 'ecclesiastes:0' }, generation: s.generation });
+    expect(s.stacks.library.map((f) => f.key)).toEqual(['library', 'tapestry']);
+    const first = run(initialNav(DAY), { type: 'tapestries', generation: 0 });
+    const again = run(first, { type: 'tab', tab: 'read' }, { type: 'tapestries', generation: 0 });
+    expect(again.section?.seq).toBe(2);
+    // The root keeps its anchor (the Books shelf's scroll place); pages over it give way to the section.
+    let deep = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'anchor', anchor: 'book:ruth' });
+    deep = run(deep, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 }, { type: 'tab', tab: 'read' });
+    deep = run(deep, { type: 'tapestries', generation: 0 });
+    expect(deep.stacks.library).toEqual([{ key: 'library', anchor: 'book:ruth' }]);
+    expect(deep.callers.library).toBe('read');
+  });
+
+  it('a dirty draft holds the request; Discard carries it out, Keep editing drops it', () => {
+    const s = run(initialNav(DAY), { type: 'dirty', dirty: true, overlay: true }, { type: 'tapestries', piece: 'james:0', generation: 0 });
+    expect(s.tab).toBe('read');
+    expect(s.confirm).toBe('discard');
+    expect(s.section).toBeNull();
+    const kept = run(s, { type: 'stay' });
+    expect(kept.tab).toBe('read');
+    expect(kept.heldTapestries).toBeNull();
+    expect(run(kept, { type: 'dirty', dirty: false }).tab).toBe('read');
+    const gone = run(s, { type: 'discard' });
+    expect(gone.tab).toBe('library');
+    expect(gone.dirty).toBe(false);
+    expect(gone.heldTapestries).toBeNull();
+    expect(gone.stacks.library).toEqual([{ key: 'library' }, { key: 'tapestry', id: 'james:0' }]);
+    // A draft saved instead releases the hold, and the request goes nowhere.
+    const saved = run(s, { type: 'dirty', dirty: false });
+    expect(saved.heldTapestries).toBeNull();
+    expect(saved.tab).toBe('read');
+  });
+
+  it('a request from an older generation never routes, and a day change discards a pending one', () => {
+    const moved = run(initialNav(DAY), { type: 'day', day: '2026-07-15' });
+    expect(run(moved, { type: 'tapestries', generation: 0 })).toBe(moved);
+    const pending = run(initialNav(DAY), { type: 'tapestries', piece: 'ruth:0', generation: 0 });
+    const next = run(pending, { type: 'day', day: '2026-07-15' });
+    expect(next.section).toBeNull();
+    // The page itself holds an id, not the day: it stays, and re-reads its piece.
+    expect(next.stacks.library).toEqual(pending.stacks.library);
+    // Locked by a restore: nothing routes.
+    const locked = run(pending, { type: 'restored' });
+    expect(run(locked, { type: 'tapestries', generation: 0 })).toBe(locked);
+  });
+
+  it('keeps Pray’s pages and draft rules: a visit to My tapestries never pops Pray', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'pray' });
+    s = run(s, { type: 'push', frame: { key: 'prayers', id: 'all' }, generation: 0 }, { type: 'push', frame: { key: 'prayer', id: 'p1' }, generation: 0 });
+    s = run(s, { type: 'tab', tab: 'read' }, { type: 'tapestries', generation: 0 }, { type: 'tab', tab: 'pray' });
+    expect(s.stacks.pray).toEqual([{ key: 'pray' }, { key: 'prayers', id: 'all' }, { key: 'prayer', id: 'p1' }]);
+    // A dirty Pray form held by the request: Discard pops only the form, then lands on the section.
+    s = run(s, { type: 'dirty', dirty: true }, { type: 'tapestries', generation: 0 });
+    expect(s.tab).toBe('pray');
+    const gone = run(s, { type: 'discard' });
+    expect(gone.tab).toBe('library');
+    expect(gone.stacks.pray).toEqual([{ key: 'pray' }, { key: 'prayers', id: 'all' }]);
+    // The focused review has no ribbon: no route from under it.
+    const review = run(initialNav(DAY), { type: 'tab', tab: 'memory' }, { type: 'review', open: true });
+    expect(run(review, { type: 'tapestries', generation: 0 })).toBe(review);
+  });
+});
