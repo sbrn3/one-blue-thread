@@ -1,0 +1,545 @@
+{
+ "scope": "S02-S10 Compare plates",
+ "judged_at": "05fd3ea",
+ "plates": {
+  "e-complete": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-dawn": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-day": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-dusk": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-gap0": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-gap1": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-gap3": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-gap7": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-night": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-reread": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom",
+   "by": "offline"
+  },
+  "e-return0": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e-return1": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e-return2": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e01-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e01-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e01-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e02-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e02-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e02-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e03-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e03-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e03-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e04-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e04-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e04-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e05-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e05-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e05-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e06-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e06-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e06-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e07-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e07-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e07-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e08-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e08-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e08-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e09-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e09-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e09-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e10-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e10-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e10-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e11-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e11-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e11-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e12-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e12-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "e12-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-city": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-desert": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-fields": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-first-waters": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-garden": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-lamp": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-peaks": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-relief": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-river": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-river-of-life": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-sea": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-stars": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "family-vines": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "fit-cut": {
+   "verdict": "PASS",
+   "note": "after d5c7d2f",
+   "by": "offline, orchestrator close-up"
+  },
+  "j-complete": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-dawn": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-day": {
+   "verdict": "PASS",
+   "note": "after d5c7d2f",
+   "by": "offline, orchestrator close-up"
+  },
+  "j-dusk": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-gap0": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-gap1": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-gap3": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-gap7": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-half": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-last": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-many": {
+   "verdict": "ACCEPTED",
+   "note": "moths fly about 7% high when the 4:13 city is chosen",
+   "by": "offline"
+  },
+  "j-mixed": {
+   "verdict": "PASS",
+   "note": "after d5c7d2f",
+   "by": "offline, orchestrator close-up"
+  },
+  "j-night": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-reread": {
+   "verdict": "PASS",
+   "note": "after d5c7d2f",
+   "by": "offline, orchestrator close-up"
+  },
+  "j-return0": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-return1": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-return2": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j-start": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j01-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j01-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j01-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j01-v11": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j01-v12": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j01-v6": {
+   "verdict": "PASS",
+   "note": "after d5c7d2f",
+   "by": "offline, orchestrator close-up"
+  },
+  "j02-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j02-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j02-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j02-v15": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j02-v2": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j03-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j03-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j03-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j03-v12": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j03-v4": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j03-v5": {
+   "verdict": "PASS",
+   "note": "after d5c7d2f",
+   "by": "offline, orchestrator close-up"
+  },
+  "j03-v7": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j04-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j04-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j04-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j04-v13": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j04-v14": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j05-day": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j05-ink": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j05-plain": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j05-v14": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j05-v18": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j05-v2": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j05-v7": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "j05-v9": {
+   "verdict": "PASS",
+   "by": "offline"
+  },
+  "panel-fin": {
+   "verdict": "ACCEPTED",
+   "note": "ten chapters fill the frame",
+   "by": "offline"
+  },
+  "panel-next": {
+   "verdict": "ACCEPTED",
+   "note": "shared river landscape, 1/20 band",
+   "by": "offline"
+  },
+  "panel-twenty": {
+   "verdict": "ACCEPTED",
+   "note": "keeps the Psalm 1 and 19 chapter pictures",
+   "by": "offline"
+  },
+  "proposal-retry": {
+   "verdict": "PASS",
+   "note": "component test and source against the plate; not staged on a device",
+   "by": "code"
+  },
+  "screen-boat": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-change": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-choose": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-dates": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-flask": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-journal": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-open": {
+   "verdict": "ACCEPTED",
+   "note": "the three rows show only after the seal",
+   "by": "emulator"
+  },
+  "screen-read": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-read-e": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-replay": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-ship": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-skip": {
+   "verdict": "PASS",
+   "by": "emulator"
+  },
+  "screen-valley": {
+   "verdict": "PENDING-S11",
+   "note": "12:5 blossom and caption",
+   "by": "emulator"
+  }
+ }
+}
