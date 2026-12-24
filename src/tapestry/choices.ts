@@ -2,7 +2,9 @@
 //
 // Starts with the five James 5 (`j05`) entries from atlas.json; S10 registers
 // James 1–4 (`j01`–`j04`), sixteen James choices in all; S11 registers the
-// twenty-nine Ecclesiastes choices (`e01`–`e12`), forty-five in all. Quotations
+// twenty-nine Ecclesiastes choices (`e01`–`e12`), forty-five in all. S12: every
+// other book's verses are matched by pictureWords.ts (frozen v1 word map; the
+// whole verse is quoted), deduplicated by picture and capped at five. Quotations
 // are NEVER stored here: each eligible verse is queried from bundledPassage
 // one verse at a time (respecting omitted verses), and carries a WEB source
 // label whenever the reader's active translation differs. Candidates are
@@ -11,11 +13,12 @@
 // panel index is passed to placement.ts without ever exposing forecast
 // subjects in the picker.
 
-import { bundledPassage, bundledVerseIds } from '../text';
+import { bundledChapterCount, bundledPassage, bundledVerseIds } from '../text';
 import { verseReference } from '../text/canon';
 import { detailSites, resolveDetail, type DetailFuture, type DetailSpec, type ResolvedDetail } from './details';
 import type { Box, FutureSubject, Reservation } from './placement';
-import { panelOf, type Scene } from './scene';
+import { matchVerse } from './pictureWords';
+import { PANEL_CHAPTERS, panelOf, type Scene } from './scene';
 
 /** Frozen v1 catalogue identifier. Never mutate released entries in place. */
 export const CATALOGUE_VERSION = 1;
@@ -263,15 +266,99 @@ export function choiceExcerpt(
   return verseExcerpt(text, entry ? EXCERPT_WORDS[entry.key] : null);
 }
 
-/** Catalogue entries for one book and chapter. Empty when none are registered. */
+/**
+ * S12: books with a curated list of their own. Their chapters use it
+ * exclusively, never the word map; every other book's verses are matched by
+ * pictureWords.ts. Frozen per identity: a book added here later keeps the
+ * word-map entry of any verse a reader may already have saved
+ * (curatedEntry is consulted only for these books).
+ */
+export const CURATED_BOOKS: ReadonlySet<string> = new Set(['james', 'ecclesiastes']);
+
+/** S12: the picker's name for a word-matched picture (the family scenes' shared vocabulary). */
+export const WORD_LABELS: Readonly<Partial<Record<DetailSpec['symbol'], string>>> = Object.freeze({
+  waves: 'Waves',
+  flowers: 'Wild flowers',
+  ring: 'Gold ring',
+  wheat: 'Ears of grain',
+  boat: 'Sailing ship',
+  songbird: 'Songbird',
+  olive: 'Olive sprig',
+  village: 'Hill town',
+  mist: 'Veil of mist',
+  moths: 'Embroidered moths',
+  door: 'Lit doorway',
+  flask: 'Oil flask',
+  rain: 'Rainfall',
+  gleam: 'Dawn on the water',
+  current: 'Running water',
+  grapes: 'Grapevine',
+  autumn: 'Autumn leaves',
+  stones: 'Stones',
+  wind: 'Windblown leaves',
+  cord: 'Cord',
+  stars: 'Stars',
+  light: 'Glints of light',
+  rays: 'Sun rays',
+  fish: 'Fish',
+  birds: 'Birds in flight',
+  almond: 'Almond blossom',
+  silver: 'Silver cord',
+  pen: 'Quill and inkwell',
+});
+
+/** Default thumbnail width for a word-matched picture (its crop is fitted to the placed detail). */
+const WORD_SWATCH = Object.freeze([380, 230, 120] as const);
+
+const wordChapters = new Map<string, readonly DetailSpec[]>();
+
+/**
+ * S12: one non-curated chapter's word-matched entries, in verse order, from
+ * the bundled WEB text (never the reader's translation). Each verse carries
+ * at most one picture (pictureWords.ts matchVerse). Keys are stable:
+ * `w-<book>-<chapter>-v<verse>`.
+ */
+export function wordEntriesFor(book: string, chapter: number): readonly DetailSpec[] {
+  if (CURATED_BOOKS.has(book)) return [];
+  const id = `${book}:${chapter}`;
+  const hit = wordChapters.get(id);
+  if (hit) return hit;
+  const out: DetailSpec[] = [];
+  for (const verse of bundledVerseIds(book, chapter)) {
+    const text = queryBundledVerse(book, chapter, verse);
+    const m = text ? matchVerse(text) : null;
+    if (!m) continue;
+    out.push(
+      Object.freeze({
+        key: `w-${book}-${chapter}-v${verse}`,
+        book,
+        chapter,
+        verse,
+        symbol: m.symbol,
+        label: WORD_LABELS[m.symbol] ?? m.symbol,
+        swatch: WORD_SWATCH,
+      }),
+    );
+  }
+  const frozen = Object.freeze(out);
+  wordChapters.set(id, frozen);
+  return frozen;
+}
+
+/** Catalogue entries for one book and chapter. Empty when none are registered or matched. */
 export function catalogueFor(book: string, chapter: number): readonly DetailSpec[] {
+  if (!CURATED_BOOKS.has(book)) return wordEntriesFor(book, chapter);
   return V1_CATALOGUE.filter((e) => e.book === book && e.chapter === chapter);
 }
 
-/** Lookup one curated v1 entry by (book, chapter, verse). */
+/** Lookup one v1 entry by (book, chapter, verse): curated for James and Ecclesiastes, word-matched elsewhere. */
 export function catalogueEntry(book: string, chapter: number, verse: number): DetailSpec | null {
+  if (!CURATED_BOOKS.has(book)) return wordEntriesFor(book, chapter).find((e) => e.verse === verse) ?? null;
   return V1_CATALOGUE.find((e) => e.book === book && e.chapter === chapter && e.verse === verse) ?? null;
 }
+
+/** S12: at most this many word-matched pictures are offered per seal. */
+export const WORD_OFFER_CAP = 5;
 
 /** One offered verse choice returned to the picker. Carries no forecast subjects. */
 export interface VerseChoice {
@@ -352,8 +439,7 @@ export function remainingPanelSubjects(
   const seen = new Set<string>();
   const out: DetailFuture[] = [];
 
-  for (const entry of V1_CATALOGUE) {
-    if (entry.book !== book || panelOf(entry.chapter) !== panel) continue;
+  for (const entry of panelEntries(book, panel)) {
     if (entry.chapter === chapter && currentSitting.has(entry.verse)) continue;
     if (coveredInPanel.get(entry.chapter)?.has(entry.verse)) continue;
     const pairId = `${entry.chapter}:${entry.symbol}`;
@@ -364,6 +450,15 @@ export function remainingPanelSubjects(
     out.push(Object.freeze(subject));
   }
   return Object.freeze(out);
+}
+
+/** Every v1 entry of one panel, in canonical order (curated, or word-matched for the other books). */
+function panelEntries(book: string, panel: number): readonly DetailSpec[] {
+  if (CURATED_BOOKS.has(book)) return V1_CATALOGUE.filter((e) => e.book === book && panelOf(e.chapter) === panel);
+  const out: DetailSpec[] = [];
+  const total = bundledChapterCount(book);
+  for (let c = panel * PANEL_CHAPTERS + 1; c <= Math.min(total, (panel + 1) * PANEL_CHAPTERS); c++) out.push(...wordEntriesFor(book, c));
+  return out;
 }
 
 /** Resolve one pick verse against a pre-choice scene and reservations. */
@@ -424,14 +519,21 @@ export function eligibleChoices(input: EligibleChoicesInput): readonly VerseChoi
   const showSourceLabel = differsFromWeb(input.activeTranslation);
   const quote = input.quoteVerse ?? queryBundledVerse;
   const out: VerseChoice[] = [];
+  // S12: a word-matched chapter keeps one offer per picture, the first that fits in verse order, at most five.
+  // Placement filters first: a candidate that does not fit never displaces a later one that does.
+  const curated = CURATED_BOOKS.has(input.book);
+  const pictured = new Set<string>();
 
   for (const v of ids) {
+    if (!curated && out.length >= WORD_OFFER_CAP) break;
     const entry = catalogueEntry(input.book, input.chapter, v);
     if (!entry) continue;
+    if (!curated && pictured.has(entry.symbol)) continue;
     const excerpt = choiceExcerpt(input.book, input.chapter, v, quote);
     if (!excerpt) continue;
     const placement = resolveDetail(entry, input.scene, reservations, future);
     if (!placement) continue;
+    pictured.add(entry.symbol);
     out.push(
       Object.freeze({
         key: entry.key,

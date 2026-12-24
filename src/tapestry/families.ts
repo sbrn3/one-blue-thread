@@ -244,6 +244,7 @@ function walk(pen: Pen, layer: ArtLayer, w: Walk) {
   let hills = 0;
   let valley = 0;
   let banks = 0;
+  let doors = 0;
   /** The dye under the hatching now being stitched. */
   let tone: string = D[0];
   const town: string[] = [];
@@ -299,11 +300,18 @@ function walk(pen: Pen, layer: ArtLayer, w: Walk) {
             pen.support({ id: `${kind}/${valley}`, kind, d, depth: 3 + valley });
             valley++;
           }
+        } else if (family === 'sea' && l.name === 'lake' && it.fill === 'paper') {
+          // S12: a far boat's paper outline (hull and sails): no verse detail lies over it.
+          pen.protect('boat', d);
         } else if (it.fill === 'ink' && l.name === 'lake') {
           pen.support({ id: 'shore/rocks', kind: 'bank', d, depth: 5 });
         } else if (it.fill === 'ink' && (l.name === 'valley' || l.name === 'stone') && family !== 'desert') trees.push(d);
         else if (it.fill === 'paper' && l.name === 'valley' && family === 'fields') town.push(d);
-        else if (it.fill === 'paper' && ((l.name === 'valley' && family === 'vines' && valley < 2) || l.name === 'stone')) town.push(d);
+        else if (it.fill === 'paper' && ((l.name === 'valley' && family === 'vines' && valley < 2) || l.name === 'stone')) {
+          town.push(d);
+          // S12: each arched doorway the city cuts in its buildings is a support, from the very path drawn.
+          if (family === 'city') for (const door of doorways(d)) pen.support({ id: `city/door${doors++}`, kind: 'doorway', d: door, depth: 4 });
+        }
         else if (it.fill === 'paper' && l.name === 'valley' && family === 'desert') fronds.push(d);
         else if (it.fill === 'paper' && l.name === 'grainheads') grain.push(d);
         else if (leafy && l.name === 'foreground') near.push(d);
@@ -388,6 +396,11 @@ function walk(pen: Pen, layer: ArtLayer, w: Walk) {
   if (leaves.length) pen.protect(family === 'garden' ? 'olives' : 'vines', leaves.join(''));
   if (stems.length) pen.support({ id: 'vine/stems', kind: 'branch', d: stems.join(''), depth: 7 });
   if (near.length) pen.occlude('vine/leaves', near.join(''));
+}
+
+/** The arched subpaths of a building's path (geometry.ts town: a door is two jambs under a half-circle arch). */
+function doorways(d: string): string[] {
+  return d.split(/(?=M)/).filter((sub) => /^M[^A]*L[^A]*A[\d. -]+L[^A]*Z$/.test(sub));
 }
 
 const GOLD = '#ffcc6a';

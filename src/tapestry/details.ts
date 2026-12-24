@@ -10,7 +10,8 @@
 // and the committed tapestry draw the exact same resolved commands under the
 // final grain pass. Nothing here reads the clock, the log, or Math.random().
 
-import { PATH_NUMBER, PATH_SEGMENT, cull } from './cull';
+import { PATH_NUMBER, PATH_SEGMENT, cull, pathContours } from './cull';
+import { textileFamily } from './families';
 import {
   choose,
   roomOf,
@@ -77,6 +78,7 @@ import {
   RAY_BODY,
   rippleCrests,
   type ValleySymbol,
+  accessorySeed,
 } from './valleyDetails';
 
 export { pathContours } from './cull';
@@ -98,7 +100,9 @@ export type FittedSymbol =
   | 'olive'
   | 'village'
   | 'mist';
-export type DetailSymbol = J05Symbol | FittedSymbol | ValleySymbol;
+/** S12: the quill and inkwell (plates/ink-pen.svg), the one motif new to the family scenes. */
+export type FamilySymbol = 'pen';
+export type DetailSymbol = J05Symbol | FittedSymbol | ValleySymbol | FamilySymbol;
 
 const FITTED: ReadonlySet<string> = new Set<FittedSymbol>([
   'waves',
@@ -117,7 +121,7 @@ export const isFitted = (s: DetailSymbol): s is FittedSymbol => FITTED.has(s);
 /** S11: every Ecclesiastes detail is fitted to the valley's own supports (valleyTries), whatever its symbol. */
 export const isValley = (spec: Pick<DetailSpec, 'book'>): boolean => spec.book === 'ecclesiastes';
 /** True when a catalogue entry is fitted to its scene's supports (S10 James 1–4, S11 the valley). */
-export const isFittedSpec = (spec: Pick<DetailSpec, 'book' | 'symbol'>): boolean => isValley(spec) || isFitted(spec.symbol);
+export const isFittedSpec = (spec: Pick<DetailSpec, 'book' | 'symbol'>): boolean => isValley(spec) || isFamilySpec(spec) || isFitted(spec.symbol);
 
 const PAPER = '#ffdfa1';
 const IVORY = '#fff1bd';
@@ -770,6 +774,10 @@ function candidatesFor(
 
 function emitNodes(spec: DetailSpec, data: PoseCandidateData, scene: Scene): Node[] {
   const pen = new Pen(`detail/${spec.key}`, 1.25);
+  if (isFamilySpec(spec)) {
+    pen.loose(() => emitFamily(pen, spec, data, scene));
+    return pen.root.items;
+  }
   if (isValley(spec)) {
     // Pooled (pool.ts): overlapping strokes keep loom.js's paint order, the rest share a path per paint.
     pen.loose(() => emitValley(pen, spec, data, scene));
@@ -849,7 +857,7 @@ function resolveDetailNow(
     const s = (f as DetailFuture).spec;
     return s && isFittedSpec(s) ? { id: f.id, sites: sceneSites(s, scene) } : f;
   });
-  const picked = inPlace(cands, allReserved) ?? choose(cands, allReserved, ahead);
+  const picked = inPlace(cands, allReserved, `${spec.book}:${spec.chapter}:${spec.verse}`) ?? choose(cands, allReserved, ahead);
   if (!picked) return null;
 
   const data = picked.data;
@@ -950,12 +958,13 @@ export interface DetailFuture extends FutureSubject {
  * thread where it already lies, treating that one reservation as its support
  * instead of competing for another slot. Every other reservation still holds.
  */
-function inPlace<T>(cands: readonly Candidate<T>[], reserved: readonly Reservation[]): Placement<T> | null {
+function inPlace<T>(cands: readonly Candidate<T>[], reserved: readonly Reservation[], verse: string): Placement<T> | null {
   if (reserved.length === 0) return null;
   const ordered = [...cands].sort((a, b) => a.quality - b.quality || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const c of ordered) {
     const room = roomOf(c.boxes);
-    const own = reserved.find((r) => sameBoxes(r.boxes, room));
+    // S12: a reservation that names its verse is only this verse's own (two verses of one picture share sites).
+    const own = reserved.find((r) => sameBoxes(r.boxes, room) && (r.verse === undefined || r.verse === verse));
     if (!own) continue;
     const p = choose([c], reserved.filter((r) => r !== own));
     if (p) return p;
@@ -1090,7 +1099,7 @@ function geoOf(scene: Scene): Geo {
 }
 
 /** The protected shape `box` meets (a circle by its true radius), or null. */
-function protectedHit(box: Box, geo: Geo, exempt: ReadonlySet<string> = new Set()): string | null {
+function protectedHit(box: Box, geo: Pick<Geo, 'shapes'>, exempt: ReadonlySet<string> = new Set()): string | null {
   for (const s of geo.shapes) {
     if (exempt.has(s.id)) continue;
     if (s.circle) {
@@ -1379,6 +1388,7 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
   };
   const flat = { scale: 1, angle: 0, mirror: false, sample: 0 };
   if (isValley(spec)) return valleyTries(spec, scene, ahead);
+  if (isFamilySpec(spec)) return familyTries(spec, scene, ahead);
 
   switch (spec.symbol as FittedSymbol) {
     case 'waves':
@@ -1862,7 +1872,7 @@ function fittedData(spec: DetailSpec, t: Try): PoseCandidateData {
     crop: authored ? detailCrop(spec.swatch[0], spec.swatch[1], sw) : detailCrop((view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2, width),
     contact: t.contact,
     clipRule: t.clipRule,
-    protectedFeatures: (isValley(spec) ? VALLEY_FEATURES[spec.symbol as ValleySymbol] : undefined) ?? FEATURES[spec.symbol as FittedSymbol] ?? [],
+    protectedFeatures: (isValley(spec) || isFamilySpec(spec) ? VALLEY_FEATURES[spec.symbol] : undefined) ?? FEATURES[spec.symbol as FittedSymbol] ?? [],
     paintOrder: ATMOSPHERE.has(spec.symbol) ? 'atmosphere' : 'under-grain',
     label: spec.label,
     accessibilityLabel: `${spec.label} ${t.desc}`,
@@ -1927,6 +1937,587 @@ export function fitReport(spec: DetailSpec, scene: Scene, reservations: readonly
       reasons: [...t.reasons, ...room.map((r) => `occupied:${r.id}`)],
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// S12 — verse pictures for the other books: the shared vocabulary fitted to
+// each family scene's own supports (families.ts walk). The family scene says
+// where land, water and sky lie (painted far to near, so what you see at a
+// point is its nearest layer); a picture is tried at finite authored anchors
+// and rejected, never moved or shrunk, when its contact, cloth or clearance
+// fails. Symbols a family scene has no valid support for are never offered
+// (FAMILY_OMITTED), rather than forced into a border or a bare hillside.
+
+/** The family scenes' symbols that have no valid support there, and why. */
+export const FAMILY_OMITTED: Readonly<Partial<Record<DetailSymbol, string>>> = Object.freeze({
+  crown: 'no authored ornament lane on a family scene',
+  ring: 'no authored ornament lane on a family scene',
+  cord: 'no authored ornament lane on a family scene',
+  silver: 'no authored ornament lane on a family scene',
+  moths: 'no woven textile, lamp or doorway pocket',
+  olive: 'no olive branch support with a joint (the garden olives are protected crowns)',
+  almond: 'no almond branch support',
+  autumn: 'no designated foliage to recolour',
+  grapes: 'the vineyard stems carry no joints to hang from',
+  songbird: 'no branch support with a measured perch',
+  fire: 'no grounded hearth or woodland clearing',
+  shadow: 'no casting object support',
+});
+
+/** True for a word-matched entry of a book woven in a shared family scene (not James or Ecclesiastes). */
+export const isFamilySpec = (spec: Pick<DetailSpec, 'book'>): boolean => textileFamily(spec.book) !== null;
+
+const GROUNDS: ReadonlySet<string> = new Set(['ridge', 'slope', 'field', 'bank']);
+const LAYERED: ReadonlySet<string> = new Set([...GROUNDS, 'water']);
+const ROWS = Y1 - Y0 + 1;
+
+interface FamGeo {
+  /** What shows at each point: [column][row], row y − Y0; null is open air. */
+  readonly owner: readonly (readonly (Support | null)[])[];
+  readonly water: Columns;
+  readonly air: Columns;
+  readonly woven: Columns;
+  readonly shapes: readonly ProtShape[];
+  readonly sun: { x: number; y: number; r: number } | null;
+  readonly sky: Support | null;
+}
+const famGeos = new WeakMap<Scene, FamGeo>();
+
+function famGeoOf(scene: Scene): FamGeo {
+  const hit = famGeos.get(scene);
+  if (hit) return hit;
+  const layers = scene.supports
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => LAYERED.has(s.kind))
+    .sort((a, b) => a.s.depth - b.s.depth || a.i - b.i);
+  const owner = Array.from({ length: W / COL + 1 }, () => new Array<Support | null>(ROWS).fill(null));
+  for (const { s } of layers) {
+    columnsOf(sampleSubpaths(s.d, 8) as Pt[][]).cols.forEach((runs, c) => {
+      for (const [a, b] of runs) for (let r = max(0, Math.ceil(a - Y0)); r <= min(ROWS - 1, Math.floor(b - Y0)); r++) owner[c][r] = s;
+    });
+  }
+  const runsWhere = (ok: (s: Support | null) => boolean): Columns => ({
+    cols: owner.map((col) => {
+      const runs: [number, number][] = [];
+      let start = -1;
+      for (let r = 0; r <= ROWS; r++) {
+        const on = r < ROWS && ok(col[r]);
+        if (on && start < 0) start = r;
+        if (!on && start >= 0) {
+          runs.push([start + Y0, r - 1 + Y0]);
+          start = -1;
+        }
+      }
+      return runs;
+    }),
+  });
+  const shapes: ProtShape[] = [];
+  let sun: FamGeo['sun'] = null;
+  for (const p of [...scene.protected, ...(scene.occluders ?? [])]) {
+    const m = CIRCLE.exec(p.d);
+    if (m) {
+      const [x0, y, r, x1] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+      const x = (x0 + x1) / 2;
+      shapes.push({ id: p.id, box: { x0: x - r, y0: y - r, x1: x + r, y1: y + r }, circle: { x, y, r } });
+      if (p.id === 'sun') sun = { x, y, r };
+      continue;
+    }
+    // A protected group (the cypresses, the town) is tried shape by shape: its joint box is mostly air.
+    for (const c of pathContours(p.d) ?? [{ box: boundsOf(p.d) }]) shapes.push({ id: p.id, box: c.box });
+  }
+  // A branch support (the vineyard's stems) is part of the picture: nothing is laid across it.
+  for (const s of scene.supports) {
+    if (s.kind !== 'branch') continue;
+    for (const c of pathContours(s.d) ?? [{ box: boundsOf(s.d) }]) shapes.push({ id: s.id, box: c.box });
+  }
+  const geo: FamGeo = {
+    owner,
+    water: runsWhere((s) => s?.kind === 'water'),
+    air: runsWhere((s) => s === null),
+    woven: geoOf(scene).woven,
+    shapes,
+    sun,
+    sky: scene.supports.find((s) => s.id === 'sky/open') ?? null,
+  };
+  famGeos.set(scene, geo);
+  return geo;
+}
+
+const ownerAt = (fg: FamGeo, x: number, y: number): Support | null | undefined =>
+  x < 0 || x > W || y < Y0 || y > Y1 ? undefined : fg.owner[round(x / COL)]?.[round(y - Y0)];
+/** The top edge of `s` where it shows at column x (the surface a thing stands on), or null. */
+function surfaceOf(fg: FamGeo, s: Support, x: number): number | null {
+  const col = fg.owner[round(x / COL)];
+  if (!col || x < 0 || x > W) return null;
+  for (let r = 0; r < ROWS; r++) if (col[r] === s && (r === 0 || col[r - 1] !== s)) return r + Y0;
+  return null;
+}
+
+/** Each top-level command's box, drawn once at the origin (a motif's parts). */
+const famParts = new Map<string, readonly Box[]>();
+function partsOf(id: string, draw: (pen: Pen) => void): readonly Box[] {
+  const hit = famParts.get(id);
+  if (hit) return hit;
+  const pen = new Pen('measure', 1.25);
+  draw(pen);
+  const out = pen.root.items.map((n) => nodeBounds([n])).filter((b): b is Box => !!b);
+  famParts.set(id, out);
+  return out;
+}
+const shift = (b: Box, x: number, y: number): Box => ({ x0: b.x0 + x, y0: b.y0 + y, x1: b.x1 + x, y1: b.y1 + y });
+
+/** Anchor columns, centre outward: the lower sample index is the authored preference. */
+const FAM_XS: readonly number[] = [380, 340, 420, 300, 460, 260, 500, 220, 540, 180, 580, 140, 620, 100, 660, 60, 700];
+const SKY_ROWS: readonly number[] = [104, 134, 74, 164];
+const FAM_SAMPLE0 = 100;
+/** The quill and inkwell's authored scale (plates/ink-pen.svg is drawn at 1). */
+const PEN_K = 0.28;
+const FAMILY_FISH = [
+  [0, 0, 0.86, 0.21],
+  [53, 13, 0.7, 0.16],
+] as const;
+const RAY_RUN = 18;
+/** The share of the loom's width water must span at the hull line for a ship (the sea, not a river). */
+const OPEN_WATER = 0.6;
+const WHEAT_K = 0.55;
+const FLOWER_STEP = 22;
+
+/** Every authored pose of a word-matched subject on a family scene. `ahead` assumes the whole panel woven. */
+function familyTries(spec: DetailSpec, scene: Scene, ahead: boolean): Try[] {
+  if (FAMILY_OMITTED[spec.symbol]) return [];
+  const fg = famGeoOf(scene);
+  const c = spec.chapter;
+  const out: Try[] = [];
+  const woven = (b: Box) => ahead || boxIn(fg.woven, b, 0);
+  const wovenAt = (x: number, y: number) => ahead || inCols(fg.woven, x, y);
+  const flat = { scale: 1, angle: 0, mirror: false, q: 0 };
+  const push = (t: Omit<Try, 'reasons' | 'q' | 'scale' | 'angle' | 'mirror'> & Partial<Try>, parts: readonly Box[], reasons: string[], exempt: ReadonlySet<string> = new Set()) => {
+    for (const p of parts) {
+      const hit = protectedHit(p, fg, exempt);
+      if (hit) reasons.push(`protected:${hit}`);
+    }
+    out.push({ ...flat, ...t, reasons: [...new Set(reasons)] });
+  };
+  let sample = FAM_SAMPLE0;
+
+  switch (spec.symbol) {
+    case 'stars':
+    case 'birds':
+    case 'wind':
+    case 'rain': {
+      // Atmosphere: every part in open, woven sky.
+      const draw = (pen: Pen, x: number, y: number) => {
+        if (spec.symbol === 'stars') drawStars(pen, x, y, c);
+        else if (spec.symbol === 'birds') pen.place(x - 250, y - 141, 1, 0, () => drawBirds(pen, c));
+        else if (spec.symbol === 'wind') drawWind(pen, x, y, c);
+        else drawRainPatch(pen, x, y, c);
+      };
+      const local = partsOf(`fam:${spec.symbol}:${c}`, (pen) => draw(pen, 0, 0));
+      for (const y of SKY_ROWS) {
+        for (const x of FAM_XS) {
+          const parts = local.map((b) => shift(b, x, y));
+          const reasons: string[] = [];
+          if (parts.some((b) => !boxIn(fg.air, b, 0))) reasons.push('not-sky');
+          if (parts.some((b) => !woven(b))) reasons.push('unwoven');
+          push({ poseId: 'sky', supportId: fg.sky?.id ?? 'sky', sample: sample++, x, y, box: union(parts), contact: line([[x - 10, y], [x + 10, y]]), clipRule: 'woven', desc: SKY_DESC[spec.symbol] ?? 'in the woven sky' }, parts, reasons);
+        }
+      }
+      return out;
+    }
+
+    case 'rays': {
+      // Light follows a source: the scene's own sun. A clipped texture, held to the open sky; half the fan must show.
+      const sun = fg.sun;
+      if (!sun || !fg.sky) return out;
+      const tips: Box[] = [];
+      let run = 0;
+      let best = 0;
+      for (const { a, l } of rays(c)) {
+        const [bx, by] = [sun.x + RAY_BODY.from * cos(a), sun.y + RAY_BODY.from * sin(a)];
+        const [tx, ty] = [sun.x + l * cos(a), sun.y + l * sin(a)];
+        const tipBox = boxFrom(min(bx, tx), min(by, ty), max(bx, tx), max(by, ty));
+        const seen = inCols(fg.air, bx, by) && inCols(fg.air, tx, ty) && wovenAt(bx, by) && wovenAt(tx, ty) && !protectedHit(boxFrom(tx - 1, ty - 1, tx + 1, ty + 1), fg, SUN_ONLY);
+        if (seen) tips.push(tipBox);
+        run = seen ? run + 1 : 0;
+        best = max(best, run);
+      }
+      const reasons: string[] = [];
+      if (best < RAY_RUN) reasons.push('short-run');
+      push({ poseId: 'sun', supportId: fg.sky.id, sample: sample++, x: sun.x, y: sun.y, box: tips.length ? union(tips) : boxFrom(sun.x - 1, sun.y - 1, sun.x + 1, sun.y + 1), contact: line([[sun.x, sun.y], [sun.x, sun.y]]), clipRule: fg.sky.id, desc: 'streaming from the sun' }, [], reasons);
+      return out;
+    }
+
+    case 'gleam':
+    case 'light': {
+      // A reflection requires water, under its source: every glint on seen, woven water below the sun.
+      const sun = fg.sun;
+      if (!sun) return out;
+      for (const dx of [0, -40, 40]) {
+        const x = sun.x + dx;
+        for (const [a, b] of colAt(fg.water, x) ?? []) {
+          for (let y = a + 16; y <= b - 14; y += 24) {
+            const gs = glints(x, y, c);
+            const reasons: string[] = [];
+            if (gs.some((g) => !inCols(fg.water, g.x, g.y) || !inCols(fg.water, g.x + g.len, g.y))) reasons.push('dry-glint');
+            if (gs.some((g) => !wovenAt(g.x, g.y) || !wovenAt(g.x + g.len, g.y))) reasons.push('unwoven');
+            const parts = gs.map((g) => boxFrom(g.x - g.star, g.y - max(g.w, g.star), g.x + g.len + g.star, g.y + max(g.w, g.star)));
+            const water = ownerAt(fg, x, y);
+            push({ poseId: 'reflection', supportId: water?.id ?? 'water', sample: sample++, x, y, box: union(parts), contact: line([[x - 32, y], [x + 32, y]]), clipRule: 'woven', desc: 'glinting on the water below the sun' }, [union(parts)], reasons);
+          }
+        }
+      }
+      return out;
+    }
+
+    case 'fish':
+    case 'current':
+    case 'waves':
+    case 'mist':
+    case 'boat': {
+      const water = scene.supports.find((s) => s.kind === 'water');
+      if (!water) return out;
+      for (const x of FAM_XS) {
+        for (const [a, b] of colAt(fg.water, x) ?? []) {
+          // Every depth of the water, surface to foot: a fish keeps below the surface lines wherever the cloth is woven.
+          for (let y = a + 14; y <= b - 8; y += 20) {
+            const reasons: string[] = [];
+            if (spec.symbol === 'fish') {
+              // Discrete: each fish wholly underwater and woven.
+              const parts = FAMILY_FISH.map(([u, v, k, ang], i) => shift(partsOf(`fam:fish:${i}`, (pen) => drawFish(pen, 0, 0, k, ang)).reduce((p, q) => union([p, q])), x + u, y + v));
+              if (parts.some((p) => !boxIn(fg.water, p, 0))) reasons.push('not-underwater');
+              if (parts.some((p) => !woven(p))) reasons.push('unwoven');
+              push({ poseId: 'swimming', supportId: water.id, sample: sample++, x, y, box: union(parts), contact: line([[x, y], [x + 53, y + 13]]), clipRule: 'woven', desc: 'swimming in the water' }, parts, reasons);
+            } else if (spec.symbol === 'current' || spec.symbol === 'waves') {
+              const box = spec.symbol === 'current' ? placeBox(localBox('current', (pen) => drawCurrent(pen, 0, 0, 0.6)), x, y, 1, 0) : placeBox(localBox('waves', (pen) => drawWaves(pen, 0, 0, 0)), x, y, 1, 0);
+              if (!boxIn(fg.water, box, 0)) reasons.push('not-on-water');
+              if (!woven(box)) reasons.push('unwoven');
+              push({ poseId: spec.symbol === 'current' ? 'flow' : 'crests', supportId: water.id, sample: sample++, x, y, box, contact: line([[box.x0, y], [box.x1, y]]), clipRule: 'woven', desc: spec.symbol === 'current' ? 'running on the water' : 'rolling on the water' }, [box], reasons);
+            } else if (spec.symbol === 'mist') {
+              const box = placeBox(localBox('mist', (pen) => drawMist(pen, 0, 0)), x, y, 1, 0);
+              const runLen = longestRun(box.x0, box.x1, y + 4, (u, v) => inCols(fg.water, u, v) && wovenAt(u, v));
+              if (runLen < MIN_MIST_RUN) reasons.push('short-run');
+              if (!woven(box)) reasons.push('unwoven');
+              push({ poseId: 'over-water', supportId: water.id, sample: sample++, x, y, box, contact: line([[box.x0, y + 4], [box.x1, y + 4]]), clipRule: 'woven', desc: 'drifting low over the water' }, [box], reasons);
+            } else {
+              const k = 0.52;
+              const box = placeBox(localBox('boat', (pen) => drawBoat(pen, 0, 0, 1, null, null)), x, y, k, 0);
+              const hull: Pt[] = [];
+              for (let u = -90; u <= 90; u += 10) hull.push(placePt(u, 4, x, y, k, 0));
+              if (hull.some(([hx, hy]) => !inCols(fg.water, hx, hy))) reasons.push('dry-hull');
+              // A ship needs open water: a narrow river can take ripples while rejecting a ship.
+              else if (longestRun(0, W, y + 4 * k, (u, v) => inCols(fg.water, u, v)) < OPEN_WATER * W) reasons.push('narrow-water');
+              else if (hull.some(([hx, hy]) => !wovenAt(hx, hy))) reasons.push('partial-hull');
+              const sails = placeBox({ x0: -95, y0: -137, x1: 87, y1: -19 }, x, y, k, 0);
+              if (!woven(sails)) reasons.push('blocked-mast');
+              for (let u = sails.x0; u <= sails.x1; u += 4) {
+                for (let v = sails.y0; v <= sails.y1; v += 4) {
+                  const o = ownerAt(fg, u, v);
+                  if (o && o.kind !== 'water' && o.depth > water.depth) reasons.push(`blocked-mast:${o.id}`);
+                }
+              }
+              if (!woven(box)) reasons.push('unwoven');
+              push({ poseId: 'afloat', supportId: water.id, sample: sample++, x, y, scale: k, box, contact: line([hull[0], hull[hull.length - 1]]), clipRule: water.id, desc: 'sailing on the water' }, [box], reasons);
+            }
+          }
+        }
+      }
+      return out;
+    }
+
+    case 'door': {
+      // A named in-place change to one of the scene's own arched doorways (city family): lit within its arch.
+      for (const s of scene.supports) {
+        if (s.kind !== 'doorway') continue;
+        const box = boundsOf(s.d);
+        const reasons: string[] = [];
+        if (!woven(box)) reasons.push('unwoven');
+        // The doorway belongs to its building (the protected town); anything else in front of it still blocks.
+        const hit = protectedHit(box, fg, DOOR_EXEMPT);
+        if (hit) reasons.push(`protected:${hit}`);
+        const w = box.x1 - box.x0;
+        out.push({
+          ...flat,
+          // The larger doorways read best lit; the smallest are a second band.
+          q: w >= DOOR_MIN_W ? 0 : 1,
+          poseId: 'in-place',
+          supportId: s.id,
+          sample: sample++,
+          x: (box.x0 + box.x1) / 2,
+          y: box.y1,
+          box,
+          contact: s.d,
+          clipRule: s.d,
+          desc: 'shining from an arched doorway of the city',
+          reasons,
+        });
+      }
+      return out;
+    }
+
+    case 'flowers':
+    case 'stones':
+    case 'wheat':
+    case 'village':
+    case 'flask':
+    case 'pen': {
+      const kinds: ReadonlySet<string> =
+        spec.symbol === 'village' ? new Set(['ridge', 'slope', 'field']) : spec.symbol === 'pen' ? new Set(['bank']) : spec.symbol === 'flask' ? new Set(['bank', 'field']) : new Set(['slope', 'field', 'bank']);
+      for (const s of scene.supports) {
+        if (!kinds.has(s.kind)) continue;
+        for (const x of FAM_XS) {
+          const top = surfaceOf(fg, s, x);
+          if (top === null) {
+            sample++;
+            continue;
+          }
+          const reasons: string[] = [];
+          const onGround = (u: number, v: number) => ownerAt(fg, u, v) === s;
+          if (spec.symbol === 'flowers') {
+            const { blooms, missing } = familyBlooms(fg, s, x, c);
+            if (missing) reasons.push('no-ground');
+            const local = partsOf('fam:bloom', (pen) => drawMeadow(pen, [{ x: 0, y: 0, k: 1, a: 0 }])).reduce((p, q) => union([p, q]));
+            const parts = blooms.map((b) => placeBox(local, b.x, b.y, b.k, b.a));
+            for (const b of blooms) {
+              if (!onGround(b.x, b.y)) reasons.push(`wet-root:${round(b.x)}`);
+              else if (!wovenAt(b.x, b.y)) reasons.push(`unwoven-root:${round(b.x)}`);
+            }
+            for (const p of parts) if (!woven(p)) reasons.push('unwoven-bloom');
+            push({ poseId: 'meadow', supportId: s.id, sample: sample++, x, y: top, box: parts.length ? union(parts) : boxFrom(x, top, x + 1, top + 1), contact: line(blooms.map((b) => [b.x, b.y] as Pt)), clipRule: 'woven', desc: 'rooted on the hillside', parts }, parts, reasons);
+          } else if (spec.symbol === 'stones') {
+            const y = top + 8;
+            const stones = riverStones(x, y, c);
+            const parts = stones.map((st) => placeBox({ x0: -19, y0: -11, x1: 19, y1: 8 }, st.x, st.y, st.k, st.a));
+            for (const st of stones) {
+              if (!onGround(st.x, st.y + 4)) reasons.push('no-ground');
+              else if (!wovenAt(st.x, st.y + 4)) reasons.push('unwoven-ground');
+            }
+            for (const p of parts) if (!woven(p)) reasons.push('unwoven');
+            push({ poseId: 'resting', supportId: s.id, sample: sample++, x, y, box: union(parts), contact: line(stones.slice(0, 3).map((st) => [st.x, st.y + 6] as Pt)), clipRule: 'woven', desc: 'set on the ground' }, parts, reasons);
+          } else if (spec.symbol === 'wheat') {
+            const y = top + 2;
+            const feet: Pt[] = Array.from({ length: 8 }, (_, i) => [x + (-84 + 24 * i) * WHEAT_K, y]);
+            for (const [fx] of feet) {
+              const t = surfaceOf(fg, s, fx);
+              if (t === null || t > y + 1 || t < y - 8) reasons.push('no-field');
+              else if (!wovenAt(fx, y)) reasons.push('unwoven-field');
+            }
+            const box = placeBox(localBox(`wheat:${c}`, (pen) => emitWheat(pen, 0, 0, 1, 0, c)), x, y, WHEAT_K, 0);
+            if (!woven(box)) reasons.push('unwoven');
+            push({ poseId: 'field', supportId: s.id, sample: sample++, x, y, scale: WHEAT_K, box, contact: line([feet[0], feet[feet.length - 1]]), clipRule: 'woven', desc: 'rooted in the field' }, [box], reasons);
+          } else if (spec.symbol === 'village') {
+            const y = top + 3;
+            const feet = VILLAGE.map(([u, v]) => [x + u, y + v] as Pt);
+            for (const [fx, fy] of feet) {
+              const o = ownerAt(fg, fx, fy + 1);
+              if (!o || !GROUNDS.has(o.kind)) reasons.push('no-terrace');
+              else if (!wovenAt(fx, fy)) reasons.push('unwoven-terrace');
+            }
+            const parts = villageParts(c).map((p) => placeBox(p, x, y, 1, 0));
+            for (const p of parts) if (!woven(p)) reasons.push('unwoven');
+            push({ poseId: 'terrace', supportId: s.id, sample: sample++, x, y, box: union(parts), contact: line(feet), clipRule: 'woven', desc: 'on a terrace of the hillside' }, parts, reasons);
+          } else {
+            // A vessel or writing set rests on a level foreground ledge: its whole base on one flat run.
+            const half = spec.symbol === 'pen' ? 80 * PEN_K + 2 : 47;
+            const ys: number[] = [];
+            for (let u = x - half; u <= x + half; u += 4) {
+              const t = surfaceOf(fg, s, u);
+              if (t === null) reasons.push('no-ledge');
+              else ys.push(t);
+            }
+            if (ys.length && max(...ys) - min(...ys) > 3) reasons.push(`not-level:${round(max(...ys) - min(...ys))}`);
+            const y = ys.length ? max(...ys) + 1 : top;
+            if (!wovenAt(x - half, y) || !wovenAt(x + half, y)) reasons.push('unwoven-ledge');
+            const box =
+              spec.symbol === 'pen'
+                ? placeBox(localBox('pen', (pen) => drawQuill(pen, 0, 0, 1)), x, y, PEN_K, 0)
+                : placeBox(localBox('flask', (pen) => emitFlask(pen, 0, 0, 1, 0)), x, y, 1, 0);
+            if (!woven(box)) reasons.push('unwoven');
+            push({ poseId: 'resting', supportId: s.id, sample: sample++, x, y, scale: spec.symbol === 'pen' ? PEN_K : 1, box, contact: line([[x - half, y], [x + half, y]]), clipRule: 'woven', desc: spec.symbol === 'pen' ? 'set out on a level ledge' : 'resting on a level ledge' }, [box], reasons);
+          }
+        }
+      }
+      return out;
+    }
+  }
+  return out;
+}
+
+const SUN_ONLY: ReadonlySet<string> = new Set(['sun']);
+const DOOR_EXEMPT: ReadonlySet<string> = new Set(['town']);
+/** A doorway at least this wide (logical units) is in the first quality band. */
+const DOOR_MIN_W = 10;
+
+/**
+ * The lit doorway on a family scene (loom.js's 5:9 door, translated to the
+ * city's own arches): the opening filled with lamplight, a half-open leaf
+ * against the left jamb and light falling to the threshold, all clipped to
+ * the doorway's own outline so the arch and its building stay as woven.
+ */
+function drawLitArch(pen: Pen, door: string, box: Box) {
+  const w = box.x1 - box.x0;
+  const h = box.y1 - box.y0;
+  pen.clip(door, () => {
+    pen.light((box.x0 + box.x1) / 2, box.y1 - h * 0.35, max(w, h) * 0.9, '#ffb633e0');
+    pen.draw(door, '#ffcf6ad0');
+    // The open leaf: a dark panel against the left jamb, its edge caught in the light.
+    const leaf = pen.path().moveTo(box.x0, box.y0).lineTo(box.x0 + w * 0.34, box.y0 + h * 0.18).lineTo(box.x0 + w * 0.34, box.y1).lineTo(box.x0, box.y1).closePath();
+    pen.draw(leaf, '#b54e27', INK, 0.8);
+    pen.line(box.x0 + w * 0.34, box.y0 + h * 0.2, box.x0 + w * 0.34, box.y1, GOLD, 0.9);
+    for (let i = 1; i <= 3; i++) pen.line(box.x0 + w * (0.34 + i * 0.15), box.y1 - h * 0.05, box.x0 + w * (0.3 + i * 0.2), box.y1 - h * 0.45, IVORY + 'b0', 0.7);
+  });
+  pen.draw(door, null, INK, 1);
+}
+const SKY_DESC: Readonly<Partial<Record<DetailSymbol, string>>> = {
+  stars: 'scattered across the woven sky',
+  birds: 'flying across the woven sky',
+  wind: 'blown across the woven sky',
+  rain: 'falling from the woven sky',
+};
+
+/** loom.js rain, as a patch of sky (36 streaks over 140 × 80) so it can be placed and reserved. */
+function drawRainPatch(pen: Pen, x: number, y: number, chapter: number) {
+  const r = seed(789 + chapter * 37);
+  for (let i = 0; i < 36; i++) {
+    const u = x - 62 + r() * 124;
+    const v = y - 38 + r() * 56;
+    const length = 12 + 17 * r();
+    const a = u - length * 0.39;
+    const b = v + length;
+    pen.line(u + 1.2, v, a + 1.2, b, '#16316980', 2);
+    pen.line(u, v, a, b, '#fffad4df', 1.94);
+    if (i % 5 === 0) pen.star(a, b, 5.4, IVORY);
+    else if (i % 3 === 0) pen.dot(a, b + 4, 1.4, IVORY);
+  }
+}
+
+/** plates/ink-pen.svg barb half-lengths, shaft tip to foot (every fourth a dark stitch). */
+const BARBS: readonly number[] = [
+  23.7, 27.26, 30.64, 33.82, 36.78, 39.5, 41.97, 44.17, 46.08, 47.69, 48.99, 49.97, 50.63, 50.96, 50.96, 50.63, 49.97, 48.99, 47.69, 46.08, 44.17,
+  41.97, 39.5, 36.78, 33.82, 30.64, 27.26, 23.7, 19.99, 16.15, 12.21,
+];
+/**
+ * plates/ink-pen.svg: the white quill (vane, highlight, barbs, shaft) laid at
+ * 44° behind the blue inkwell (body, lid and foot, bands and a row of
+ * diamonds). Local origin: the middle of the inkwell's foot; scaled by k,
+ * stroke widths with it.
+ */
+function drawQuill(pen: Pen, x: number, y: number, k: number) {
+  pen.place(x, y, k, 0, () => {
+    pen.place(10, -61, 1, (44 * PI) / 180, () => {
+      pen.draw('M-2 27C-58 -48 -74 -120 -39 -224Q-17 -293 0 -321Q63 -219 50 -138L35 -124 49 -129Q46 -45 3 24Z', '#f5db98', '#0d1c47', 8 * k);
+      pen.draw('M0 22Q-66 -135 0 -316Q27 -152 0 22', '#fff1c4');
+      BARBS.forEach((b, i) => {
+        const v = -249 + 8.4 * i;
+        const dark = i % 4 === 0;
+        pen.draw(`M0 ${q16(v)}q${q16(-0.64 * b)} -16 ${q16(-b)} -48M1 ${q16(v)}q${q16(0.7 * b)} -16 ${q16(b)} -49`, null, dark ? '#032445' : '#b86b33', (dark ? 2.7 : 1.7) * k);
+      });
+      pen.draw('M-5 30Q-19 -142 0 -317Q-6 -135 6 26Z', '#fcdf89', '#663720', 3 * k);
+      // The stitch layer: a running stitch down the shaft.
+      pen.draw('M0 -300Q-7 -140 0 20', null, IVORY, 1.2 * k, [6 * k, 5 * k, 0]);
+    });
+    pen.place(0, -80, 1, 0, () => {
+      pen.draw('M-38 -18H38V9L75 34V74H-75V34L-38 9Z', '#1f5f7a', '#ffda86', 3 * k);
+      pen.draw('M-30 -14V10M30 -14V10', null, '#2b7f94', 6 * k);
+      pen.draw('M-42 -23H42V-10H-42ZM-80 72H80V80H-80Z', '#b85629', '#ffda86', 3 * k);
+      pen.draw('M-72 36H72M-72 66H72M-52 20H52', null, '#ffda86', 3 * k);
+      for (let i = 0; i < 5; i++) {
+        const u = -56 + 28 * i;
+        pen.draw(`M${u - 14} 51l14 -13 14 13-14 13Z`, '#9d3e2b', '#ffda86', 3 * k);
+        pen.dot(u, 51, 4, '#fff0a8');
+      }
+      pen.draw('M-70 29H70', null, IVORY, 1.2 * k, [5 * k, 4 * k, 0]);
+    });
+  });
+}
+
+/** Five meadow flowers rooted along one ground's visible top, centred on x (loom.js scale and lean). */
+function familyBlooms(fg: FamGeo, s: Support, x: number, c: number): { blooms: { x: number; y: number; k: number; a: number }[]; missing: boolean } {
+  const r = accessorySeed(c);
+  const blooms: { x: number; y: number; k: number; a: number }[] = [];
+  let missing = false;
+  const top = surfaceOf(fg, s, x);
+  for (let i = 0; i < 5; i++) {
+    const u = x - 2 * FLOWER_STEP + i * FLOWER_STEP;
+    const t = surfaceOf(fg, s, u);
+    const k = 0.73 + r() * 0.67;
+    const tilt = (r() - 0.5) * 0.56;
+    if (t === null || top === null || abs(t - top) > FLOWER_STEP) {
+      missing = true;
+      continue;
+    }
+    const incline = atan2((surfaceOf(fg, s, u + 2) ?? t) - (surfaceOf(fg, s, u - 2) ?? t), 4);
+    blooms.push({ x: u, y: t + 3, k, a: incline + tilt });
+  }
+  return { blooms, missing };
+}
+
+function emitFamily(pen: Pen, spec: DetailSpec, data: PoseCandidateData, scene: Scene) {
+  const { x, y, scale } = data;
+  const c = spec.chapter;
+  const water = scene.supports.find((s) => s.kind === 'water') ?? null;
+  switch (spec.symbol) {
+    case 'stars':
+      drawStars(pen, x, y, c);
+      return;
+    case 'birds':
+      pen.place(x - 250, y - 141, 1, 0, () => drawBirds(pen, c));
+      return;
+    case 'wind':
+      drawWind(pen, x, y, c);
+      return;
+    case 'rain':
+      drawRainPatch(pen, x, y, c);
+      return;
+    case 'rays': {
+      const sky = scene.supports.find((s) => s.id === 'sky/open');
+      if (sky) pen.clip(sky.d, () => pen.place(x - RAY_BODY.x, y - RAY_BODY.y, 1, 0, () => drawRays(pen, c)));
+      return;
+    }
+    case 'gleam':
+    case 'light':
+      drawGlints(pen, x, y, c);
+      return;
+    case 'fish':
+      for (const [u, v, k, a] of FAMILY_FISH) drawFish(pen, x + u, y + v, k, a);
+      return;
+    case 'current':
+      drawCurrent(pen, x, y, 0.6);
+      return;
+    case 'waves':
+      drawWaves(pen, x, y, 0);
+      return;
+    case 'mist':
+      drawMist(pen, x, y);
+      return;
+    case 'boat':
+      drawBoat(pen, x, y, scale, water?.d ?? null, null);
+      return;
+    case 'flowers': {
+      const s = scene.supports.find((u) => u.id === data.supportId);
+      if (s) drawMeadow(pen, familyBlooms(famGeoOf(scene), s, x, c).blooms);
+      return;
+    }
+    case 'stones':
+      drawStones(pen, x, y, c);
+      return;
+    case 'wheat':
+      emitWheat(pen, x, y, scale, 0, c);
+      return;
+    case 'village':
+      drawVillage(pen, x, y, c);
+      return;
+    case 'flask':
+      emitFlask(pen, x, y, 1, 0);
+      return;
+    case 'door': {
+      const s = scene.supports.find((u) => u.id === data.supportId);
+      if (s) drawLitArch(pen, s.d, boundsOf(s.d));
+      return;
+    }
+    case 'pen':
+      drawQuill(pen, x, y, scale);
+      return;
+  }
 }
 
 // --- Fitted motif commands (ported from loom.js) ---------------------------
@@ -2290,6 +2881,9 @@ const VALLEY_FEATURES: Readonly<Partial<Record<DetailSymbol, readonly string[]>>
   songbird: ['head', 'feet', 'tail'],
   almond: ['petals', 'centres'],
   silver: ['strands', 'beads', 'clasps'],
+  pen: ['quill', 'barbs', 'inkwell'],
+  flask: ['woven-body', 'handles', 'rim'],
+  boat: ['hull', 'mast', 'sails'],
 };
 
 /** How each valley verse is pictured, for its spoken label (after the detail's own name). */

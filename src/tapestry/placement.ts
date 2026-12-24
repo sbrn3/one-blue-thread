@@ -18,6 +18,11 @@ export interface Reservation {
   id: string;
   /** The reserved shape as boxes (a contour strip is a run of columns, not one rectangle). */
   boxes: readonly Box[];
+  /**
+   * S12: the saved verse a detail reservation holds (`book:chapter:verse`, from its pick event's
+   * verse_first). Only a later choice of that same verse may deepen it in place.
+   */
+  verse?: string;
 }
 
 /** One finite site for one pose. */

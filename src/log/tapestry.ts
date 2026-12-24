@@ -236,7 +236,8 @@ function earlierOnPanel(
   for (const [id, prior] of picksBySeal) {
     if (id >= sealId) continue;
     if (prior.book !== book || panelOf(prior.chapter) !== panel) continue;
-    reservations.push({ id: `pick:${prior.sealId}`, boxes: prior.resolved.reserved });
+    // S12: keyed by the saved verse, so only a reread choosing that verse deepens it in place.
+    reservations.push({ id: `pick:${prior.sealId}`, boxes: prior.resolved.reserved, verse: `${prior.book}:${prior.chapter}:${prior.verse}` });
     held.push({ id: `pick:${prior.sealId}`, day: prior.localDate, boxes: prior.resolved.reserved });
     details.push(prior.resolved);
   }
