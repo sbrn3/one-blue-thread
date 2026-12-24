@@ -782,7 +782,7 @@ describe('fidelity: excerpts, the cloth before the seal and the wheat behind the
         n++;
       }
     }
-    expect(n).toBe(V1_CATALOGUE.length);
+    expect(n).toBe(V1_CATALOGUE.filter((c) => c.book === 'james').length);
     // The plate's five James 5 lines.
     expect(J05_CATALOGUE.map((c) => choiceExcerpt('james', 5, c.verse))).toEqual([
       'Your riches are corrupted and your garments are moth-eaten.',

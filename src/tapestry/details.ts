@@ -39,6 +39,32 @@ import {
   type Support,
 } from './scene';
 
+import {
+  CORD,
+  VALLEY_D,
+  VALLEY_POSES,
+  VINE_FOOT,
+  autumnLeaves,
+  drawAutumn,
+  drawCord,
+  drawCurrent,
+  drawGlints,
+  drawGrapevine,
+  drawLeaf as drawValleyLeaf,
+  drawShadows,
+  drawStars,
+  drawStones,
+  drawThornFire,
+  drawWind,
+  gardenBlooms,
+  glints,
+  riverStones,
+  shadowFeet,
+  starField,
+  windLeaves,
+  type ValleySymbol,
+} from './valleyDetails';
+
 export { pathContours } from './cull';
 
 const { sin, cos, hypot, max, min, abs, atan2, round, pow, PI } = Math;
@@ -58,7 +84,7 @@ export type FittedSymbol =
   | 'olive'
   | 'village'
   | 'mist';
-export type DetailSymbol = J05Symbol | FittedSymbol;
+export type DetailSymbol = J05Symbol | FittedSymbol | ValleySymbol;
 
 const FITTED: ReadonlySet<string> = new Set<FittedSymbol>([
   'waves',
@@ -74,6 +100,10 @@ const FITTED: ReadonlySet<string> = new Set<FittedSymbol>([
 ]);
 /** True for a symbol fitted to its scene's supports (S10), not to a fixed authored box. */
 export const isFitted = (s: DetailSymbol): s is FittedSymbol => FITTED.has(s);
+/** S11: every Ecclesiastes detail is fitted to the valley's own supports (valleyTries), whatever its symbol. */
+export const isValley = (spec: Pick<DetailSpec, 'book'>): boolean => spec.book === 'ecclesiastes';
+/** True when a catalogue entry is fitted to its scene's supports (S10 James 1–4, S11 the valley). */
+export const isFittedSpec = (spec: Pick<DetailSpec, 'book' | 'symbol'>): boolean => isValley(spec) || isFitted(spec.symbol);
 
 const PAPER = '#ffdfa1';
 const IVORY = '#fff1bd';
@@ -534,7 +564,7 @@ const RAIN_POSES = [
  */
 export function detailSites(spec: DetailSpec): readonly Box[] {
   // S10: a fitted subject's sites come from its scene's supports (sceneSites), not a fixed box.
-  if (isFitted(spec.symbol)) return [];
+  if (isFittedSpec(spec)) return [];
   switch (spec.symbol) {
     case 'moths':
       // The sky-high pose holds the pocket inside it, so the pocket alone says whether the upper sky is open.
@@ -548,6 +578,7 @@ export function detailSites(spec: DetailSpec): readonly Box[] {
     case 'rain':
       return RAIN_POSES.map((p) => p.box);
   }
+  return [];
 }
 
 function candidatesFor(
@@ -555,7 +586,7 @@ function candidatesFor(
   scene: Scene,
   wovenPolys: readonly [number, number][][],
 ): Candidate<PoseCandidateData>[] {
-  if (isFitted(spec.symbol)) return fittedCandidates(spec, scene);
+  if (isFittedSpec(spec)) return fittedCandidates(spec, scene);
   const out: Candidate<PoseCandidateData>[] = [];
   const [sx, sy, sw] = spec.swatch;
 
@@ -724,6 +755,11 @@ function candidatesFor(
 
 function emitNodes(spec: DetailSpec, data: PoseCandidateData, scene: Scene): Node[] {
   const pen = new Pen(`detail/${spec.key}`, 1.25);
+  if (isValley(spec)) {
+    // Pooled (pool.ts): overlapping strokes keep loom.js's paint order, the rest share a path per paint.
+    pen.loose(() => emitValley(pen, spec, data));
+    return pen.root.items;
+  }
   if (isFitted(spec.symbol)) {
     emitFitted(pen, spec.symbol, data, spec.chapter, scene);
     return pen.root.items;
@@ -794,7 +830,7 @@ function resolveDetailNow(
   // very scene, as though the rest of the panel were woven (sceneSites).
   const ahead = future.map((f) => {
     const s = (f as DetailFuture).spec;
-    return s && isFitted(s.symbol) ? { id: f.id, sites: sceneSites(s, scene) } : f;
+    return s && isFittedSpec(s) ? { id: f.id, sites: sceneSites(s, scene) } : f;
   });
   const picked = inPlace(cands, allReserved) ?? choose(cands, allReserved, ahead);
   if (!picked) return null;
@@ -1193,6 +1229,8 @@ interface Try {
   readonly box: Box;
   /** All it draws, for its offer picture, when a tip of it isn't reserved. */
   readonly shown?: Box;
+  /** S11: a scattered motif (leaves, stars) reserves each of its parts, not the air between them. */
+  readonly parts?: readonly Box[];
   readonly contact: string;
   readonly clipRule: string;
   readonly desc: string;
@@ -1323,6 +1361,7 @@ function fittedTries(spec: DetailSpec, scene: Scene, ahead = false): Try[] {
     out.push({ ...t, reasons });
   };
   const flat = { scale: 1, angle: 0, mirror: false, sample: 0 };
+  if (isValley(spec)) return valleyTries(spec, scene, ahead);
 
   switch (spec.symbol as FittedSymbol) {
     case 'waves':
@@ -1801,8 +1840,8 @@ function fittedData(spec: DetailSpec, t: Try): PoseCandidateData {
     crop: detailCrop((view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2, width),
     contact: t.contact,
     clipRule: t.clipRule,
-    protectedFeatures: FEATURES[spec.symbol as FittedSymbol],
-    paintOrder: spec.symbol === 'waves' || spec.symbol === 'mist' ? 'atmosphere' : 'under-grain',
+    protectedFeatures: (isValley(spec) ? VALLEY_FEATURES[spec.symbol as ValleySymbol] : undefined) ?? FEATURES[spec.symbol as FittedSymbol] ?? [],
+    paintOrder: ATMOSPHERE.has(spec.symbol) ? 'atmosphere' : 'under-grain',
     label: spec.label,
     accessibilityLabel: `${spec.label} ${t.desc}`,
     ...(t.mirror ? { mirror: true } : {}),
@@ -1825,7 +1864,7 @@ const FEATURES: Readonly<Record<FittedSymbol, readonly string[]>> = {
 function fittedCandidates(spec: DetailSpec, scene: Scene): Candidate<PoseCandidateData>[] {
   return fittedTries(spec, scene)
     .filter((t) => t.reasons.length === 0)
-    .map((t) => ({ id: `${spec.key}/${t.supportId}/${t.poseId}/${t.sample}`, boxes: [t.box], quality: t.q, data: fittedData(spec, t) }));
+    .map((t) => ({ id: `${spec.key}/${t.supportId}/${t.poseId}/${t.sample}`, boxes: t.parts ? [...t.parts] : [t.box], quality: t.q, data: fittedData(spec, t) }));
 }
 
 const siteCache = new WeakMap<Scene, Map<string, readonly Box[]>>();
@@ -1852,7 +1891,7 @@ export function sceneSites(spec: DetailSpec, scene: Scene): readonly Box[] {
  * whether it placed.
  */
 export function fitReport(spec: DetailSpec, scene: Scene, reservations: readonly Reservation[] = []): readonly FitTry[] {
-  if (!isFitted(spec.symbol)) return [];
+  if (!isFittedSpec(spec)) return [];
   // Linen is not a reason: details stitch over it (owner decision 2026-12-22).
   const held = reservations;
   return fittedTries(spec, scene).map((t) => {
@@ -2026,12 +2065,11 @@ function drawBoat(pen: Pen, x: number, y: number, k: number, seaD: string | null
 }
 
 /** loom.js tree(), without the protection a landscape tree records (a detail's trees protect nothing). */
-function drawTree(pen: Pen, x: number, y: number, h: number, r: () => number, lit: boolean) {
+function drawTree(pen: Pen, x: number, y: number, h: number, r: () => number, lit: boolean, ground: string = D[4]) {
   const wide = h * (0.084 + r() * 0.032);
   const lean = (r() - 0.5) * h * 0.064;
   const turn = (t: number) => x + sin(5 * t) * wide * 0.085 + lean * (1 - t);
   const outer = (t: number) => wide * pow(max(0, sin(t * PI)), 0.62) * (0.48 + 0.78 * t);
-  const ground = D[4];
   const edge = PAPER;
   const bark = lit ? edge : ground;
   const p = pen.path().moveTo(turn(0), y - h);
@@ -2099,31 +2137,31 @@ function drawFire(pen: Pen, x: number, y: number, chapter: number) {
 }
 
 /** loom.js building(), a small town house. */
-function drawHouse(pen: Pen, x: number, y: number, k: number) {
+function drawHouse(pen: Pen, x: number, y: number, k: number, ground: string = D[4]) {
   pen.place(x, y, k, 0, () => {
-    pen.draw('M-48 0V-40L-27 -55H20L47 -41V0Z', '#ebb96a', D[4], 3.1);
-    pen.draw('M-48 0V-40L-24 -56 -2 -39V0Z', IVORY, D[4], 2.4);
-    pen.draw('M-55 -38L-26 -60H22L55 -39H-2L-25 -54Z', '#bc5733', D[4], 2.8);
+    pen.draw('M-48 0V-40L-27 -55H20L47 -41V0Z', '#ebb96a', ground, 3.1);
+    pen.draw('M-48 0V-40L-24 -56 -2 -39V0Z', IVORY, ground, 2.4);
+    pen.draw('M-55 -38L-26 -60H22L55 -39H-2L-25 -54Z', '#bc5733', ground, 2.8);
     pen.loose(() => {
       for (let i = 0; i < 10; i++) pen.line(-19 + (i * 45) / 10, -57, 3 + (i * 46) / 10, -41, PAPER, 1.46);
       for (let i = 0; i < 8; i++) pen.line(1, -36 + i * 4.2, 45, -36 + i * 4.2, '#7f421d9e', 1.15);
     });
-    pen.draw('M-34 1V-21a9 9 0 0 1 18 0V1Z', D[4]);
+    pen.draw('M-34 1V-21a9 9 0 0 1 18 0V1Z', ground);
     for (const i of [9, 27]) {
-      pen.rect(i, -28, 10, 14, D[4]);
+      pen.rect(i, -28, 10, 14, ground);
       pen.line(i + 3, -25, i + 3, -17, GOLD, 2.1);
     }
-    pen.draw('M-57 0Q-45 -5 0 -2L56 -3 62 4H-59Z', D[4], PAPER, 1.75);
+    pen.draw('M-57 0Q-45 -5 0 -2L56 -3 62 4H-59Z', ground, PAPER, 1.75);
   });
 }
 
-function drawVillage(pen: Pen, x: number, y: number, chapter: number) {
+function drawVillage(pen: Pen, x: number, y: number, chapter: number, ground: string = D[4]) {
   const r = seed(351 + chapter * 11);
   pen.place(x, y, 1, 0, () => {
     // loom.js: seven houses, each with a small cypress at its left shoulder; the back row first.
     for (const [u, v] of VILLAGE) {
-      drawTree(pen, u - 14, v, 25 + 18 * r(), r, true);
-      drawHouse(pen, u, v, 0.3 + 0.13 * r());
+      drawTree(pen, u - 14, v, 25 + 18 * r(), r, true, ground);
+      drawHouse(pen, u, v, 0.3 + 0.13 * r(), ground);
     }
   });
 }
@@ -2175,6 +2213,405 @@ function drawSprig(pen: Pen, x: number, y: number, mirror: boolean) {
 
 // ---------------------------------------------------------------------------
 // Thumbnail crop: the committed scene, culled to what can show in the crop
+
+
+// ---------------------------------------------------------------------------
+// S11 — the valley (Ecclesiastes 1–8): each verse's authored pose (loom.js
+// detail(), as on its plate eNN-vV) tried on the valley's own supports. A
+// verse with no authored pose yet (VALLEY_POSES) has no tries, so it is
+// never offered; nothing falls back to another verse or a border icon.
+
+/** Atmosphere passes (Placement rules: sky, air or water), painted as such. */
+const ATMOSPHERE: ReadonlySet<string> = new Set(['waves', 'mist', 'gleam', 'light', 'stars', 'wind', 'autumn', 'current']);
+
+const VALLEY_FEATURES: Readonly<Partial<Record<DetailSymbol, readonly string[]>>> = {
+  gleam: ['glints', 'stars'],
+  light: ['glints', 'stars'],
+  current: ['crests', 'foam'],
+  grapes: ['cluster', 'leaves', 'vine'],
+  flowers: ['blooms', 'stems'],
+  autumn: ['leaves'],
+  stones: ['stones', 'bands'],
+  wind: ['leaves'],
+  cord: ['three-strands'],
+  stars: ['stars', 'glow'],
+  wheat: ['wheat-heads', 'stalks'],
+  mist: ['veil'],
+  shadow: ['cypresses', 'shadows'],
+  fire: ['flames', 'logs', 'pot'],
+  village: ['roofs', 'doors'],
+};
+
+/** How each valley verse is pictured, for its spoken label (after the detail's own name). */
+const VALLEY_DESC: Readonly<Record<string, string>> = {
+  'e01-v5': 'glinting on the river',
+  'e01-v7': 'running down the river',
+  'e02-v4': 'growing on the east bank',
+  'e02-v5': 'planted across the foot of the valley',
+  'e03-v1': 'drifting across the valley',
+  'e03-v5': 'gathered in the river',
+  'e04-v6': 'blown over the west hills',
+  'e04-v12': 'plaited across the river',
+  'e05-v2': 'reflected in the river',
+  'e05-v9': 'standing in the east field',
+  'e06-v9': 'drifting over the west hills',
+  'e06-v12': 'cast by cypresses by the river',
+  'e07-v6': 'burning under a pot in the east grove',
+  'e07-v19': 'on the hilltop by the river',
+  'e08-v1': 'shining on the river',
+  'e08-v16': 'over the far hills',
+};
+
+/**
+ * Protected shapes a plate's own pose already overlaps (the study draws the
+ * detail over them): exempt for that verse's site alone, as S10 did for the
+ * city's sun and the songbird's cypress. Every other protected shape holds.
+ */
+const VALLEY_EXEMPT: Readonly<Record<string, ReadonlySet<string>>> = {
+  // e08-v16: the stars shine into the moon's halo, clear of its disc.
+  'e08-v16': new Set(['moon']),
+};
+/**
+ * Verses whose plate lays the detail over the valley's cypresses (the study
+ * draws every detail after the scene): the trees (tree/*) don't rule them
+ * out. The moon, the dial, the border and the counting diamonds still do.
+ */
+const OVER_TREES: ReadonlySet<string> = new Set(['e05-v9', 'e06-v9', 'e07-v6', 'e07-v19', 'e08-v16']);
+const NONE: ReadonlySet<string> = new Set();
+
+/** Each measured piece's outline points, for its visible share (keyed by the piece's box). */
+const outlines = new WeakMap<Box, readonly Pt[]>();
+function outlineOf(items: readonly Node[]): Pt[] {
+  const out: Pt[] = [];
+  const walk = (n: Node) => {
+    if (n.kind === 'group') n.items.forEach(walk);
+    else for (const p of sampleSubpaths(n.d, 4)) for (const q of p) out.push(q as Pt);
+  };
+  items.forEach(walk);
+  return out;
+}
+function cut(b: Box, items: readonly Node[]): Box {
+  const box = boxFrom(b.x0, b.y0, b.x1, min(b.y1, Y1));
+  outlines.set(box, outlineOf(items).filter(([, v]) => v <= Y1));
+  return box;
+}
+function measured(draw: (pen: Pen) => void): Box | null {
+  const pen = new Pen('measure', 1.25);
+  draw(pen);
+  const b = nodeBounds(pen.root.items);
+  return b ? cut(b, pen.root.items) : null;
+}
+const partCache = new Map<string, readonly Box[]>();
+/** Each separately drawn piece of a valley motif, in logical units (cut at the hem line Y1). */
+function valleyParts(spec: DetailSpec): readonly Box[] {
+  const hit = partCache.get(spec.key);
+  if (hit) return hit;
+  const pose = VALLEY_POSES[spec.key];
+  const { x, y, k } = pose;
+  const c = spec.chapter;
+  const each = <T,>(xs: readonly T[], draw: (pen: Pen, item: T, i: number) => void) =>
+    xs.map((item, i) => measured((pen) => draw(pen, item, i))).filter((b): b is Box => !!b);
+  let out: Box[];
+  switch (spec.symbol) {
+    case 'gleam':
+    case 'light':
+      out = each(glints(x, y, c), (pen, g) => {
+        pen.line(g.x, g.y, g.x + g.len, g.y, GOLD, g.w);
+        if (g.star) pen.star(g.x, g.y, g.star, IVORY);
+      });
+      break;
+    case 'autumn':
+      out = each(autumnLeaves(c), (pen, f) => drawValleyLeaf(pen, f.x, f.y, f.a, f.l, f.w, f.fill, IVORY));
+      break;
+    case 'wind':
+      out = each(windLeaves(x, y, c), (pen, f) => drawValleyLeaf(pen, f.x, f.y, f.a, f.l, f.w, GOLD, IVORY));
+      break;
+    case 'stones':
+      out = each(riverStones(x, y, c), (pen, st) => pen.place(st.x, st.y, st.k, st.a, () => pen.draw('M-18 0Q-18 -10 3 -9Q17 -9 18 4Q8 8 -14 6Z', GOLD, IVORY, 1.7)));
+      break;
+    case 'stars':
+      out = each(starField(x, y, c), (pen, st, i) => {
+        pen.star(st.x, st.y, st.k, IVORY);
+        if (i % 3 === 0) pen.star(st.x, st.y, st.k * 0.75, GOLD, 1.43);
+      });
+      break;
+    case 'flowers':
+      out = each(gardenBlooms(c), (pen, b) => drawMeadow(pen, [b]));
+      break;
+    case 'shadow': {
+      // Each cypress with its own shadow, drawn from the one stream in order (a tree's height follows the last).
+      const pens: Box[] = [];
+      const pen = new Pen('measure', 1.25);
+      let from = 0;
+      drawShadows(pen, x, y, c, (p, u, v, h, r, lit) => {
+        drawTree(p, u, v, h, r, lit, VALLEY_D[4]);
+        const items = p.root.items.slice(from);
+        const b = nodeBounds(items);
+        from = p.root.items.length;
+        if (b) pens.push(cut(b, items));
+      });
+      out = pens;
+      break;
+    }
+    case 'village':
+      out = villageParts(c).map((b) => placeBox(b, x, y, 1, 0));
+      break;
+    case 'wheat': {
+      // Stalk by stalk, from the one stream in order, as emitWheat draws them.
+      const r = seed(789 + c * 37);
+      out = [];
+      for (let i = 0; i < 8; i++) {
+        const [kk, tilt] = [0.62 + 0.26 * r(), 0.51 * r() - 0.23];
+        const b = measured((pen) => drawWheatStalk(pen, x - 84 + 24 * i, y, kk, tilt, r));
+        if (b) out.push(b);
+      }
+      break;
+    }
+    default: {
+      const b = measured((pen) => emitValley(pen, spec, null));
+      out = b ? [b] : [];
+    }
+  }
+  const frozen = Object.freeze(out.map((b) => Object.freeze(b)));
+  partCache.set(spec.key, frozen);
+  return frozen;
+}
+
+/**
+ * How far below the river's far edge a house may stand at the waterside, as
+ * S10's QUAY: on plate e07-v19 the city's front row sits on the river's top
+ * loop, about 19 units below its far edge.
+ */
+const VALLEY_QUAY = 20;
+/** The unreserved foot of each wheat stalk, and the vine's reserved top (local, above its foot): see valleyTries. */
+const WHEAT_FEET = 12;
+const VINE_TOP = 28;
+/** Scattered textures: each glint, star or leaf is clipped by the cloth like the study's. */
+const TEXTURES: ReadonlySet<string> = new Set(['gleam', 'light', 'stars', 'autumn', 'wind']);
+/** Placement rules: a discrete subject at least 85% visible. */
+const MIN_VISIBLE = 0.85;
+const DEBUG_SHARE = false;
+
+/** The share of a piece on the woven cloth: of its outline when measured, else of its box column by column. */
+function wovenShare(c: Columns, box: Box): number {
+  const pts = outlines.get(box);
+  if (pts && pts.length) return pts.filter(([u, v]) => inCols(c, u, v)).length / pts.length;
+  const h = box.y1 - box.y0;
+  if (h <= 0 || box.x1 <= box.x0) return 0;
+  let seen = 0;
+  let n = 0;
+  for (let x = box.x0; x <= box.x1; x += COL) {
+    n++;
+    for (const [a, b] of colAt(c, x) ?? []) seen += max(0, min(b, box.y1) - max(a, box.y0)) / h;
+  }
+  return n ? seen / n : 0;
+}
+
+function unionBox(bs: readonly Box[]): Box {
+  return boxFrom(min(...bs.map((b) => b.x0)), min(...bs.map((b) => b.y0)), max(...bs.map((b) => b.x1)), max(...bs.map((b) => b.y1)));
+}
+
+/** A foot stands on dry ground: a field or hill whose surface is at or above it, and no visible river under it (but a quay). */
+function dryGround(scene: Scene, geo: Geo, x: number, y: number, quay = 0): Support | null {
+  const wet = inCols(geo.water, x, y - 0.5) && !(colAt(geo.water, x) ?? []).some(([a, b]) => a <= y && y <= b && y - a <= quay);
+  if (wet) return null;
+  let best: Support | null = null;
+  let at = -Infinity;
+  for (const s of scene.supports) {
+    // A field, or the far hills' slope (a ridge), as the city's back row stands on (plate e07-v19).
+    if (s.kind !== 'field' && s.kind !== 'ridge') continue;
+    const top = curveY(curveOf(s.d), x);
+    if (top <= y + 1 && top > at) [best, at] = [s, top];
+  }
+  return best;
+}
+
+/** The valley verse's authored pose tried on `scene`: contact, woven mask and protected shapes. `ahead` assumes the panel woven. */
+function valleyTries(spec: DetailSpec, scene: Scene, ahead: boolean): Try[] {
+  const pose = VALLEY_POSES[spec.key];
+  if (!pose) return [];
+  const geo = geoOf(scene);
+  const parts = valleyParts(spec);
+  if (parts.length === 0) return [];
+  const { x, y, k } = pose;
+  const c = spec.chapter;
+  const reasons: string[] = [];
+  const wovenAt = (u: number, v: number) => ahead || inCols(geo.woven, u, v);
+  const water = scene.supports.find((s) => s.kind === 'water') ?? null;
+  const onWater = (u: number, v: number) => inCols(geo.water, u, v);
+  let supportId = water?.id ?? 'none';
+  let contact: Pt[] = [];
+
+  switch (spec.symbol) {
+    case 'gleam': {
+      // Sun on water: a reflection requires water, so every glint lies on the river, end to end.
+      for (const g of glints(x, y, c)) {
+        if (!onWater(g.x, g.y) || !onWater(g.x + g.len, g.y)) reasons.push('dry-glint');
+        contact.push([g.x, g.y]);
+      }
+      break;
+    }
+    case 'current':
+    case 'stones': {
+      // On the river: the crests ride its flow; the stones lie on its bed.
+      const pts: Pt[] =
+        spec.symbol === 'stones'
+          ? riverStones(x, y, c).map((st) => [st.x, st.y] as Pt)
+          : [-62, -30, 0, 30, 53].map((u) => [x + u * k, y + 5 * k] as Pt);
+      for (const [u, v] of pts) if (!onWater(u, v)) reasons.push('dry-bed');
+      if (spec.symbol === 'current' && !boxIn(geo.water, parts[0], 0)) reasons.push('crosses-bank');
+      contact = pts;
+      break;
+    }
+    case 'grapes':
+    case 'wheat':
+    case 'shadow':
+    case 'fire':
+    case 'village': {
+      const feet: Pt[] =
+        spec.symbol === 'grapes'
+          ? [[x + VINE_FOOT[0] * k, y + VINE_FOOT[1] * k]]
+          : spec.symbol === 'wheat'
+            ? Array.from({ length: 8 }, (_, i) => [x - 84 + 24 * i, y] as Pt)
+            : spec.symbol === 'shadow'
+              ? shadowFeet(x, y)
+              : spec.symbol === 'fire'
+                ? [-31, -19, -7, 5, 17, 29, 35].map((u) => [x + u, y + 33] as Pt)
+                : VILLAGE.map(([u, v]) => [x + u, y + v] as Pt);
+      for (const [u, v] of feet) {
+        // The city's front row stands at the waterside (plate e07-v19). The three cypresses of 6:12 stand
+        // in the river's shallows, their shadows on the water (plate e06-v12): a field above them is enough.
+        const g = dryGround(scene, geo, u, v, spec.symbol === 'village' ? VALLEY_QUAY : spec.symbol === 'shadow' ? Infinity : 0);
+        if (!g) reasons.push(`no-ground:${round(u)}`);
+        else {
+          supportId = supportId === (water?.id ?? 'none') ? g.id : supportId;
+          if (!wovenAt(u, v - 1)) reasons.push('unwoven-ground');
+        }
+      }
+      contact = feet;
+      break;
+    }
+    case 'flowers':
+      // The study's garden across the foot of the valley (plate e02-v5): its roots stand in woven cloth.
+      contact = gardenBlooms(c).map((b) => [b.x, b.y] as Pt);
+      for (const [u, v] of contact) if (!wovenAt(u, v - 2)) reasons.push('unwoven-root');
+      supportId = 'fields/4';
+      break;
+    case 'cord':
+      supportId = 'ornament/cord';
+      contact = [
+        [CORD.x0, CORD.y],
+        [CORD.x1, CORD.y],
+      ];
+      break;
+    default:
+      // Air: wind, autumn leaves, stars, mist. Only the woven cloth and protected shapes limit them.
+      supportId = 'air/valley';
+      contact = [[x, y]];
+  }
+
+  const exempt = VALLEY_EXEMPT[spec.key] ?? NONE;
+  const texture = TEXTURES.has(spec.symbol);
+  for (const part of parts) {
+    // A texture's piece needs its own centre on cloth (the woven mask clips the rest, as loom.js does);
+    // a discrete subject at least 85% of itself visible.
+    const cx = (part.x0 + part.x1) / 2;
+    const cy = (part.y0 + part.y1) / 2;
+    if (!ahead && (texture ? !inCols(geo.woven, cx, cy) : wovenShare(geo.woven, part) < MIN_VISIBLE)) reasons.push('unwoven');
+    const trees = OVER_TREES.has(spec.key);
+    for (const shape of geo.shapes) {
+      if (exempt.has(shape.id) || (trees && shape.id.startsWith('tree/'))) continue;
+      const hit = protectedHit(part, { ...geo, shapes: [shape] });
+      if (hit) reasons.push(`protected:${hit}`);
+    }
+    if (!ahead && !texture && DEBUG_SHARE) reasons.push(`share:${wovenShare(geo.woven, part).toFixed(2)}`);
+  }
+  const whole = unionBox(parts);
+  // What a pose reserves is kept apart from what it draws. On plate e-many the golden field (5:9) and the
+  // vine (2:4) meet: the stalks' feet and the vine's upper leaf tips aren't reserved, so each ends in the
+  // other's breathing room, clear of the other's ears, cluster and vine (as S10's mist and wave tips).
+  const held =
+    spec.symbol === 'wheat'
+      ? parts.map((b) => boxFrom(b.x0, b.y0, b.x1, min(b.y1, y - WHEAT_FEET)))
+      : spec.symbol === 'grapes'
+        ? [boxFrom(whole.x0, max(whole.y0, y - VINE_TOP * k), whole.x1, whole.y1)]
+        : parts;
+  const box = unionBox(held);
+  const scattered = spec.symbol === 'autumn' || spec.symbol === 'wind' || spec.symbol === 'stars' || spec.symbol === 'wheat';
+  return [
+    {
+      poseId: 'study',
+      supportId,
+      sample: 0,
+      x,
+      y,
+      scale: k,
+      angle: 0,
+      mirror: false,
+      q: 0,
+      box,
+      ...(scattered ? { parts: held } : {}),
+      ...(box !== whole ? { shown: whole } : {}),
+      contact: line(contact.length > 1 ? contact : [...contact, ...contact]),
+      clipRule: 'woven',
+      desc: VALLEY_DESC[spec.key] ?? 'in the valley',
+      reasons: [...new Set(reasons)],
+    },
+  ];
+}
+
+/** The valley verse's strokes at its authored pose (loom.js landscapeDetail, then accessory). */
+function emitValley(pen: Pen, spec: DetailSpec, _data: PoseCandidateData | null) {
+  const pose = VALLEY_POSES[spec.key];
+  if (!pose) return;
+  const { x, y, k } = pose;
+  const c = spec.chapter;
+  switch (spec.symbol) {
+    case 'gleam':
+    case 'light':
+      drawGlints(pen, x, y, c);
+      return;
+    case 'current':
+      drawCurrent(pen, x, y, k);
+      return;
+    case 'grapes':
+      drawGrapevine(pen, x, y, k);
+      return;
+    case 'flowers':
+      drawMeadow(pen, gardenBlooms(c));
+      return;
+    case 'autumn':
+      drawAutumn(pen, c);
+      return;
+    case 'stones':
+      drawStones(pen, x, y, c);
+      return;
+    case 'wind':
+      drawWind(pen, x, y, c);
+      return;
+    case 'cord':
+      drawCord(pen);
+      return;
+    case 'stars':
+      drawStars(pen, x, y, c);
+      return;
+    case 'wheat':
+      emitWheat(pen, x, y, 1, 0, c);
+      return;
+    case 'mist':
+      drawMist(pen, x, y);
+      return;
+    case 'shadow':
+      drawShadows(pen, x, y, c, (p, u, v, h, r, lit) => drawTree(p, u, v, h, r, lit, VALLEY_D[4]));
+      return;
+    case 'fire':
+      drawThornFire(pen, x, y, c);
+      return;
+    case 'village':
+      drawVillage(pen, x, y, c, VALLEY_D[4]);
+      return;
+  }
+}
 
 /**
  * S09 thumbnails: the same scene, keeping only the commands that can reach

@@ -1,7 +1,8 @@
 // tapestry-art S09 — frozen v1 WEB catalogue and eligibility filter.
 //
 // Starts with the five James 5 (`j05`) entries from atlas.json; S10 registers
-// James 1–4 (`j01`–`j04`), sixteen James choices in all. Quotations
+// James 1–4 (`j01`–`j04`), sixteen James choices in all; S11 registers the
+// twenty-nine Ecclesiastes choices (`e01`–`e12`), forty-five in all. Quotations
 // are NEVER stored here: each eligible verse is queried from bundledPassage
 // one verse at a time (respecting omitted verses), and carries a WEB source
 // label whenever the reader's active translation differs. Candidates are
@@ -89,8 +90,60 @@ export const J01_J04_CATALOGUE: readonly DetailSpec[] = Object.freeze(
   ] as const satisfies readonly Entry[]).map(entry),
 );
 
-/** All frozen v1 catalogue entries registered so far, in canonical order (S09: j05; S10: j01–j04). */
-export const V1_CATALOGUE: readonly DetailSpec[] = Object.freeze([...J01_J04_CATALOGUE, ...J05_CATALOGUE]);
+type ValleyEntry = readonly [chapter: number, verse: number, symbol: DetailSpec['symbol'], label: string, x: number, y: number, width: number];
+const valleyEntry = ([chapter, verse, symbol, label, x, y, width]: ValleyEntry): DetailSpec =>
+  Object.freeze({
+    key: `e${String(chapter).padStart(2, '0')}-v${verse}`,
+    book: 'ecclesiastes',
+    chapter,
+    verse,
+    symbol,
+    label,
+    swatch: Object.freeze([x, y, width] as const),
+  });
+
+/**
+ * S11: frozen v1 WEB catalogue entries — Ecclesiastes 1–12 (`e01`–`e12`, 29
+ * verses) from docs/plans/tapestry-art/atlas.json. Every entry is registered
+ * now so its id and mapping never change; a verse whose picture is not yet
+ * drawn (details.ts has no pose for it) is simply never offered.
+ */
+export const E01_E12_CATALOGUE: readonly DetailSpec[] = Object.freeze(
+  ([
+    [1, 5, 'gleam', 'Sun on water', 395, 408, 49],
+    [1, 7, 'current', 'River current', 394, 408, 51],
+    [2, 4, 'grapes', 'Grapevine', 596, 400, 75],
+    [2, 5, 'flowers', 'Meadow flowers', 332, 393, 93],
+    [3, 1, 'autumn', 'Autumn leaves', 247, 375, 124],
+    [3, 5, 'stones', 'River stones', 438, 382, 111],
+    [4, 6, 'wind', 'Windblown leaves', 222, 347, 133],
+    [4, 12, 'cord', 'Threefold cord', 389, 351, 129],
+    [5, 2, 'stars', 'Starlight', 390, 319, 128],
+    [5, 9, 'wheat', 'Golden field', 617, 342, 156],
+    [6, 9, 'mist', 'Veil of mist', 191, 315, 156],
+    [6, 12, 'shadow', 'Long shadows', 295, 315, 126],
+    [7, 6, 'fire', 'Thorn fire', 665, 238, 116],
+    [7, 19, 'village', 'Hilltop city', 435, 236, 132],
+    [8, 1, 'light', 'Glints of light', 409, 276, 109],
+    [8, 16, 'stars', 'Stars', 280, 195, 103],
+    [9, 7, 'grapes', 'Wine grapes', 107, 296, 144],
+    [9, 11, 'rays', 'Golden rays', 380, 191, 160],
+    [9, 12, 'fish', 'River fish', 346, 377, 131],
+    [10, 9, 'stones', 'Carved stone', 255, 279, 113],
+    [10, 20, 'birds', 'Birds in flight', 244, 142, 156],
+    [11, 1, 'waves', 'River ripples', 424, 301, 124],
+    [11, 3, 'rain', 'Silver rain', 499, 127, 159],
+    [11, 6, 'wheat', 'Golden field', 144, 342, 156],
+    [11, 7, 'rays', 'Golden rays', 380, 116, 170],
+    [12, 2, 'stars', 'Stars', 483, 148, 147],
+    [12, 4, 'songbird', 'Songbird', 604, 139, 156],
+    [12, 5, 'almond', 'Almond blossom', 111, 135, 140],
+    [12, 6, 'silver', 'Silver cord', 380, 81, 184],
+  ] as const satisfies readonly ValleyEntry[]).map(valleyEntry),
+);
+
+/** All frozen v1 catalogue entries registered so far, in canonical order (S09: j05; S10: j01–j04; S11: e01–e12). */
+export const V1_CATALOGUE: readonly DetailSpec[] = Object.freeze([...J01_J04_CATALOGUE, ...J05_CATALOGUE, ...E01_E12_CATALOGUE]);
 
 /**
  * The catalogue the linen's repair index was frozen from (S09: James 5).
@@ -141,6 +194,35 @@ const EXCERPT_WORDS: Readonly<Record<string, readonly [first: number, last: numb
   'j05-v9': [12, 18],
   'j05-v14': [20, 29],
   'j05-v18': [0, 13],
+  'e01-v5': [0, 8],
+  'e01-v7': [0, 12],
+  'e02-v4': [9, 12],
+  'e02-v5': [0, 5],
+  'e03-v1': [0, 5],
+  'e03-v5': [7, 12],
+  'e04-v6': [0, 14],
+  'e04-v12': [14, 20],
+  'e05-v2': [18, 32],
+  'e05-v9': [9, 14],
+  'e06-v9': [13, 21],
+  'e06-v12': [10, 22],
+  'e07-v6': [0, 15],
+  'e07-v19': [0, 16],
+  'e08-v1': [14, 20],
+  'e08-v16': [19, 27],
+  'e09-v7': [2, 14],
+  'e09-v11': [0, 14],
+  'e09-v12': [7, 16],
+  'e10-v9': [0, 8],
+  'e10-v20': [18, 26],
+  'e11-v1': [0, 5],
+  'e11-v3': [0, 12],
+  'e11-v6': [0, 5],
+  'e11-v7': [0, 17],
+  'e12-v2': [0, 11],
+  'e12-v4': [18, 27],
+  'e12-v5': [15, 19],
+  'e12-v6': [0, 5],
 });
 
 const OPEN_QUOTES = /^[“‘"'(]+/;
@@ -157,7 +239,13 @@ const CLOSE_TRIM = /[,;:”’"')]+$/;
 export function verseExcerpt(text: string, span: readonly [number, number] | null | undefined): string {
   const words = text.trim().split(/\s+/);
   if (!span || span[0] < 0 || span[1] < span[0] || span[1] >= words.length) return text.trim();
-  const part = words.slice(span[0], span[1] + 1).join(' ').replace(OPEN_QUOTES, '').replace(CLOSE_TRIM, '');
+  // A span that starts on a word joined by a dash ("way—eat") quotes from after the dash.
+  const part = words
+    .slice(span[0], span[1] + 1)
+    .join(' ')
+    .replace(/^[^\s—]+—(?=\S)/, '')
+    .replace(OPEN_QUOTES, '')
+    .replace(CLOSE_TRIM, '');
   const startsSentence = span[0] === 0 || /[.?!][”’"')]*$/.test(words[span[0] - 1]);
   return startsSentence ? part : part.replace(/\.$/, '');
 }

@@ -1,14 +1,18 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  E01_E12_CATALOGUE,
   J01_J04_CATALOGUE,
+  choiceExcerpt,
+  eligibleChoices,
   J05_CATALOGUE,
   V1_CATALOGUE,
   catalogueEntry,
   queryBundledVerse,
   repairIndex,
 } from '../src/tapestry/choices';
-import { applyDetailsToScene, cropScene, detailSites, isFitted, resolveDetail, type ResolvedDetail } from '../src/tapestry/details';
+import { applyDetailsToScene, cropScene, detailSites, fitReport, isFitted, isFittedSpec, resolveDetail, type ResolvedDetail } from '../src/tapestry/details';
+import { VALLEY_POSES } from '../src/tapestry/valleyDetails';
 import { JAMES, jamesCloth } from '../src/tapestry/james';
 import { overlaps, type Reservation } from '../src/tapestry/placement';
 import { W, boundsOf, drawsOf, groupsOf, pointsOf, seed, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
@@ -46,7 +50,7 @@ describe('tapestry-art S10 — James verse details', { timeout: 90_000 }, () => 
     const atlas = ATLAS.filter((p) => p.book === 'james');
     const fromAtlas = atlas.flatMap((p) => p.verses.map((v) => ({ p, v })));
     expect(fromAtlas).toHaveLength(16);
-    expect(V1_CATALOGUE).toHaveLength(16);
+    expect(V1_CATALOGUE.filter((e) => e.book === 'james')).toHaveLength(16);
     expect(J01_J04_CATALOGUE.map((e) => e.key)).toEqual(fromAtlas.filter(({ p }) => p.ch < 5).map(({ v }) => v.key));
     for (const { p, v } of fromAtlas) {
       const e = catalogueEntry('james', p.ch, v.verse)!;
@@ -63,7 +67,7 @@ describe('tapestry-art S10 — James verse details', { timeout: 90_000 }, () => 
 
   it('places every detail on a fitting history and never on a fresh one-verse panel or bare warp', () => {
     const bare = cloth('bare', snap([]));
-    for (const e of V1_CATALOGUE) {
+    for (const e of V1_CATALOGUE.filter((x) => x.book === 'james')) {
       const fitting = cloth(`prefix${e.chapter}`, prefix(e.chapter));
       const placed = resolveDetail(e, fitting);
       expect(placed, `${e.key} on James 1–${e.chapter}`).not.toBeNull();
@@ -387,5 +391,217 @@ describe('James 5:2 moths fly with wings spread (loom.js moth, plates j05-v2 and
     // Both above the body's midline, as on the plate: not one flipped below it.
     expect(Math.abs(a.cy - b.cy)).toBeLessThan(0.02 * W);
     expect(Math.max(a.cy, b.cy)).toBeLessThan(y + 4);
+  });
+});
+
+// tapestry-art S11 (Part A) — the valley's verse details, Ecclesiastes 1–8.
+// All twenty-nine choices are catalogued; the sixteen of chapters 1–8 are
+// drawn at loom.js's own poses (plates eNN-vV) and fitted to the valley's
+// supports. A verse with no drawing yet is simply never offered.
+describe('tapestry-art S11 — the valley’s verse details (chapters 1–8)', { timeout: 120_000 }, () => {
+  const eIds = (ch: number) => bundledVerseIds('ecclesiastes', ch);
+  const eSnap = (chapters: readonly (number | readonly [number, readonly number[]])[]): WeaveSnapshot => ({
+    book: 'ecclesiastes',
+    chapterTotal: 12,
+    chapters: chapters.map((c) => {
+      const [chapter, covered] = typeof c === 'number' ? [c, eIds(c)] : c;
+      return { chapter, verseIds: eIds(chapter), covered };
+    }),
+  });
+  const valley = new Map<string, Scene>();
+  const eCloth = (key: string, s: WeaveSnapshot, ch: number) => valley.get(key) ?? valley.set(key, tapestryCloth(s, ch)!).get(key)!;
+  const through = (ch: number) => eCloth(`through${ch}`, eSnap(Array.from({ length: ch }, (_, i) => i + 1)), ch);
+  const ecc = ATLAS.filter((p) => p.book === 'ecclesiastes').flatMap((p) => p.verses.map((v) => ({ p, v })));
+  const drawn = E01_E12_CATALOGUE.filter((e) => e.chapter <= 8);
+  const nodesOf = (d: ResolvedDetail) => drawsOf({ kind: 'group', id: 'd', items: [...d.nodes] });
+  // Each shape drawn, however the pool (pool.ts) merged same-paint shapes into one path.
+  const shapes = (d: ResolvedDetail, style: 'fill' | 'stroke', paint: string, width?: number) =>
+    nodesOf(d)
+      .filter((n) => n.style === style && n.paint === paint && (width === undefined || n.width === width))
+      .flatMap((n) => n.d.split(/(?=M)/).filter(Boolean))
+      .map((d) => boundsOf(d));
+  const fills = (d: ResolvedDetail, paint: string) => shapes(d, 'fill', paint);
+  const IVORY_CORD = '#fff1bd';
+  const end = (t: string) => norm(t).replace(/[.?!]$/, '');
+
+  it('registers all twenty-nine Ecclesiastes choices from atlas.json (45 in all), each excerpt part of its bundled WEB line', () => {
+    expect(ecc).toHaveLength(29);
+    expect(E01_E12_CATALOGUE.map((e) => e.key)).toEqual(ecc.map(({ v }) => v.key));
+    expect(V1_CATALOGUE).toHaveLength(45);
+    expect(new Set(V1_CATALOGUE.map((e) => e.key)).size).toBe(45);
+    for (const { p, v } of ecc) {
+      const e = catalogueEntry('ecclesiastes', p.ch, v.verse)!;
+      expect([e.key, e.symbol, e.label, ...e.swatch]).toEqual([v.key, v.symbol, ...v.detail]);
+      expect('excerpt' in e).toBe(false);
+      expect(eIds(p.ch)).toContain(v.verse);
+      const line = queryBundledVerse('ecclesiastes', p.ch, v.verse)!;
+      const quoted = choiceExcerpt('ecclesiastes', p.ch, v.verse)!;
+      // The quote is the atlas excerpt (up to its closing stop) and a real part of the line.
+      expect(norm(line)).toContain(norm(quoted));
+      expect(end(quoted), v.key).toBe(end(v.excerpt));
+    }
+    // v1 mappings: James stays first and unchanged; the repair index stays the James 5 one.
+    expect(V1_CATALOGUE.slice(0, 16).map((e) => e.key)).toEqual([...J01_J04_CATALOGUE, ...J05_CATALOGUE].map((e) => e.key));
+    expect(repairIndex('ecclesiastes')).toEqual([]);
+  });
+
+  it('places each of the sixteen drawn verses on its own history, never on a one-verse sliver or bare warp', () => {
+    const bare = eCloth('bare', eSnap([]), 1);
+    for (const e of drawn) {
+      expect(isFittedSpec(e), e.key).toBe(true);
+      const placed = resolveDetail(e, through(e.chapter));
+      expect(placed, `${e.key} on Ecclesiastes 1–${e.chapter}`).not.toBeNull();
+      expect(placed!.nodes.length).toBeGreaterThan(0);
+      expect(placed!.accessibilityLabel.startsWith(e.label)).toBe(true);
+      expect(placed!.poseId).toBe('study');
+      // Held to loom.js's own place: atlas.json's detail centre, but for the wheat's foot line (loom.js y 377).
+      expect([placed!.transform.x, placed!.transform.y]).toEqual([e.swatch[0], e.symbol === 'wheat' ? 377 : e.swatch[1]]);
+      expect(placed!.transform.scale).toBeCloseTo(VALLEY_POSES[e.key].k, 1);
+      // The thumbnail crop holds its measured bounds, which stay on the woven field above the hem.
+      const [cx, cy, cw, chh] = placed!.crop;
+      expect(cx).toBeLessThanOrEqual(placed!.bounds.x0 + 0.01);
+      expect(cx + cw).toBeGreaterThanOrEqual(placed!.bounds.x1 - 0.01);
+      expect(cy + chh).toBeGreaterThan(placed!.bounds.y0);
+      expect(placed!.bounds.y1).toBeLessThanOrEqual(420);
+      const sliver = eCloth(`sliver${e.chapter}`, eSnap([[e.chapter, [1]]]), e.chapter);
+      expect(resolveDetail(e, sliver), `${e.key} on ${e.chapter}:1 alone`).toBeNull();
+      expect(fitReport(e, sliver)[0].reasons).toContain('unwoven');
+      expect(resolveDetail(e, bare)).toBeNull();
+    }
+  });
+
+  it('never offers a verse whose picture is not drawn yet (chapters 9–12), and that suppresses only that offer', () => {
+    const full = through(12);
+    for (const e of E01_E12_CATALOGUE.filter((x) => x.chapter > 8)) {
+      expect(resolveDetail(e, full), e.key).toBeNull();
+      expect(fitReport(e, full)).toEqual([]);
+    }
+    for (const ch of [9, 10, 11, 12]) {
+      const offers = eligibleChoices({ book: 'ecclesiastes', chapter: ch, sittingIds: eIds(ch), range: { first: 1, last: eIds(ch).at(-1)! }, scene: full });
+      expect(offers, `chapter ${ch}`).toEqual([]);
+    }
+    // A drawn chapter offers every drawn verse, each with its own excerpt, label and crop.
+    const offers = eligibleChoices({ book: 'ecclesiastes', chapter: 8, sittingIds: eIds(8), range: { first: 1, last: eIds(8).at(-1)! }, scene: through(8) });
+    expect(offers.map((o) => o.key)).toEqual(['e08-v1', 'e08-v16']);
+    for (const o of offers) {
+      expect(o.excerpt).toBe(choiceExcerpt('ecclesiastes', 8, o.verse));
+      expect(o.label).toBe(catalogueEntry('ecclesiastes', 8, o.verse)!.label);
+      expect(o.crop).toEqual(o.placement.crop);
+    }
+    // Only the sitting's own verses: a split sitting of 8:1–8 offers 8:1 alone.
+    const split = eligibleChoices({ book: 'ecclesiastes', chapter: 8, sittingIds: eIds(8).slice(0, 8), range: { first: 1, last: 8 }, scene: through(8) });
+    expect(split.map((o) => o.key)).toEqual(['e08-v1']);
+  });
+
+  it('draws each motif with loom.js’s counts and extents (within 2% of the cloth)', () => {
+    const at = (key: string) => resolveDetail(catalogueEntry('ecclesiastes', +key.slice(1, 3), +key.slice(5))!, through(+key.slice(1, 3)))!;
+    const near = (a: number, b: number, what = '') => expect(Math.abs(a - b), `${what} ${a} vs ${b}`).toBeLessThanOrEqual(0.02 * W);
+    // 1:5 sun on water and 8:1 glints: 48 streaks, a star every seventh, within 64 × 27 of the centre.
+    for (const key of ['e01-v5', 'e08-v1']) {
+      const d = at(key);
+      expect(nodesOf(d).filter((n) => n.style === 'stroke').length).toBeGreaterThan(0);
+      near((d.bounds.x0 + d.bounds.x1) / 2, d.transform.x + 9);
+      expect(d.bounds.x1 - d.bounds.x0).toBeLessThanOrEqual(64 + 21 + 22);
+    }
+    // 1:7 current: three crests at 0.6, the river's own width apart from its banks.
+    expect(fills(at('e01-v7'), '#11889a')).toHaveLength(1);
+    expect(fills(at('e01-v7'), '#153960')).toHaveLength(2);
+    // 2:4 the vine at 0.57: fifteen grapes in five rows.
+    const vine = at('e02-v4');
+    expect(nodesOf(vine).filter((n) => n.style === 'fill' && ['#4a2864', '#832f56', '#282953'].includes(n.paint as string)).length).toBeGreaterThan(0);
+    near(vine.bounds.x1 - vine.bounds.x0, 116 * 0.57 + 6);
+    // 2:5 eleven flowers from x 238, 27 apart.
+    const garden = at('e02-v5');
+    near(garden.bounds.x0, 238 - 20);
+    near(garden.bounds.x1, 238 + 270 + 20);
+    // 3:5 six stones; 4:12 three strands from x 287 to 491 about y 355.
+    const stones = at('e03-v5');
+    expect(fills(stones, '#994932').length + fills(stones, '#376886').length).toBe(6);
+    const cord = at('e04-v12');
+    expect([IVORY_CORD, '#f47349', '#ffcc6a'].flatMap((paint) => shapes(cord, 'stroke', paint))).toHaveLength(3);
+    near(cord.bounds.x0, 287 - 3);
+    near(cord.bounds.x1, 491 + 3);
+    near((cord.bounds.y0 + cord.bounds.y1) / 2, 355);
+    // 5:2 starlight spread 129 × 22 about (390, 319); 8:16 89 × 40 about (280, 195).
+    for (const [key, sx, sy] of [['e05-v2', 129, 22], ['e08-v16', 89, 40]] as const) {
+      const d = at(key);
+      // Centres fall inside the spread; the biggest stars reach up to 12 beyond it.
+      expect(d.bounds.x1 - d.bounds.x0).toBeLessThanOrEqual(sx + 24);
+      expect(d.bounds.x1 - d.bounds.x0).toBeGreaterThanOrEqual(0.8 * sx);
+      expect(d.bounds.y1 - d.bounds.y0).toBeLessThanOrEqual(sy + 24);
+      near((d.bounds.x0 + d.bounds.x1) / 2, d.transform.x, key);
+    }
+    // 5:9 eight stalks from 617 - 84; 7:6 the pot hung above the flames at (665, 270).
+    const wheat = at('e05-v9');
+    near(wheat.bounds.x0, 617 - 84 - 18);
+    near(wheat.bounds.x1, 617 + 84 + 14);
+    const fire = at('e07-v6');
+    expect(fills(fire, '#c44922')).toHaveLength(3);
+    near(fire.bounds.y1, 270 + 3);
+    near(fire.bounds.y0, 270 - 64);
+    // 6:12 three cypresses with their shadows; 7:19 seven houses on the hilltop.
+    expect(fills(at('e06-v12'), '#102742')).toHaveLength(3);
+    const city = at('e07-v19');
+    expect(fills(city, '#bc5733')).toHaveLength(7);
+    near((city.bounds.x0 + city.bounds.x1) / 2, 435);
+    // 3:1 fifteen leaves from x 153 to 587; 4:6 eleven from x 152 to 292.
+    const autumn = at('e03-v1');
+    expect(fills(autumn, '#d65529').length + fills(autumn, '#ffc146').length).toBe(15);
+    near(autumn.bounds.x0, 153 - 22);
+    expect(fills(at('e04-v6'), '#d15a35')).toHaveLength(11);
+  });
+
+  it('rules out a second subject on the same reach of river: the cord and the stones never share it', () => {
+    const full = through(4);
+    const stones = resolveDetail(catalogueEntry('ecclesiastes', 3, 5)!, full)!;
+    expect(resolveDetail(catalogueEntry('ecclesiastes', 4, 12)!, full, [held(stones, 1)])).toBeNull();
+    expect(fitReport(catalogueEntry('ecclesiastes', 4, 12)!, full, [held(stones, 1)])[0].reasons).toContain('occupied:pick:1');
+  });
+
+  it('fits each subject to its support: water for reflections and the riverbed, ground for roots and walls, a lane for the cord', () => {
+    const sup = (key: string) => resolveDetail(catalogueEntry('ecclesiastes', +key.slice(1, 3), +key.slice(5))!, through(+key.slice(1, 3)))!.supportId;
+    expect(['e01-v5', 'e01-v7', 'e03-v5'].map(sup)).toEqual(['water/river', 'water/river', 'water/river']);
+    expect(sup('e02-v4')).toMatch(/^fields\//);
+    expect(sup('e05-v9')).toMatch(/^fields\//);
+    expect(sup('e07-v6')).toMatch(/^fields\//);
+    expect(sup('e07-v19')).toMatch(/^(fields|hills)\//);
+    expect(sup('e04-v12')).toBe('ornament/cord');
+    // A trimmed river (its mouth unwoven: chapter 1 read only in part) holds no glint.
+    const part = eCloth('e1part', eSnap([[1, eIds(1).slice(0, 6)]]), 1);
+    expect(resolveDetail(catalogueEntry('ecclesiastes', 1, 5)!, part)).toBeNull();
+  });
+
+  it('keeps every earlier choice fixed as more are woven, in either order, and draws the same commands on replay', () => {
+    const full = through(8);
+    // e-many's own choices of these chapters (2:4, 3:5, 5:9, 7:19: the vine and the wheat meet, as on the plate), and two more.
+    const keys = ['e02-v4', 'e03-v5', 'e05-v9', 'e07-v19', 'e06-v9', 'e08-v16'];
+    const entries = keys.map((k) => catalogueEntry('ecclesiastes', +k.slice(1, 3), +k.slice(5))!);
+    const alone = entries.map((e) => resolveDetail(e, full)!);
+    for (const order of [entries, [...entries].reverse()]) {
+      const kept: ResolvedDetail[] = [];
+      for (const e of order) {
+        const d = resolveDetail(e, full, kept.map(held))!;
+        expect(d, e.key).not.toBeNull();
+        expect(d.bounds).toEqual(alone[entries.indexOf(e)].bounds);
+        kept.push(d);
+      }
+      for (let i = 0; i < kept.length; i++) for (let j = i + 1; j < kept.length; j++) expect(overlaps(kept[i].bounds, kept[j].bounds) && kept[i].symbol !== 'stars' && kept[j].symbol !== 'stars' ? `${kept[i].key}×${kept[j].key}` : '').toBe('');
+    }
+    // A fresh build of the same history draws the same commands.
+    const again = tapestryCloth(eSnap(Array.from({ length: 8 }, (_, i) => i + 1)), 8)!;
+    for (const e of entries) expect(JSON.stringify(resolveDetail(e, again))).toBe(JSON.stringify(resolveDetail(e, full)));
+    // Laid on the cloth after the picture, under the wash, seams and grain; one group per verse.
+    const laid = applyDetailsToScene(full, alone);
+    const order = laid.root.items.map((n) => n.id);
+    expect(order.indexOf('details')).toBeLessThan(order.indexOf('wash'));
+    const group = laid.root.items.find((n) => n.id === 'details')!;
+    const ids = groupsOf(group).slice(1).filter((g) => group.kind === 'group' && group.items.includes(g)).map((g) => g.id);
+    expect(ids).toEqual(keys.map((k) => `detail/${k}`));
+  });
+
+  it('leaves James and every James pick exactly as it was', () => {
+    const james = cloth('prefix5', prefix(5));
+    for (const e of [...J01_J04_CATALOGUE, ...J05_CATALOGUE]) expect(isFittedSpec(e)).toBe(isFitted(e.symbol));
+    expect(digest(resolveDetail(catalogueEntry('james', 4, 13)!, james))).toBe(digest(resolveDetail(catalogueEntry('james', 4, 13)!, jamesCloth(prefix(5)))));
   });
 });
