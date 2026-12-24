@@ -1,7 +1,7 @@
 ---
 name: plan
 description: Grade and design a One Blue Thread change before implementation. Produces proportionate artifacts, from a brief in-chat scope up to an owner-facing HTML plan backed by exact file recipes, vertical slices with a worker each, Smart Review and verification.
-version: 5.3.0-thread
+version: 5.4.0-thread
 ---
 
 Adapted from project-kit 5.3.0 for One Blue Thread: Expo / React Native, Zustand, Reanimated, `expo-sqlite`, a Vitest logic suite (node environment, no component rendering), offline and single-user. `AGENTS.md` outranks this skill.
@@ -35,6 +35,8 @@ Settle repo facts by inspection. Ask (one question at a time, or a structured qu
 ## Phase 2 — Evidence
 
 Trace the real screens, data flow, tests, the event-log schema and external boundaries (`TextProvider`, notifier, backup crypto); cite paths and stable symbols. Keep the stack: no new framework, state library or broad abstraction without an explicit decision. UI work: read `src/ui/tokens.ts` yourself; the palette and type reference is `docs/index.html`. A protected mechanism carries the §13.6 hard rules and the additive-only migration rule forward as explicit gates. Test files that read source by path (`test/ui-contracts.test.ts`, `test/brand-voice.test.ts` with `docs/brand-voice-inventory.json`, `test/appearancePalette.test.ts`, `test/boundaries.test.ts`) are callers too: list every one a change touches.
+
+**Queue check (C3-C4 only).** Skip it for C0-C2. Compare the plan with every unshipped plan in the Build queue (issue #84), reading each plan from the branch and commit in its row, plus the work in progress on the `Now:` branch. For each one, look for shared files and symbols, the same screen or behaviour changed twice, something this plan relies on that another removes, something another plan builds that this one can reuse, and competing migration numbers or `meta` keys. Record it in `exec.md` § Queue fit (one row per plan that matters, then name the rest as clear) with a recommended queue position and why. A contradiction between plans is the owner's decision: ask before approval. Read the issue only; never edit it. Repeat the check just before handing over if the queue has changed.
 
 ## Phase 3 — Requirements
 
@@ -70,4 +72,4 @@ After Phase 5, re-check the grade against the evidenced files, layers, slices an
 6. One authority per concern: `plan.html` the owner's summary, how it works, why, and what to try; `exec.md` requirements and execution (and Smart Review for C4); `PROGRESS.md` the build log; `OUTCOME.md` C4 results. Cite, don't duplicate. Keep `grill-summary.md`/`level-up.md` until approval, then delete them once `plan.html` + `exec.md` hold every decision. After each slice, update only that card's `state` and `NOW` in `plan.html`.
 7. After the last slice (and the C4 final audit's fixes), redraw How it works from the code as built. Mark it Built with the date, change every step that moved, and add real counts from `PROGRESS.md` (counts only).
 8. Update `docs/plans/README.md` and `STATUS.md` only after approval (`/save-plan` if approved but deferred). A tag that changes anything a reader notices adds a What's new entry (AGENTS.md).
-9. Present grade, scope, file and commit count, estimate, slices, gates and links. For C3-C4 also show each slice's worker; only if the plan has parallel waves, ask once whether they may use worktrees (record the answer in `exec.md` § Standing decisions). Then ask for approval. Build only after explicit approval; C3-C4 follow the execution contract in `references/complex-plans.md`.
+9. Present grade, scope, file and commit count, estimate, slices, gates, links and, for C3-C4, how it fits the build queue (overlaps and recommended position). For C3-C4 also show each slice's worker; only if the plan has parallel waves, ask once whether they may use worktrees (record the answer in `exec.md` § Standing decisions). Then ask for approval. Build only after explicit approval; C3-C4 follow the execution contract in `references/complex-plans.md`.
