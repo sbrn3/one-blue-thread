@@ -11,7 +11,7 @@ import {
   queryBundledVerse,
   repairIndex,
 } from '../src/tapestry/choices';
-import { applyDetailsToScene, cropScene, detailSites, fitReport, isFitted, isFittedSpec, resolveDetail, sceneSites as sceneSitesOf, type ResolvedDetail } from '../src/tapestry/details';
+import { applyDetailsToScene, cropScene, detailCrop, detailSites, fitReport, isFitted, isFittedSpec, resolveDetail, sceneSites as sceneSitesOf, type ResolvedDetail } from '../src/tapestry/details';
 import { BLOSSOM_SEEDS, VALLEY_POSES, budAt, openedBuds } from '../src/tapestry/valleyDetails';
 import { JAMES, jamesCloth } from '../src/tapestry/james';
 import { futureCost, overlaps, type Reservation } from '../src/tapestry/placement';
@@ -458,9 +458,12 @@ describe('tapestry-art S11 — the valley’s verse details (chapters 1–8)', {
       expect([placed!.transform.x, placed!.transform.y]).toEqual([e.swatch[0], e.symbol === 'wheat' ? 377 : e.swatch[1]]);
       expect(placed!.transform.scale).toBeCloseTo(VALLEY_POSES[e.key].k, 1);
       // The thumbnail crop holds its measured bounds, which stay on the woven field above the hem.
+      // (3:1's leaves cross the valley: their thumbnail is the swatch window, tested with the S11 crops.)
       const [cx, cy, cw, chh] = placed!.crop;
-      expect(cx).toBeLessThanOrEqual(placed!.bounds.x0 + 0.01);
-      expect(cx + cw).toBeGreaterThanOrEqual(placed!.bounds.x1 - 0.01);
+      if (e.symbol !== 'autumn') {
+        expect(cx).toBeLessThanOrEqual(placed!.bounds.x0 + 0.01);
+        expect(cx + cw).toBeGreaterThanOrEqual(placed!.bounds.x1 - 0.01);
+      }
       expect(cy + chh).toBeGreaterThan(placed!.bounds.y0);
       expect(placed!.bounds.y1).toBeLessThanOrEqual(420);
       const sliver = eCloth(`sliver${e.chapter}`, eSnap([[e.chapter, [1]]]), e.chapter);
@@ -641,8 +644,11 @@ describe('tapestry-art S11 — the valley’s verse details (chapters 9–12)', 
       expect(placed!.accessibilityLabel).not.toContain('in the valley');
       expect(placed!.bounds.y1).toBeLessThanOrEqual(420);
       const [cx, , cw] = placed!.crop;
-      expect(cx).toBeLessThanOrEqual(placed!.bounds.x0 + 0.01);
-      expect(cx + cw).toBeGreaterThanOrEqual(placed!.bounds.x1 - 0.01);
+      // The blossom and the cord change the whole picture: their thumbnails are the plate's swatch window.
+      if (e.symbol !== 'almond' && e.symbol !== 'silver') {
+        expect(cx).toBeLessThanOrEqual(placed!.bounds.x0 + 0.01);
+        expect(cx + cw).toBeGreaterThanOrEqual(placed!.bounds.x1 - 0.01);
+      }
       const sliver = eCloth(`sliver${e.chapter}`, eSnap([[e.chapter, [1]]]), e.chapter);
       expect(resolveDetail(e, sliver), `${e.key} on ${e.chapter}:1 alone`).toBeNull();
       expect(resolveDetail(e, bare)).toBeNull();
@@ -799,6 +805,36 @@ describe('tapestry-art S11 — the valley’s verse details (chapters 9–12)', 
     // The earlier details already stitched over the boughs never block it.
     const busy: Reservation = { id: 'all', boxes: [{ x0: 0, y0: 41, x1: W, y1: 420 }] };
     expect(resolveDetail(entry('e12-v5'), full, [busy])).not.toBeNull();
+  });
+
+  it('crops each thumbnail to the plate’s window (screen-choose-e) and never into the border', () => {
+    // Chapter 12's four offers, against their atlas.json swatch windows, edge by edge within 2% of the cloth.
+    for (const key of ['e12-v4', 'e12-v5', 'e12-v6']) {
+      const e = entry(key);
+      const [x, y, w, h] = at(key).crop;
+      const [px, py, pw, ph] = detailCrop(e.swatch[0], e.swatch[1], e.swatch[2]);
+      near(x, px, `${key} left`);
+      near(x + w, px + pw, `${key} right`);
+      near(y, py, `${key} top`);
+      near(y + h, py + ph, `${key} bottom`);
+    }
+    // 12:2's starfield frames its whole spread: its crop holds the plate's window, its right edge 15.7 out (2.07%).
+    {
+      const e = entry('e12-v2');
+      const [x, y, w, h] = at('e12-v2').crop;
+      const [px, py, pw, ph] = detailCrop(e.swatch[0], e.swatch[1], e.swatch[2]);
+      expect(x <= px && y <= py && x + w >= px + pw && y + h >= py + ph).toBe(true);
+      for (const [a, b] of [[x, px], [y, py], [y + h, py + ph]]) near(a, b, 'e12-v2');
+      expect(x + w - (px + pw)).toBeLessThanOrEqual(16);
+    }
+    // The blossom and the cord crop to their swatch exactly (not their cloth-wide bounds); so do 3:1's leaves.
+    for (const key of ['e12-v5', 'e12-v6', 'e03-v1']) expect(at(key).crop).toEqual(detailCrop(entry(key).swatch[0], entry(key).swatch[1], entry(key).swatch[2]));
+    // No thumbnail of either book reaches the border strips.
+    for (const e of E01_E12_CATALOGUE) {
+      const [, y, , h] = at(e.key).crop;
+      expect(y, e.key).toBeGreaterThanOrEqual(41);
+      expect(y + h, e.key).toBeLessThanOrEqual(420);
+    }
   });
 
   it('e-many: every pick in seal order, and the picker’s crop and thumbnail come from the placement the cloth draws', () => {

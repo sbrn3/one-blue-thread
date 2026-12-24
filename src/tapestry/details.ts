@@ -172,7 +172,8 @@ export interface ResolvedDetail {
 
 /** The 216:156 swatch crop from atlas.json, clamped to the woven area Y0..Y1. */
 export function detailCrop(cx: number, cy: number, width: number): readonly [number, number, number, number] {
-  const w = q16(min(W, max(32, width)));
+  // Never taller than the woven field: a thumbnail never shows the border strips.
+  const w = q16(min(W, ((Y1 - Y0) * 216) / 156, max(32, width)));
   const h = q16((w * 156) / 216);
   const left = q16(min(W - w, max(0, cx - w / 2)));
   const top = q16(min(Y1 - h, max(Y0, cy - h / 2)));
@@ -1839,12 +1840,17 @@ function meadow(slope: readonly Pt[], chapter: number): { x: number; y: number; 
   return out;
 }
 
+// 3:1's leaves drift across the whole valley too: their full extent would crop into the top border.
+const SWATCH_CROPPED: ReadonlySet<string> = new Set(['almond', 'silver', 'autumn']);
 function fittedData(spec: DetailSpec, t: Try): PoseCandidateData {
   const [, , sw] = spec.swatch;
   const view = t.shown ?? t.box;
   const bw = view.x1 - view.x0;
   const bh = view.y1 - view.y0;
   const width = min(W, max(sw, bw * 1.2, (bh * 1.2 * 216) / 156));
+  // A change across the whole picture (12:5's opening buds, 12:6's cord across the sky, 3:1's leaves) would crop to nearly
+  // the whole cloth: its thumbnail is the atlas swatch the plate shows (screen-choose-e).
+  const authored = SWATCH_CROPPED.has(spec.symbol);
   return {
     poseId: t.poseId,
     supportId: t.supportId,
@@ -1853,7 +1859,7 @@ function fittedData(spec: DetailSpec, t: Try): PoseCandidateData {
     scale: t.scale,
     angle: t.angle,
     scaleLimits: { min: t.scale, max: t.scale },
-    crop: detailCrop((view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2, width),
+    crop: authored ? detailCrop(spec.swatch[0], spec.swatch[1], sw) : detailCrop((view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2, width),
     contact: t.contact,
     clipRule: t.clipRule,
     protectedFeatures: (isValley(spec) ? VALLEY_FEATURES[spec.symbol as ValleySymbol] : undefined) ?? FEATURES[spec.symbol as FittedSymbol] ?? [],

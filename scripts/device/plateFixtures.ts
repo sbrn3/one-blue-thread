@@ -293,6 +293,25 @@ function buildPlates(): PlateFixture[] {
       ...(plate === 'proposal-retry' ? { limit: 'Needs an injected savePick failure (dev-only fault); the fixture only stages the seal before it.' } : {}),
     }));
   }
+  // S11 — choosing a valley verse (mirrors the James block)
+  const eDaily = E({ days: 0 });
+  const e12 = momentOf(eDaily, 12, 'night', 12);
+  const chooseE: [string, string][] = [
+    ['screen-choose-e', 'Hold to seal. The sheet "Weave a verse in?" should offer 12:2, 12:4, 12:5, 12:6; compare with plates/screen-choose-e.png.'],
+    ['screen-bird', 'Hold to seal, choose Ecclesiastes 12:4 in the sheet; compare the journal with plates/screen-bird.png.'],
+  ];
+  for (const [plate, step] of chooseE) {
+    add(live(plate, 'S11', E({ days: 0, upto: 11, picks: {} }), { book: 'ecclesiastes', chapter: 12 }, e12, 'Read › Ecclesiastes 12 (unsealed)', ['Read opens on Ecclesiastes 12, unsealed.', step], {
+      file: 'e-choose',
+      assumptions: ['Ecclesiastes 1–11 sealed daily at night, no picks; Ecclesiastes 12 sealed live so the one-shot offer appears.'],
+    }));
+  }
+  add(live('e-choose9', 'S11', E({ days: 0, upto: 8, picks: {} }), { book: 'ecclesiastes', chapter: 9 }, momentOf(eDaily, 9, 'night', 12), 'Read › Ecclesiastes 9 (unsealed)', [
+    'Read opens on Ecclesiastes 9, unsealed. Hold to seal, choose 9:12; the fish sit downstream. Remove it via the caption.',
+  ], { assumptions: ['Ecclesiastes 1–8 sealed daily at night, no picks; chapter 9 sealed live.'] }));
+  add(journal('screen-valley', 'S11', E(), 'Read › Ecclesiastes 12 journal', {
+    assumptions: [`${E_SAMPLE} The completed valley with 12:5 blossom; same history as e-night.`],
+  }));
   // Plates j05-v2 and j05-v14 show no linen (plain teal where chapter 3's
   // patch would be), unlike j-many and screen-flask: those two read daily.
   const unbroken = new Set([2, 14]);
