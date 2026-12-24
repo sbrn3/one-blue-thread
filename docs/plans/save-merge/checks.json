@@ -2,7 +2,7 @@
   { "id": "C1", "kind": "auto", "ask": "Later rows move to bookmarks: both kinds, merged without duplicates, dates kept, invalid rows kept and counted, idempotent, events and learned data untouched", "expect": "All cases pass", "test": "test/laterMove.test.ts" },
   { "id": "C2", "kind": "auto", "ask": "The move runs after tidyMarks and before review activation", "expect": "Contract passes", "test": "test/ui-contracts.test.ts" },
   { "id": "C3", "kind": "auto", "ask": "Per-chapter and per-book bookmark queries", "expect": "Tests pass", "test": "test/entries.test.ts" },
-  { "id": "C4", "kind": "auto", "ask": "The book end offers a finished book's bookmarks and starts picks through Add to Memory", "expect": "Journey passes", "test": "test/editionJourney.test.ts" },
+  { "id": "C4", "kind": "auto", "ask": "Finishing a book offers no verses to learn, keeps its bookmarks and adds nothing to Memory", "expect": "Journey passes", "test": "test/editionJourney.test.ts" },
   { "id": "C5", "kind": "auto", "ask": "No Later in the verse menu, Memory or the picker", "expect": "Contracts pass", "test": "test/ui-contracts.test.ts" },
   { "id": "C6", "kind": "auto", "ask": "The upgrade on the emulator (the S05 device checklist, run by the orchestrator)", "expect": "Every step recorded in PROGRESS.md", "test": "exec.md S05 device checklist" },
   { "id": "C7", "kind": "you", "ask": "After the release installs on your phone, open Library › Bookmarks", "why": "Only you know what you had saved for later", "pass": "Everything you had in Later is there, once each, and Memory no longer shows Saved for later", "fail": "Something you saved is missing or listed twice" }

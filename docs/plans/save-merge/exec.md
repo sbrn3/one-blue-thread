@@ -13,12 +13,12 @@ Issue: #95. Approved by the owner 2026-12-21; open decisions: none. Owner decisi
 1. As a reader, the verse menu offers one way to keep a verse, **Save bookmark** / **Remove bookmark**. There is no Later row and no "Saved for later" block.
 2. As a reader upgrading, everything I had in Later (marked while reading, or saved from the picker) appears in Library › Bookmarks after the first launch. Nothing is lost, and there are no duplicates of a range I'd already bookmarked.
 3. As a reader, verses I've bookmarked are tinted in Read, as Later marks were, and the tint updates as soon as I add or remove a bookmark.
-4. As a reader finishing a book, the book end offers the bookmarks in that book that I'm not already learning. Picked ones start learning through the normal Add to Memory, and unpicked ones stay bookmarks.
+4. As a reader finishing a book, I'm not asked to learn verses. The book end has no learning offer, and my bookmarks stay as they are. (Changed by the owner 2026-12-25; it was an offer of that book's bookmarks.)
 5. As a reader, Memory shows only what I'm learning: no "Saved for later" row or page, and the "Add a passage" picker has no "Save for later" button.
 6. As a reader, learning a verse doesn't remove its bookmark, and removing a bookmark doesn't touch its learning.
 7. As a reader restoring an older backup that holds Later rows, they become bookmarks on the launch after the restore's reload.
 8. As a reader, my learned passages, review cards, review history and due counts are exactly the same before and after the move.
-9. As a TalkBack user, the verse menu and the book-end offer read correctly with the Later wording gone.
+9. As a TalkBack user, the verse menu and the book end read correctly with the Later wording gone.
 
 Edge cases:
 - Rows that can't become a valid bookmark (NULL book or chapter, verse_start < 1, verse_end < verse_start, a book not in the canon) are left untouched in `passages`, never deleted. Their count goes to `logError` once per launch, but only when it's non-zero.
@@ -30,7 +30,7 @@ Edge cases:
 **Testing decisions:**
 - The move: a new `test/laterMove.test.ts` using better-sqlite3, the pattern from `test/memory.test.ts`. Synthetic rows only.
 - Entries: extend `test/entries.test.ts` for the new per-chapter and per-book bookmark queries.
-- Book end: `test/editionJourney.test.ts`, the pattern at lines 259–264 and 333.
+- Book end without an offer: `test/editionJourney.test.ts`, around lines 259–264 and 333, and the source contracts in `test/ui-contracts.test.ts`.
 - Memory: `test/memory.test.ts` and `test/reviewStore.test.ts`, removing the mark, unmark, tidy and later suites deliberately.
 - Source contracts: `test/ui-contracts.test.ts`, at lines 576, 599–617, 920–943, 1132 and 1290.
 - Only a device can show the real upgrade over existing data. See S05.
@@ -62,7 +62,7 @@ An independent read-only review of the draft intent ran on 2026-12-21. Its findi
 |---|---|---|---|
 | 1 | HIGH | The shelf has no bookmark ribbons. Its only ribbon is the Resume marker (`BookShelf.tsx:42–43,155,182`). | Ribbon removal dropped from scope; the Resume marker stays. Owner told. |
 | 2 | HIGH | `INSERT OR IGNORE` also skips rows that fail a CHECK or NOT NULL, so invalid rows would be left behind unnoticed. | Copy only rows that pass `canonicalRef`, and use `COALESCE(marked_at, now)`. Invalid rows are left in place and their count logged. Delete only rows whose range now exists in `bookmarks`. Tested (S01). |
-| 3 | HIGH | The book-end offer, Learning ✓ and `handlePromote` use passage ids, a different id space from bookmark ids. | S03 rekeys the offer on bookmark ids, matches "learning" by exact range against `memory.learned()`, and starts picks with `memory.add(ref, today)`. `duplicate` is handled in `summarisePromotions`. |
+| 3 | HIGH | The book-end offer, Learning ✓ and `handlePromote` use passage ids, a different id space from bookmark ids. | Superseded 2026-12-25: S03 removes the offer, so no ids need mapping. |
 | 4 | MEDIUM | The E4 `candidate_marked` signal ends; `marksPerChapter` is used only in tests. | Recorded as a JOURNAL decision (S05). Tests that pin it are removed in S04. No events are added to bookmarks. |
 | 5 | MEDIUM | A one-time flag would miss rows from restored older backups. A format-1 restore brings back old Later rows. | The move runs on every launch, idempotently. The format-1 side effect is accepted and documented. |
 | 6 | MEDIUM | Launch order and the `tidyMarks` contract string. | The move runs right after `tidyMarks()`, before `activateReviews()`. The contract is extended, not renamed (S01). |
@@ -125,7 +125,7 @@ Demo: tap a verse → Save bookmark → the verse tints → Remove bookmark → 
 
 ### Files
 
-- `src/library/entries.ts` — MODIFY. Add `bookmarksForChapter(db, book, chapter): Bookmark[]` and `bookmarksForBook(db, book): Bookmark[]`, ordered by verse_start, verse_end, id.
+- `src/library/entries.ts` — MODIFY. Add `bookmarksForChapter(db, book, chapter): Bookmark[]`, ordered by verse_start, verse_end, id.
 - `src/study/VerseContextSheet.tsx` — MODIFY. Remove the `onLater` and `onRemove` props, the `remembered` prop, the Later `RuledRow` (around line 198) and the remembered block (around lines 167 and 200–212).
 - `src/flow/Flow.tsx` — MODIFY (hotspot).
   - Remove `handleLater` (around 675–682), `handleRemoveCandidate` (around 740–745), `chapterCandidates` and `refreshChapterCandidates`, and their props on `VerseContextSheet` (around 1017–1039).
@@ -143,34 +143,33 @@ Demo: tap a verse → Save bookmark → the verse tints → Remove bookmark → 
 - The gate is green, and stories 1, 3 and 6 are satisfied.
 - Rollback: revert the commit.
 
-## S03 — The book end offers bookmarks
+## S03 — The book end stops offering verses
 
 Depends: S02. Worker: slice-builder.
 
-Outcome: finishing a book offers that book's bookmarks that aren't being learned. Picks start through `memory.add`, and unpicked ones stay bookmarks.
-Demo: with synthetic data, bookmark two verses in Jude, seal the last chapter → both are offered → pick one → it shows "Learning ✓" and appears in Memory; the other stays in Library › Bookmarks.
+Owner decision, 2026-12-25: leave the learning offer out of the book end. This replaces the
+slice approved on 2026-12-21, which rebuilt the offer from bookmarks.
+
+Outcome: finishing a book shows no "Learn any of what you marked?" list. Bookmarks stay bookmarks.
+Demo: with synthetic data, bookmark two verses in Jude, seal the last chapter → no offer → both are still in Library › Bookmarks.
 
 ### Files
 
-- `src/flow/Flow.tsx` — MODIFY (hotspot).
-  - `candidates` becomes `bookmarksForBook(db, justFinishedBook)`, filtered to ranges not in `memory.learned()` (exact book, chapter and range match). `learnedIds` becomes the set of bookmark ids whose range is learned.
-  - `handlePromote(ids: number[])` maps bookmark ids to refs, then calls `memory.add(ref, today)` per pick. `summarisePromotions` treats `duplicate` as already learning.
-  - Update the onLearn copy at around 758 so it no longer mentions Later.
-- `src/flow/DismissalZone.tsx` — MODIFY.
-  - The `candidates` type becomes `Bookmark[]` (from `src/library/entries.ts`); `reference()` adapts.
-  - Copy changes:
-    - "Learn any of what you marked?" becomes "Learn any of your bookmarks?";
-    - "Marks you don't start stay in Later." becomes "The rest stay bookmarked.";
-    - "Keep in Later" becomes "Not now";
-    - "Start N, keep M in Later" becomes "Start N, leave M bookmarked";
-    - "the rest can wait in Later" becomes "the rest stay bookmarked".
-- `test/editionJourney.test.ts` — MODIFY. Update lines 259–264 and 333 to drive the book end from bookmarks.
-- `test/ui-contracts.test.ts` — MODIFY. Update the book-end copy contracts (1290).
-- `docs/brand-voice-inventory.json` — only if its checks flag the changed copy.
+- `src/flow/DismissalZone.tsx` — MODIFY. Remove the offer block (`bookEndOffer`, `picked`, `plan`, `asking`, `finishAfter`, `togglePick`, `start`, `startPicked`, `done`), `promotionMessage`, their props and styles. Leave `RuledRow` "Learn a passage" (seal-flow removes it), Contents and the next-book choice alone.
+- `src/flow/Flow.tsx` — MODIFY (hotspot). Remove the book-end `candidates` and `learnedIds` state, `handlePromote`, `promotionKey`, `promotionResolved`, `promotionMessage` and the `book_end_offer_done` read and write. Old `book_end_offer_done` rows stay in `meta`, unread. Keep anything the verse sheet still uses. Update the onLearn copy (around 758) so it no longer mentions Later.
+- `src/flow/dismissalReadiness.ts` — MODIFY. Remove the `learning` offer and its two inputs.
+- `src/memory/queue.ts` — MODIFY. Delete `planAdmission` and `AdmissionPlan`, which have no other caller.
+- `src/memory/memory.ts` — MODIFY. Delete `summarisePromotions`, which has no other caller.
+- `test/dismissalReadiness.test.ts`, `test/queue.test.ts`, `test/reviewStore.test.ts` — MODIFY. Drop the cases for what's deleted.
+- `test/editionJourney.test.ts` — MODIFY. Around 259–264 and 333: finishing a book leaves its bookmarks in place and adds nothing to Memory.
+- `test/ui-contracts.test.ts` — MODIFY. Replace the offer contracts (`planAdmission`, `bookEndOffer`, the book-end copy) with one that the offer is gone.
+- `docs/brand-voice-inventory.json` — only if its checks flag the change.
+
+Mechanical deletions take this over eight files. Settings' "Suggested batch size" is left for the end-of-book plan (#96), which removes it.
 
 ### Verify
 
-- `npx vitest run test/editionJourney.test.ts test/ui-contracts.test.ts test/brand-voice.test.ts`, then the gate.
+- `npx vitest run test/editionJourney.test.ts test/dismissalReadiness.test.ts test/queue.test.ts test/reviewStore.test.ts test/ui-contracts.test.ts test/brand-voice.test.ts`, then the gate.
 
 ### Done when
 
@@ -208,7 +207,7 @@ Depends: S04. Worker: inline (the orchestrator, which holds the emulator).
 
 ### Files
 
-- `docs/CONTEXT.md` — MODIFY. Remove "Later" and "Saved verse". Bookmark becomes "a place kept in the text … the book end offers a finished book's bookmarks to learn". Update lines around 80, 127–128, 140–150 and 179.
+- `docs/CONTEXT.md` — MODIFY. Remove "Later" and "Saved verse". Bookmark becomes "a place kept in the text". Update lines around 80, 127–128, 140–150 and 179.
 - `JOURNAL.md` — MODIFY. Add the decision: Later merged into Bookmark; the E4 signal ends; the format-1 restore side effect is accepted.
 - `src/whatsNew/index.ts` — MODIFY. Add the release's entry. Draft: "Later is now part of Bookmarks: one Save bookmark in the verse menu, and everything you saved for later is in Library › Bookmarks."
 
@@ -226,7 +225,7 @@ Use the emulator (AVD `edition`) and the dev app, with synthetic data only.
 3. **Idempotent.** Cold-start again. Expect the same 3 bookmarks. Fail: any change.
 4. **Read.** Open the chapter with a bookmarked verse. Expect the verse tinted. Remove the bookmark from the verse menu; expect the tint to go at once. Fail: no tint, or a stale tint.
 5. **Restore.** Restore the backup from step 1, which holds Later rows, then reload. Expect the same bookmarks as step 2 (the restored Later rows are moved again) and the learned passage intact. Fail: Later rows visible anywhere, or the learned passage lost.
-6. **Book end.** Using a short book (for example Jude) with 2 bookmarks, seal its last chapter. Expect both offered. Pick 1 and Start learning: it shows Learning ✓ and appears in Memory, and the other remains in Bookmarks. Fail: no offer, or a pick that doesn't start.
+6. **Book end.** Using a short book (for example Jude) with 2 bookmarks, seal its last chapter. Expect "You finished Jude", its Contents and the next-book choice, with no learning offer, and both bookmarks still in Library › Bookmarks. Fail: any offer, a gap where it was, or a missing bookmark.
 7. **Failure and retry.** Not forced on the device. The rollback is covered by `test/laterMove.test.ts` (transaction). Record this as an automated-only gap.
 
 Record each result in PROGRESS.md; anything not run is a gap.
