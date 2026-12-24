@@ -37,3 +37,4 @@ Keep this table and `STATUS.md`'s Active Plans table in sync.
 | [whats-new-popup](whats-new-popup/plan.html) | Show unseen release notes once after an update | ✅ shipped `v0.14.5` | C2, issue #93. |
 | [library-contrast](library-contrast/plan.md) | Library chapters and introductions follow the reading light | ✅ shipped `v0.14.4` | C1, issue #91. |
 | prayer-list | A Pray tab for prayer points, included in backups and the full reset | ✅ shipped `v0.14.3` | C4. Outcome in `OUTCOME.md`. |
+| [end-of-book](end-of-book/plan.html) | Finishing a book asks what to read next and waits; quick picks with reasons; a simpler closing screen | 📋 queued | C3, 4 slices, issue #96. Approved 2026-12-25, last in the queue. Needs save-merge, change-book and seal-flow first. Next: S01. |

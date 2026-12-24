@@ -4,7 +4,7 @@ Grade: **C3** — new persistent state that crosses the session, Read and the en
 screen. About 14 files, 4 slices, no migration, no new package, no notification change.
 
 Issue: #96 (end-of-book half; seal-flow owns the daily half). Grill: owner, 2026-12-25.
-Awaiting owner approval.
+Approved by the owner 2026-12-25; open decisions: none. Build queue position: last (owner).
 
 ## Requirements
 
@@ -72,7 +72,7 @@ at most 3 of them hotspots. TDD per seam. The orchestrator owns diff review, gat
 
 ## Queue fit
 
-Checked 2026-12-25 against the Build queue (#84). Recommended position: last. Earliest
+Checked 2026-12-25 against the Build queue (#84). Position: last, after memory-reminders. Earliest
 sensible: straight after seal-flow, once save-merge and change-book have also shipped.
 
 | Queued plan | Overlap | What this build does about it |
