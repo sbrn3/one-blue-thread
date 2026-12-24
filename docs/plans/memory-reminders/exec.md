@@ -3,7 +3,7 @@
 Grade: **C4** — protected mechanism: notification scheduling. Otherwise moderate: about
 17 files, 5 slices, no schema change, no new package, no new Android permission.
 
-Issue: #118. Grill: owner, 2026-12-25. Awaiting owner approval.
+Issue: #118. Grill: owner, 2026-12-25. Approved by the owner 2026-12-25; open decisions: none. Build queue position: last (owner).
 
 ## Requirements
 

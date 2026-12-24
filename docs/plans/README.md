@@ -37,3 +37,4 @@ Keep this table and `STATUS.md`'s Active Plans table in sync.
 | [whats-new-popup](whats-new-popup/plan.html) | Show unseen release notes once after an update | ✅ shipped `v0.14.5` | C2, issue #93. |
 | [library-contrast](library-contrast/plan.md) | Library chapters and introductions follow the reading light | ✅ shipped `v0.14.4` | C1, issue #91. |
 | prayer-list | A Pray tab for prayer points, included in backups and the full reset | ✅ shipped `v0.14.3` | C4. Outcome in `OUTCOME.md`. |
+| [memory-reminders](memory-reminders/plan.html) | One notification when waiting memory cards are ready; the daily reminder covers ready cards too | 📋 queued | C4, 5 slices, issue #118. Approved 2026-12-25, last in the queue. Next: S01. |

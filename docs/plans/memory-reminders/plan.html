@@ -185,7 +185,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <body><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Colour theme: Auto, Light or Dark">Theme: Auto</button>
 
 <h1>Memory card reminders</h1>
-<div class="meta">25 December 2026 <span class="badge navy">C4: changes notification scheduling</span> <span class="badge navy">5 steps</span> <span class="badge yellow">Awaiting approval</span></div>
+<div class="meta">25 December 2026 <span class="badge navy">C4: changes notification scheduling</span> <span class="badge navy">5 steps</span> <span class="badge yellow">Approved 25 December 2026</span></div>
 <div class="tabs">
   <button class="tab active" data-tab="overview" onclick="show('overview')">Overview</button>
   <button class="tab" data-tab="how" onclick="show('how')">How it works</button>
@@ -249,7 +249,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <p>Restoring a backup could leave the daily reminder set to its old hour. This corrects it.</p>
   <h3>Not doing</h3>
   <ul class="requirements"><li>Changing how long cards wait.</li><li>Repeat reminders, or a separate hour for Memory.</li></ul>
-  <h3>Waiting on</h3><p>Your approval.</p>
+  <h3>Waiting on</h3><p>The jobs ahead of it in the build queue.</p>
 </div>
 <div id="check" class="panel">
   <h2>Try it</h2>
@@ -260,7 +260,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice'; // Programme plans use 'stage'.
-const NOW = 'Waiting for your approval';
+const NOW = 'Approved. Waiting for its turn in the build queue';
 const GROUPS = [
   { title: 'Five steps', goal: 'Built in this order and released together.', steps: [
     {"no": "1", "name": "After a short wait", "state": "planned", "does": "Notifies you once when all your waiting cards are ready.", "get": "You can leave Memory without having to remember to come back."},
