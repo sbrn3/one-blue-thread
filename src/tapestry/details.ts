@@ -62,6 +62,20 @@ import {
   shadowFeet,
   starField,
   windLeaves,
+  FISH_POSES,
+  budAt,
+  cordY,
+  drawBirds,
+  drawBlossom,
+  drawFish,
+  drawRays,
+  drawRipples,
+  drawSilverCord,
+  flock,
+  openedBuds,
+  rays,
+  RAY_BODY,
+  rippleCrests,
   type ValleySymbol,
 } from './valleyDetails';
 
@@ -757,7 +771,7 @@ function emitNodes(spec: DetailSpec, data: PoseCandidateData, scene: Scene): Nod
   const pen = new Pen(`detail/${spec.key}`, 1.25);
   if (isValley(spec)) {
     // Pooled (pool.ts): overlapping strokes keep loom.js's paint order, the rest share a path per paint.
-    pen.loose(() => emitValley(pen, spec, data));
+    pen.loose(() => emitValley(pen, spec, data, scene));
     return pen.root.items;
   }
   if (isFitted(spec.symbol)) {
@@ -823,7 +837,9 @@ function resolveDetailNow(
   // stitched after the linen (loom.js order: linen on the field strip, then
   // what stands on it), so a missed day costs no verse; only other details
   // (and held earlier ones) are reserved.
-  const allReserved = reservations;
+  // 12:5 is the boughs' own state (owner decision): it opens buds already on the cloth, where earlier
+  // details may already lie, so no reservation blocks it; it still reserves its open blossoms.
+  const allReserved = spec.symbol === 'almond' ? [] : reservations;
 
   const cands = candidatesFor(spec, scene, wovenPolys);
   // Room for later chapters: a fitted subject's possible sites are measured on this
@@ -1893,7 +1909,7 @@ export function sceneSites(spec: DetailSpec, scene: Scene): readonly Box[] {
 export function fitReport(spec: DetailSpec, scene: Scene, reservations: readonly Reservation[] = []): readonly FitTry[] {
   if (!isFittedSpec(spec)) return [];
   // Linen is not a reason: details stitch over it (owner decision 2026-12-22).
-  const held = reservations;
+  const held = spec.symbol === 'almond' ? [] : reservations; // see resolveDetailNow
   return fittedTries(spec, scene).map((t) => {
     const room = held.filter((r) => r.boxes.some((b) => t.box.x0 < b.x1 && b.x0 < t.box.x1 && t.box.y0 < b.y1 && b.y0 < t.box.y1));
     return {
@@ -2166,12 +2182,15 @@ function drawVillage(pen: Pen, x: number, y: number, chapter: number, ground: st
   });
 }
 
-function drawSongbird(pen: Pen, x: number, y: number, k: number, angle: number, mirror: boolean, twig = false) {
-  pen.place(x, y, mirror ? -k : k, angle, () => {
+function drawSongbird(pen: Pen, x: number, y: number, k: number, angle: number, mirror: boolean, twig = false, flight = false) {
+  const kx = mirror ? -k : k;
+  // S11 (plate fit-flight): in flight the wings keep their full size; only the body is drawn slim.
+  if (flight) pen.place(x, y, kx, angle, () => drawFarWing(pen), k);
+  pen.place(x, y, kx, angle, () => {
     // loom.js: the toes close over a twig, the long primaries follow the wing.
     if (twig) drawTwig(pen);
-    // Otherwise the feet close on the real branch beneath them: no twig of its own.
-    for (const u of [-16, -5]) pen.draw(`M${u} 9l4 15 -8 4m8 -4 3 4`, null, INK, 2.1);
+    // Otherwise the feet close on the real branch beneath them (no twig of its own); in flight they tuck away.
+    if (!flight) for (const u of [-16, -5]) pen.draw(`M${u} 9l4 15 -8 4m8 -4 3 4`, null, INK, 2.1);
     pen.draw('M12 -6L60 10 51 12 58 20 5 9Z', INK, PAPER, 1.6);
     pen.line(15, 1, 50, 13, '#63bbc4', 2);
     pen.line(20, -1, 54, 10, GOLD, 1.4);
@@ -2181,11 +2200,28 @@ function drawSongbird(pen: Pen, x: number, y: number, k: number, angle: number, 
     pen.draw('M-31 -18L-45 -12 -30 -11Z', GOLD, INK, 1.4);
     pen.dot(-23, -18, 3.6, INK, IVORY, 1.15);
     pen.dot(-24, -19, 1, IVORY);
-    pen.draw('M-11 -9Q0 -23 35 6Q9 19 -11 -9Z', '#09647b', INK, 2);
-    for (let i = 0; i < 6; i++) pen.draw(`M-6 ${-11 + i * 2}q9 ${-3 + i} ${36 - i * 2} 16`, null, i % 2 ? GOLD : '#a8e4cd', 1.3);
-    for (let j = 0; j < 5; j++) pen.dot(-11 + j * 4, -9 + j * 2, 1.35, IVORY);
+    if (!flight) {
+      pen.draw('M-11 -9Q0 -23 35 6Q9 19 -11 -9Z', '#09647b', INK, 2);
+      for (let i = 0; i < 6; i++) pen.draw(`M-6 ${-11 + i * 2}q9 ${-3 + i} ${36 - i * 2} 16`, null, i % 2 ? GOLD : '#a8e4cd', 1.3);
+      for (let j = 0; j < 5; j++) pen.dot(-11 + j * 4, -9 + j * 2, 1.35, IVORY);
+    }
     for (let j = 0; j < 3; j++) pen.draw(`M-24 ${-8 + 3 * j}l2 3 2 -3`, null, GOLD, 1.4);
-  }, k);
+  }, flight ? k * FLIGHT_SLIM : k);
+  if (flight) pen.place(x, y, kx, angle, () => drawNearWing(pen), k);
+}
+const FLIGHT_SLIM = 0.62;
+
+/** The flying songbird's wings (local, the bird facing left): swept up and back over its tail. */
+function drawFarWing(pen: Pen) {
+  // Angled up over the head, behind the body (plate fit-flight).
+  pen.draw('M8 -6Q-2 -30 -32 -36Q-22 -18 -4 -2Z', '#0a4758', INK, 2);
+  for (let i = 0; i < 3; i++) pen.draw(`M${4 - i * 2} ${-6 - i * 2}Q${-6 - i * 3} ${-24 - i * 2} ${-26 + i * 3} ${-33 + i * 3}`, null, i % 2 ? GOLD : '#a8e4cd', 1.2);
+}
+function drawNearWing(pen: Pen) {
+  // Raised high and spread back over the tail, in front of the body (plate fit-flight).
+  pen.draw('M12 -2Q30 -42 74 -30Q58 -10 24 4Z', '#187660', INK, 2.2);
+  for (let i = 0; i < 5; i++) pen.draw(`M${16 + i * 2} ${-2 + i}Q${34 + i * 3} ${-34 + i * 5} ${68 - i * 5} ${-28 + i * 4}`, null, i % 2 ? GOLD : '#a8e4cd', 1.2);
+  for (let j = 0; j < 3; j++) pen.dot(30 + j * 10, -18 - j * 3, 1.3, IVORY);
 }
 
 /** loom.js songbird's twig and its two leaves (local to the bird). */
@@ -2240,6 +2276,14 @@ const VALLEY_FEATURES: Readonly<Partial<Record<DetailSymbol, readonly string[]>>
   shadow: ['cypresses', 'shadows'],
   fire: ['flames', 'logs', 'pot'],
   village: ['roofs', 'doors'],
+  rays: ['rays', 'stars'],
+  fish: ['bodies', 'fins', 'eyes'],
+  birds: ['wings'],
+  waves: ['crests', 'foam'],
+  rain: ['streaks'],
+  songbird: ['head', 'feet', 'tail'],
+  almond: ['petals', 'centres'],
+  silver: ['strands', 'beads', 'clasps'],
 };
 
 /** How each valley verse is pictured, for its spoken label (after the detail's own name). */
@@ -2260,6 +2304,19 @@ const VALLEY_DESC: Readonly<Record<string, string>> = {
   'e07-v19': 'on the hilltop by the river',
   'e08-v1': 'shining on the river',
   'e08-v16': 'over the far hills',
+  'e09-v7': 'on the vine in the west field',
+  'e09-v11': 'rising round the moon',
+  'e09-v12': 'swimming in the river',
+  'e10-v9': 'quarried by the river',
+  'e10-v20': 'flying across the night sky',
+  'e11-v1': 'rippling down the river',
+  'e11-v3': 'falling from the clouds over the valley',
+  'e11-v6': 'sown in the west field',
+  'e11-v7': 'shining round the moon',
+  'e12-v2': 'over the far hills',
+  'e12-v4': 'singing on an almond bough',
+  'e12-v5': 'opening on the almond boughs',
+  'e12-v6': 'hung across the sky',
 };
 
 /**
@@ -2267,16 +2324,26 @@ const VALLEY_DESC: Readonly<Record<string, string>> = {
  * detail over them): exempt for that verse's site alone, as S10 did for the
  * city's sun and the songbird's cypress. Every other protected shape holds.
  */
+const SKY_BODY = ['moon', ...[0, 1, 2, 3, 4, 5, 6].map((i) => `dial/phase${i}`)];
 const VALLEY_EXEMPT: Readonly<Record<string, ReadonlySet<string>>> = {
   // e08-v16: the stars shine into the moon's halo, clear of its disc.
   'e08-v16': new Set(['moon']),
+  // The rays are the moon's own (a named change to the sky body), clipped by the cloth at the top.
+  'e09-v11': new Set([...SKY_BODY, 'border/top']),
+  'e11-v7': new Set([...SKY_BODY, 'border/top']),
+  // Rain falls across the dial (it never crosses the moon: emitRain leaves its disc clear).
+  'e11-v3': new Set(SKY_BODY),
+  // Stars among the dial's phases and in the moon's halo (plate e12-v2).
+  'e12-v2': new Set(SKY_BODY),
+  // The silver cord hangs from the dial's top phase and passes under its neighbours (plate e12-v6).
+  'e12-v6': new Set(SKY_BODY),
 };
 /**
  * Verses whose plate lays the detail over the valley's cypresses (the study
  * draws every detail after the scene): the trees (tree/*) don't rule them
  * out. The moon, the dial, the border and the counting diamonds still do.
  */
-const OVER_TREES: ReadonlySet<string> = new Set(['e05-v9', 'e06-v9', 'e07-v6', 'e07-v19', 'e08-v16']);
+const OVER_TREES: ReadonlySet<string> = new Set(['e05-v9', 'e06-v9', 'e07-v6', 'e07-v19', 'e08-v16', 'e09-v7', 'e10-v9', 'e10-v20', 'e11-v3', 'e11-v6', 'e12-v2']);
 const NONE: ReadonlySet<string> = new Set();
 
 /** Each measured piece's outline points, for its visible share (keyed by the piece's box). */
@@ -2356,6 +2423,36 @@ function valleyParts(spec: DetailSpec): readonly Box[] {
     case 'village':
       out = villageParts(c).map((b) => placeBox(b, x, y, 1, 0));
       break;
+    case 'rays':
+      out = each(rays(c), (pen, ray, j) => {
+        const { x: bx, y: by, from } = RAY_BODY;
+        pen.line(bx + from * cos(ray.a), by + from * sin(ray.a), bx + ray.l * cos(ray.a), by + ray.l * sin(ray.a), PAPER, 1.6);
+        if (j % 4 === 0) pen.star(bx + ray.l * cos(ray.a), by + ray.l * sin(ray.a), 6, IVORY);
+      });
+      break;
+    case 'birds':
+      out = each(flock(c), (pen, b) => pen.place(b.x, b.y, b.k, b.a, () => pen.draw('M-14 -8Q-4 -8 0 0Q3 -8 16 -8Q4 -4 0 5Q-3 -5 -14 -8', IVORY, SHADOW, 1.4)));
+      break;
+    case 'waves':
+      out = rippleCrests().map((cr) => {
+        let [y0, y1] = [Infinity, -Infinity];
+        for (let u = cr.x0; u <= cr.x1; u += 1) [y0, y1] = [min(y0, cr.y(u) - 6), max(y1, cr.y(u) + 4)];
+        return boxFrom(cr.x0 - 1, y0, cr.x1 + 1, y1);
+      });
+      break;
+    case 'rain':
+      // Rain falls across the whole woven sky (emitRain); what it holds is its viewfinder's patch of sky.
+      out = [boxFrom(spec.swatch[0] - spec.swatch[2] / 2, 70, spec.swatch[0] + spec.swatch[2] / 2, 184)];
+      break;
+    case 'almond':
+      out = (['west', 'east'] as const).flatMap((side) =>
+        openedBuds(side).map((b) => {
+          const [u, v] = budAt(side, b, W);
+          const rr = 16 * b.k;
+          return boxFrom(u - rr, v - rr, u + rr, v + rr);
+        }),
+      );
+      break;
     case 'wheat': {
       // Stalk by stalk, from the one stream in order, as emitWheat draws them.
       const r = seed(789 + c * 37);
@@ -2368,7 +2465,7 @@ function valleyParts(spec: DetailSpec): readonly Box[] {
       break;
     }
     default: {
-      const b = measured((pen) => emitValley(pen, spec, null));
+      const b = measured((pen) => emitValley(pen, spec, null, null));
       out = b ? [b] : [];
     }
   }
@@ -2386,8 +2483,12 @@ const VALLEY_QUAY = 20;
 /** The unreserved foot of each wheat stalk, and the vine's reserved top (local, above its foot): see valleyTries. */
 const WHEAT_FEET = 12;
 const VINE_TOP = 28;
+/** The unreserved end of the 3:5 stone row, each side (see valleyTries). */
+const STONES_END = 10;
 /** Scattered textures: each glint, star or leaf is clipped by the cloth like the study's. */
-const TEXTURES: ReadonlySet<string> = new Set(['gleam', 'light', 'stars', 'autumn', 'wind']);
+const TEXTURES: ReadonlySet<string> = new Set(['gleam', 'light', 'stars', 'autumn', 'wind', 'rays', 'birds', 'almond', 'waves']);
+/** 11:1: the share of each crest that must run on visible woven river (the tips may be cut at the banks). */
+const RIPPLE_RUN = 0.6;
 /** Placement rules: a discrete subject at least 85% visible. */
 const MIN_VISIBLE = 0.85;
 const DEBUG_SHARE = false;
@@ -2431,6 +2532,8 @@ function valleyTries(spec: DetailSpec, scene: Scene, ahead: boolean): Try[] {
   const pose = VALLEY_POSES[spec.key];
   if (!pose) return [];
   const geo = geoOf(scene);
+  if (spec.symbol === 'fish') return fishTries(spec, scene, geo, ahead);
+  if (spec.symbol === 'songbird') return songbirdTries(spec, scene, geo, ahead);
   const parts = valleyParts(spec);
   if (parts.length === 0) return [];
   const { x, y, k } = pose;
@@ -2453,6 +2556,17 @@ function valleyTries(spec: DetailSpec, scene: Scene, ahead: boolean): Try[] {
     }
     case 'current':
     case 'stones': {
+      if (spec.key === 'e10-v9') {
+        // Carved stone: the quarried blocks rest on the field, never in the river.
+        contact = riverStones(x, y, c).map((st) => [st.x, st.y + 6] as Pt);
+        for (const [u, v] of contact) {
+          // The pile stands at the river's edge (plate e10-v9).
+          const g = dryGround(scene, geo, u, v, VALLEY_QUAY);
+          if (!g) reasons.push(`no-ground:${round(u)}`);
+          else supportId = g.id;
+        }
+        break;
+      }
       // On the river: the crests ride its flow; the stones lie on its bed.
       const pts: Pt[] =
         spec.symbol === 'stones'
@@ -2497,6 +2611,40 @@ function valleyTries(spec: DetailSpec, scene: Scene, ahead: boolean): Try[] {
       for (const [u, v] of contact) if (!wovenAt(u, v - 2)) reasons.push('unwoven-root');
       supportId = 'fields/4';
       break;
+    case 'waves': {
+      // 11:1: every crest runs on visible, woven river for most of its length (the rest is clipped at the banks).
+      for (const cr of rippleCrests()) {
+        const run = longestRun(cr.x0, cr.x1, 0, (u) => onWater(u, cr.y(u)) && wovenAt(u, cr.y(u)));
+        if (run < RIPPLE_RUN * (cr.x1 - cr.x0)) reasons.push('short-run');
+      }
+      contact = rippleCrests().map((cr) => [(cr.x0 + cr.x1) / 2, cr.y((cr.x0 + cr.x1) / 2)] as Pt);
+      break;
+    }
+    case 'rays': {
+      // The rays leave the sky body and the cloth clips them (plate e09-v11): at least half of them leave it on cloth.
+      supportId = 'sky/moon';
+      contact = [[RAY_BODY.x, RAY_BODY.y]];
+      const tips = rays(c).map(({ a }) => [RAY_BODY.x + RAY_BODY.from * cos(a), RAY_BODY.y + RAY_BODY.from * sin(a)] as Pt);
+      if (!ahead && tips.filter(([u, v]) => inCols(geo.woven, u, v)).length < tips.length / 2) reasons.push('unwoven');
+      break;
+    }
+    case 'rain':
+      supportId = 'sky/open';
+      contact = [[x, y]];
+      break;
+    case 'almond':
+      // A state of the branch: every bud it opens is on woven cloth.
+      supportId = 'bough/joints';
+      for (const side of ['west', 'east'] as const) for (const b of openedBuds(side)) contact.push(budAt(side, b, W));
+      for (const [u, v] of contact) if (!wovenAt(u, v)) reasons.push('unwoven-bud');
+      break;
+    case 'silver':
+      supportId = 'dial/arc';
+      contact = [
+        [180, cordY(200)],
+        [580, cordY(200)],
+      ];
+      break;
     case 'cord':
       supportId = 'ornament/cord';
       contact = [
@@ -2517,8 +2665,10 @@ function valleyTries(spec: DetailSpec, scene: Scene, ahead: boolean): Try[] {
     // a discrete subject at least 85% of itself visible.
     const cx = (part.x0 + part.x1) / 2;
     const cy = (part.y0 + part.y1) / 2;
-    if (!ahead && (texture ? !inCols(geo.woven, cx, cy) : wovenShare(geo.woven, part) < MIN_VISIBLE)) reasons.push('unwoven');
+    if (!ahead && spec.symbol !== 'rays' && (texture ? !inCols(geo.woven, cx, cy) : wovenShare(geo.woven, part) < MIN_VISIBLE)) reasons.push('unwoven');
     const trees = OVER_TREES.has(spec.key);
+    // The blossom is the boughs' own state: it changes them in place and nothing else.
+    if (spec.symbol === 'almond') continue;
     for (const shape of geo.shapes) {
       if (exempt.has(shape.id) || (trees && shape.id.startsWith('tree/'))) continue;
       const hit = protectedHit(part, { ...geo, shapes: [shape] });
@@ -2535,9 +2685,13 @@ function valleyTries(spec: DetailSpec, scene: Scene, ahead: boolean): Try[] {
       ? parts.map((b) => boxFrom(b.x0, b.y0, b.x1, min(b.y1, y - WHEAT_FEET)))
       : spec.symbol === 'grapes'
         ? [boxFrom(whole.x0, max(whole.y0, y - VINE_TOP * k), whole.x1, whole.y1)]
-        : parts;
+        : spec.key === 'e03-v5'
+          ? // The row's end stones lie low in the water and aren't reserved: on plate e-many the
+            // 9:12 fish swim up to the 3:5 stones in the bend.
+            [boxFrom(whole.x0 + STONES_END, whole.y0, whole.x1 - STONES_END, whole.y1)]
+          : parts;
   const box = unionBox(held);
-  const scattered = spec.symbol === 'autumn' || spec.symbol === 'wind' || spec.symbol === 'stars' || spec.symbol === 'wheat';
+  const scattered = spec.symbol === 'autumn' || spec.symbol === 'wind' || spec.symbol === 'stars' || spec.symbol === 'wheat' || spec.symbol === 'almond';
   return [
     {
       poseId: 'study',
@@ -2560,8 +2714,153 @@ function valleyTries(spec: DetailSpec, scene: Scene, ahead: boolean): Try[] {
   ];
 }
 
+/** 9:12: the two fish, in the bend or downstream (exec.md fixture), both equally good: Room for later chapters decides. */
+function fishTries(spec: DetailSpec, scene: Scene, geo: Geo, ahead: boolean): Try[] {
+  const water = scene.supports.find((s) => s.kind === 'water');
+  if (!water) return [];
+  return (['bend', 'downstream'] as const).map((poseId) => {
+    const reasons: string[] = [];
+    const parts: Box[] = [];
+    for (const [u, v, k, a] of FISH_POSES[poseId]) {
+      const pen = new Pen('measure', 1.25);
+      drawFish(pen, u, v, k, a);
+      const b = nodeBounds(pen.root.items)!;
+      const pts = outlineOf(pen.root.items);
+      // Fish stay underwater: every point of each fish on visible water, and on the cloth.
+      if (pts.some(([px, py]) => !inCols(geo.water, px, py))) reasons.push('out-of-water');
+      if (!ahead && pts.some(([px, py]) => !inCols(geo.woven, px, py))) reasons.push('unwoven');
+      const hit = protectedHit(b, geo);
+      if (hit) reasons.push(`protected:${hit}`);
+      parts.push(boxFrom(b.x0, b.y0, b.x1, b.y1));
+    }
+    const box = unionBox(parts);
+    const [[x, y]] = FISH_POSES[poseId];
+    return {
+      poseId,
+      supportId: water.id,
+      sample: 0,
+      x,
+      y,
+      scale: FISH_POSES[poseId][0][2],
+      angle: FISH_POSES[poseId][0][3],
+      mirror: false,
+      q: 0,
+      box,
+      parts,
+      contact: line(FISH_POSES[poseId].map(([u, v]) => [u, v] as Pt)),
+      clipRule: 'woven',
+      desc: poseId === 'bend' ? 'swimming in the bend of the river' : 'swimming downstream',
+      reasons: [...new Set(reasons)],
+    };
+  });
+}
+
+/** 12:4 in flight (plate fit-flight): in the gap of sky between the dial's phases, the crescent's halo and the treetops, facing the moon. */
+const FLIGHT: Readonly<{ x: number; y: number; k: number; a: number }> = { x: 272, y: 148, k: 0.58, a: 0 };
+/** loom.js songbird(604, 139): the study's perch, on the east bough's upper branch (plate e12-v4). */
+const SONGBIRD_STUDY: Pt = [604, 139];
+/** The study draws its own twig under the bird; here the bird takes a real limb, so the limb is walked finely
+ * (every 5% from 20% to 80%) and the perch nearest the study (within SONGBIRD_NEAR) ranks first. */
+const VALLEY_PERCHES = Array.from({ length: 13 }, (_, i) => 0.2 + i * 0.05);
+const SONGBIRD_NEAR = 20;
+/** The perched bird's size on plates e12-v4 and fit-perch (loom.js draws it at 1 on its own twig; measured 0.83 of that). */
+const PERCH_K = 0.83;
+/** 12:4: a two-foot perch on a real bough limb, else the approved flight pose, else nothing. */
+function songbirdTries(spec: DetailSpec, scene: Scene, geo: Geo, ahead: boolean): Try[] {
+  const out: Try[] = [];
+  const local = localBox('songbird', (pen) => drawSongbird(pen, 0, 0, 1, 0, false));
+  const check = (box: Box, reasons: string[]) => {
+    if (!ahead && wovenShare(geo.woven, box) < 1 - 1e-9) reasons.push('unwoven');
+    const hit = protectedHit(box, geo);
+    if (hit) reasons.push(`protected:${hit}`);
+  };
+  for (const limb of scene.supports) {
+    if (limb.kind !== 'branch' || !limb.points || limb.points.length < 6) continue;
+    const w = limb.width ?? 0;
+    VALLEY_PERCHES.forEach((t, sample) => {
+      const { pt, angle: dir } = limbAt(limb.points!, t);
+      const angle = level(dir);
+      if (abs(angle) > 0.5) return;
+      const top: Pt = [pt[0] + sin(angle) * (w / 2), pt[1] - cos(angle) * (w / 2)];
+      // Face the open valley: toward the middle.
+      const mirror = top[0] < W / 2;
+      const o0 = placePt(BIRD_FEET[0], BIRD_FEET[1], 0, 0, PERCH_K, angle, mirror);
+      const x = top[0] - o0[0];
+      const y = top[1] - o0[1];
+      const box = placeBox(local, x, y, PERCH_K, angle, mirror);
+      const reasons: string[] = [];
+      // Both feet on the branch's upper edge.
+      for (const toe of BIRD_TOES) {
+        const [tx, ty] = placePt(toe, BIRD_FEET[1], x, y, PERCH_K, angle, mirror);
+        if (edgeDistance(limb.points!, w, tx, ty) > 1) reasons.push('loose-toes');
+      }
+      if (!ahead && !branchWoven(geo, limb.points!, 0, 1)) reasons.push('severed');
+      check(box, reasons);
+      out.push({
+        poseId: 'perched',
+        supportId: limb.id,
+        sample,
+        x,
+        y,
+        scale: PERCH_K,
+        angle,
+        mirror,
+        // The study's own perch first, then any level one, then the rest.
+        q: hypot(x - SONGBIRD_STUDY[0], y - SONGBIRD_STUDY[1]) <= SONGBIRD_NEAR ? 0 : abs(angle) <= 0.3 ? 1 : 2,
+        box,
+        contact: line(BIRD_TOES.map((toe) => placePt(toe, BIRD_FEET[1], x, y, PERCH_K, angle, mirror))),
+        clipRule: 'woven',
+        desc: 'perched on an almond bough',
+        reasons: [...new Set(reasons)],
+      });
+    });
+  }
+  // The approved flying pose: the whole wingspan in clear sky.
+  const sky = scene.supports.find((s) => s.kind === 'sky');
+  const flyBox = placeBox(localBox('songbird:flight', (pen) => drawSongbird(pen, 0, 0, 1, 0, false, false, true)), FLIGHT.x, FLIGHT.y, FLIGHT.k, FLIGHT.a, true);
+  const reasons: string[] = [];
+  if (!sky || !boxIn(skyColumns(sky), flyBox, 0)) reasons.push('no-sky');
+  if (!ahead && wovenShare(geo.woven, flyBox) < 1 - 1e-9) reasons.push('unwoven');
+  // The wings pass close by the dial's phases (plate fit-flight): the drawn outline, not its box, must stay clear.
+  const flown = new Pen('measure', 1.25);
+  drawSongbird(flown, FLIGHT.x, FLIGHT.y, FLIGHT.k, FLIGHT.a, true, false, true);
+  const outline = outlineOf(flown.root.items);
+  for (const shape of geo.shapes) {
+    const hit = shape.circle
+      ? outline.some(([u, v]) => hypot(u - shape.circle!.x, v - shape.circle!.y) < shape.circle!.r)
+      : protectedHit(flyBox, { ...geo, shapes: [shape] }) !== null;
+    if (hit) reasons.push(`protected:${shape.id}`);
+  }
+  out.push({
+    poseId: 'flight',
+    supportId: sky?.id ?? 'none',
+    sample: 0,
+    x: FLIGHT.x,
+    y: FLIGHT.y,
+    scale: FLIGHT.k,
+    angle: FLIGHT.a,
+    mirror: true,
+    q: 5,
+    box: flyBox,
+    contact: line([
+      [flyBox.x0, flyBox.y1],
+      [flyBox.x1, flyBox.y1],
+    ]),
+    clipRule: 'woven',
+    desc: 'flying across the night sky',
+    reasons,
+  });
+  return out;
+}
+const skies = new WeakMap<Support, Columns>();
+function skyColumns(sky: Support): Columns {
+  let c = skies.get(sky);
+  if (!c) skies.set(sky, (c = columnsOf(sampleSubpaths(sky.d, 8) as Pt[][])));
+  return c;
+}
+
 /** The valley verse's strokes at its authored pose (loom.js landscapeDetail, then accessory). */
-function emitValley(pen: Pen, spec: DetailSpec, _data: PoseCandidateData | null) {
+function emitValley(pen: Pen, spec: DetailSpec, data: PoseCandidateData | null, scene: Scene | null) {
   const pose = VALLEY_POSES[spec.key];
   if (!pose) return;
   const { x, y, k } = pose;
@@ -2609,6 +2908,32 @@ function emitValley(pen: Pen, spec: DetailSpec, _data: PoseCandidateData | null)
       return;
     case 'village':
       drawVillage(pen, x, y, c, VALLEY_D[4]);
+      return;
+    case 'rays':
+      drawRays(pen, c);
+      return;
+    case 'fish':
+      for (const [u, v, kk, a] of FISH_POSES[(data?.poseId as 'bend' | 'downstream') ?? 'bend']) drawFish(pen, u, v, kk, a);
+      return;
+    case 'birds':
+      drawBirds(pen, c);
+      return;
+    case 'waves':
+      // The crests bend with the river and stop at its banks (plate fit-ripples).
+      drawRipples(pen, scene?.supports.find((s) => s.kind === 'water')?.d ?? null);
+      return;
+    case 'rain':
+      emitRain(pen, c, RAY_BODY.x, 136, 62);
+      return;
+    case 'songbird':
+      if (data) drawSongbird(pen, data.x, data.y, data.scale, data.angle, data.mirror ?? false, false, data.poseId === 'flight');
+      return;
+    case 'almond':
+      drawBlossom(pen, 'west', W);
+      drawBlossom(pen, 'east', W);
+      return;
+    case 'silver':
+      drawSilverCord(pen);
       return;
   }
 }

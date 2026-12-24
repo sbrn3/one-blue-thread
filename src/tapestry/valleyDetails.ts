@@ -75,6 +75,19 @@ export const VALLEY_POSES: Readonly<Record<string, ValleyPose>> = Object.freeze(
   'e07-v19': { x: 435, y: 236, k: 1 },
   'e08-v1': { x: 409, y: 276, k: 1 },
   'e08-v16': { x: 280, y: 195, k: 1 },
+  'e09-v7': { x: 107, y: 296, k: 1 },
+  'e09-v11': { x: 380, y: 130, k: 1 },
+  'e09-v12': { x: 346, y: 377, k: 1 },
+  'e10-v9': { x: 255, y: 279, k: 1 },
+  'e10-v20': { x: 244, y: 142, k: 1 },
+  'e11-v1': { x: 424, y: 301, k: 1 },
+  'e11-v3': { x: 499, y: 127, k: 1 },
+  'e11-v6': { x: 144, y: 377, k: 1 },
+  'e11-v7': { x: 380, y: 130, k: 1 },
+  'e12-v2': { x: 483, y: 148, k: 1 },
+  'e12-v4': { x: 604, y: 139, k: 1 },
+  'e12-v5': { x: 111, y: 135, k: 1 },
+  'e12-v6': { x: 380, y: 81, k: 1 },
 });
 
 export function drawLeaf(pen: Pen, x: number, y: number, a: number, length: number, width: number, fill: string, vein: string) {
@@ -276,3 +289,216 @@ export function gardenBlooms(chapter: number): { x: number; y: number; k: number
     return { x: 238 + i * 27, y: 416 + 6 * sin(i), k, a };
   });
 }
+
+// --- S11 Part B: chapters 9–12 -------------------------------------------
+
+/** loom.js rays: 37 rays about the sky body (380, 130), from 56 out to 76–98, a star at every fourth tip. Chapter 9 below, 11 above. */
+export function rays(chapter: number): { a: number; l: number }[] {
+  const r = landscapeSeed(chapter);
+  return Array.from({ length: 37 }, (_, j) => ({ a: PI * (j / 36 + 0.02) + (chapter === 9 ? 0 : PI), l: 76 + r() * 22 }));
+}
+export const RAY_BODY = { x: 380, y: 130, from: 56 } as const;
+export function drawRays(pen: Pen, chapter: number) {
+  rays(chapter).forEach(({ a, l }, j) => {
+    const { x, y, from } = RAY_BODY;
+    pen.line(x + from * cos(a), y + from * sin(a), x + l * cos(a), y + l * sin(a), PAPER, 1.6);
+    if (j % 4 === 0) pen.star(x + l * cos(a), y + l * sin(a), 6, IVORY);
+  });
+}
+
+/** loom.js riverFish(x, y, k, a). Its body runs local x -33…26. */
+export function drawFish(pen: Pen, x: number, y: number, k: number, a: number) {
+  pen.place(x, y, k, a, () => {
+    pen.draw('M-14 2L-33 -10Q-28 0 -33 11Z', '#ea642b', GOLD, 1.5);
+    pen.draw('M-13 -6Q-11 -14 10 -11L15 -6', null, GOLD, 2);
+    pen.draw('M-23 1Q0 -21 26 0Q1 21 -23 1Z', '#de562b', IVORY, 2);
+    pen.draw('M12 -6Q5 0 12 7M-16 5Q-6 9 7 7', null, INK, 1.8);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) pen.draw(`M${-11 + 5 * i + (j % 2) * 2} ${-5 + j * 4}q-4 2 0 4`, null, GOLD, 1.1);
+    pen.dot(17, -1.4, 2.7, INK, PAPER, 1);
+  });
+}
+/**
+ * exec.md "Drawing evidence for the fixture": the two fish of 9:12 in the
+ * bend (323, 370), (376, 383) or downstream (458, 397), (513, 404), at
+ * scales 0.86 and 0.70 and angles 0.21 and 0.16 rad, both poses equally good.
+ */
+export const FISH_POSES = {
+  bend: [
+    [323, 370, 0.86, 0.21],
+    [376, 383, 0.7, 0.16],
+  ],
+  downstream: [
+    [458, 397, 0.86, 0.21],
+    [513, 404, 0.7, 0.16],
+  ],
+} as const;
+
+/** loom.js birds: five birds in flight, place(196 + 27i, 141 + 17 sin i, .86 + .4r, .65r - .35). */
+export function flock(chapter: number): { x: number; y: number; k: number; a: number }[] {
+  const r = accessorySeed(chapter);
+  return Array.from({ length: 5 }, (_, i) => {
+    const k = 0.86 + r() * 0.4;
+    const a = r() * 0.65 - 0.35;
+    return { x: 196 + i * 27, y: 141 + 17 * sin(i), k, a };
+  });
+}
+export function drawBirds(pen: Pen, chapter: number) {
+  for (const b of flock(chapter)) pen.place(b.x, b.y, b.k, b.a, () => pen.draw('M-14 -8Q-4 -8 0 0Q3 -8 16 -8Q4 -4 0 5Q-3 -5 -14 -8', IVORY, SHADOW, 1.4));
+}
+
+/**
+ * 11:1 river ripples (plates fit-ripples, room-together): four long crests
+ * that bend with the river's lower reach, each tapering to a point at both
+ * ends, clipped at the banks. Each crest: its x span and its middle line.
+ */
+export function rippleCrests(): { x0: number; x1: number; y: (x: number) => number }[] {
+  return [0, 1, 2, 3].map((j) => {
+    const x0 = 242 + 20 * j;
+    const x1 = 336 + 22 * j;
+    const base = 352 + 11 * j;
+    return { x0, x1, y: (x: number) => base + 0.1 * (x - x0) - 5 * sin((PI * (x - x0)) / (x1 - x0)) + 1.6 * sin(x * 0.11 + j) };
+  });
+}
+/** A crest's half-thickness at u (0…1 along it): a long taper at both tips, as the plates' crests narrow into the river. */
+export const RIPPLE_TEAL = '#127e98';
+export const RIPPLE_NAVY = '#153960';
+const crestT = (u: number) => 5.6 * Math.pow(Math.max(0, sin(PI * u)), 0.8);
+export function drawRipples(pen: Pen, river: string | null) {
+  const crests = () =>
+    rippleCrests().forEach((c, j) => {
+      const n = 32;
+      const top: string[] = [];
+      const bot: string[] = [];
+      for (let i = 0; i <= n; i++) {
+        const x = c.x0 + ((c.x1 - c.x0) * i) / n;
+        const t = crestT(i / n);
+        top.push(`${i ? 'L' : 'M'}${x} ${c.y(x) - t * (1 + 0.3 * sin((i / n) * 5 * PI))}`);
+        bot.unshift(`L${x} ${c.y(x) + t * 0.55}`);
+      }
+      // As the studies (fit-ripples, room-together): a teal crest over a navy trough, densely stitched
+      // across, edged with a fine cream line over a dark one so it reads on the turquoise water.
+      const body = top.join('') + bot.join('') + 'Z';
+      pen.draw(body, null, INK, 2.6);
+      pen.draw(body, RIPPLE_TEAL, null, 0);
+      const trough: string[] = [];
+      for (let i = 0; i <= n; i++) {
+        const x = c.x0 + ((c.x1 - c.x0) * i) / n;
+        trough.push(`${i ? 'L' : 'M'}${x} ${c.y(x) - crestT(i / n) * 0.25}`);
+      }
+      pen.draw(trough.join('') + bot.join('') + 'Z', RIPPLE_NAVY, null, 0);
+      const bars: string[] = [];
+      for (let x = c.x0 + 5; x < c.x1 - 5; x += 2) {
+        const t = crestT((x - c.x0) / (c.x1 - c.x0));
+        if (t > 1.6) bars.push(`M${x} ${c.y(x) - t + 1}L${x + 0.6} ${c.y(x) + t * 0.5 - 0.8}`);
+      }
+      if (bars.length) pen.draw(bars.join(''), null, '#a8eee4', 0.75);
+      pen.draw(body, null, IVORY, 1);
+      for (let i = 0; i < 4; i++) {
+        const x = c.x0 + ((c.x1 - c.x0) * (i + 1.5)) / 6;
+        pen.dot(x, c.y(x) - 2, 1.3, IVORY);
+      }
+    });
+  if (river) pen.clip(river, crests);
+  else crests();
+}
+
+/** loom.js silverCord: four plied strands either side of x 380 along y = 54 + 36 sin(πx/207), seven beads and a clasp at each end. */
+export const cordY = (x: number) => 54 + 36 * sin((PI * x) / 207);
+export function drawSilverCord(pen: Pen) {
+  for (const sign of [-1, 1]) {
+    pen.place(380, 0, sign, 0, () => {
+      for (let i = 0; i < 4; i++) {
+        const curve = pen.trace((x) => cordY(x) + 2.4 * sin(x * 0.56 + (i * PI) / 2), 0.65, 0, 200);
+        pen.draw(curve, null, i === 0 ? INK : ['#7c9ece', '#d3e3f3', '#fffbea'][i - 1], i === 0 ? 9 : 1.9);
+      }
+      for (let j = 1; j <= 7; j++) {
+        const x = j * 24;
+        pen.dot(x, cordY(x), 3.7, '#9ebce9', INK, 1);
+        pen.dot(x - 1, cordY(x) - 1, 1.6, IVORY);
+      }
+      for (const u of [0, 199]) {
+        pen.diamond(u, cordY(u), 7, 10, '#5576b3', '#ecf5ff', 2);
+        pen.star(u, cordY(u), 6, IVORY);
+      }
+    }, 1);
+  }
+}
+
+/**
+ * 12:5 almond blossom: the bough's buds open, the land stays as it is (owner
+ * decision). valley.ts's leafy joints and twig tips, west as drawn and east
+ * mirrored; each opened bud takes the size and turn the study's blossoming
+ * bough draws for it (loom.js bough(r, blossom): three leaves of two draws
+ * each, then a size and turn per blossom), from the night cloth's own bough
+ * streams (valley.ts STUDY['moon/bloom'].bough). Joints whose x divides by 3
+ * already blossom and stay as they are.
+ */
+export const BLOSSOM_SEEDS = { west: 3653466435, east: 3291615110 } as const;
+const JOINTS: readonly (readonly [number, number, number, number])[] = [
+  [34, 310, -1, 1],
+  [45, 248, 1, 1],
+  [55, 199, -1, 0.85],
+  [96, 144, 1, 0.77],
+  [147, 111, -1, 0.71],
+  [180, 102, 1, 0.55],
+  [65, 336, 1, 0.84],
+  [113, 282, -1, 0.72],
+  [136, 245, 1, 0.73],
+  [179, 234, 1, 0.67],
+  [54, 123, -1, 0.64],
+  [30, 91, 1, 0.72],
+  [142, 158, 1, 0.53],
+];
+const TIPS: readonly (readonly [number, number])[] = [
+  [195, 96],
+  [219, 92],
+  [159, 160],
+  [150, 211],
+  [217, 185],
+  [23, 78],
+];
+/** The opened buds of one side, in the bough's own frame (east is drawn mirrored about x = W / 2). */
+export function openedBuds(side: 'west' | 'east'): { x: number; y: number; k: number; a: number }[] {
+  const r = seed(BLOSSOM_SEEDS[side]);
+  const out: { x: number; y: number; k: number; a: number }[] = [];
+  for (const [x, y, , s] of JOINTS) {
+    for (let j = 0; j < 6; j++) r();
+    const k = s * (0.76 + 0.58 * r());
+    const a = r() * 2;
+    if (x % 3 !== 0) out.push({ x, y, k, a });
+  }
+  for (const [x, y] of TIPS) {
+    const k = 0.55 + r() * 0.38;
+    out.push({ x, y, k, a: r() });
+  }
+  return out;
+}
+function almond(pen: Pen, x: number, y: number, k: number, angle: number) {
+  pen.place(x, y, k, angle, () => {
+    for (let i = 0; i < 5; i++) {
+      pen.place(0, 0, 1, (TAU * i) / 5, () => {
+        pen.draw('M0 0Q-13 -10 -5 -15Q-1 -18 0 -14Q4 -19 8 -13Q12 -6 0 0', i % 2 ? '#ffc8ab' : '#ffedbd', '#7d344b', 1.2);
+        pen.draw('M0 -1L-2 -10M1 -2L4 -10', null, '#cf6472', 1.1);
+      });
+    }
+  });
+}
+function almondCentre(pen: Pen, x: number, y: number, k: number, angle: number) {
+  pen.place(x, y, k, angle, () => {
+    pen.dot(0, 0, 5, '#a93442', GOLD, 1);
+    for (let i = 0; i < 8; i++) pen.dot(3 * cos((i * PI) / 4), 3 * sin((i * PI) / 4), 1.12, IVORY);
+    pen.dot(0, 0, 1.7, GOLD);
+  });
+}
+/** One side's opened buds: all petals, then all centres, as the bough's own blossom layer draws them. */
+export function drawBlossom(pen: Pen, side: 'west' | 'east', W: number) {
+  const draw = () => {
+    const list = openedBuds(side);
+    list.forEach((b) => almond(pen, b.x, b.y, b.k, b.a));
+    list.forEach((b) => almondCentre(pen, b.x, b.y, b.k, b.a));
+  };
+  if (side === 'east') pen.place(W, 0, -1, 0, draw, 1);
+  else draw();
+}
+/** Where a side's opened bud lies on the cloth. */
+export const budAt = (side: 'west' | 'east', b: { x: number; y: number }, W: number): [number, number] => (side === 'east' ? [W - b.x, b.y] : [b.x, b.y]);

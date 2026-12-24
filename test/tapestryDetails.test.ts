@@ -11,12 +11,12 @@ import {
   queryBundledVerse,
   repairIndex,
 } from '../src/tapestry/choices';
-import { applyDetailsToScene, cropScene, detailSites, fitReport, isFitted, isFittedSpec, resolveDetail, type ResolvedDetail } from '../src/tapestry/details';
-import { VALLEY_POSES } from '../src/tapestry/valleyDetails';
+import { applyDetailsToScene, cropScene, detailSites, fitReport, isFitted, isFittedSpec, resolveDetail, sceneSites as sceneSitesOf, type ResolvedDetail } from '../src/tapestry/details';
+import { BLOSSOM_SEEDS, VALLEY_POSES, budAt, openedBuds } from '../src/tapestry/valleyDetails';
 import { JAMES, jamesCloth } from '../src/tapestry/james';
-import { overlaps, type Reservation } from '../src/tapestry/placement';
+import { futureCost, overlaps, type Reservation } from '../src/tapestry/placement';
 import { W, boundsOf, drawsOf, groupsOf, pointsOf, seed, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
-import { tapestryCloth } from '../src/tapestry/valley';
+import { STUDY, tapestryCloth } from '../src/tapestry/valley';
 import { bundledVerseIds } from '../src/text';
 
 // tapestry-art S10 — Keep details across James: the sixteen James verse
@@ -470,17 +470,9 @@ describe('tapestry-art S11 — the valley’s verse details (chapters 1–8)', {
     }
   });
 
-  it('never offers a verse whose picture is not drawn yet (chapters 9–12), and that suppresses only that offer', () => {
-    const full = through(12);
-    for (const e of E01_E12_CATALOGUE.filter((x) => x.chapter > 8)) {
-      expect(resolveDetail(e, full), e.key).toBeNull();
-      expect(fitReport(e, full)).toEqual([]);
-    }
-    for (const ch of [9, 10, 11, 12]) {
-      const offers = eligibleChoices({ book: 'ecclesiastes', chapter: ch, sittingIds: eIds(ch), range: { first: 1, last: eIds(ch).at(-1)! }, scene: full });
-      expect(offers, `chapter ${ch}`).toEqual([]);
-    }
-    // A drawn chapter offers every drawn verse, each with its own excerpt, label and crop.
+  it('offers each drawn verse of a sitting with its own excerpt, label and crop, and only the sitting’s own verses', () => {
+    // A verse with no picture would only lose its own offer: every catalogue entry is now drawn (Part B: chapters 9–12).
+    for (const e of E01_E12_CATALOGUE) expect(isFittedSpec(e), e.key).toBe(true);
     const offers = eligibleChoices({ book: 'ecclesiastes', chapter: 8, sittingIds: eIds(8), range: { first: 1, last: eIds(8).at(-1)! }, scene: through(8) });
     expect(offers.map((o) => o.key)).toEqual(['e08-v1', 'e08-v16']);
     for (const o of offers) {
@@ -603,5 +595,234 @@ describe('tapestry-art S11 — the valley’s verse details (chapters 1–8)', {
     const james = cloth('prefix5', prefix(5));
     for (const e of [...J01_J04_CATALOGUE, ...J05_CATALOGUE]) expect(isFittedSpec(e)).toBe(isFitted(e.symbol));
     expect(digest(resolveDetail(catalogueEntry('james', 4, 13)!, james))).toBe(digest(resolveDetail(catalogueEntry('james', 4, 13)!, jamesCloth(prefix(5)))));
+  });
+});
+
+// tapestry-art S11 (Part B) — chapters 9–12: the thirteen remaining valley
+// verses, the songbird's perch or flight, ripples bent to the river, the
+// room-ahead fish fixture and 12:5 as a blossom-only change. Synthetic histories.
+describe('tapestry-art S11 — the valley’s verse details (chapters 9–12)', { timeout: 180_000 }, () => {
+  const eIds = (ch: number) => bundledVerseIds('ecclesiastes', ch);
+  const eSnap = (chapters: readonly (number | readonly [number, readonly number[]])[]): WeaveSnapshot => ({
+    book: 'ecclesiastes',
+    chapterTotal: 12,
+    chapters: chapters.map((c) => {
+      const [chapter, covered] = typeof c === 'number' ? [c, eIds(c)] : c;
+      return { chapter, verseIds: eIds(chapter), covered };
+    }),
+  });
+  const valley = new Map<string, Scene>();
+  const eCloth = (key: string, s: WeaveSnapshot, ch: number) => valley.get(key) ?? valley.set(key, tapestryCloth(s, ch)!).get(key)!;
+  const upto = (ch: number) => Array.from({ length: ch }, (_, i) => i + 1);
+  const through = (ch: number) => eCloth(`through${ch}`, eSnap(upto(ch)), ch);
+  const entry = (key: string) => catalogueEntry('ecclesiastes', +key.slice(1, 3), +key.slice(5))!;
+  const at = (key: string) => resolveDetail(entry(key), through(entry(key).chapter))!;
+  const nodesOf = (d: ResolvedDetail) => drawsOf({ kind: 'group', id: 'd', items: [...d.nodes] });
+  const shapes = (d: ResolvedDetail, style: 'fill' | 'stroke', paint: string) =>
+    nodesOf(d)
+      .filter((n) => n.style === style && n.paint === paint)
+      .flatMap((n) => n.d.split(/(?=M)/).filter(Boolean))
+      .map((d) => boundsOf(d));
+  const near = (a: number, b: number, what = '') => expect(Math.abs(a - b), `${what} ${a} vs ${b}`).toBeLessThanOrEqual(0.02 * W);
+  const late = E01_E12_CATALOGUE.filter((e) => e.chapter > 8);
+  const fish = entry('e09-v12');
+  const ripples = entry('e11-v1');
+  const ahead = (...keys: string[]) => keys.map((k) => ({ id: k, spec: entry(k), sites: [] }));
+  const fishOf = (d: ResolvedDetail) => JSON.stringify(d.nodes);
+
+  it('places each of the thirteen verses of chapters 9–12 on its own history, never on a one-verse sliver or bare warp', () => {
+    const bare = eCloth('bare', eSnap([]), 1);
+    expect(late.map((e) => e.key)).toEqual(['e09-v7', 'e09-v11', 'e09-v12', 'e10-v9', 'e10-v20', 'e11-v1', 'e11-v3', 'e11-v6', 'e11-v7', 'e12-v2', 'e12-v4', 'e12-v5', 'e12-v6']);
+    for (const e of late) {
+      const placed = resolveDetail(e, through(e.chapter));
+      expect(placed, `${e.key} on Ecclesiastes 1–${e.chapter}`).not.toBeNull();
+      expect(placed!.nodes.length).toBeGreaterThan(0);
+      expect(placed!.accessibilityLabel.startsWith(e.label)).toBe(true);
+      expect(placed!.accessibilityLabel).not.toContain('in the valley');
+      expect(placed!.bounds.y1).toBeLessThanOrEqual(420);
+      const [cx, , cw] = placed!.crop;
+      expect(cx).toBeLessThanOrEqual(placed!.bounds.x0 + 0.01);
+      expect(cx + cw).toBeGreaterThanOrEqual(placed!.bounds.x1 - 0.01);
+      const sliver = eCloth(`sliver${e.chapter}`, eSnap([[e.chapter, [1]]]), e.chapter);
+      expect(resolveDetail(e, sliver), `${e.key} on ${e.chapter}:1 alone`).toBeNull();
+      expect(resolveDetail(e, bare)).toBeNull();
+    }
+    // Chapter 12 offers all four of its verses, each with the placement its thumbnail shows.
+    const offers = eligibleChoices({ book: 'ecclesiastes', chapter: 12, sittingIds: eIds(12), range: { first: 1, last: eIds(12).at(-1)! }, scene: through(12) });
+    expect(offers.map((o) => o.key)).toEqual(['e12-v2', 'e12-v4', 'e12-v5', 'e12-v6']);
+    for (const o of offers) expect(o.crop).toEqual(o.placement.crop);
+  });
+
+  it('draws each motif at loom.js’s place, counts and extents (within 2% of the cloth)', () => {
+    // Authored centres, as atlas.json (the fish, perch, ripples and blossom are checked in their own tests).
+    for (const key of ['e09-v7', 'e10-v9', 'e10-v20', 'e11-v6', 'e12-v2']) {
+      const d = at(key);
+      near(d.transform.x, VALLEY_POSES[key].x, key);
+      near(d.transform.y, VALLEY_POSES[key].y, key);
+    }
+    // 9:11 and 11:7: 37 rays about the moon from radius 56 to 76–98, on opposite halves of it (loom.js adds π in chapter 11).
+    const [r9, r11] = [at('e09-v11'), at('e11-v7')];
+    for (const d of [r9, r11]) {
+      near((d.bounds.x0 + d.bounds.x1) / 2, 380, d.key);
+      expect(d.bounds.x1 - d.bounds.x0).toBeGreaterThan(2 * 76);
+      expect(d.bounds.x1 - d.bounds.x0).toBeLessThanOrEqual(2 * 98 + 8);
+    }
+    expect(r9.bounds.y0).toBeGreaterThanOrEqual(130 - 14);
+    expect(r11.bounds.y1).toBeLessThanOrEqual(130 + 14);
+    near(r9.bounds.y1 - 130, 130 - r11.bounds.y0, 'ray reach');
+    // 10:20 five birds in a 140-wide flock; 11:3 the rain swatch about the moon; 12:6 the cord from 181 to 579 near y 54–90.
+    const birds = at('e10-v20');
+    expect(birds.bounds.x1 - birds.bounds.x0).toBeLessThanOrEqual(160);
+    // Rain falls across the whole sky (as James 5:18); it holds its viewfinder's patch, atlas.json's swatch.
+    const rain = at('e11-v3');
+    near((rain.bounds.x0 + rain.bounds.x1) / 2, 499, 'rain');
+    const cord = at('e12-v6');
+    near(cord.bounds.x0, 380 - 199 - 7);
+    near(cord.bounds.x1, 380 + 199 + 7);
+    expect(cord.bounds.y1).toBeLessThanOrEqual(54 + 36 + 12);
+    // 12:2 stars and 9:7 grapes keep their loom extents.
+    expect(at('e09-v7').bounds.x1 - at('e09-v7').bounds.x0).toBeLessThanOrEqual(116 + 6);
+  });
+
+  it('12:4 perches with both feet on a real limb near the study, draws no twig of its own, else flies, else is not offered', () => {
+    const full = through(12);
+    const bird = entry('e12-v4');
+    const perched = resolveDetail(bird, full)!;
+    expect([perched.poseId, perched.supportId]).toEqual(['perched', 'bough/east/limb5']);
+    near(perched.transform.x, 604, 'perch x');
+    near(perched.transform.y, 139, 'perch y');
+    // At the plates' size (e12-v4, fit-perch): 0.83 of loom.js's own, beak to tail about 92 across.
+    expect(perched.transform.scale).toBeCloseTo(0.83, 1);
+    near(perched.bounds.x1 - perched.bounds.x0, 92, 'perched width');
+    // Both toes on the limb's upper edge (the fit report's 'loose-toes' check), and no twig: loom.js's own twig is a
+    // 6-wide ink stroke with two leaves under the feet; the cloth's limb is the perch.
+    const tries = fitReport(bird, full).filter((t) => t.poseId === 'perched');
+    const chosen = tries.filter((t) => t.supportId === perched.supportId && t.quality === 0 && t.reasons.length === 0);
+    expect(chosen.length).toBeGreaterThan(0);
+    // Its two toes both lie within 1 of the limb's upper edge (the fit's 'loose-toes' check).
+    for (const t of chosen) expect(t.reasons).not.toContain('loose-toes');
+    expect(nodesOf(perched).some((n) => n.style === 'stroke' && n.width === 6)).toBe(false);
+    expect(shapes(perched, 'fill', '#187660')).toHaveLength(0);
+    // Every limb taken: the approved flying pose, wings clear in open sky.
+    const limbs: Reservation = { id: 'boughs', boxes: tries.map((t) => t.box) };
+    const flying = resolveDetail(bird, full, [limbs])!;
+    expect(flying.poseId).toBe('flight');
+    expect(flying.supportId).toBe('sky/open');
+    // Plate fit-flight: from the near wing's tip (x 230) to the beak (298), wing tips down to the tail (y 129–166).
+    near(flying.bounds.x0, 230, 'wing tip');
+    near(flying.bounds.x1, 298, 'beak');
+    near(flying.bounds.y0, 129, 'wings up');
+    near(flying.bounds.y1, 166, 'tail');
+    expect(fitReport(bird, full, [limbs]).find((t) => t.poseId === 'flight')!.reasons).toEqual([]);
+    expect(overlaps(flying.bounds, { x0: 320, y0: 70, x1: 440, y1: 190 })).toBe(false); // clear of the moon
+    // The sky taken too (or unwoven): no offer.
+    const sky: Reservation = { id: 'sky', boxes: [flying.bounds] };
+    expect(resolveDetail(bird, full, [limbs, sky])).toBeNull();
+    const noSky = eCloth('e12part', eSnap([...upto(9), [10, [1]], [11, [1]], [12, [1]]]), 12);
+    expect(resolveDetail(bird, noSky, [limbs])).toBeNull();
+    expect(fitReport(bird, noSky).find((t) => t.poseId === 'flight')!.reasons).toContain('unwoven');
+  });
+
+  it('11:1 bends its crests along the river and clips them at the banks; without a run of woven river there is no offer', () => {
+    const full = through(11);
+    const d = resolveDetail(ripples, full)!;
+    expect(d.supportId).toBe('water/river');
+    const water = full.supports.find((s) => s.id === 'water/river')!;
+    const clipped = groupsOf({ kind: 'group', id: 'd', items: [...d.nodes] }).filter((g) => g.kind === 'group' && g.clip === water.d);
+    expect(clipped.length).toBeGreaterThan(0);
+    // Four long crests at the plate's reach (fit-ripples, room-together): x 242–402, y 343–399.
+    expect(shapes(d, 'fill', '#127e98')).toHaveLength(4);
+    expect(shapes(d, 'fill', '#153960')).toHaveLength(4);
+    expect(shapes(d, 'stroke', '#102742')).toHaveLength(4);
+    expect(shapes(d, 'stroke', '#fff1bd')).toHaveLength(4);
+    near(d.bounds.x0, 242);
+    near(d.bounds.x1, 402);
+    // A bank cut in two (chapter 2 read only in part) leaves no run long enough.
+    const dry = eCloth('e11dry', eSnap([1, [2, [1]], ...upto(11).slice(2)]), 11);
+    expect(resolveDetail(ripples, dry)).toBeNull();
+  });
+
+  it('room for later chapters: the fish take the downstream site while 11:1 is still to come, and never move', () => {
+    const nine = through(9);
+    const tries = fitReport(fish, nine);
+    expect(tries.map((t) => t.poseId)).toEqual(['bend', 'downstream']);
+    for (const t of tries) expect(t.reasons, t.id).toEqual([]);
+    // Two equally good sites (both q0); only the bend takes the ripples' one long run: costs 1 and 0.
+    const sites = [...sceneSitesOf(ripples, nine)];
+    expect(sites.length).toBeGreaterThan(0);
+    const cost = (t: (typeof tries)[number]) => futureCost([t.box], [], [{ id: 'e11-v1', sites }]);
+    expect(tries.map((t) => [t.quality, cost(t)])).toEqual([[0, 1], [0, 0]]);
+    const fishes = resolveDetail(fish, nine, [], ahead('e11-v1'))!;
+    expect(fishes.poseId).toBe('downstream');
+    // Unaware of the ripples, the stable order takes the bend (plate room-centre).
+    expect(resolveDetail(fish, nine)!.poseId).toBe('bend');
+    // The ripples then fit beside the fish; the fish's commands are the same whether or not 11:1 is added.
+    const eleven = through(11);
+    const kept = resolveDetail(fish, eleven, [], ahead('e11-v1'))!;
+    expect(fishOf(kept)).toBe(fishOf(fishes));
+    const waves = resolveDetail(ripples, eleven, [held(kept, 0)])!;
+    expect(waves).not.toBeNull();
+    const withWaves = applyDetailsToScene(eleven, [kept, waves]);
+    const without = applyDetailsToScene(eleven, [kept]);
+    const fishGroup = (s: Scene) => JSON.stringify(groupsOf(s.root).find((g) => g.id === 'detail/e09-v12'));
+    expect(fishGroup(withWaves)).toBe(fishGroup(without));
+    // When the bend is the only valid site today, the fish keep it even though the ripples then lose theirs.
+    const downstreamTaken: Reservation = { id: 'pick:x', boxes: [tries[1].box] };
+    const central = resolveDetail(fish, nine, [downstreamTaken], ahead('e11-v1'))!;
+    expect(central.poseId).toBe('bend');
+    expect(resolveDetail(ripples, eleven, [downstreamTaken, held(central, 1)])).toBeNull();
+    // Reverse the reading order: the ripples first, then the fish still downstream; a replay draws the same commands.
+    const first = resolveDetail(ripples, eleven)!;
+    const after = resolveDetail(fish, eleven, [held(first, 0)])!;
+    expect(after.poseId).toBe('downstream');
+    expect(fishOf(after)).toBe(fishOf(fishes));
+    const replay = tapestryCloth(eSnap(upto(11)), 11)!;
+    expect(JSON.stringify(resolveDetail(fish, replay, [held(resolveDetail(ripples, replay)!, 0)]))).toBe(JSON.stringify(after));
+  });
+
+  it('12:5 opens only the blossom: the land is untouched and each opened bud sits on its own bough joint or tip', () => {
+    const full = through(12);
+    const blossom = at('e12-v5');
+    expect(BLOSSOM_SEEDS).toEqual(STUDY['moon/bloom'].bough);
+    const laid = applyDetailsToScene(full, [blossom]);
+    const rest = (s: Scene) => JSON.stringify(s.root.items.filter((n) => n.id !== 'details'));
+    expect(rest(laid)).toBe(rest(full));
+    const joints = full.supports.filter((s) => /^bough\/(west|east)\/(joint|tip)\d+$/.test(s.id)).map((s) => s.points!);
+    for (const side of ['west', 'east'] as const) {
+      const buds = openedBuds(side);
+      expect(buds.length).toBeGreaterThan(0);
+      for (const b of buds) {
+        const [x, y] = budAt(side, b, W);
+        expect(Math.min(...joints.map((p) => Math.hypot(p[0] - x, p[1] - y))), `${side} ${b.x},${b.y}`).toBeLessThanOrEqual(1);
+      }
+    }
+    // The earlier details already stitched over the boughs never block it.
+    const busy: Reservation = { id: 'all', boxes: [{ x0: 0, y0: 41, x1: W, y1: 420 }] };
+    expect(resolveDetail(entry('e12-v5'), full, [busy])).not.toBeNull();
+  });
+
+  it('e-many: every pick in seal order, and the picker’s crop and thumbnail come from the placement the cloth draws', () => {
+    const picks = ['e02-v4', 'e03-v5', 'e05-v9', 'e07-v19', 'e09-v12', 'e10-v20', 'e12-v5'];
+    const kept: ResolvedDetail[] = [];
+    for (const key of picks) {
+      const e = entry(key);
+      const sitting = eIds(e.chapter);
+      const offers = eligibleChoices({
+        book: 'ecclesiastes',
+        chapter: e.chapter,
+        sittingIds: sitting,
+        range: { first: 1, last: sitting.at(-1)! },
+        scene: through(e.chapter),
+        reservations: kept.map(held),
+      });
+      const o = offers.find((x) => x.key === key);
+      expect(o, key).toBeDefined();
+      expect(o!.crop).toEqual(o!.placement.crop);
+      kept.push(o!.placement);
+    }
+    // The 3:5 stones hold the downstream reach, so the fish take the bend (plate e-many).
+    expect(kept[4].poseId).toBe('bend');
+    const cloth = applyDetailsToScene(through(12), kept);
+    for (const d of kept) expect(JSON.stringify(groupsOf(cloth.root).find((g) => g.id === `detail/${d.key}`)!.kind === 'group' ? (groupsOf(cloth.root).find((g) => g.id === `detail/${d.key}`) as { items: unknown }).items : null)).toBe(JSON.stringify(d.nodes));
   });
 });
