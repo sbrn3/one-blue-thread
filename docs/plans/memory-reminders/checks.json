@@ -1,0 +1,8 @@
+[
+  {"id": "C1", "kind": "auto", "ask": "One notification for the group, at the last waiting card; cancelled when finished, paused, buried or deleted", "expect": "Tests pass", "test": "test/notify.test.ts"},
+  {"id": "C2", "kind": "auto", "ask": "Daily reminder: all four outcomes, the 4 AM boundary, no duplicates, wrong times corrected", "expect": "Tests pass", "test": "test/notify.test.ts"},
+  {"id": "C3", "kind": "auto", "ask": "Taps go to the right tab once; drafts still ask", "expect": "Tests pass", "test": "test/navigation.test.ts"},
+  {"id": "C4", "kind": "auto", "ask": "The switch defaults on, round-trips and stops short-wait notifications", "expect": "Tests pass", "test": "test/reminder.test.ts"},
+  {"id": "C5", "kind": "auto", "ask": "The gate", "expect": "Tests pass", "test": "npm test"},
+  {"id": "C6", "kind": "you", "ask": "After the release installs, do your memory cards as usual for a few days", "why": "Only you can tell whether it stops you forgetting without nagging", "pass": "You went back and finished cards you'd otherwise have forgotten", "fail": "It came too late to help, or too often"}
+]
