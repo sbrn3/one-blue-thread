@@ -1,6 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
-import type { Passage } from '../log/types';
 import type { TermCue } from '../study';
 import type { Verse } from '../text/provider';
 import { useReaderPalette } from '../ui/readerPalette';
@@ -22,7 +21,8 @@ interface ScriptureZoneProps {
   onCancelSelection?: () => void;
   selectionAnchor?: VerseId | null;
   terms?: ChapterTermCue[];
-  remembered?: Passage[];
+  /** Bookmarked ranges in the portion's book, tinted in the text. */
+  remembered?: { chapter: number; verseStart: number; verseEnd: number }[];
   /** Verses to highlight like a remembered passage — a headnote's range in the chapter viewer (one chapter). */
   highlight?: { start: number; end: number };
   /** Set a drop initial on each chapter's first verse (the reading's opening). */
@@ -148,11 +148,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
         const refKey = verseKey(id);
         const marked =
           remembered.some(
-            (passage) =>
-              passage.book === verse.book &&
-              passage.chapter === verse.chapter &&
-              verse.verse >= passage.verse_start &&
-              verse.verse <= passage.verse_end,
+            (range) => range.chapter === verse.chapter && verse.verse >= range.verseStart && verse.verse <= range.verseEnd,
           ) ||
           (highlight !== undefined && verse.verse >= highlight.start && verse.verse <= highlight.end);
         // A passage is one chapter, so only the anchor's chapter can end it.

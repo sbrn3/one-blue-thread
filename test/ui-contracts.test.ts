@@ -948,11 +948,18 @@ describe('the reader (interface-audit S11)', () => {
 describe('verse actions and protected drafts (interface-audit S12)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
 
-  it('the study sheet offers Add to Memory, Later, Bookmark and Write as separate labelled actions', () => {
+  it('the study sheet offers Add to Memory, Bookmark and Write as separate labelled actions, with no Later (save-merge S02)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
-    for (const label of [/accessibilityLabel=\{`Add \$\{what\} to Memory`\}/, /accessibilityLabel=\{`Save \$\{what\} for later`\}/, /`Bookmark \$\{what\}`/, /accessibilityLabel=\{`Write a note on \$\{what\}`\}/]) {
+    for (const label of [/accessibilityLabel=\{`Add \$\{what\} to Memory`\}/, /`Bookmark \$\{what\}`/, /`Remove the bookmark on \$\{what\}`/, /accessibilityLabel=\{`Write a note on \$\{what\}`\}/]) {
       expect(sheet).toMatch(label);
     }
+    // One way to keep a verse: no Later row, no "Saved for later" block.
+    expect(sheet).not.toMatch(/title="Later"|for later|Saved for later|onLater|remembered/i);
+    // Read tints the portion's bookmarks, not Later marks.
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/bookmarksForChapter\(db, session\.book, ch\)/);
+    expect(flow).toMatch(/remembered=\{portionBookmarks\}/);
+    expect(flow).not.toMatch(/candidatesForChapter|markCandidate|unmarkCandidateById|handleLater/);
     // Add to Memory previews before it saves; a removed bookmark offers Undo.
     expect(sheet).toMatch(/push\(\{ kind: 'memory' \}\)/);
     expect(sheet).toMatch(/accessibilityLabel="Undo"/);
@@ -971,7 +978,7 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
     // The sheet offers Study notes as a row; the notes no longer list inside it.
     expect(sheet).toMatch(/title="Study notes"[^>]*onPress=\{\(\) => push\(\{ kind: 'study' \}\)\}/);
-    expect(sheet).toMatch(/title="Later"/);
+    expect(sheet).not.toMatch(/title="Later"/);
     expect(sheet).toMatch(/label="Look up a word"/);
     expect(sheet).toMatch(/push\(\{ kind: 'search' \}\)/);
     // Every page but the verse and its Add to Memory preview fills the window, in the same Modal.
