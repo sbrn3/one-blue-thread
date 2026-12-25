@@ -12,9 +12,10 @@
 //   * --default-background-color=00000000 with --headless=new is what makes the
 //     Android foreground layer genuinely transparent. Without it Chromium
 //     composites onto opaque white and the layer is unusable.
-//   * Windows below ~100px paint unreliably, so small sizes render at 512 CSS
-//     px and are downsampled by --force-device-scale-factor. That also gives
-//     far better antialiasing than rasterising into a tiny viewport.
+//   * Every size lays out in a 512 CSS px window and is scaled by
+//     --force-device-scale-factor. Windows below ~100px paint unreliably, and
+//     a 432px headless window lays out wider than asked, which pushed the
+//     monochrome layer off-centre and past Android's safe circle.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,22 +28,29 @@ const run = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const PAPER = '#F4F1E9'; // tokens.color.paper
-const WARP = '#8F8779';  // tokens.color.warp
-const DYE = '#2E3A8C';   // tokens.color.thread
 
-// Android masks an adaptive icon to roughly the middle 66%, so those layers
-// are drawn smaller than the standalone icon.
+// markSVG draws in a 200-unit box: the part of the icon a launcher shows.
+// place() centres it on the 512-unit page at a share of the canvas width.
+// The standalone icon fills its canvas. Android masks an adaptive layer to
+// about the middle two-thirds, so the foreground and monochrome layers draw the
+// box at 63% of the canvas, which keeps all ink inside the central 61%-diameter
+// safe circle.
+const place = (svg, share) =>
+  `<g transform="translate(256 256) scale(${(512 * share) / 200}) translate(-100 -100)">${svg}</g>`;
+const ADAPTIVE = 0.63;
+
 const VARIANTS = {
-  full:       { ground: true,  svg: markSVG({ warp: WARP, dye: DYE, scale: 0.80, id: 'f' }) },
+  full:       { ground: true,  svg: place(markSVG({ variant: 'colour', id: 'f' }), 1) },
   background: { ground: true,  svg: '' },
-  foreground: { ground: false, svg: markSVG({ warp: WARP, dye: DYE, scale: 0.62, id: 'g' }) },
-  monochrome: { ground: false, svg: markSVG({ warp: '#000', dye: '#000', mono: true, scale: 0.62, id: 'h' }) },
+  foreground: { ground: false, svg: place(markSVG({ variant: 'colour', id: 'g' }), ADAPTIVE) },
+  monochrome: { ground: false, svg: place(markSVG({ variant: 'mono', id: 'h' }), ADAPTIVE) },
 };
 
-// name, variant, size — matches the dimensions the previous assets used.
+// name, variant, size — the release launcher set. The splash reuses the
+// foreground (app.json). The small tab icon (favicon.png) needs a simpler
+// drawing and is not rendered from these variants.
 const TARGETS = [
   ['icon.png', 'full', 1024],
-  ['favicon.png', 'full', 48],
   ['android-icon-foreground.png', 'foreground', 512],
   ['android-icon-background.png', 'background', 512],
   ['android-icon-monochrome.png', 'monochrome', 432],
@@ -109,9 +117,8 @@ for (const [name, variant, size] of TARGETS) {
     '--default-background-color=00000000',
     `--screenshot=${out}`, '--virtual-time-budget=3000',
   ];
-  // Small sizes render at 512 CSS px and downsample; see the note above.
-  if (size < 100) flags.push(`--force-device-scale-factor=${size / 512}`, '--window-size=512,512');
-  else flags.push(`--window-size=${size},${size}`);
+  // Every size lays out at 512 CSS px and scales; see the note above.
+  flags.push(`--force-device-scale-factor=${size / 512}`, '--window-size=512,512');
 
   try { await run(browser, [...flags, `${url}#${variant}`]); } catch { /* exit code is not meaningful here */ }
 

@@ -11,3 +11,4 @@ Format `SNN status | files N | focused result | suite result | types result | ga
 - S01 planned | files 6 | focused pending | suite pending | types pending | gap release assets and splash
 - S02 planned | files 5 | focused pending | suite pending | types pending | gap dev separation
 - S03 planned | files 6 | focused pending | suite pending | types pending | gap tab icons, release note and integrated emulator comparison
+- S01 built | files 6 | focused 40/40 (new test failed on old weave first) | suite 1250 pass | types clean | gap device check waits for S03; build-icons now renders every size at 512 CSS px (432 window was off-centre); favicon target dropped for S03
