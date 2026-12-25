@@ -17,6 +17,7 @@
   "src/knot/ChapterViewer.tsx": ["scripture", "operation-consent-error", "reader-owned"],
   "src/knot/DiagnosticsSection.tsx": ["operation-consent-error", "behavioural-fact"],
   "src/knot/Knot.tsx": ["operation-consent-error", "behavioural-fact"],
+  "src/knot/MakeReadingAction.tsx": ["operation-consent-error"],
   "src/knot/MemoryModal.tsx": ["scripture", "operation-consent-error", "behavioural-fact"],
   "src/knot/MoreSection.tsx": ["operation-consent-error"],
   "src/knot/PassagePicker.tsx": ["scripture", "operation-consent-error"],

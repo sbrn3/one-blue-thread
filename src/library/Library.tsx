@@ -1,7 +1,8 @@
 import { memo, type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, InteractionManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
+import { AccessibilityInfo, FlatList, InteractionManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
+import { MakeReadingAction } from '../knot/MakeReadingAction';
 import { ReadingHistory } from './ReadingHistory';
 import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
@@ -26,7 +27,7 @@ import { BookCloth, BookCover } from '../ui/art/Binding';
 import { ActionButton, IconButton, LabelledField, RuledRow } from '../ui/controls';
 import { FeedbackState } from '../ui/FeedbackState';
 import { LineIcon } from '../ui/LineIcon';
-import { Page, PageHeader, usePageGround } from '../ui/Page';
+import { focusOn, Page, PageHeader, usePageGround } from '../ui/Page';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 
@@ -62,6 +63,7 @@ import {
   parseChapterFrame,
   recentBooks,
   referenceLabel,
+  resumeChapter,
   type Place,
 } from './search';
 
@@ -100,6 +102,8 @@ export interface LibraryProps {
   onBack: () => void;
   /** Opens the saved anchor on Read. */
   onResume: () => void;
+  /** change-book S01: the Library's shelf, its stack back at the root (from the current book's "Read another book"). */
+  onShelf: () => void;
   /** Records the row the top page was left at, restored on return. */
   onAnchor: (anchor: string) => void;
   /** Opens the Settings modal (edition-fidelity F7). */
@@ -557,6 +561,24 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
   const { book, place, db, refreshKey } = p;
   const n = bundledChapterCount(book);
   const here = place?.book === book ? place : null;
+  // change-book S01: another book's main action makes it the reading, picking up after its last sealed chapter.
+  const resume = useMemo(() => resumeChapter(db, book), [db, book, refreshKey, place?.book, place?.chapter]);
+  const switchLabel = resume > 1 ? `Continue ${bookName(book)} at chapter ${resume}` : `Start ${bookName(book)}`;
+  const toShelf = () => {
+    p.setTab(0);
+    p.onShelf();
+  };
+  const shelfLink = <ActionButton label="Read another book" variant="link" onPress={toShelf} />;
+  // Orchestrator decision (S01): "Read it today" makes this the current book, so the page
+  // flips to "Continue …" — the success line is announced and focus moves to that button.
+  const continueRef = useRef<View>(null);
+  const [switched, setSwitched] = useState<string | null>(null);
+  useEffect(() => {
+    if (!here || switched === null) return;
+    AccessibilityInfo.announceForAccessibility(switched);
+    focusOn(continueRef);
+    setSwitched(null);
+  }, [here, switched]);
   const source = p.text.sourceId && p.text.sourceId !== UNLABELLED_SOURCE ? p.text.sourceId : 'WEB';
   // Square cells that fill the row, as many across as fit at 48 pt or more (six on a phone).
   const { fontScale } = useWindowDimensions();
@@ -577,7 +599,23 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
           </Text>
         </View>
       </View>
-      {here ? <ActionButton label={`Continue ${referenceLabel(here)}`} icon="read" onPress={p.onResume} /> : null}
+      {here ? (
+        <View style={styles.bookActions}>
+          <ActionButton ref={continueRef} label={`Continue ${referenceLabel(here)}`} onPress={p.onResume} />
+          {shelfLink}
+        </View>
+      ) : (
+        <MakeReadingAction
+          primary
+          target={{ book, chapter: resume }}
+          label={switchLabel}
+          resetKey={book}
+          idleExtra={shelfLink}
+          onDone={(when, message) => {
+            if (when === 'today') setSwitched(message);
+          }}
+        />
+      )}
       <Text style={[styles.chaptersHeading, t?.chaptersHeading]} accessibilityRole="header">
         Chapters
       </Text>
@@ -1205,6 +1243,7 @@ const styles = StyleSheet.create({
   footer: { marginTop: tokens.space[2] },
   listEnd: { paddingBottom: tokens.space[6] },
   bookPage: { gap: tokens.space[4], paddingBottom: tokens.space[8] },
+  bookActions: { gap: tokens.space[2] },
   viewTop: { flexDirection: 'row', gap: tokens.space[4], alignItems: 'center', paddingTop: 10, marginBottom: tokens.space[2] },
   viewCover: { width: '30%', maxWidth: 140 },
   viewTitle: { flex: 1, gap: tokens.space[2] },

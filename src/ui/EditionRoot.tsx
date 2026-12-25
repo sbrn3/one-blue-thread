@@ -124,6 +124,12 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     dispatch({ type: 'anchor', anchor: `book:${book}` });
     dispatch({ type: 'push', frame: { key: 'book', id: book }, generation: navRef.current.generation });
   }, []);
+  // change-book S01: the Library's shelf. Selecting the Library and then the
+  // selected Library again returns its stack to the root (navigation.ts 'tab').
+  const openShelf = useCallback(() => {
+    if (navRef.current.tab !== 'library') dispatch({ type: 'tab', tab: 'library' });
+    dispatch({ type: 'tab', tab: 'library' });
+  }, []);
   const onFocusedChange = useCallback((focused: boolean) => dispatch({ type: 'review', open: focused }), []);
   // tapestry-art S13: My tapestries from the journal (or an enlarged piece),
   // guarded like any route: a dirty draft holds it, an older generation drops it.
@@ -263,6 +269,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             select={select}
             back={back}
             openBook={openBook}
+            openShelf={openShelf}
             openTapestries={openTapestries}
             onFocusedChange={onFocusedChange}
             draftGuard={draftGuard}
@@ -317,6 +324,7 @@ function EditionShell({
   select,
   back,
   openBook,
+  openShelf,
   openTapestries,
   onFocusedChange,
   draftGuard,
@@ -361,6 +369,7 @@ function EditionShell({
   select: (tab: Tab) => void;
   back: () => void;
   openBook: (book: string) => void;
+  openShelf: () => void;
   openTapestries: (piece?: string) => void;
   onFocusedChange: (focused: boolean) => void;
   draftGuard: DraftGuard;
@@ -486,6 +495,7 @@ function EditionShell({
                 onReplace={routeReplace}
                 onBack={back}
                 onResume={resume}
+                onShelf={openShelf}
                 onAnchor={routeAnchor}
                 onOpenSettings={openSettings}
                 settingsAttention={settingsAttention}
