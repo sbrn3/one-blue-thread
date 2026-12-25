@@ -1263,6 +1263,23 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(action).toMatch(/<Text ref=\{titleRef\}[^>]*accessibilityRole="header"/);
   });
 
+  it('change-book S02: Settings › Reading starts with Change book, which closes Settings and opens the shelf', () => {
+    const more = read('src/knot/MoreSection.tsx');
+    const index = more.slice(more.indexOf('export function SettingsIndex('));
+    const reading = index.slice(index.indexOf('<Group label="Reading">'), index.indexOf('</Group>'));
+    // The group's first row, showing where the reader is (mockup frame 4).
+    expect(reading).toMatch(/^<Group label="Reading">\s*<RuledRow title="Change book" detail=\{place\} icon="read" onPress=\{onChangeBook\} \/>/);
+    expect(index).toMatch(/meta\.get\(db, 'current_book'\)/);
+    expect(index).toMatch(/meta\.get\(db, 'current_chapter'\)/);
+    expect(index).toMatch(/referenceLabel\(\{ book: currentBook/);
+    // The modal closes first; the shelf opens behind it through the hand-off.
+    const knot = read('src/knot/Knot.tsx');
+    expect(knot).toMatch(/const toChangeBook = \(\) => \{\s*handOff\.current = onChangeBook;\s*close\(\);/);
+    expect(knot).toMatch(/onChangeBook=\{toChangeBook\}/);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/<Knot[\s\S]*?onChangeBook=\{openShelf\}[\s\S]*?\/>/);
+  });
+
   it('a sealed day logs no new reading', () => {
     const flow = read('src/flow/Flow.tsx');
     for (const fn of ['const logReadingStart', 'const logScrollEnd']) {

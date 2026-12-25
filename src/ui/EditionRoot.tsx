@@ -514,6 +514,7 @@ function EditionShell({
         onRestored={restored}
         request={settingsRequest}
         onAttentionChange={onSettingsAttentionChange}
+        onChangeBook={openShelf}
       />
 
       {/* Never over the launch weave or a load error; a fault inside hides only the card. */}

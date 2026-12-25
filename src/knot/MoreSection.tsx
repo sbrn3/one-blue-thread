@@ -6,6 +6,7 @@ import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
 import type { Log } from '../log/log';
 import { meta } from '../log/log';
+import { referenceLabel } from '../library/search';
 import { MAX_RECALL_CAP } from '../memory/leitner';
 import type { Services } from '../services';
 import { useMemoryEpoch } from '../state/memoryEpoch';
@@ -94,6 +95,8 @@ interface SettingsIndexProps {
   onLight: () => void;
   light: LightChoice;
   lightLabel: string;
+  /** change-book S02: closes Settings and opens the Library's shelf. */
+  onChangeBook: () => void;
 }
 
 /**
@@ -103,7 +106,7 @@ interface SettingsIndexProps {
  * backup state never does (the owner does not treat backup as a priority).
  * History, memory and study live in their own destinations, not here.
  */
-export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, light, lightLabel }: SettingsIndexProps) {
+export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, light, lightLabel, onChangeBook }: SettingsIndexProps) {
   const rows = useRef<Partial<Record<SettingsPage, View | null>>>({});
   useEffect(() => {
     if (!focus?.startsWith('settings:')) return;
@@ -118,10 +121,17 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
   const reminderHour = services.reminder.hour();
   const reminderDetail =
     reminderHour === null ? 'Off' : services.reminder.paused() ? 'Paused' : formatReminderHour(reminderHour);
+  // change-book S02 (mockup frame 4): where the reader is, e.g. "James 4"; no detail before a first reading.
+  const currentBook = meta.get(db, 'current_book');
+  const currentChapter = Number(meta.get(db, 'current_chapter'));
+  const place = currentBook
+    ? referenceLabel({ book: currentBook, chapter: Number.isInteger(currentChapter) && currentChapter > 0 ? currentChapter : null })
+    : undefined;
 
   return (
     <>
       <Group label="Reading">
+        <RuledRow title="Change book" detail={place} icon="read" onPress={onChangeBook} />
         <RuledRow title="Reading appearance" detail="Text size, artwork and motion" icon="sliders" onPress={onAppearance} />
         <RuledRow title="Reading light" detail={lightLabel} icon={LIGHT_ICON[light]} onPress={onLight} />
         <Row page="translation" detail={translationName(services.translation.current())} go={go} rowRef={row('translation')} />
