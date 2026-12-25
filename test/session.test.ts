@@ -435,6 +435,27 @@ describe('seal — one committed seal per day (S14)', () => {
     expect(db.all("SELECT book FROM events WHERE type = 'book_start'")).toEqual([{ book: 'james' }]);
     expect(cursorOf(db)).toEqual(['james', '1', '0']);
   });
+
+  // tapestry-art S14 item 2e: Flow disarms the verse offer on a change of
+  // [today, session.readingId]. A book-ending seal starts the next book in the
+  // log and cursor, but the reading on screen (and so its id) must not move,
+  // or the offer armed by that very seal would be disarmed before it opens.
+  it('a book-ending seal keeps the sealed reading and its id on screen, then and after a relaunch', async () => {
+    const { db, log, text } = setup();
+    place(db, 'philemon');
+    meta.set(db, 'next_book', 'james');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    const before = useSession.getState();
+    const sealedId = before.readingId;
+    expect(sealedId).not.toBe('');
+
+    const result = await useSession.getState().seal(db, log, text, '2026-07-14', { readingId: sealedId });
+
+    expect(result).toEqual({ ok: true, finishedBook: 'philemon' });
+    expect(useSession.getState()).toMatchObject({ book: 'philemon', chapter: before.chapter, readingId: sealedId, justFinishedBook: 'philemon' });
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(useSession.getState()).toMatchObject({ book: 'philemon', readingId: sealedId, sealedToday: true, justFinishedBook: 'philemon' });
+  });
 });
 
 describe('seal — the sealed reading stays until the next logical day (S14)', () => {

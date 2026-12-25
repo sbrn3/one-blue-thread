@@ -308,7 +308,7 @@ describe('fix 2: e-many, a detail claims only the linen its art is drawn on', ()
           if (clothHit(x, y, linen, covers)?.kind === 'linen') plain += 1;
         }
     expect(plain / all).toBeGreaterThan(0.5);
-  });
+  }, 30_000); // builds the whole e-many cloth: ~2–4 s alone, past 5 s under a loaded full run
 
   it("owner rule: wherever a detail's art lies over the linen, the tap is the detail's, not the dates'", () => {
     const { details, repairs } = eMany();
