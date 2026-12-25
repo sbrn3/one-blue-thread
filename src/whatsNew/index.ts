@@ -15,6 +15,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.6',
+    lines: ['Look for the swallow carrying a blue thread on your home screen.'],
+  },
+  {
     id: 'v0.14.5',
     lines: ["After an update, what changed now appears once when you open the app; every note stays in Settings › What's new."],
   },

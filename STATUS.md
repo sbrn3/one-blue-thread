@@ -98,6 +98,7 @@ In order. Each item says what blocks it and where the details live.
 
 Keep this list and `docs/plans/README.md` in sync. The live build order is the pinned Build queue issue #84 (AGENTS.md → Orchestration).
 
+- [**app-icon**](docs/plans/app-icon/plan.html) — ✅ shipped v0.14.6 (#94, C3). The swallow on linen for the launcher, splash and browser tabs.
 - **agent-neutral-orchestration**: 🔨 building, first in the queue. The queue and the orchestration rules move out of Claude's memory into issue #84 and AGENTS.md, so Codex or Antigravity can take over. C2, docs and scripts only.
 - **edition-fidelity**: stage A (F1–F5) ✅ shipped in `v0.13.2`. Stage B (F6–F9: Night everywhere, the reader, Memory, Settings) is 📋 queued after match-the-mockup. The gaps are in `docs/plans/edition-fidelity/differences.md`.
 - **edition-fidelity-complete**: ✅ shipped `v0.14.2`. S01–S05, each checked Day and Night on AVD `edition`; see `docs/plans/edition-fidelity-complete/OUTCOME.md`.

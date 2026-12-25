@@ -1,0 +1,51 @@
+[
+  {
+    "id": "A1",
+    "kind": "auto",
+    "ask": "Do the release assets and splash use the chosen swallow?",
+    "expect": "The normal and themed SVGs have the expected paths and cuts. PNG headers, linen ground, shared splash path, width and resize mode match the plan.",
+    "test": "test/appIcon.test.ts"
+  },
+  {
+    "id": "A2",
+    "kind": "auto",
+    "ask": "Can the update keep the installed app identity?",
+    "expect": "The public name, slug and Android package stay unchanged.",
+    "test": "test/brand.test.ts"
+  },
+  {
+    "id": "A3",
+    "kind": "auto",
+    "ask": "Do the two app variants resolve to different launcher assets?",
+    "expect": "The development build has its own icon layers, including the old themed weave. Its source resolves a private copy of the loom. Release settings remain intact.",
+    "test": "test/appIcon.test.ts"
+  },
+  {
+    "id": "A4",
+    "kind": "auto",
+    "ask": "Do both browser surfaces use the same small design?",
+    "expect": "Both pages and Expo resolve matching 48 px opaque PNGs. The small artwork uses the simpler thread.",
+    "test": "test/appIcon.test.ts"
+  },
+  {
+    "id": "A5",
+    "kind": "auto",
+    "ask": "Does the new note meet the release format?",
+    "expect": "Release IDs are unique and newest first. The new entry fits the length and formatting limits.",
+    "test": "test/whatsNew.test.ts"
+  },
+  {
+    "id": "U1",
+    "kind": "in_use",
+    "ask": "Can a reader pick the right app and return to the reading?",
+    "expect": "The swallow and loop fit the launcher and appear on the linen splash. The development app stays distinct. The update opens the existing place with the new note.",
+    "in_use": "Compare an emulator phone and tablet with reduced motion, the available colour and themed launchers, and a cold start after a synthetic upgrade. Record samples and gaps, including unsupported tint modes."
+  },
+  {
+    "id": "U2",
+    "kind": "in_use",
+    "ask": "Can the bird be recognised in a browser tab?",
+    "expect": "The forked tail and sweeping thread read clearly at 16 px. Both tab icons match.",
+    "in_use": "Compare the Expo and site PNGs in Chromium at 16 and 48 px, recording sizes, samples and any caching limits."
+  }
+]
