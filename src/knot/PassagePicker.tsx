@@ -41,12 +41,6 @@ interface PassagePickerProps {
   /** A refusal from the caller (duplicate, invalid, gone) — shown above the confirm button. */
   message?: string | null;
   onConfirm: (ref: PassageRef) => void;
-  /**
-   * 'add' only (interface-audit S09): keep the range in Later without
-   * starting it. Not an E4 mark. A refusal comes back as `message`, and the
-   * picker keeps its book, chapter and selection for a retry.
-   */
-  onSaveForLater?: (ref: PassageRef) => void;
   onCancel: () => void;
   /** Called when the reader changes chapter or selection — lets the caller clear a stale refusal. */
   onSelectionChange?: () => void;
@@ -77,7 +71,6 @@ export function PassagePicker({
   initial,
   message,
   onConfirm,
-  onSaveForLater,
   onCancel,
   onSelectionChange,
   backRef,
@@ -156,10 +149,6 @@ export function PassagePicker({
   const confirm = () => {
     const ref = picked();
     if (ref) onConfirm(ref);
-  };
-  const saveForLater = () => {
-    const ref = picked();
-    if (ref && onSaveForLater) onSaveForLater(ref);
   };
 
   const backLabel = step.kind === 'books' || initial ? 'Cancel' : step.kind === 'chapters' ? '‹ Books' : '‹ Chapters';
@@ -275,9 +264,6 @@ export function PassagePicker({
               <Text style={[styles.reference, t?.reference]}>{rangeLabel(chapterBookName(step.book), step.chapter, sel)}</Text>
               <ActionButton label={CONFIRM[mode]} onPress={confirm} disabled={!range} />
             </View>
-            {mode === 'add' && onSaveForLater ? (
-              <ActionButton label="Save for later" variant="quiet" onPress={saveForLater} disabled={!range} />
-            ) : null}
           </View>
         </>
       )}

@@ -770,40 +770,21 @@ describe('the reviewer edges', () => {
   });
 });
 
-describe('Saved for later (the picker)', () => {
-  it('a picker save waits in Later without a card, and is never an E4 mark or a book-end offer', () => {
-    const { db, memory } = legacyDb(0);
-    db.run(`INSERT INTO days (local_date, book, chapter, sealed, dose) VALUES (?, 'john', 3, 1, 'chapter')`, [TODAY]);
-    const marksBefore = memory.marksPerChapter(TODAY, TODAY);
-    const saved = memory.saveForLater({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 17 }, () => T);
-    expect(saved.ok).toBe(true);
-    expect(memory.later().map((p) => p.id)).toContain(saved.ok ? saved.id : -1);
-    expect(memory.candidates('john')).toEqual([]);
-    expect(memory.candidatesForChapter('john', 3)).toEqual([]);
-    expect(memory.marked()).toEqual([]);
-    expect(memory.marksPerChapter(TODAY, TODAY)).toBe(marksBefore);
-    expect(db.all("SELECT id FROM events WHERE type = 'candidate_marked'")).toEqual([]);
-    expect(cardCount(db)).toBe(0);
-    // Saving the same range again keeps one row; a reading mark stays in Later too.
-    expect(memory.saveForLater({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 17 }, () => T)).toEqual(saved);
-    memory.markCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 }, () => T + 1);
-    expect(memory.later()).toHaveLength(2);
-  });
-
-  it('a range already being learned cannot be saved for later; learning a saved one creates its card', async () => {
+describe('a leftover unlearned row (save-merge S04)', () => {
+  it('a range already being learned is refused; learning a leftover row in place creates its card', async () => {
     const { db, memory } = legacyDb(0);
     await activateReviews(db, fakeSafety(db).safety, AT);
     memory.add({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, TODAY, () => T);
-    expect(memory.saveForLater({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => T)).toEqual({
+    expect(memory.add({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, TODAY, () => T)).toEqual({
       ok: false,
       reason: 'duplicate',
     });
-    const saved = memory.saveForLater({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 2 }, () => T);
-    if (!saved.ok) throw new Error('save');
+    db.run("INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box, source) VALUES ('john', 1, 1, 2, ?, 1, 'added')", [T]);
+    const leftover = db.get<{ id: number }>('SELECT id FROM passages WHERE promoted_at IS NULL')!;
     expect(cardCount(db)).toBe(1);
-    expect(memory.learnRange(saved.id, 1, 2, TODAY, () => T).ok).toBe(true);
+    expect(memory.add({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 2 }, TODAY, () => T)).toEqual({ ok: true, id: leftover.id });
     expect(cardCount(db)).toBe(2);
-    expect(memory.later()).toEqual([]);
+    expect(db.all('SELECT id FROM passages WHERE promoted_at IS NULL')).toEqual([]);
   });
 });
 
@@ -966,27 +947,5 @@ describe('early review: review fixes', () => {
     expect(f.store.undo().ok).toBe(true); // takes back b only
     expect(card(f, a).card_json).toBe(aAfter.card_json);
     expect(f.store.undoEarly(early.early!).ok).toBe(true);
-  });
-});
-
-describe('a picker save marked while reading', () => {
-  it('unmarking it puts it back in Later as a picker save, not gone', () => {
-    const { db, memory } = legacyDb(0);
-    const ref = { book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 };
-    const saved = memory.saveForLater(ref, () => T);
-    if (!saved.ok) throw new Error('save');
-    memory.markCandidate(ref, () => T + 1);
-    expect(memory.marked().map((p) => p.id)).toEqual([saved.id]);
-    memory.unmarkCandidate(ref);
-    expect(memory.marked()).toEqual([]);
-    expect(memory.later()).toMatchObject([{ id: saved.id, source: 'added' }]);
-    // By id too, and a plain reading mark is still deleted.
-    memory.markCandidate(ref, () => T + 2);
-    memory.unmarkCandidateById(saved.id);
-    expect(memory.later()).toMatchObject([{ id: saved.id, source: 'added' }]);
-    memory.markCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 }, () => T + 3);
-    memory.unmarkCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 });
-    expect(memory.later()).toHaveLength(1);
-    expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM passages')?.n).toBe(1);
   });
 });

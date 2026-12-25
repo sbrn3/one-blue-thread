@@ -610,12 +610,15 @@ describe('review cutover (interface-audit S09)', () => {
     expect(app).toMatch(/bindReviewStore\(services\.reviews\)/);
   });
 
-  it('the picker saves for later without a mark, and the book end offers no verses to learn', () => {
+  it('Memory and its picker have no Later, and the book end offers no verses to learn', () => {
+    // save-merge S04: the picker only learns; Memory shows only what is being learned.
     const picker = read('src/knot/PassagePicker.tsx');
-    expect(picker).toMatch(/label="Save for later"/);
+    expect(picker).not.toMatch(/Save for later|onSaveForLater/);
     const memoryModal = read('src/knot/MemoryModal.tsx');
-    expect(memoryModal).toMatch(/memory\.saveForLater\(/);
-    expect(memoryModal).not.toMatch(/markCandidate/);
+    expect(memoryModal).not.toMatch(/Saved for later|saveForLater|memory\.later\(|laterCount|onLater|kind: 'later'|learnRange|markCandidate/);
+    const memorySrc = read('src/memory/memory.ts');
+    expect(memorySrc).not.toMatch(/markCandidate|unmarkCandidate|candidatesForChapter|saveForLater|learnRange|marksPerChapter|later_marked_saves|\blater\(\)/);
+    expect(memorySrc).toMatch(/tidyMarks\(\): number/);
     // save-merge S03 (owner 2026-12-25): the book-end learning offer is gone; bookmarks stay bookmarks.
     const dismissal = read('src/flow/DismissalZone.tsx');
     expect(dismissal).not.toMatch(/bookEndOffer|planAdmission|candidates|onPromote|promotionMessage|Learn any of what you marked/);
@@ -1342,7 +1345,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(m).toMatch(/<PageHeader title=\{title\} onBack=\{onBack\} backLabel=\{backLabel\} titleRef=\{headingRef\}/);
     expect(m).not.toMatch(/‹ (Memory|Browse|Later|Card)/);
     expect(m).toMatch(/header\(\s*'Browse cards',/);
-    expect(m).toMatch(/header\('Saved for later',/);
+    expect(m).not.toMatch(/Saved for later/);
     expect(m).toMatch(/'Card details'/);
     expect(m).toMatch(/header\('Preview', back, 'Back to the card'\)/);
     // Browse: the + header action and Library's underlined tab bar, never boxed chips.

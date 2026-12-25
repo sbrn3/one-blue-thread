@@ -80,8 +80,7 @@ interface MemoryTabProps {
 type Screen =
   | { kind: 'home' }
   | { kind: 'browse'; tab: BrowseTab }
-  | { kind: 'later' }
-  | { kind: 'passage'; id: number; from: 'browse' | 'later' }
+  | { kind: 'passage'; id: number }
   | { kind: 'preview'; id: number }
   | { kind: 'picker'; mode: PickerMode; id?: number; initial?: { book: string; chapter: number; start: number; end: number } }
   | { kind: 'review' }
@@ -142,10 +141,8 @@ export interface MemoryHomeProps {
   cardCount: number;
   /** Passages being learned; until setup finishes they wait without a card. */
   learningCount: number;
-  laterCount: number;
   onReview: () => void;
   onBrowse: () => void;
-  onLater: () => void;
   onAdd: () => void;
   onClose: () => void;
   onOpenSettings?: () => void;
@@ -168,7 +165,7 @@ export const EARLY_CONSEQUENCE =
 
 /**
  * The Memory overview (interface-audit S09; mockup `memory`): what is due,
- * by kind, with Review now, then Browse, Saved for later and Add. First use,
+ * by kind, with Review now, then Browse and Add. First use,
  * a learning break, caught up, all paused, getting ready and a failed setup
  * each say so in words. The root of the Memory tab (interface-audit S10).
  */
@@ -178,10 +175,8 @@ export function MemoryHome({
   onRetry,
   cardCount,
   learningCount,
-  laterCount,
   onReview,
   onBrowse,
-  onLater,
   onAdd,
   onClose,
   onOpenSettings,
@@ -333,7 +328,6 @@ export function MemoryHome({
           Your passages
         </Text>
         <RuledRow icon="memory" title="Browse cards" detail={`${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`} onPress={onBrowse} disabled={!ready} />
-        <RuledRow icon="save" title="Saved for later" detail={`${laterCount} waiting`} onPress={onLater} disabled={!ready} />
         <RuledRow icon="plus" title="Add a passage" detail="Choose a book and verses" onPress={onAdd} disabled={!ready} />
       </View>
     </ScrollView>
@@ -342,7 +336,7 @@ export function MemoryHome({
 
 /**
  * The memory library (docs/plans/recall-settings, reworked in interface-audit
- * S09): the Memory overview, Browse, Saved for later, a page per passage, the
+ * S09): the Memory overview, Browse, a page per passage, the
  * picker and the focused reviewer. Since interface-audit S10 it is the Memory
  * tab: a page, never a modal, and every screen lives inside it
  * (test/ui-contracts.test.ts). EditionRoot hands it hardware Back first. Review goes only through the review store:
@@ -373,7 +367,6 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
   // Re-read on each return to the tab, after every commit and as time passes.
   const snapshot = useMemo(() => store.peek(), [store, active, tick, epoch, reviews.status, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const entries = useMemo(() => memory.browse({ now }), [active, memory, tick, epoch, now]); // eslint-disable-line react-hooks/exhaustive-deps
-  const later = useMemo(() => memory.later(), [active, memory, tick, epoch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The learning step that returns soonest, for the waiting state's early offer.
   const waitingCard = useMemo(() => {
@@ -465,7 +458,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
 
   const pageId = screen.kind === 'passage' || screen.kind === 'preview' ? screen.id : null;
   const entry = pageId === null ? null : entries.find((e) => e.passage.id === pageId) ?? null;
-  const current: Passage | null = pageId === null ? null : entry?.passage ?? later.find((p) => p.id === pageId) ?? null;
+  const current: Passage | null = pageId === null ? null : entry?.passage ?? null;
   const currentKey = current ? `${current.id}:${current.verse_start}-${current.verse_end}` : null;
   useEffect(() => {
     if (!current || !currentKey) return;
@@ -485,8 +478,8 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
     if (screen.kind === 'home' && earlyFor !== null) setEarlyFor(null);
     else if (screen.kind === 'home') return false;
     else if (screen.kind === 'picker' && pickerBack.current) pickerBack.current();
-    else if (screen.kind === 'passage') go(screen.from === 'browse' ? { kind: 'browse', tab: 'all' } : { kind: 'later' });
-    else if (screen.kind === 'preview') go({ kind: 'passage', id: screen.id, from: 'browse' });
+    else if (screen.kind === 'passage') go({ kind: 'browse', tab: 'all' });
+    else if (screen.kind === 'preview') go({ kind: 'passage', id: screen.id });
     else if (screen.kind === 'early') go({ kind: 'home' });
     else if (screen.kind === 'review') {
       store.exit();
@@ -505,8 +498,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
   );
 
   const pickerDone = (mode: PickerMode, id?: number) => {
-    if (mode === 'edit' && id !== undefined) go({ kind: 'passage', id, from: 'browse' });
-    else if (mode === 'learn') go({ kind: 'later' });
+    if (mode === 'edit' && id !== undefined) go({ kind: 'passage', id });
     else go({ kind: 'home' });
   };
 
@@ -517,7 +509,6 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
     let result: PassageResult;
     if (screen.mode === 'add') result = memory.add(ref, today);
     else if (screen.mode === 'edit' && screen.id !== undefined) result = memory.editRange(screen.id, ref.verseStart, ref.verseEnd);
-    else if (screen.mode === 'learn' && screen.id !== undefined) result = memory.learnRange(screen.id, ref.verseStart, ref.verseEnd, today);
     else return;
     const why = refusal(result, label);
     if (why) {
@@ -526,18 +517,6 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
     }
     changed();
     pickerDone(screen.mode, screen.id);
-  };
-
-  const onSaveForLater = (ref: PassageRef) => {
-    if (!ready) return;
-    const label = reference({ book: ref.book, chapter: ref.chapter, verse_start: ref.verseStart, verse_end: ref.verseEnd });
-    const why = refusal(memory.saveForLater(ref), label);
-    if (why) {
-      setMessage(why);
-      return;
-    }
-    changed();
-    go({ kind: 'later' });
   };
 
   const cardAction = (kind: 'pause' | 'resume' | 'unbury') => {
@@ -596,10 +575,8 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
             onRetry={reviews.retry}
             cardCount={entries.length}
             learningCount={entries.length}
-            laterCount={later.length}
             onReview={() => go({ kind: 'review' })}
             onBrowse={() => go({ kind: 'browse', tab: 'all' })}
-            onLater={() => go({ kind: 'later' })}
             onAdd={() => go({ kind: 'picker', mode: 'add' })}
             onClose={onClose}
             onOpenSettings={onOpenSettings}
@@ -650,7 +627,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
               return (
                 <Pressable
                   key={e.passage.id}
-                  onPress={() => go({ kind: 'passage', id: e.passage.id, from: 'browse' })}
+                  onPress={() => go({ kind: 'passage', id: e.passage.id })}
                   accessibilityRole="button"
                   accessibilityLabel={`${ref}, ${state}`}
                   style={({ pressed }) => [styles.slip, t?.slip, pressed && styles.pressed]}
@@ -666,30 +643,12 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
           </ScrollView>
         )}
 
-        {screen.kind === 'later' && (
-          <ScrollView contentContainerStyle={styles.scroll}>
-            {header('Saved for later', () => go({ kind: 'home' }), 'Back to Memory')}
-            {later.length === 0 ? (
-              <Text style={[styles.empty, t?.empty]}>Mark a verse while reading, or add a passage and choose Save for later.</Text>
-            ) : null}
-            {later.map((p) => (
-              <RuledRow
-                key={p.id}
-                icon="memory"
-                title={reference(p)}
-                detail={p.source === 'added' ? 'Saved from the picker' : `Marked while reading ${chapterBookName(p.book)} ${p.chapter}`}
-                onPress={() => go({ kind: 'passage', id: p.id, from: 'later' })}
-              />
-            ))}
-          </ScrollView>
-        )}
-
         {screen.kind === 'passage' && (
           <ScrollView contentContainerStyle={styles.scroll}>
             {header(
-              screen.from === 'browse' ? 'Card details' : 'Saved passage',
+              'Card details',
               back,
-              screen.from === 'browse' ? 'Back to Browse cards' : 'Back to Saved for later',
+              'Back to Browse cards',
               current ? (
                 <IconButton accessibilityLabel="Edit card" onPress={() => editVerses(current)} disabled={!ready}>
                   <LineIcon name="pen" color={icon} />
@@ -722,22 +681,6 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                 {/* Every card action is an icon RuledRow (S03, js/cards.js). Preview, Review early and Start over are the app's own. */}
                 {confirm === null && (
                   <View>
-                    {current.promoted_at === null ? (
-                      <RuledRow
-                        icon="memory"
-                        title="Start learning"
-                        detail="Choose the verses to learn"
-                        disabled={!ready}
-                        onPress={() =>
-                          go({
-                            kind: 'picker',
-                            mode: 'learn',
-                            id: current.id,
-                            initial: { book: current.book, chapter: current.chapter, start: current.verse_start, end: current.verse_end },
-                          })
-                        }
-                      />
-                    ) : (
                       <RuledRow
                         icon="read"
                         title="Preview"
@@ -745,7 +688,6 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                         accessibilityHint="Shows the card without grading it. Nothing is saved."
                         onPress={() => go({ kind: 'preview', id: current.id })}
                       />
-                    )}
                     <RuledRow icon="pen" title="Edit card" detail="Change its verses" disabled={!ready} onPress={() => editVerses(current)} />
                     {entry?.card && (entry.eligibility === 'scheduled' || entry.eligibility === 'waiting') ? (
                       <RuledRow icon="calendar" title="Review early" onPress={() => setConfirm('early')} />
@@ -766,7 +708,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                     <RuledRow
                       icon="trash"
                       tone="danger"
-                      title={current.promoted_at === null ? 'Delete passage' : 'Delete card'}
+                      title="Delete card"
                       disabled={!ready}
                       onPress={() => setConfirm('delete')}
                     />
@@ -806,10 +748,9 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
                       <Pressable
                         style={[styles.danger, t?.danger]}
                         onPress={() => {
-                          const from = screen.from;
                           memory.remove(current.id);
                           changed();
-                          go(from === 'browse' ? { kind: 'browse', tab: 'all' } : { kind: 'later' });
+                          go({ kind: 'browse', tab: 'all' });
                         }}
                         accessibilityRole="button"
                         accessibilityLabel={`Delete ${reference(current)}`}
@@ -854,7 +795,6 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
               onSelectionChange={() => setMessage(null)}
               backRef={pickerBack}
               onConfirm={onConfirmPicker}
-              onSaveForLater={screen.mode === 'add' ? onSaveForLater : undefined}
               onCancel={() => pickerDone(screen.mode === 'add' ? 'add' : screen.mode, screen.id)}
             />
           </View>

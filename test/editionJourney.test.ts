@@ -256,12 +256,11 @@ describe('the edition journey (interface-audit S17)', () => {
     const anchor = restoreAnchor(place, { book: session.book, sittingIndex: session.sittingIndex, verses: verseIds(session.sittings, session.sittingIndex) }, TODAY);
     expect(anchor).toEqual({ id: { book: 'psalms', chapter: 23, verse: 4 }, fraction: 0.25 });
 
-    // ── Study: a bookmark, a verse note and Later are three different things.
+    // ── Study: a bookmark and a verse note are not learning (save-merge S04: Later is gone).
     clock.now += 2 * MIN;
     expect(saveBookmark(db, { book: 'psalms', chapter: 23, verseStart: 4, verseEnd: 4 }, () => clock.now)).toMatchObject({ ok: true, created: true });
     expect(savePassageNote(db, { id: null, ref: { book: 'psalms', chapter: 23, verseStart: 4, verseEnd: 4 }, text: 'Synthetic note' }, () => clock.now)).toMatchObject({ ok: true });
-    expect(s.memory.saveForLater({ book: 'psalms', chapter: 23, verseStart: 6, verseEnd: 6 }, () => clock.now)).toMatchObject({ ok: true });
-    expect(count(db, 'SELECT COUNT(*) AS n FROM review_cards')).toBe(1); // neither a bookmark, a note nor Later is learning
+    expect(count(db, 'SELECT COUNT(*) AS n FROM review_cards')).toBe(1); // neither a bookmark nor a note is learning
 
     // ── Learn: Add to Memory makes a review card at once (the edition is active).
     const learned = s.memory.add({ book: 'psalms', chapter: 23, verseStart: 1, verseEnd: 1 }, TODAY, () => clock.now);
@@ -330,10 +329,9 @@ describe('the edition journey (interface-audit S17)', () => {
     // The reader's own bookmarks and notes are never in an old file, so they stay.
     expect(count(db, 'SELECT COUNT(*) AS n FROM bookmarks')).toBe(1);
     expect(count(db, 'SELECT COUNT(*) AS n FROM passage_notes')).toBe(1);
-    // Reading and settings go back with it: today's seal, headnote, Later and the reading cursor are as they were.
+    // Reading and settings go back with it: today's seal, headnote and the reading cursor are as they were.
     expect(getHeadnote(db, TODAY)).toBeNull();
     expect(count(db, "SELECT COUNT(*) AS n FROM events WHERE type = 'seal' AND local_date = ?", [TODAY])).toBe(0);
-    expect(count(db, 'SELECT COUNT(*) AS n FROM passages WHERE verse_start = 6')).toBe(0);
     expect(meta.get(db, 'current_chapter')).toBe('23');
     const restored = opened(s.reviews);
     expect(restored.status).toBe('ready');
