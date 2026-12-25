@@ -518,16 +518,44 @@ describe('navigation — My tapestries (tapestry-art S13)', () => {
     expect(Object.keys(s.stacks).sort()).toEqual(['library', 'memory', 'pray', 'read']);
   });
 
-  it('enlarging the journal’s cloth opens that piece over the section; Back steps out one page at a time', () => {
-    let s = run(initialNav(DAY), { type: 'tapestries', piece: 'james:0', generation: 0 });
-    expect(s.stacks.library).toEqual([{ key: 'library' }, { key: 'tapestry', id: 'james:0' }]);
+  it('enlarging the journal’s cloth opens that piece; Back returns to Read where the reader was (check2 item 2)', () => {
+    // The reader is mid-journal on Read (its stack and anchor), with Library left on a book page.
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'anchor', anchor: 'book:ruth' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 }, { type: 'tab', tab: 'read' }, { type: 'anchor', anchor: 'journal' });
+    const libraryBefore = s.stacks.library;
+    const readBefore = s.stacks.read;
+    const callerBefore = s.callers.library;
+    s = run(s, { type: 'tapestries', piece: 'james:0', generation: 0 });
+    expect(s.tab).toBe('library');
+    expect(s.stacks.library.map((f) => [f.key, f.id])).toEqual([['library', undefined], ['tapestry', 'james:0']]);
     expect(s.section?.piece).toBe('james:0');
     expect(s.focus).toBe('heading');
+    // On-screen Back and system Back share onBack: both go straight back to Read, not to Library › Tapestries.
+    const r = onBack(s);
+    expect(r.handled).toBe(true);
+    expect(r.state.tab).toBe('read');
+    expect(r.state.stacks.read).toBe(readBefore);
+    expect(r.state.stacks.read[0].anchor).toBe('journal');
+    expect(r.state.focus).toBe('pane:read');
+    // The Library gets back the stack and caller it had before the journal asked.
+    expect(r.state.stacks.library).toEqual(libraryBefore);
+    expect(r.state.callers.library).toBe(callerBefore);
+    expect(run(s, { type: 'back' }).tab).toBe('read');
+  });
+
+  it('a piece opened inside the Library still steps back to Library › Tapestries', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'push', frame: { key: 'tapestry', id: 'james:0' }, generation: 0 });
     s = onBack(s).state;
+    expect(s.tab).toBe('library');
     expect(s.stacks.library).toEqual([{ key: 'library' }]);
     expect(s.focus).toBe('tapestry:james:0');
-    s = onBack(s).state;
-    expect(s.tab).toBe('read');
+    // A request made while already in the Library is a Library page too.
+    let t = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'tapestries', piece: 'james:0', generation: 0 });
+    expect(t.stacks.library).toEqual([{ key: 'library' }, { key: 'tapestry', id: 'james:0' }]);
+    t = onBack(t).state;
+    expect(t.tab).toBe('library');
+    expect(t.stacks.library).toEqual([{ key: 'library' }]);
   });
 
   it('direct entry inside the Library: a piece is a page in its stack, and each request is a new one-shot', () => {
@@ -558,7 +586,8 @@ describe('navigation — My tapestries (tapestry-art S13)', () => {
     expect(gone.tab).toBe('library');
     expect(gone.dirty).toBe(false);
     expect(gone.heldTapestries).toBeNull();
-    expect(gone.stacks.library).toEqual([{ key: 'library' }, { key: 'tapestry', id: 'james:0' }]);
+    expect(gone.stacks.library.map((f) => [f.key, f.id])).toEqual([['library', undefined], ['tapestry', 'james:0']]);
+    expect(onBack(gone).state.tab).toBe('read');
     // A draft saved instead releases the hold, and the request goes nowhere.
     const saved = run(s, { type: 'dirty', dirty: false });
     expect(saved.heldTapestries).toBeNull();

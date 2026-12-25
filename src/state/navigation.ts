@@ -37,6 +37,12 @@ export interface Frame {
   id?: string;
   /** The scroll anchor key the page was left at, restored on return. */
   anchor?: string;
+  /**
+   * S13 fix: an enlarged piece opened from another tab (the Read journal).
+   * Back from it returns to that tab as it was and gives the Library back
+   * the stack and caller it had before; ids and keys only, like every frame.
+   */
+  from?: { tab: Tab; library: Frame[]; caller: Tab | null };
 }
 
 /** The one contextual sheet: a recorded chapter, by its seal's local_date. */
@@ -161,6 +167,20 @@ function pop(s: NavState): { state: NavState; handled: boolean } {
   if (stack.length > 1) {
     const top = stack[stack.length - 1];
     const below = stack[stack.length - 2];
+    if (top.from && s.tab === 'library' && top.from.tab !== 'library') {
+      // A piece the journal enlarged: Back goes where the reader came from, not to the list.
+      const from = top.from;
+      return {
+        state: {
+          ...s,
+          tab: from.tab,
+          stacks: { ...s.stacks, library: from.library.length > 0 ? from.library : root('library') },
+          callers: { ...s.callers, library: from.caller },
+          focus: `pane:${from.tab}`,
+        },
+        handled: true,
+      };
+    }
     return {
       state: { ...withStack(s, stack.slice(0, -1)), focus: below.anchor ?? (top.id ? `${top.key}:${top.id}` : 'heading') },
       handled: true,
@@ -265,7 +285,10 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       // The Library's root keeps its frame (and anchor); pages over it give way
       // to the section, and an enlarged piece is a page of its own.
       const rootFrame = s.stacks.library[0] ?? { key: 'library' };
-      const stack: Frame[] = piece ? [rootFrame, { key: 'tapestry', id: piece }] : [rootFrame];
+      // A piece asked for from another tab (the journal's cloth) remembers where Back returns.
+      const from = s.tab !== 'library' ? { tab: s.tab, library: s.stacks.library, caller: s.callers.library } : undefined;
+      const pieceFrame: Frame = from ? { key: 'tapestry', id: piece ?? undefined, from } : { key: 'tapestry', id: piece ?? undefined };
+      const stack: Frame[] = piece ? [rootFrame, pieceFrame] : [rootFrame];
       return {
         ...s,
         tab: 'library',

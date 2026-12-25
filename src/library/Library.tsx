@@ -7,7 +7,7 @@ import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
 import type { Frame, SectionRequest } from '../state/navigation';
 import { readWeaveStream } from '../log/tapestry';
-import { drawnPieces, loadCollection, pieceDetail, pieceLabel, zoomLayout, type Collection, type CollectionPiece } from '../tapestry/collection';
+import { drawnPieces, loadCollection, pieceDetail, pieceLabel, pieceRowLayouts, PIECE_TEXT_TOP, PIECE_TITLE_LINE, zoomLayout, ZOOM_BAND_GAP, ZOOM_CAPTION_LINE, ZOOM_VERSE_LINE, type Collection, type CollectionPiece } from '../tapestry/collection';
 import { gapFacts, type Canon } from '../tapestry/history';
 import { replayControl, type ReplayStatus } from '../tapestry/replay';
 import type { SceneRepair } from '../tapestry/scene';
@@ -121,11 +121,13 @@ export function Library(props: LibraryProps) {
   // S13: the journal's My tapestries lands here once per request; a stale one never does (EditionRoot drops it).
   const sectionSeen = useRef<string | null>(null);
   const sectionKey = props.section ? `${props.section.generation}:${props.section.seq}` : null;
+  // An enlarged piece from the journal returns to Read on Back (navigation.ts Frame.from), so the section the reader left stays chosen under it.
+  const sectionPiece = props.section?.piece ?? null;
   useEffect(() => {
     if (!sectionKey || sectionSeen.current === sectionKey) return;
     sectionSeen.current = sectionKey;
-    setTab(TAPESTRIES);
-  }, [sectionKey]);
+    if (sectionPiece === null) setTab(TAPESTRIES);
+  }, [sectionKey, sectionPiece]);
   // My tapestries is read on each visit and shared by the list and an enlarged piece.
   const wantsTapestries = tab === TAPESTRIES || stack.some((f) => f.key === 'tapestry');
   const tapestries = useTapestries(db, props.active && wantsTapestries);
@@ -694,7 +696,8 @@ function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: num
 }
 
 // ── My tapestries (tapestry-art S13) ─────────────────────────────────────
-// Every visited panel, latest seal first (src/tapestry/collection.ts). The
+// Every visited panel, books by latest seal, a book's panels together in
+// ascending order (src/tapestry/collection.ts). The
 // list draws a thumbnail only for the pieces on screen and one either side,
 // each a bounded image (TapestryThumbnail: no Skia Canvas per row); an
 // enlarged piece is a Library page with the one Canvas of its cloth. Browsing
@@ -759,6 +762,7 @@ const loadingState = <TapestryState title="Gathering your readings…" />;
 
 function TapestryList(p: PageProps) {
   const { palette, artwork } = useAppearance();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const { status, data, retry } = p.tapestries;
   const pieces = useMemo(() => data?.pieces ?? [], [data]);
   const keys = useMemo(() => pieces.map((x) => x.key), [pieces]);
@@ -768,19 +772,35 @@ function TapestryList(p: PageProps) {
   }).current;
   const drawn = useMemo(() => drawnPieces(keys, visible), [keys, visible]);
   // Only the drawn pieces' cloths are woven (each a projection, never the picture itself).
+  // Each piece's detail is projected once per read of the log, not again on every scroll step.
+  const projectedRef = useRef<{ data: Collection | null; map: Map<string, ReturnType<typeof pieceDetail>> }>({ data: null, map: new Map() });
   const details = useMemo(() => {
     const out = new Map<string, ReturnType<typeof pieceDetail>>();
     if (!data || !artwork) return out;
+    if (projectedRef.current.data !== data) projectedRef.current = { data, map: new Map() };
+    const projected = projectedRef.current.map;
     for (const k of drawn) {
-      try {
-        out.set(k, pieceDetail(data, k, TAPESTRY_CANON));
-      } catch {
-        out.set(k, null);
+      if (!projected.has(k)) {
+        try {
+          projected.set(k, pieceDetail(data, k, TAPESTRY_CANON));
+        } catch {
+          projected.set(k, null);
+        }
       }
+      out.set(k, projected.get(k) ?? null);
     }
     return out;
   }, [data, drawn, artwork]);
-  const [width, setWidth] = useState(0);
+  // The row width is known from the first frame (the window less the gutters), so every row has its height at once.
+  const [measured, setMeasured] = useState(0);
+  const width = measured > 0 ? measured : Math.max(0, windowWidth - 2 * tokens.reading.gutter);
+  // check2 item 5: each row's height is fixed up front (getItemLayout), so a fast scroll back never
+  // blanks the list while rows are measured; rows are cheap without artwork, so a wider window renders them early.
+  const rows = useMemo(() => pieceRowLayouts(pieces.map((x) => artwork && x.artwork), width, fontScale), [pieces, artwork, width, fontScale]);
+  const getItemLayout = useCallback(
+    (_: ArrayLike<CollectionPiece> | null | undefined, index: number) => ({ length: rows[index]?.length ?? 0, offset: rows[index]?.offset ?? 0, index }),
+    [rows],
+  );
 
   if (status === 'error') {
     return <TapestryState title="Tapestries unavailable" line="Your readings are safe." action={{ label: 'Try again', onPress: retry }} />;
@@ -788,7 +808,7 @@ function TapestryList(p: PageProps) {
   if (!data) return loadingState;
   if (pieces.length === 0) return <TapestryState title="My tapestries" line="Seal a reading to begin your first tapestry." />;
   return (
-    <View style={styles.fill} onLayout={(e) => setWidth(Math.max(0, e.nativeEvent.layout.width - 2 * tokens.reading.gutter))}>
+    <View style={styles.fill} onLayout={(e) => setMeasured(Math.max(0, e.nativeEvent.layout.width - 2 * tokens.reading.gutter))}>
       {p.notice ? (
         <Text style={[styles.notice, { color: palette.muted }]} accessibilityLiveRegion="polite">
           {p.notice}
@@ -797,24 +817,28 @@ function TapestryList(p: PageProps) {
       <FlatList
         data={pieces}
         keyExtractor={(x) => x.key}
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <PieceRow
             piece={item}
             artwork={artwork}
             detail={details.get(item.key) ?? null}
             width={width}
+            height={rows[index]?.length ?? 0}
             onOpen={() => {
               p.setNotice(null);
               p.onPush({ key: 'tapestry', id: item.key });
             }}
           />
         )}
+        extraData={details}
+        getItemLayout={getItemLayout}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={VIEWABILITY}
-        initialNumToRender={2}
-        maxToRenderPerBatch={2}
-        windowSize={3}
-        removeClippedSubviews
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        updateCellsBatchingPeriod={30}
+        windowSize={9}
+        removeClippedSubviews={false}
         contentContainerStyle={styles.gallery}
         style={styles.fill}
       />
@@ -822,55 +846,74 @@ function TapestryList(p: PageProps) {
   );
 }
 
-/** One piece: the hanging, then its title and "✓ 5 of 5 chapters" (plate screen-library); words only with artwork off. */
+/**
+ * One piece: the hanging, then its title and "✓ 5 of 5 chapters" (plate
+ * screen-library); words only with artwork off. The row's height is fixed
+ * (pieceRowLayouts), and while its thumbnail is pending or not drawn the
+ * frame holds a quiet tint with the title and count beside it: a row never
+ * disappears. Under the fringe it is the page colour (plate screen-day-library).
+ */
 function PieceRow({
   piece,
   artwork,
   detail,
   width,
+  height,
   onOpen,
 }: {
   piece: CollectionPiece;
   artwork: boolean;
   detail: ReturnType<typeof pieceDetail>;
   width: number;
+  height: number;
   onOpen: () => void;
 }) {
   const { palette } = useAppearance();
   const showArt = artwork && piece.artwork;
-  const height = Math.round((width * WHOLE[3]) / WHOLE[2]);
+  const artHeight = Math.round((width * WHOLE[3]) / WHOLE[2]);
+  const placeholder = <View style={[styles.piecePending, { backgroundColor: palette.soft }]} />;
   return (
-    <Pressable
-      onPress={onOpen}
-      accessibilityRole="button"
-      accessibilityLabel={pieceLabel(piece)}
-      accessibilityHint="Opens it enlarged"
-      style={({ pressed }) => [styles.piece, !showArt && [styles.pieceText, { borderBottomColor: palette.rule }], pressed && styles.pressed]}
-    >
-      {showArt ? (
-        <View style={[styles.pieceArt, { backgroundColor: palette.soft }]}>
-          {detail && width > 0 ? (
-            <TapestryThumbnail
-              snapshot={detail.weave}
-              chapter={detail.chapter}
-              details={detail.details}
-              crop={WHOLE}
-              width={width}
-              height={height}
-              accessibilityLabel={pieceLabel(piece)}
-              style={styles.thumb}
-            />
-          ) : null}
+    <View style={{ height }}>
+      <Pressable
+        onPress={onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={pieceLabel(piece)}
+        accessibilityHint="Opens it enlarged"
+        style={({ pressed }) => [!showArt && [styles.pieceText, { borderBottomColor: palette.rule }], pressed && styles.pressed]}
+      >
+        {showArt ? (
+          <View style={[styles.pieceArt, { height: artHeight }]}>
+            {detail && width > 0 ? (
+              <TapestryThumbnail
+                snapshot={detail.weave}
+                chapter={detail.chapter}
+                details={detail.details}
+                crop={WHOLE}
+                width={width}
+                height={artHeight}
+                accessibilityLabel={pieceLabel(piece)}
+                pending={placeholder}
+                fallback={placeholder}
+                style={styles.thumb}
+              />
+            ) : (
+              placeholder
+            )}
+          </View>
+        ) : null}
+        <View style={styles.pieceRow}>
+          <Text style={[styles.pieceTitle, { color: palette.ink }]} numberOfLines={1}>
+            {piece.title}
+          </Text>
+          <View style={styles.pieceCountRow}>
+            {piece.complete ? <LineIcon name="check" size={14} color={palette.accent} /> : null}
+            <Text style={[styles.pieceCount, { color: palette.muted }]} numberOfLines={1}>
+              {piece.summary}
+            </Text>
+          </View>
         </View>
-      ) : null}
-      <View style={styles.pieceRow}>
-        <Text style={[styles.pieceTitle, { color: palette.ink }]}>{piece.title}</Text>
-        <View style={styles.pieceCountRow}>
-          {piece.complete ? <LineIcon name="check" size={14} color={palette.accent} /> : null}
-          <Text style={[styles.pieceCount, { color: palette.muted }]}>{piece.summary}</Text>
-        </View>
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }
 
@@ -970,7 +1013,7 @@ function TapestryPage(p: PageProps & { id: string }) {
   // One Tapestry (one Canvas), mounted once both sizes are known, never keyed:
   // scrolling and replay only move or redraw it.
   // The band's height is fixed from the first frame (zoomLayout): a caption opening never resizes the cloth.
-  const layout = view ? zoomLayout(view.width, view.height, fontScale) : null;
+  const layout = view ? zoomLayout(view.width, view.height, fontScale, detail.verses.length) : null;
   const size = layout?.cloth ?? null;
   return (
     <Page header={header} scroll={false} contentStyle={styles.flush}>
@@ -1111,11 +1154,13 @@ const styles = StyleSheet.create({
   search: { gap: tokens.space[2], paddingBottom: tokens.space[8] },
   // S13 — My tapestries (plates screen-library, screen-day-library, proposal-*, screen-zoom).
   gallery: { paddingHorizontal: tokens.reading.gutter, paddingTop: tokens.space[2], paddingBottom: tokens.space[8] },
-  piece: { marginBottom: tokens.space[6] },
-  pieceArt: { width: '100%', aspectRatio: 760 / 504, overflow: 'hidden' },
+  // Row heights match collection.ts pieceRowLayouts: PIECE_TEXT_TOP, PIECE_TITLE_LINE, PIECE_TEXT_RULE and PIECE_ROW_GAP below each row.
+  pieceArt: { width: '100%', overflow: 'hidden' },
+  // The pending frame covers the cloth's body; under the fringe the row is the page colour.
+  piecePending: { position: 'absolute', top: 0, left: 0, right: 0, bottom: '8%' },
   thumb: { borderRadius: 0 },
-  pieceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: tokens.space[2], marginTop: tokens.space[2] },
-  pieceTitle: { flexShrink: 1, fontFamily: tokens.font.scriptureDisplay, fontWeight: '500', fontSize: 21, lineHeight: 26, letterSpacing: -0.4 },
+  pieceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tokens.space[2], marginTop: PIECE_TEXT_TOP },
+  pieceTitle: { flexShrink: 1, fontFamily: tokens.font.scriptureDisplay, fontWeight: '500', fontSize: 21, lineHeight: PIECE_TITLE_LINE, letterSpacing: -0.4 },
   pieceCountRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pieceCount: { fontFamily: tokens.font.display, fontSize: 12 },
   pieceText: { paddingBottom: tokens.space[3], borderBottomWidth: StyleSheet.hairlineWidth },
@@ -1125,8 +1170,8 @@ const styles = StyleSheet.create({
   notice: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18, paddingHorizontal: tokens.reading.gutter, paddingBottom: tokens.space[2] },
   zoom: { gap: tokens.space[3], paddingBottom: tokens.space[8] },
   zoomBody: { flexGrow: 1 },
-  // Padding matches collection.ts ZOOM_BAND_PADDING (12 + 16); caption lines ZOOM_CAPTION_LINE.
-  zoomBand: { gap: tokens.space[2], paddingHorizontal: tokens.reading.gutter, paddingTop: 12, paddingBottom: 16 },
-  zoomCaption: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 19, textAlign: 'center' },
-  zoomVerse: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20 },
+  // Matches collection.ts zoomLayout: ZOOM_BAND_PADDING (12 + 16), ZOOM_BAND_GAP, ZOOM_CAPTION_LINE, ZOOM_VERSE_LINE.
+  zoomBand: { gap: ZOOM_BAND_GAP, paddingHorizontal: tokens.reading.gutter, paddingTop: 12, paddingBottom: 16 },
+  zoomCaption: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: ZOOM_CAPTION_LINE, textAlign: 'center' },
+  zoomVerse: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: ZOOM_VERSE_LINE },
 });

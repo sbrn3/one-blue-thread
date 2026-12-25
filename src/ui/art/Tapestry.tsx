@@ -30,7 +30,7 @@ import { IconButton } from '../controls';
 import { afterDrawnFrame } from '../frames';
 import { easing, useMotion } from '../motion';
 import { createPictureCache } from './pictureCache';
-import { clearThumbnailImages, pictureToDataUri, queueThumbnail, thumbnailImage } from './thumbnailImage';
+import { clearThumbnailImages, peekThumbnailImage, pictureToDataUri, queueThumbnail, thumbnailImage } from './thumbnailImage';
 
 // tapestry-art S02–S09 — the woven hanging, drawn with React Native Skia: the
 // scene's commands (src/tapestry/scene.ts) recorded once into a Skia picture
@@ -349,6 +349,8 @@ export interface TapestryThumbnailProps {
   height?: number;
   accessibilityLabel: string;
   fallback?: ReactNode;
+  /** Shown inside the box until the picture is ready (S13 list: the row keeps its frame). */
+  pending?: ReactNode;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -365,10 +367,13 @@ export function TapestryThumbnail({
   height = 78,
   accessibilityLabel,
   fallback = null,
+  pending = null,
   style,
 }: TapestryThumbnailProps) {
   const key = thumbnailKey(snapshot, chapter, details, crop, width, height);
   const [state, setState] = useState<{ key: string; uri: string | null } | null>(null);
+  // A picture already built for this key (a row scrolled back into view) shows at once, with no job.
+  const held = state?.key === key || !loadSkia() ? undefined : peekThumbnailImage(key);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -382,6 +387,7 @@ export function TapestryThumbnail({
     // Each job stands alone: a build that throws shows the fallback, and the
     // queue goes on to the next offer either way (thumbnailImage.ts). Jobs
     // wait until the sheet has finished rising.
+    if (held !== undefined) return;
     let cancel: (() => void) | null = null;
     let live = true;
     const after = InteractionManager.runAfterInteractions(() => {
@@ -405,7 +411,7 @@ export function TapestryThumbnail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const ready = state?.key === key ? state : null;
+  const ready = state?.key === key ? state : held !== undefined ? { key, uri: held } : null;
   if (!loadSkia() || (ready && !ready.uri)) return <>{fallback}</>;
 
   // No Skia Canvas here: the offer sheet must add no live GL surface.
@@ -418,7 +424,9 @@ export function TapestryThumbnail({
     >
       {ready?.uri ? (
         <Image source={{ uri: ready.uri, width, height }} style={{ width, height }} resizeMode="stretch" fadeDuration={0} />
-      ) : null}
+      ) : (
+        pending
+      )}
     </View>
   );
 }

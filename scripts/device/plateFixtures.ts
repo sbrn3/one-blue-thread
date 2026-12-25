@@ -347,6 +347,12 @@ function buildPlates(): PlateFixture[] {
   add(live('acts-offer', 'S12', daily('acts', 1, 13, 'day', addDays(DEMO_END, -1)), { book: 'acts', chapter: 14 }, { date: DEMO_END, minutes: LIGHT_MINUTES.day }, 'Read › Acts 14 (unsealed)', [
     'Hold to seal Acts 14: the sheet offers 14:5 and 14:15. Then seal Acts 15: no word matches, so no prompt.',
   ], { assumptions: ['Acts 1–13 read daily by day ending 16 Dec; today 17 Dec at noon.'] }));
+  add(live('neh-door', 'S12', daily('nehemiah', 1, 2, 'day', addDays(DEMO_END, -1)), { book: 'nehemiah', chapter: 3 }, { date: DEMO_END, minutes: LIGHT_MINUTES.day }, 'Read › Nehemiah 3 (unsealed)', [
+    'Hold to seal Nehemiah 3 (city family; "doors" in 3:1, 3:3, 3:6…): the sheet should offer a door (lit doorway).',
+  ], { assumptions: ['Nehemiah 1–2 read daily by day ending 16 Dec; today 17 Dec at noon.'] }));
+  add(live('cor-door', 'S12', daily('2corinthians', 1, 1, 'day', addDays(DEMO_END, -1)), { book: '2corinthians', chapter: 2 }, { date: DEMO_END, minutes: LIGHT_MINUTES.day }, 'Read › 2 Corinthians 2 (unsealed)', [
+    'Hold to seal 2 Corinthians 2 (city family; "a door was opened" 2:12): the sheet should offer a door.',
+  ], { assumptions: ['2 Corinthians 1 read 16 Dec by day; today 17 Dec at noon.'] }));
   // Plates j05-v2 and j05-v14 show no linen (plain teal where chapter 3's
   // patch would be), unlike j-many and screen-flask: those two read daily.
   const unbroken = new Set([2, 14]);

@@ -6,6 +6,7 @@ import {
   MAX_THUMBNAIL_PIXEL_RATIO,
   clearThumbnailImages,
   THUMBNAIL_JOB_GAP_MS,
+  peekThumbnailImage,
   pendingThumbnailJobs,
   pictureToDataUri,
   queueThumbnail,
@@ -129,6 +130,23 @@ describe('thumbnailImage cache', () => {
     expect(builds).toBe(before);
     thumbnailImage('k1', build);
     expect(builds).toBe(before + 1);
+  });
+
+  it('peeks a built thumbnail without building one (S13 list: a row scrolled back shows its picture at once)', () => {
+    expect(peekThumbnailImage('row')).toBeUndefined();
+    thumbnailImage('row', () => 'u-row');
+    expect(peekThumbnailImage('row')).toBe('u-row');
+    thumbnailImage('failed', () => null);
+    expect(peekThumbnailImage('failed')).toBeNull();
+    clearThumbnailImages();
+    expect(peekThumbnailImage('row')).toBeUndefined();
+  });
+
+  it('TapestryThumbnail uses a held picture on its first frame and queues no job for it', () => {
+    const src = readFileSync(join(ROOT, 'src', 'ui', 'art', 'Tapestry.tsx'), 'utf8');
+    const body = src.slice(src.indexOf('export function TapestryThumbnail'), src.indexOf('const ClothCanvas'));
+    expect(body).toMatch(/peekThumbnailImage\(key\)/);
+    expect(body.indexOf('if (held !== undefined) return;')).toBeLessThan(body.indexOf('queueThumbnail(job)'));
   });
 });
 

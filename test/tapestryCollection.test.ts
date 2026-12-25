@@ -14,6 +14,7 @@ import {
   pieceDetail,
   pieceKey,
   pieceLabel,
+  pieceRowLayouts,
   zoomedCloth,
   zoomLayout,
 } from '../src/tapestry/collection';
@@ -99,12 +100,25 @@ describe('My tapestries — the collection from the log', () => {
     f.seal('2026-11-21', 'psalms', 21);
     f.seal('2026-11-22', 'psalms', 145);
     const pieces = load(f.db).pieces;
-    expect(pieces.map((p) => p.key)).toEqual(['psalms:7', 'psalms:1', 'psalms:0']);
+    // Plate proposal-panels: a book's panels stay together, Chapters 1–20 above 21–40.
+    expect(pieces.map((p) => p.key)).toEqual(['psalms:0', 'psalms:1', 'psalms:7']);
     const byKey = new Map(pieces.map((p) => [p.key, p]));
     expect(byKey.get('psalms:0')).toMatchObject({ title: 'Psalms 1–20', summary: '20 of 20 chapters', complete: true, panels: 8 });
     expect(byKey.get('psalms:1')).toMatchObject({ title: 'Psalms 21–40', summary: '1 of 20 chapters', first: 21, last: 40 });
     expect(byKey.get('psalms:7')).toMatchObject({ title: 'Psalms 141–150', summary: '1 of 10 chapters', first: 141, last: 150 });
     expect(pieceLabel(byKey.get('psalms:1')!)).toBe('Psalms 21–40 tapestry, 1 of 20 chapters woven');
+  });
+
+  it('orders books by their latest seal and keeps each book\'s panels together in ascending order', () => {
+    const f = fixture();
+    f.seal('2026-11-01', 'psalms', 25);
+    f.seal('2026-11-02', 'james', 1);
+    f.seal('2026-11-03', 'psalms', 3);
+    // Psalms' latest seal (Psalm 3) is the latest: both its panels come first, 1–20 above 21–40, then James.
+    expect(load(f.db).pieces.map((p) => p.key)).toEqual(['psalms:0', 'psalms:1', 'james:0']);
+    // Reading James again brings the book to the top; Psalms' panels move together.
+    f.seal('2026-11-04', 'james', 2);
+    expect(load(f.db).pieces.map((p) => p.key)).toEqual(['james:0', 'psalms:0', 'psalms:1']);
   });
 
   it('keeps a seal whose range is unknown (an undyed mark, never progress) and drops rows naming no real chapter', () => {
@@ -211,15 +225,32 @@ describe('My tapestries — an enlarged piece', () => {
 });
 
 describe('My tapestries — bounded rendering and words', () => {
-  it('draws only the pieces on screen and one either side, never more than the cap', () => {
+  it('draws only the pieces on screen and two either side, never more than the cap', () => {
     const keys = Array.from({ length: 30 }, (_, i) => `k${i}`);
-    expect([...drawnPieces(keys, [])]).toEqual(['k0', 'k1']);
-    expect([...drawnPieces(keys, ['k0'])].sort()).toEqual(['k0', 'k1']);
-    expect([...drawnPieces(keys, ['k10', 'k11'])].sort()).toEqual(['k10', 'k11', 'k12', 'k9']);
+    expect(MAX_DRAWN_PIECES).toBe(6);
+    expect([...drawnPieces(keys, [])]).toEqual(['k0', 'k1', 'k2']);
+    expect([...drawnPieces(keys, ['k0'])].sort()).toEqual(['k0', 'k1', 'k2']);
+    // Visible first, then the nearest either side, started before they scroll in.
+    expect([...drawnPieces(keys, ['k10', 'k11'])]).toEqual(['k10', 'k11', 'k9', 'k8', 'k12', 'k13']);
     const many = drawnPieces(keys, ['k3', 'k4', 'k5', 'k6', 'k7']);
     expect(many.size).toBe(MAX_DRAWN_PIECES);
     expect(many.has('k3')).toBe(true);
-    expect([...drawnPieces(keys, ['gone'])]).toEqual(['k0', 'k1']);
+    expect([...drawnPieces(keys, ['gone'])]).toEqual(['k0', 'k1', 'k2']);
+    // The old one-either-side window still works when asked for.
+    expect([...drawnPieces(keys, ['k10', 'k11'], 1, 4)].sort()).toEqual(['k10', 'k11', 'k12', 'k9']);
+  });
+
+  it('fixes every row’s height up front, so the list never waits on a thumbnail to place a row (check2 item 5)', () => {
+    const rows = pieceRowLayouts([true, true, false, true], 344, 1);
+    const art = Math.round((344 * 504) / 760);
+    expect(rows[0]).toEqual({ length: art + 8 + 26 + 24, offset: 0 });
+    expect(rows[1].offset).toBe(rows[0].length);
+    // A text-only row (artwork off, or a book with no hanging) keeps its rule and the same text line.
+    expect(rows[2].length).toBe(13 + 8 + 26 + 24);
+    expect(rows[3].offset).toBe(rows[0].length * 2 + rows[2].length);
+    // Larger type gives the title line its room; the cloth keeps its aspect.
+    expect(pieceRowLayouts([true], 344, 1.3)[0].length).toBe(art + 8 + Math.ceil(26 * 1.3) + 24);
+    expect(pieceRowLayouts([], 344)).toEqual([]);
   });
 
   it('writes the days as the plate’s caption', () => {
@@ -248,17 +279,33 @@ describe('My tapestries — the enlarged cloth fills the height (plate screen-zo
 });
 
 describe('My tapestries — the enlarged cloth holds still while a caption opens', () => {
-  it('reserves a fixed band for two caption lines, so the cloth is the same height with or without one', () => {
-    const closed = zoomLayout(392, 700, 1);
-    // Opening a patch's dates (one or three lines of caption) changes nothing the layout reads.
-    const open = zoomLayout(392, 700, 1);
+  it('reserves a fixed band for two caption lines and the verse line, so the cloth is the same height with or without a caption', () => {
+    const closed = zoomLayout(392, 700, 1, 1);
+    // Opening a patch's dates (one or two lines of caption) changes nothing the layout reads.
+    const open = zoomLayout(392, 700, 1, 1);
     expect(open).toEqual(closed);
-    expect(closed.band).toBe(12 + 16 + 2 * 19);
+    // Padding, two caption lines (the dates line, or two linen-gap captions in its place), the gap and the verse line (screen z15).
+    expect(closed.band).toBe(12 + 16 + 2 * 19 + 8 + 20);
     expect(closed.cloth.height).toBe(700 - closed.band);
     expect(closed.cloth.width / closed.cloth.height).toBeCloseTo(760 / 504, 2);
-    // Larger type gives the band room for two larger lines; the cloth takes what is left.
-    const large = zoomLayout(392, 700, 1.6);
-    expect(large.band).toBe(Math.ceil(28 + 2 * 19 * 1.6));
+    // Larger type gives the band room for the same lines at their larger size; the cloth takes what is left.
+    const large = zoomLayout(392, 700, 1.3, 1);
+    expect(large.band).toBe(Math.ceil(28 + 8 + (2 * 19 + 20) * 1.3));
     expect(large.cloth.height).toBe(700 - large.band);
+  });
+
+  it('holds the whole content of two gap captions and a verse line at every font scale (nothing under the tab bar)', () => {
+    for (const scale of [1, 1.15, 1.3, 1.6, 2]) {
+      const { band, cloth } = zoomLayout(392, 760, scale, 1);
+      const content = 12 + 16 + 2 * 19 * scale + 8 + 20 * scale;
+      expect(band).toBeGreaterThanOrEqual(content);
+      // The cloth and the band never take more than the page (unless the cloth is at its width-fitted floor, where the page scrolls).
+      if (cloth.height > Math.round((392 * 504) / 760)) expect(cloth.height + band).toBeLessThanOrEqual(760);
+    }
+  });
+
+  it('a piece with no chosen verse keeps only the caption lines; more verses scroll inside the band', () => {
+    expect(zoomLayout(392, 700, 1, 0).band).toBe(12 + 16 + 2 * 19);
+    expect(zoomLayout(392, 700, 1, 3)).toEqual(zoomLayout(392, 700, 1, 1));
   });
 });

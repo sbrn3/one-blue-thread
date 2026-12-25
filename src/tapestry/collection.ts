@@ -31,7 +31,7 @@ export interface CollectionPiece {
   /** The book's chapter total and how many panels it hangs in. */
   chapterTotal: number;
   panels: number;
-  /** The latest kept seal on this panel: the collection's order. */
+  /** The latest kept seal on this panel (the collection orders books by their latest one). */
   lastSealId: number;
   /** That seal's chapter: the cloth is drawn for it, as the journal drew it. */
   lastChapter: number;
@@ -66,13 +66,19 @@ const CANON_ORDER = new Map(CANON.map((b, i) => [b.id, i]));
 const canonIndex = (book: string) => CANON_ORDER.get(book) ?? CANON.length;
 
 /**
- * Latest seal first; then canonical book order, panel and the key, so two
- * pieces never swap places between two reads of the same history.
+ * Books by their latest seal, latest first; then canonical book order. A
+ * book's panels stay together in ascending panel order (plate
+ * proposal-panels: Chapters 1–20 above 21–40), and the key breaks any tie,
+ * so two pieces never swap places between two reads of the same history.
+ * `bookLatest` is each book's latest kept seal over all its panels.
  */
-export function comparePieces(a: CollectionPiece, b: CollectionPiece): number {
+export function comparePieces(a: CollectionPiece, b: CollectionPiece, bookLatest?: ReadonlyMap<string, number>): number {
+  const la = bookLatest?.get(a.book) ?? a.lastSealId;
+  const lb = bookLatest?.get(b.book) ?? b.lastSealId;
   return (
-    b.lastSealId - a.lastSealId ||
+    lb - la ||
     canonIndex(a.book) - canonIndex(b.book) ||
+    (a.book < b.book ? -1 : a.book > b.book ? 1 : 0) ||
     a.panel - b.panel ||
     (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
   );
@@ -123,7 +129,9 @@ export function collection(history: History): CollectionPiece[] {
       });
     }
   }
-  return pieces.sort(comparePieces);
+  const bookLatest = new Map<string, number>();
+  for (const p of pieces) bookLatest.set(p.book, Math.max(bookLatest.get(p.book) ?? -Infinity, p.lastSealId));
+  return pieces.sort((a, b) => comparePieces(a, b, bookLatest));
 }
 
 /** What My tapestries holds after one read of the log. */
@@ -214,16 +222,26 @@ export function dateSpan(from: string, to: string): string {
   return `${ad} ${MONTHS[am - 1]} ${ay} – ${bd} ${MONTHS[bm - 1]} ${by}`;
 }
 
-/** The most thumbnails the list keeps drawn at once (each is one bounded image, never a Canvas). */
-export const MAX_DRAWN_PIECES = 4;
+/**
+ * The most thumbnails the list keeps drawn at once (each is one bounded
+ * image, never a Canvas). Six, up from four (S13 fix, check2 item 5): about
+ * two rows show at once, so two either side are started before they scroll
+ * in. A full-width thumbnail is at most ~730 × 480 device pixels (pixel ratio
+ * capped at 2, thumbnailImage.ts), about 1.4 MB decoded, so the two extra
+ * cost under 3 MB; the PNG strings stay in the same in-memory cap of
+ * MAX_THUMBNAILS.
+ */
+export const MAX_DRAWN_PIECES = 6;
+/** How many pieces either side of the screen are drawn ahead of a scroll. */
+export const DRAWN_MARGIN = 2;
 
 /**
  * Which pieces the list draws: those on screen and `margin` either side,
  * never more than `cap`, nearest the first visible first. Every other piece
- * holds its place without artwork, so no full picture is made for a piece
- * nobody can see.
+ * holds its place (frame, title and count) without artwork, so no full
+ * picture is made for a piece nobody can see.
  */
-export function drawnPieces(keys: readonly string[], visible: readonly string[], margin = 1, cap = MAX_DRAWN_PIECES): Set<string> {
+export function drawnPieces(keys: readonly string[], visible: readonly string[], margin = DRAWN_MARGIN, cap = MAX_DRAWN_PIECES): Set<string> {
   const shown = visible.map((k) => keys.indexOf(k)).filter((i) => i >= 0).sort((x, y) => x - y);
   const out = new Set<string>();
   if (shown.length === 0) {
@@ -242,6 +260,34 @@ export function drawnPieces(keys: readonly string[], visible: readonly string[],
   });
   for (const i of order.slice(0, cap)) out.add(keys[i]);
   return out;
+}
+
+/** The list row's fixed parts (Library piece styles): the gap under a row, the text line and the text-only rule. */
+export const PIECE_ROW_GAP = 24;
+export const PIECE_TEXT_TOP = 8;
+export const PIECE_TITLE_LINE = 26;
+export const PIECE_TEXT_RULE = 12 + 1;
+
+/**
+ * Every row's height and offset in My tapestries, fixed before anything is
+ * drawn (FlatList getItemLayout): a row's frame, title and count hold their
+ * place whether its thumbnail is drawn, pending or never made, so scrolling
+ * never waits on measuring and a row never collapses or disappears.
+ */
+export function pieceRowLayouts(
+  showArt: readonly boolean[],
+  width: number,
+  fontScale = 1,
+): { length: number; offset: number }[] {
+  const art = Math.round((Math.max(0, width) * CLOTH_H) / CLOTH_W);
+  const text = PIECE_TEXT_TOP + Math.ceil(PIECE_TITLE_LINE * Math.max(1, fontScale || 1));
+  let offset = 0;
+  return showArt.map((shown) => {
+    const length = (shown ? art : PIECE_TEXT_RULE) + text + PIECE_ROW_GAP;
+    const row = { length, offset };
+    offset += length;
+    return row;
+  });
 }
 
 /** What a screen reader hears for one piece in the list. */
@@ -268,18 +314,32 @@ export function zoomedCloth(viewWidth: number, viewHeight: number, bandHeight: n
   return { width: Math.round((height * CLOTH_W) / CLOTH_H), height };
 }
 
-/** The enlarged page's caption type (Library zoomCaption): line height and the band's padding. */
+/** The enlarged page's caption type (Library zoomCaption, zoomVerse): line heights, the gap between them and the band's padding. */
 export const ZOOM_CAPTION_LINE = 19;
+export const ZOOM_VERSE_LINE = 20;
+export const ZOOM_BAND_GAP = 8;
 export const ZOOM_BAND_PADDING = 12 + 16;
+/** The caption lines the band always holds: the dates line, or up to two linen-gap captions in its place. */
+export const ZOOM_CAPTION_LINES = 2;
 
 /**
- * The enlarged page's layout: a fixed band at the bottom for the dates and
- * verse lines, from the first frame, sized for two caption lines at the
- * reader's font scale (longer text scrolls inside it), and the cloth at the
- * height left above. It depends on nothing the caption says, so opening a
- * patch's dates never resizes the cloth under the reader's finger.
+ * The enlarged page's layout: a fixed band at the bottom, from the first
+ * frame, that holds the caption (the dates line, or up to two linen-gap
+ * captions) and the piece's verse line at the reader's font scale, and the
+ * cloth at the height left above. It reads nothing the caption says, so
+ * opening or changing a patch's caption never resizes the cloth; anything
+ * past those lines (a third gap, a second verse, a wrapped line at large
+ * type) scrolls inside the band, never under the tab bar.
  */
-export function zoomLayout(viewWidth: number, viewHeight: number, fontScale = 1): { band: number; cloth: { width: number; height: number } } {
-  const band = Math.ceil(ZOOM_BAND_PADDING + 2 * ZOOM_CAPTION_LINE * Math.max(1, fontScale || 1));
+export function zoomLayout(
+  viewWidth: number,
+  viewHeight: number,
+  fontScale = 1,
+  verses = 1,
+): { band: number; cloth: { width: number; height: number } } {
+  const scale = Math.max(1, fontScale || 1);
+  const verseLines = verses > 0 ? 1 : 0;
+  const lines = ZOOM_CAPTION_LINES * ZOOM_CAPTION_LINE + verseLines * ZOOM_VERSE_LINE;
+  const band = Math.ceil(ZOOM_BAND_PADDING + verseLines * ZOOM_BAND_GAP + lines * scale);
   return { band, cloth: zoomedCloth(viewWidth, viewHeight, band) };
 }

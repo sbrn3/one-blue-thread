@@ -95,6 +95,19 @@ export function thumbnailImage(key: string, build: () => string | null): string 
   return uri;
 }
 
+/**
+ * A thumbnail already built for `key` (undefined when none is held): never
+ * builds, so a row scrolled back into view shows its picture on its first
+ * frame instead of waiting in the build queue.
+ */
+export function peekThumbnailImage(key: string): string | null | undefined {
+  if (!images.has(key)) return undefined;
+  const hit = images.get(key)!;
+  images.delete(key);
+  images.set(key, hit);
+  return hit;
+}
+
 /** Forget every thumbnail (a replaced database, history, or saved pick). */
 export function clearThumbnailImages(): void {
   images.clear();
