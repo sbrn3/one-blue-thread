@@ -112,6 +112,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   // the selected Read tab returns the reading to its top.
   const [memoryHome, setMemoryHome] = useState(0);
   const [readTop, setReadTop] = useState(0);
+  // change-book: each shelf request returns the Library's sub-tab to Books (device check item 6).
+  const [shelfHome, setShelfHome] = useState(0);
   const select = useCallback((tab: Tab) => {
     if (tab === navRef.current.tab && tab === 'memory') setMemoryHome((n) => n + 1);
     if (tab === navRef.current.tab && tab === 'read') setReadTop((n) => n + 1);
@@ -129,6 +131,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const openShelf = useCallback(() => {
     if (navRef.current.tab !== 'library') dispatch({ type: 'tab', tab: 'library' });
     dispatch({ type: 'tab', tab: 'library' });
+    setShelfHome((n) => n + 1);
   }, []);
   const onFocusedChange = useCallback((focused: boolean) => dispatch({ type: 'review', open: focused }), []);
   // tapestry-art S13: My tapestries from the journal (or an enlarged piece),
@@ -290,6 +293,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             memoryBack={memoryBack}
             libraryBack={libraryBack}
             memoryHome={memoryHome}
+            shelfHome={shelfHome}
             readTop={readTop}
             libraryTitle={libraryTitle}
             headnoteEpoch={headnoteEpoch}
@@ -345,6 +349,7 @@ function EditionShell({
   memoryBack,
   libraryBack,
   memoryHome,
+  shelfHome,
   readTop,
   libraryTitle,
   headnoteEpoch,
@@ -390,6 +395,7 @@ function EditionShell({
   memoryBack: React.MutableRefObject<(() => boolean) | null>;
   libraryBack: React.MutableRefObject<(() => boolean) | null>;
   memoryHome: number;
+  shelfHome: number;
   readTop: number;
   libraryTitle: React.RefObject<Text | null>;
   headnoteEpoch: number;
@@ -496,6 +502,7 @@ function EditionShell({
                 onBack={back}
                 onResume={resume}
                 onShelf={openShelf}
+                shelfSignal={shelfHome}
                 onAnchor={routeAnchor}
                 onOpenSettings={openSettings}
                 settingsAttention={settingsAttention}

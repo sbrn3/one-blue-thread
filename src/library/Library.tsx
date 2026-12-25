@@ -104,6 +104,8 @@ export interface LibraryProps {
   onResume: () => void;
   /** change-book S01: the Library's shelf, its stack back at the root (from the current book's "Read another book"). */
   onShelf: () => void;
+  /** change-book: moves on each shelf request (EditionRoot openShelf); the sub-tab returns to Books. */
+  shelfSignal?: number;
   /** Records the row the top page was left at, restored on return. */
   onAnchor: (anchor: string) => void;
   /** Opens the Settings modal (edition-fidelity F7). */
@@ -135,6 +137,15 @@ export function Library(props: LibraryProps) {
     sectionSeen.current = sectionKey;
     if (sectionPiece === null) setTab(TAPESTRIES);
   }, [sectionKey, sectionPiece]);
+  // change-book: Settings › Change book and "Read another book" both land on the Books shelf,
+  // whichever sub-tab was left open. The value at mount is already Books (tab starts at 0).
+  const shelfSeen = useRef(props.shelfSignal ?? 0);
+  useEffect(() => {
+    const signal = props.shelfSignal ?? 0;
+    if (shelfSeen.current === signal) return;
+    shelfSeen.current = signal;
+    setTab(0);
+  }, [props.shelfSignal]);
   // My tapestries is read on each visit and shared by the list and an enlarged piece.
   const wantsTapestries = tab === TAPESTRIES || stack.some((f) => f.key === 'tapestry');
   const tapestries = useTapestries(db, props.active && wantsTapestries);
@@ -564,10 +575,8 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
   // change-book S01: another book's main action makes it the reading, picking up after its last sealed chapter.
   const resume = useMemo(() => resumeChapter(db, book), [db, book, refreshKey, place?.book, place?.chapter]);
   const switchLabel = resume > 1 ? `Continue ${bookName(book)} at chapter ${resume}` : `Start ${bookName(book)}`;
-  const toShelf = () => {
-    p.setTab(0);
-    p.onShelf();
-  };
+  // The same path as Settings › Change book: EditionRoot's openShelf, which also resets the sub-tab.
+  const toShelf = () => p.onShelf();
   const shelfLink = <ActionButton label="Read another book" variant="link" onPress={toShelf} />;
   // Orchestrator decision (S01): "Read it today" makes this the current book, so the page
   // flips to "Continue …" — the success line is announced and focus moves to that button.
@@ -576,7 +585,9 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
   useEffect(() => {
     if (!here || switched === null) return;
     AccessibilityInfo.announceForAccessibility(switched);
-    focusOn(continueRef);
+    // Deferred like OnboardingScreen: the flipped page's Continue must be mounted before it takes focus.
+    // Not cancelled on re-run (setSwitched(null) re-runs this at once); focusOn skips an unmounted ref.
+    InteractionManager.runAfterInteractions(() => focusOn(continueRef));
     setSwitched(null);
   }, [here, switched]);
   const source = p.text.sourceId && p.text.sourceId !== UNLABELLED_SOURCE ? p.text.sourceId : 'WEB';
