@@ -144,6 +144,21 @@ export function initialNav(day: string): NavState {
   };
 }
 
+/**
+ * S14 fix: a stack with every `from` marker dropped. An enlarged piece's way
+ * back to the journal holds only while the reader stays in the Library: once
+ * they leave it, Back follows the Library's own rules (and a saved stack never
+ * nests another).
+ */
+function settled(stack: Frame[]): Frame[] {
+  if (!stack.some((f) => f.from)) return stack;
+  return stack.map((f) => {
+    if (!f.from) return f;
+    const { from: _from, ...rest } = f;
+    return rest;
+  });
+}
+
 function withStack(s: NavState, stack: Frame[]): NavState {
   return { ...s, stacks: { ...s.stacks, [s.tab]: stack } };
 }
@@ -207,9 +222,12 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
         return { ...withStack(s, root(a.tab)), sheet: null, focus: `pane:${a.tab}` };
       }
       if (s.dirty) return { ...s, confirm: 'discard', held: a.tab };
+      // Leaving the Library forgets an enlarged piece's way back to the journal.
+      const stacks = s.tab === 'library' ? { ...s.stacks, library: settled(s.stacks.library) } : s.stacks;
       return {
         ...s,
         tab: a.tab,
+        stacks,
         sheet: null,
         callers: { ...s.callers, [a.tab]: s.tab },
         focus: `pane:${a.tab}`,
@@ -286,7 +304,7 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       // to the section, and an enlarged piece is a page of its own.
       const rootFrame = s.stacks.library[0] ?? { key: 'library' };
       // A piece asked for from another tab (the journal's cloth) remembers where Back returns.
-      const from = s.tab !== 'library' ? { tab: s.tab, library: s.stacks.library, caller: s.callers.library } : undefined;
+      const from = s.tab !== 'library' ? { tab: s.tab, library: settled(s.stacks.library), caller: s.callers.library } : undefined;
       const pieceFrame: Frame = from ? { key: 'tapestry', id: piece ?? undefined, from } : { key: 'tapestry', id: piece ?? undefined };
       const stack: Frame[] = piece ? [rootFrame, pieceFrame] : [rootFrame];
       return {

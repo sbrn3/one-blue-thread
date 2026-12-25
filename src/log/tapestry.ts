@@ -261,6 +261,85 @@ function buildPrefixScene(
   return { weave, scene, coveredInPanel: coveredMapForPanel(weave, chapter) };
 }
 
+// --- S14: the replay memo -----------------------------------------------------
+//
+// A pick's placement is a pure function of the seal and pick rows before it
+// (its seal's history prefix, and the final picks of earlier seals on its
+// panel), of the frozen v1 catalogue and geometry, of the canon and of the
+// scene builder. The log is append-only, so once resolved it never changes:
+// replay keeps each pick's verdict, keyed by the pick's row id and a
+// fingerprint of every seal and pick row up to it, and only resolves rows it
+// has not seen. A restore that rewrites rows under the same ids changes the
+// fingerprint, so it can never be served a stale verdict; it also clears the
+// memo outright (clearPickReplayMemo). In memory only, one entry per pick row
+// (bounded by MAX_PICK_MEMO): the same derived ResolvedDetail replay already
+// returns, never persisted, never pixels or screenshots.
+
+/** Bump with any change that could move a v1 placement (catalogue, geometry, tie order). */
+const PICK_MEMO_VERSION = 'v1';
+/** The most pick verdicts kept: far above a reader's years of picks, a guard against unbounded test streams. */
+export const MAX_PICK_MEMO = 20_000;
+const pickMemo = new Map<number, { key: string; detail: ResolvedDetail | null }>();
+let pickMemoGeneration = 0;
+const identityIds = new WeakMap<object, number>();
+let nextIdentity = 1;
+function identityOf(o: object): number {
+  let n = identityIds.get(o);
+  if (n === undefined) identityIds.set(o, (n = nextIdentity++));
+  return n;
+}
+
+/** Forget every remembered pick verdict: on restore, DB replacement or in tests. */
+export function clearPickReplayMemo(): void {
+  pickMemo.clear();
+  pickMemoGeneration++;
+}
+
+/** How many pick verdicts are remembered (tests). */
+export function pickReplayMemoSize(): number {
+  return pickMemo.size;
+}
+
+/** A rolling 2 × 32-bit fingerprint of seal and pick rows in id order (no Math.random: fixed seeds). */
+class RowFingerprint {
+  private h1 = 0xdeadbeef;
+  private h2 = 0x41c6ce57;
+  private n = 0;
+  add(e: WeaveStreamEvent): void {
+    const row = `${e.id}|${e.type}|${e.ts}|${e.tz_offset}|${e.local_date}|${e.book}|${e.chapter}|${e.sitting}|${e.verse_first}|${e.verse_last};`;
+    let h1 = this.h1;
+    let h2 = this.h2;
+    for (let i = 0; i < row.length; i++) {
+      const c = row.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761);
+      h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    this.h1 = h1;
+    this.h2 = h2;
+    this.n++;
+  }
+  value(): string {
+    let h1 = Math.imul(this.h1 ^ (this.h1 >>> 16), 2246822507) ^ Math.imul(this.h2 ^ (this.h2 >>> 13), 3266489909);
+    let h2 = Math.imul(this.h2 ^ (this.h2 >>> 16), 2246822507) ^ Math.imul(this.h1 ^ (this.h1 >>> 13), 3266489909);
+    h1 >>>= 0;
+    h2 >>>= 0;
+    return `${this.n}.${h1.toString(36)}.${h2.toString(36)}`;
+  }
+}
+
+/** The fingerprint of a whole seal and pick stream, in id order (savePick's in-transaction check). */
+function streamFingerprint(stream: readonly WeaveStreamEvent[]): string {
+  const fp = new RowFingerprint();
+  for (const e of [...stream].sort((a, b) => a.id - b.id)) if (e.type === 'seal' || e.type === 'tapestry_pick') fp.add(e);
+  return fp.value();
+}
+
+/** Which book's panel a replay needs: picks on other books and panels never touch it (earlierOnPanel). */
+export interface PickScope {
+  book: string;
+  chapter: number;
+}
+
 /**
  * Replay all seals and tapestry_pick events strictly in id order (S09).
  *
@@ -277,9 +356,20 @@ function buildPrefixScene(
 export function resolvePickStream(
   stream: readonly WeaveStreamEvent[],
   canon: Canon = DEFAULT_CANON,
-  options: { buildScene?: (weave: WeaveSnapshot, chapter: number) => Scene | null } = {},
+  options: {
+    buildScene?: (weave: WeaveSnapshot, chapter: number) => Scene | null;
+    /**
+     * S14: resolve only picks on this book's panel (the rest are left out of
+     * picksBySeal and ignoredPicks; latestPickIdBySeal stays whole). Exact for
+     * that panel: a pick reads only earlier picks on its own panel.
+     */
+    only?: PickScope;
+  } = {},
 ): PickStreamResult {
   const buildScene = options.buildScene ?? wovenCloth;
+  const only = options.only ? { book: options.only.book, panel: panelOf(options.only.chapter) } : null;
+  const memoScope = `${PICK_MEMO_VERSION}|${pickMemoGeneration}|${identityOf(buildScene)}|${identityOf(canon.verseIds)}|${identityOf(canon.chapterTotal)}|`;
+  const fingerprint = new RowFingerprint();
   const ordered = [...stream].sort((a, b) => a.id - b.id);
   const sealsSeen: WeaveEvent[] = [];
   const picksBySeal = new Map<number, ResolvedPick>();
@@ -291,6 +381,7 @@ export function resolvePickStream(
   let cachedPrefix: { sealId: number; weave: WeaveSnapshot; scene: Scene; coveredInPanel: Map<number, Set<number>> } | null = null;
 
   for (const ev of ordered) {
+    if (ev.type === 'seal' || ev.type === 'tapestry_pick') fingerprint.add(ev);
     if (ev.type === 'seal') {
       // Every seal resets the parent even if invalid.
       currentSeal = ev;
@@ -313,6 +404,7 @@ export function resolvePickStream(
       ignoredPicks++;
       continue;
     }
+    if (only && (currentSealInfo.book !== only.book || panelOf(currentSealInfo.chapter) !== only.panel)) continue;
 
     const matchesIdentity =
       ev.local_date === currentSeal.local_date &&
@@ -353,19 +445,29 @@ export function resolvePickStream(
       continue;
     }
 
-    const { reservations, held } = earlierOnPanel(picksBySeal, currentSeal.id, book, chapter);
-    if (!cachedPrefix || cachedPrefix.sealId !== currentSeal.id) {
-      const built = buildPrefixScene(sealsSeen, book, chapter, canon, buildScene, held);
-      if (!built) {
-        ignoredPicks++;
-        continue;
+    // S14: a verdict already reached on this very prefix is reused, never re-woven.
+    const memoKey = memoScope + fingerprint.value();
+    const remembered = pickMemo.get(ev.id);
+    let resolved: ResolvedDetail | null;
+    if (remembered && remembered.key === memoKey) {
+      resolved = remembered.detail;
+    } else {
+      const { reservations, held } = earlierOnPanel(picksBySeal, currentSeal.id, book, chapter);
+      if (!cachedPrefix || cachedPrefix.sealId !== currentSeal.id) {
+        const built = buildPrefixScene(sealsSeen, book, chapter, canon, buildScene, held);
+        if (built) cachedPrefix = { sealId: currentSeal.id, ...built };
       }
-      cachedPrefix = { sealId: currentSeal.id, ...built };
+      if (!cachedPrefix || cachedPrefix.sealId !== currentSeal.id) {
+        resolved = null;
+      } else {
+        const sittingIds = sittingIdsFromRange(book, chapter, range, canon);
+        const future = remainingPanelSubjects(book, chapter, sittingIds, cachedPrefix.coveredInPanel);
+        resolved = resolveChoicePlacement(book, chapter, verse, cachedPrefix.scene, reservations, future);
+      }
+      pickMemo.delete(ev.id);
+      pickMemo.set(ev.id, { key: memoKey, detail: resolved });
+      while (pickMemo.size > MAX_PICK_MEMO) pickMemo.delete(pickMemo.keys().next().value!);
     }
-
-    const sittingIds = sittingIdsFromRange(book, chapter, range, canon);
-    const future = remainingPanelSubjects(book, chapter, sittingIds, cachedPrefix.coveredInPanel);
-    const resolved = resolveChoicePlacement(book, chapter, verse, cachedPrefix.scene, reservations, future);
     if (!resolved) {
       ignoredPicks++;
       continue;
@@ -402,15 +504,11 @@ export function loadSealPickState(
     .sort((a, b) => b.id - a.id)[0];
   if (!seal) return null;
 
-  const prefixStream = stream.filter((e) => e.id <= seal.id || (e.type === 'tapestry_pick' && e.id > seal.id));
-  // Bound pick scan strictly to this seal (stop at any subsequent seal).
-  const bounded: WeaveStreamEvent[] = [];
-  for (const e of prefixStream) {
-    if (e.type === 'seal' && e.id > seal.id) break;
-    bounded.push(e);
-  }
+  // Everything through this seal and the picks that belong to it: rows before the next seal (S14).
+  const nextSeal = stream.find((e) => e.type === 'seal' && e.id > seal.id);
+  const bounded = nextSeal ? stream.filter((e) => e.id < nextSeal.id) : stream;
   const sealsThrough = bounded.filter((e) => e.type === 'seal');
-  const replayed = resolvePickStream(bounded, canon, { buildScene });
+  const replayed = resolvePickStream(bounded, canon, { buildScene, only: target });
   const prior = earlierOnPanel(replayed.picksBySeal, seal.id, target.book, target.chapter);
   const priorDetails = prior.details;
   const preChoiceReservations = prior.reservations;
@@ -472,7 +570,8 @@ export function loadOpenCloth(
   if (!bookHist) {
     return { weave: { book: target.book, chapterTotal, chapters: [] }, details: [], chaptersWoven: 0, chapterTotal };
   }
-  const prior = earlierOnPanel(resolvePickStream(stream, canon, { buildScene }).picksBySeal, Number.MAX_SAFE_INTEGER, target.book, target.chapter);
+  const picks = resolvePickStream(stream, canon, { buildScene, only: target }).picksBySeal;
+  const prior = earlierOnPanel(picks, Number.MAX_SAFE_INTEGER, target.book, target.chapter);
   const weave = holdDetails(weaveOf(bookHist, canon, awayFor(bookHist, history, daysAway(seals, target.day))), prior.held);
   return { weave, details: Object.freeze(prior.details), chaptersWoven: bookHist.chaptersComplete, chapterTotal: bookHist.chapterTotal };
 }
@@ -485,9 +584,15 @@ export function loadOpenCloth(
  * - Compares the most recent global seal (`ORDER BY id DESC`) to expected id,
  *   date, book, chapter, sitting, range, and optional live session/DB generation.
  * - Compares the latest pick id after that seal (including explicit `null` clears).
- * - For a new choice, rederives the legal placement synchronously inside the
- *   transaction from actual sitting ids, range, and current scene; rejects stale
- *   preview keys (including changes to pose, support, or crop).
+ * - For a new choice, rederives the legal placement from actual sitting ids,
+ *   range, and current scene; rejects stale preview keys (including changes to
+ *   pose, support, or crop).
+ * - S14: that rederivation (the replay and the scene) runs before the
+ *   transaction, which stays short: inside it the live generation, the latest
+ *   seal, the latest pick id and a fingerprint of every seal and pick row are
+ *   checked against what the derivation read. Placement is a pure function of
+ *   those rows, so equal rows mean the same placement key; if anything moved,
+ *   the save fails as stale and the UI reloads.
  * - Allows `null` removal even with zero candidates.
  * - Suppresses no-op duplicates (same verse or clearing when already clear).
  * - Writes via `Log.write` with `type`, `book`, `chapter`, `sitting`, and
@@ -508,100 +613,89 @@ export function savePick(
 ): SavePickResult {
   const canon = options.canon ?? DEFAULT_CANON;
   const buildScene = options.buildScene ?? wovenCloth;
+  const fail = (reason: SavePickFailure): SavePickResult => ({ ok: false, reason, message: PICK_MESSAGES[reason] });
+  const generationHolds = () =>
+    expectedSeal.generation === undefined || !options.liveGeneration || options.liveGeneration() === expectedSeal.generation;
+  const sealMatches = (latestSeal: WeaveStreamEvent | undefined): latestSeal is WeaveStreamEvent =>
+    !!latestSeal &&
+    latestSeal.id === expectedSeal.id &&
+    latestSeal.local_date === expectedSeal.localDate &&
+    latestSeal.book === expectedSeal.book &&
+    latestSeal.chapter === expectedSeal.chapter &&
+    (latestSeal.sitting ?? null) === (expectedSeal.sitting ?? null) &&
+    sameRange(rangeOf(latestSeal), expectedSeal.range);
 
   try {
+    // --- Before the transaction: every read-heavy step (replay, scene, placement).
+    if (!generationHolds()) return fail('stale-generation');
+    const latestSeal = readLatestGlobalSeal(db);
+    if (!sealMatches(latestSeal)) return fail('stale-seal');
+    const latestPick = readLatestPickAfterSeal(db, latestSeal.id);
+    const latestPickId = latestPick ? latestPick.id : null;
+    if (latestPickId !== expectedPickId) return fail('stale-pick');
+
+    const currentStream = readWeaveStream(db);
+    const fingerprint = streamFingerprint(currentStream);
+    const scope = typeof latestSeal.book === 'string' && isWhole(latestSeal.chapter) ? { book: latestSeal.book, chapter: latestSeal.chapter } : undefined;
+    const replayed = resolvePickStream(currentStream, canon, { buildScene, only: scope });
+    const currentEffective = replayed.picksBySeal.get(latestSeal.id)?.verse ?? null;
+
+    // Suppress no-op duplicates.
+    if (v === null && currentEffective === null) {
+      return { ok: true, status: 'noop', pickId: latestPickId, verse: null, previewKey: null };
+    }
+    if (v !== null && currentEffective === v) {
+      return { ok: true, status: 'noop', pickId: latestPickId, verse: v, previewKey: previewKey ?? null };
+    }
+
+    // New or changed choice: rederive eligibility & legal placement.
+    let verifiedPreviewKey: string | null = null;
+    if (v !== null) {
+      if (!isWhole(v) || !eligibleIds.includes(v)) return fail('ineligible');
+      const sealInfo = isValidSeal(latestSeal, canon);
+      if (!sealInfo.ok) return fail('stale-seal');
+      const sittingIds = options.sittingIds ?? sittingIdsFromRange(sealInfo.book, sealInfo.chapter, sealInfo.range, canon);
+      const canonicalIds = canon.verseIds(sealInfo.book, sealInfo.chapter);
+      const validIds = eligibleVerseIds(sealInfo.book, sealInfo.chapter, sittingIds, sealInfo.range, canonicalIds);
+      if (!validIds.includes(v)) return fail('ineligible');
+
+      const sealsThrough = currentStream.filter((e) => e.type === 'seal' && e.id <= latestSeal.id);
+      const { reservations, held } = earlierOnPanel(replayed.picksBySeal, latestSeal.id, sealInfo.book, sealInfo.chapter);
+      const built = buildPrefixScene(sealsThrough, sealInfo.book, sealInfo.chapter, canon, buildScene, held);
+      if (!built) return fail('unplaceable');
+
+      const future = remainingPanelSubjects(sealInfo.book, sealInfo.chapter, sittingIds, built.coveredInPanel);
+      const resolved = resolveChoicePlacement(sealInfo.book, sealInfo.chapter, v, built.scene, reservations, future);
+      if (!resolved) return fail('unplaceable');
+      if (!previewKey || resolved.previewKey !== previewKey) return fail('stale-preview');
+      verifiedPreviewKey = resolved.previewKey;
+    }
+
+    // --- The transaction: short re-checks, then the write.
     let outcome: SavePickResult | null = null;
-
     db.tx(() => {
-      if (expectedSeal.generation !== undefined && options.liveGeneration) {
-        if (options.liveGeneration() !== expectedSeal.generation) {
-          outcome = { ok: false, reason: 'stale-generation', message: PICK_MESSAGES['stale-generation'] };
-          return;
-        }
-      }
-
-      const latestSeal = readLatestGlobalSeal(db);
-      if (
-        !latestSeal ||
-        latestSeal.id !== expectedSeal.id ||
-        latestSeal.local_date !== expectedSeal.localDate ||
-        latestSeal.book !== expectedSeal.book ||
-        latestSeal.chapter !== expectedSeal.chapter ||
-        (latestSeal.sitting ?? null) !== (expectedSeal.sitting ?? null) ||
-        !sameRange(rangeOf(latestSeal), expectedSeal.range)
-      ) {
-        outcome = { ok: false, reason: 'stale-seal', message: PICK_MESSAGES['stale-seal'] };
+      if (!generationHolds()) {
+        outcome = fail('stale-generation');
         return;
       }
-
-      const latestPick = readLatestPickAfterSeal(db, latestSeal.id);
-      const latestPickId = latestPick ? latestPick.id : null;
-      if (latestPickId !== expectedPickId) {
-        outcome = { ok: false, reason: 'stale-pick', message: PICK_MESSAGES['stale-pick'] };
+      const liveSeal = readLatestGlobalSeal(db);
+      if (!sealMatches(liveSeal) || liveSeal.id !== latestSeal.id) {
+        outcome = fail('stale-seal');
         return;
       }
-
-      const currentStream = readWeaveStream(db);
-      const replayed = resolvePickStream(currentStream, canon, { buildScene });
-      const currentEffective = replayed.picksBySeal.get(latestSeal.id)?.verse ?? null;
-
-      // Suppress no-op duplicates.
-      if (v === null && currentEffective === null) {
-        outcome = { ok: true, status: 'noop', pickId: latestPickId, verse: null, previewKey: null };
+      const livePick = readLatestPickAfterSeal(db, liveSeal.id);
+      if ((livePick ? livePick.id : null) !== latestPickId || streamFingerprint(readWeaveStream(db)) !== fingerprint) {
+        // Rows moved since the placement was derived: its key may no longer hold.
+        outcome = fail('stale-pick');
         return;
-      }
-      if (v !== null && currentEffective === v) {
-        outcome = { ok: true, status: 'noop', pickId: latestPickId, verse: v, previewKey: previewKey ?? null };
-        return;
-      }
-
-      // New or changed choice: rederive eligibility & legal placement synchronously inside db.tx.
-      let verifiedPreviewKey: string | null = null;
-      if (v !== null) {
-        if (!isWhole(v) || !eligibleIds.includes(v)) {
-          outcome = { ok: false, reason: 'ineligible', message: PICK_MESSAGES.ineligible };
-          return;
-        }
-        const sealInfo = isValidSeal(latestSeal, canon);
-        if (!sealInfo.ok) {
-          outcome = { ok: false, reason: 'stale-seal', message: PICK_MESSAGES['stale-seal'] };
-          return;
-        }
-        const sittingIds = options.sittingIds ?? sittingIdsFromRange(sealInfo.book, sealInfo.chapter, sealInfo.range, canon);
-        const canonicalIds = canon.verseIds(sealInfo.book, sealInfo.chapter);
-        const validIds = eligibleVerseIds(sealInfo.book, sealInfo.chapter, sittingIds, sealInfo.range, canonicalIds);
-        if (!validIds.includes(v)) {
-          outcome = { ok: false, reason: 'ineligible', message: PICK_MESSAGES.ineligible };
-          return;
-        }
-
-        const sealsThrough = currentStream.filter((e) => e.type === 'seal' && e.id <= latestSeal.id);
-        const { reservations, held } = earlierOnPanel(replayed.picksBySeal, latestSeal.id, sealInfo.book, sealInfo.chapter);
-        const built = buildPrefixScene(sealsThrough, sealInfo.book, sealInfo.chapter, canon, buildScene, held);
-        if (!built) {
-          outcome = { ok: false, reason: 'unplaceable', message: PICK_MESSAGES.unplaceable };
-          return;
-        }
-
-        const future = remainingPanelSubjects(sealInfo.book, sealInfo.chapter, sittingIds, built.coveredInPanel);
-        const resolved = resolveChoicePlacement(sealInfo.book, sealInfo.chapter, v, built.scene, reservations, future);
-        if (!resolved) {
-          outcome = { ok: false, reason: 'unplaceable', message: PICK_MESSAGES.unplaceable };
-          return;
-        }
-        if (!previewKey || resolved.previewKey !== previewKey) {
-          outcome = { ok: false, reason: 'stale-preview', message: PICK_MESSAGES['stale-preview'] };
-          return;
-        }
-        verifiedPreviewKey = resolved.previewKey;
       }
 
       // Write with ONLY type, book, chapter, sitting, and verse_first (verse_last stays null).
       log.write({
         type: 'tapestry_pick',
-        book: latestSeal.book,
-        chapter: latestSeal.chapter,
-        sitting: latestSeal.sitting ?? null,
+        book: liveSeal.book,
+        chapter: liveSeal.chapter,
+        sitting: liveSeal.sitting ?? null,
         verse_first: v,
       });
 
@@ -618,23 +712,21 @@ export function savePick(
       if (!written) {
         throw new PickRollbackError('write-mismatch');
       }
-      if (written.local_date !== latestSeal.local_date) {
+      if (written.local_date !== liveSeal.local_date) {
         throw new PickRollbackError('day-changed');
       }
       if (
         written.type !== 'tapestry_pick' ||
-        written.book !== latestSeal.book ||
-        written.chapter !== latestSeal.chapter ||
-        (written.sitting ?? null) !== (latestSeal.sitting ?? null) ||
+        written.book !== liveSeal.book ||
+        written.chapter !== liveSeal.chapter ||
+        (written.sitting ?? null) !== (liveSeal.sitting ?? null) ||
         written.verse_first !== v ||
         written.verse_last !== null
       ) {
         throw new PickRollbackError('write-mismatch');
       }
-      if (expectedSeal.generation !== undefined && options.liveGeneration) {
-        if (options.liveGeneration() !== expectedSeal.generation) {
-          throw new PickRollbackError('stale-generation');
-        }
+      if (!generationHolds()) {
+        throw new PickRollbackError('stale-generation');
       }
 
       outcome = {
@@ -646,7 +738,7 @@ export function savePick(
       };
     });
 
-    return outcome ?? { ok: false, reason: 'failed', message: PICK_MESSAGES.failed };
+    return outcome ?? fail('failed');
   } catch (e) {
     if (e instanceof PickRollbackError) {
       return { ok: false, reason: e.reason, message: e.message };

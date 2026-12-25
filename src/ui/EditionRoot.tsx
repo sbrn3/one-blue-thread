@@ -10,6 +10,7 @@ import { Knot } from '../knot';
 import { MemoryTab } from '../knot/MemoryModal';
 import { Library } from '../library/Library';
 import { meta } from '../log/log';
+import { clearPickReplayMemo } from '../log/tapestry';
 import { Pray } from '../prayer/Pray';
 import type { ReviewsGate, Services } from '../services';
 import { useHeadnoteEpoch } from '../state/headnoteEpoch';
@@ -177,7 +178,11 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     openSettings('backup');
   }, [openSettings]);
   // A restore replaced the data under every store: lock the routes until a clean reload.
-  const restored = useCallback(() => dispatch({ type: 'restored' }), []);
+  // tapestry-art S14: a restore rewrites the log under the same row ids; no remembered pick verdict survives it.
+  const restored = useCallback(() => {
+    clearPickReplayMemo();
+    dispatch({ type: 'restored' });
+  }, []);
 
   // Hardware Back. Open sheets and the settings sheet are their own windows
   // and take it first (an in-tree sheet's listener is newer, so it runs

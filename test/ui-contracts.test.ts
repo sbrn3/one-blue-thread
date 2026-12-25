@@ -1969,7 +1969,8 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
     const effect = flow.slice(flow.indexOf('const target = { day: today, book: session.book, chapter: session.chapter };'));
     const body = effect.slice(0, effect.indexOf('}, [journalReady, active, db, today'));
-    expect(body).toMatch(/const load = \(\) => \{\s*setJournal\(loadJournal\(db, target, JOURNAL_CANON\)\);\s*setPickState\(loadSealPickState\(db, JOURNAL_CANON, target\)\);\s*\};/);
+    // S14 review fix 2: a failed pick read hides the picker (null), never throws from the frame timer.
+    expect(body).toMatch(/const load = \(\) => \{\s*setJournal\(loadJournal\(db, target, JOURNAL_CANON\)\);\s*try \{\s*setPickState\(loadSealPickState\(db, JOURNAL_CANON, target\)\);\s*\} catch \{\s*setPickState\(null\);\s*\}\s*\};/);
     expect(body).toMatch(/if \(deferJournalLoad\(\{ handoff: sealedFromRef\.current\?\.day === today, loaded: journalRef\.current !== null \}\)\) \{\s*return afterFirstFrame\(load\);\s*\}\s*load\(\);/);
     // Loaded nowhere else synchronously.
     expect(flow.match(/loadSealPickState\(/g)).toHaveLength(1);

@@ -31,6 +31,7 @@ import { OverviewLink } from '../ui/OverviewLink';
 import { PARTIAL_MAX, Sheet } from '../ui/Sheet';
 import { tokens, type Light } from '../ui/tokens';
 import { PickRetry } from './PickRetry';
+import { pickFailureAction } from './pickFailure';
 import { keepsReplayPlace, offerDelay } from './sealHandoff';
 
 interface DismissalZoneProps {
@@ -700,8 +701,16 @@ export function DismissalZone({
         setRetryTarget(null);
         setPickerOpen(false);
       } else {
-        setPickError(res.message);
-        setRetryTarget({ verse, previewKey });
+        // S14: "Try again" only where a retry can succeed (pickFailure.ts).
+        const action = pickFailureAction(res.reason);
+        if (action === 'close') {
+          setPickError(null);
+          setRetryTarget(null);
+          setPickerOpen(false);
+        } else {
+          setPickError(res.message);
+          setRetryTarget(action === 'retry' ? { verse, previewKey } : null);
+        }
       }
     },
     [pickState, onSavePick, choices, pickGeneration],

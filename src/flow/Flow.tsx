@@ -19,6 +19,7 @@ import {
 } from '../library/entries';
 import { meta } from '../log/log';
 import {
+  clearPickReplayMemo,
   loadOpenCloth,
   loadSealPickState,
   savePick,
@@ -28,6 +29,7 @@ import {
   type SealPickState,
 } from '../log/tapestry';
 import { addDays } from '../log/time';
+import { pickFailureReloads } from './pickFailure';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
@@ -602,6 +604,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   );
   useEffect(() => {
     clearTapestryPictures();
+    clearPickReplayMemo();
     setPickOfferArmed(false);
   }, [db]);
   useEffect(() => {
@@ -618,9 +621,14 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     }
     if (!active) return;
     const target = { day: today, book: session.book, chapter: session.chapter };
+    // S14: like the open cloth and the collection, a failed pick read only hides the picker.
     const load = () => {
       setJournal(loadJournal(db, target, JOURNAL_CANON));
-      setPickState(loadSealPickState(db, JOURNAL_CANON, target));
+      try {
+        setPickState(loadSealPickState(db, JOURNAL_CANON, target));
+      } catch {
+        setPickState(null);
+      }
     };
     // S08 seal handoff: while the open cloth just sealed stands in for the
     // journal, load after its first frame (sealHandoff.ts): the pick state
@@ -679,7 +687,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         // offers' thumbnails all stay valid: the journal lays the new detail
         // on the cloth it already wove instead of starting over.
         setJournalEpoch((n) => n + 1);
-      } else if (!res.ok && (res.reason === 'stale-seal' || res.reason === 'stale-pick' || res.reason === 'day-changed')) {
+      } else if (!res.ok && pickFailureReloads(res.reason)) {
         setPickOfferArmed(false);
         clearTapestryPictures();
         setJournalEpoch((n) => n + 1);

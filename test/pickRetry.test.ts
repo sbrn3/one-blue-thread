@@ -10,6 +10,8 @@ vi.mock('../src/ui/controls', () => ({ ActionButton: 'ActionButton' }));
 vi.mock('../src/ui/Appearance', () => ({ useAppearance: () => ({ palette: { ink: 'ink', soft: 'soft', mark: 'mark' } }) }));
 
 import { PickRetry } from '../src/flow/PickRetry';
+import { pickFailureAction, pickFailureReloads } from '../src/flow/pickFailure';
+import type { SavePickFailure } from '../src/log/tapestry';
 
 type El = ReactElement<Record<string, unknown>>;
 const parts = (message: string, onRetry: (() => void) | null) => {
@@ -43,7 +45,27 @@ describe('a verse that could not be saved (plate proposal-retry)', () => {
     const box = z.indexOf('<PickRetry message={pickError} onRetry={retryTarget ? retrySave : null} />');
     expect(box).toBeGreaterThan(z.indexOf('styles.pickHeader'));
     expect(z.indexOf('selected={currentPick?.verse === c.verse}')).toBeGreaterThan(box);
-    // A failed save keeps the sheet open and remembers what to retry.
-    expect(z).toMatch(/\} else \{\s*setPickError\(res\.message\);\s*setRetryTarget\(\{ verse, previewKey \}\);/);
+    // A failed save keeps the sheet open and remembers what to retry, only when a retry can succeed (S14).
+    expect(z).toMatch(/const action = pickFailureAction\(res\.reason\);\s*if \(action === 'close'\) \{\s*setPickError\(null\);\s*setRetryTarget\(null\);\s*setPickerOpen\(false\);\s*\} else \{\s*setPickError\(res\.message\);\s*setRetryTarget\(action === 'retry' \? \{ verse, previewKey \} : null\);/);
+  });
+
+  it('S14: offers "Try again" only for failures a retry can fix', () => {
+    const all: SavePickFailure[] = ['stale-seal', 'stale-pick', 'stale-generation', 'stale-preview', 'ineligible', 'unplaceable', 'day-changed', 'write-mismatch', 'failed'];
+    const by = Object.fromEntries(all.map((r) => [r, pickFailureAction(r)]));
+    expect(by).toEqual({
+      failed: 'retry',
+      'write-mismatch': 'retry',
+      'stale-pick': 'retry',
+      'stale-preview': 'reload',
+      'stale-seal': 'close',
+      ineligible: 'close',
+      unplaceable: 'close',
+      'day-changed': 'note',
+      'stale-generation': 'note',
+    });
+    // The journal re-reads its facts (and so the choices) for every failure a write retry can't fix by itself.
+    expect(all.filter(pickFailureReloads).sort()).toEqual(['day-changed', 'ineligible', 'stale-pick', 'stale-preview', 'stale-seal', 'unplaceable']);
+    const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    expect(flow).toMatch(/\} else if \(!res\.ok && pickFailureReloads\(res\.reason\)\) \{\s*setPickOfferArmed\(false\);\s*clearTapestryPictures\(\);\s*setJournalEpoch\(\(n\) => n \+ 1\);/);
   });
 });

@@ -8,11 +8,11 @@
 // whose range is unknown included (it is an undyed edge mark on the cloth,
 // and the piece keeps it): only a panel no seal ever touched is left out.
 
-import { resolvePickStream, type PickStreamResult, type WeaveEvent, type WeaveStreamEvent } from '../log/tapestry';
+import { resolvePickStream, type PickStreamResult, type ResolvedPick, type WeaveEvent, type WeaveStreamEvent } from '../log/tapestry';
 import { CANON, bookName, verseReference } from '../text/canon';
 import { awayFor, daysAway, project, weaveOf, type Canon, type Contribution, type History } from './history';
 import type { ResolvedDetail } from './details';
-import { PANEL_CHAPTERS, holdDetails, panelOf, type HeldDetail, type WeaveSnapshot } from './scene';
+import { PANEL_CHAPTERS, holdDetails, panelOf, type HeldDetail, type Scene, type WeaveSnapshot } from './scene';
 import { hasCloth } from './valley';
 
 /** One piece in My tapestries: a book's panel of at most twenty chapters. */
@@ -140,25 +140,60 @@ export interface Collection {
   /** The kept seals and the history projected from them, for a piece's detail. */
   seals: WeaveEvent[];
   history: History;
-  picks: PickStreamResult;
+  /**
+   * The whole pick replay, resolved only when first read (tests and
+   * diagnostics). The list and the enlarged piece never read it: they use
+   * picksFor, one panel at a time.
+   */
+  readonly picks: PickStreamResult;
+  /**
+   * S14: the effective picks of one book's panel, by seal id, resolved the
+   * first time a piece of that panel is drawn or enlarged (the panel-scoped
+   * replay and its memo), then kept with this read of the log. Exact: a
+   * pick's placement reads only earlier picks on its own panel.
+   */
+  picksFor(book: string, panel: number): ReadonlyMap<number, ResolvedPick>;
 }
 
 /**
  * The collection from the seal and pick stream (log/tapestry.ts
- * readWeaveStream): one projection, one pick replay, shared by the list and
- * every detail opened from it until the next read.
+ * readWeaveStream): one projection for titles, counts, dates and order,
+ * which need no pick at all. Picks resolve per panel, lazily, only for the
+ * pieces the list draws and the piece enlarged (S14: the first open of a long
+ * history no longer replays every pick of every book).
  */
 export function loadCollection(
   stream: readonly WeaveStreamEvent[],
   canon: Canon,
-  options: { picks?: PickStreamResult } = {},
+  options: { picks?: PickStreamResult; buildScene?: (weave: WeaveSnapshot, chapter: number) => Scene | null } = {},
 ): Collection {
   const seals = stream.filter((e) => e.type === 'seal');
   const history = project(seals, canon);
   const pieces = collection(history);
   // Picks resolve only when some piece can show them (each resolution weaves the seal's prefix).
-  const picks = options.picks ?? (pieces.some((p) => p.artwork) ? resolvePickStream(stream, canon) : EMPTY_PICKS);
-  return { pieces, seals, history, picks };
+  const anyArt = pieces.some((p) => p.artwork);
+  const replay = { buildScene: options.buildScene };
+  let all: PickStreamResult | null = options.picks ?? (anyArt ? null : EMPTY_PICKS);
+  const byPanel = new Map<string, ReadonlyMap<number, ResolvedPick>>();
+  const picksFor = (book: string, panel: number): ReadonlyMap<number, ResolvedPick> => {
+    const key = pieceKey(book, panel);
+    let hit = byPanel.get(key);
+    if (hit) return hit;
+    const source = all ?? resolvePickStream(stream, canon, { ...replay, only: { book, chapter: panel * PANEL_CHAPTERS + 1 } });
+    hit = new Map([...source.picksBySeal].filter(([, p]) => p.book === book && panelOf(p.chapter) === panel));
+    byPanel.set(key, hit);
+    return hit;
+  };
+  return {
+    pieces,
+    seals,
+    history,
+    get picks() {
+      if (!all) all = resolvePickStream(stream, canon, replay);
+      return all;
+    },
+    picksFor,
+  };
 }
 
 const EMPTY_PICKS: PickStreamResult = { picksBySeal: new Map(), latestPickIdBySeal: new Map(), ignoredPicks: 0 };
@@ -187,8 +222,7 @@ export function pieceDetail(c: Collection, key: string | undefined | null, canon
   const details: ResolvedDetail[] = [];
   const held: HeldDetail[] = [];
   const verses: { key: string; label: string }[] = [];
-  for (const [sealId, pick] of [...c.picks.picksBySeal].sort((a, b) => a[0] - b[0])) {
-    if (pick.book !== piece.book || panelOf(pick.chapter) !== piece.panel) continue;
+  for (const [sealId, pick] of [...c.picksFor(piece.book, piece.panel)].sort((a, b) => a[0] - b[0])) {
     details.push(pick.resolved);
     held.push({ id: `pick:${sealId}`, day: pick.localDate, boxes: pick.resolved.reserved });
     verses.push({ key: `pick:${sealId}`, label: `${verseReference(pick.book, pick.chapter, pick.verse)} · ${pick.resolved.label}` });
