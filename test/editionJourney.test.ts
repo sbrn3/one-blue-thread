@@ -478,4 +478,33 @@ describe('the edition journey (interface-audit S17)', () => {
     expect((await useSession.getState().seal(db, s.log, s.text, TODAY)).ok).toBe(true);
     expect(meta.get(db, 'current_chapter')).toBe('118');
   });
+
+  it('finishing a book offers nothing to learn: its bookmarks stay and Memory is untouched (save-merge S03)', async () => {
+    const clock = { now: at(2026, 8, 21, 9) };
+    const TODAY = logicalDate(clock.now);
+    const db = v14Db(TODAY);
+    migrate(db);
+    meta.set(db, 'current_book', 'jude');
+    meta.set(db, 'current_chapter', '1');
+    const { io } = fakeIo();
+    const s = servicesFor(db, clock, io, fakeNotifications().notifications);
+    expect((await s.activate()).ok).toBe(true);
+    await useSession.getState().load(db, s.log, s.text, TODAY);
+    expect(useSession.getState()).toMatchObject({ status: 'ready', book: 'jude', chapter: 1 });
+    // Two synthetic bookmarks in Jude, then the last chapter is sealed.
+    expect(saveBookmark(db, { book: 'jude', chapter: 1, verseStart: 3, verseEnd: 3 }, () => clock.now)).toMatchObject({ ok: true, created: true });
+    expect(saveBookmark(db, { book: 'jude', chapter: 1, verseStart: 24, verseEnd: 25 }, () => clock.now)).toMatchObject({ ok: true, created: true });
+    const bookmarksBefore = rows(db, 'bookmarks');
+    const passagesBefore = rows(db, 'passages');
+    const cardsBefore = rows(db, 'review_cards');
+    clock.now += MIN;
+    const sealed = await useSession.getState().seal(db, s.log, s.text, TODAY, { readingId: useSession.getState().readingId });
+    expect(sealed).toEqual({ ok: true, finishedBook: 'jude' });
+    // Both are still bookmarks; nothing was offered, started or moved into Memory.
+    expect(rows(db, 'bookmarks')).toBe(bookmarksBefore);
+    expect(rows(db, 'passages')).toBe(passagesBefore);
+    expect(rows(db, 'review_cards')).toBe(cardsBefore);
+    expect(listEntries(db).entries.filter((e) => e.kind === 'bookmark')).toHaveLength(2);
+    expect(meta.get(db, 'book_end_offer_done')).toBeNull();
+  });
 });

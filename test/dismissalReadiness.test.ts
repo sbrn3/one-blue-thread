@@ -3,16 +3,15 @@ import { isDismissalReady, openOffers, type OfferInput } from '../src/flow/dismi
 
 // interface-audit S14: completion is shown the moment the seal commits. What a
 // seal opens (the monthly questions, the year review, a report, the next-book
-// pick, the book-end learning offer) is offered beside it, never required
+// pick) is offered beside it, never required
 // before it, and nothing here marks any of them answered or dismissed.
+// save-merge S03: the book end offers no verses to learn.
 
 const noOffers: OfferInput = {
   srbaiDue: false,
   yearReviewDue: false,
   hasPendingReport: false,
   needsNextBookPick: false,
-  hasPromotionChoice: false,
-  promotionResolved: false,
 };
 
 const everyOffer: OfferInput = {
@@ -20,8 +19,6 @@ const everyOffer: OfferInput = {
   yearReviewDue: true,
   hasPendingReport: true,
   needsNextBookPick: true,
-  hasPromotionChoice: true,
-  promotionResolved: false,
 };
 
 describe('isDismissalReady (S14: completion comes from the committed seal)', () => {
@@ -41,7 +38,7 @@ describe('isDismissalReady (S14: completion comes from the committed seal)', () 
   it('takes no offer as an input: open offers can never hold completion back', () => {
     // The input type has only the committed state; every offer stays open beside it.
     expect(isDismissalReady({ sealed: true, mutating: false })).toBe(true);
-    expect(openOffers(everyOffer)).toHaveLength(5);
+    expect(openOffers(everyOffer)).toHaveLength(4);
   });
 });
 
@@ -51,7 +48,7 @@ describe('openOffers (S14: unresolved offers, listed separately)', () => {
   });
 
   it('lists every unresolved offer, in a fixed order', () => {
-    expect(openOffers(everyOffer)).toEqual(['learning', 'next-book', 'monthly-questions', 'year-review', 'report']);
+    expect(openOffers(everyOffer)).toEqual(['next-book', 'monthly-questions', 'year-review', 'report']);
   });
 
   it('keeps the monthly questions open until they are answered', () => {
@@ -67,13 +64,8 @@ describe('openOffers (S14: unresolved offers, listed separately)', () => {
     expect(openOffers({ ...noOffers, needsNextBookPick: true })).toEqual(['next-book']);
   });
 
-  it('drops the book-end learning offer only after Done, after learning none, one or several', () => {
-    expect(openOffers({ ...noOffers, hasPromotionChoice: true })).toEqual(['learning']);
-    expect(openOffers({ ...noOffers, hasPromotionChoice: true, promotionResolved: true })).toEqual([]);
-  });
-
-  it('a resolution with no promotion choice to make offers nothing', () => {
-    expect(openOffers({ ...noOffers, promotionResolved: true })).toEqual([]);
+  it('never offers learning at a book end (save-merge S03)', () => {
+    expect(openOffers(everyOffer)).not.toContain('learning');
   });
 
   it('is pure: reading the offers resolves none of them', () => {

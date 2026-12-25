@@ -8,7 +8,6 @@ import {
   nextDayStart,
   nextWake,
   parseSession,
-  planAdmission,
   recallBatchSize,
   revalidate,
   toSessionRow,
@@ -186,12 +185,6 @@ describe('recall_cap is a batch suggestion, never a cap on due cards', () => {
     const view = deriveQueue(cards, at(T));
     expect(view.ids).toHaveLength(24);
     expect(view.counts).toMatchObject({ review: 15, learning: 4, new: 5 });
-  });
-
-  it('suggests a batch of picks and keeps the rest for Later; one pick always starts', () => {
-    expect(planAdmission([11, 12, 13, 14, 12], 2)).toEqual({ batch: [11, 12], remainder: [13, 14], overSuggestion: true });
-    expect(planAdmission([11], 2)).toEqual({ batch: [11], remainder: [], overSuggestion: false });
-    expect(planAdmission([11, 12, 13], 1).batch).toEqual([11]);
   });
 
   it('reads the stored cap as 1–10, default 2', () => {

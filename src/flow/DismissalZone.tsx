@@ -3,7 +3,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, typ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
 import type { ExpectedSeal, OpenClothState, SavePickResult, SealPickState } from '../log/tapestry';
-import type { Passage } from '../log/types';
 import { choiceExcerpt, eligibleChoices, type VerseChoice } from '../tapestry/choices';
 import { gapFacts, sealedClock, type JournalSnapshot, type JournalSummary, type SealTime } from '../tapestry/history';
 import {
@@ -13,7 +12,6 @@ import {
   type ReplayHistory,
   type ReplayStatus,
 } from '../tapestry/replay';
-import { planAdmission, type AdmissionPlan } from '../memory/queue';
 import { bookName, chapterBookName, verseReference } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
@@ -72,19 +70,6 @@ interface DismissalZoneProps {
    */
   onTapestries?: (piece?: string) => void;
   justFinishedBook: string | null;
-  /** Unpromoted candidates from the just-finished book (§21) — offered once, at book end. */
-  candidates: Passage[];
-  /** Starts these picks together; the caller shows one combined outcome as promotionMessage. */
-  onPromote: (ids: readonly number[]) => void;
-  /** The suggested batch size for starting new cards (interface-audit S09). A suggestion: the reader may start all. */
-  batchSize: number;
-  /** Offered marks already being learned — shown "Learning ✓" (docs/plans/recall-settings: pick none, one or several). */
-  learnedIds: Set<number>;
-  /** A refused "Learn this" (already learning that range, or the mark is gone). */
-  promotionMessage: string | null;
-  /** True once the reader tapped Done — hides the prompt. */
-  promotionResolved: boolean;
-  onFinishPromotion: () => void;
   /** The next-book queue is empty (§04). Offered only at a book's end (justFinishedBook), never mid-book. */
   needsNextBookPick: boolean;
   onPickNextBook: (bookId: string) => void;
@@ -99,7 +84,7 @@ interface DismissalZoneProps {
   finishedContents: ContentsRow[] | null;
   /** Back to the top of the sealed reading. */
   onReadAgain: () => void;
-  /** Learn a passage: the verse sheet on the sealed reading, whose Add to Memory and Later are the S09 picks. */
+  /** Learn a passage: the verse sheet on the sealed reading, whose Add to Memory and Save bookmark are the picks. */
   onLearn: () => void;
   /** The book's contents page in the Library. */
   onContents?: () => void;
@@ -435,19 +420,13 @@ function ChoiceRow({ choice: c, selected, thumbnail, onPress }: ChoiceRowProps) 
   );
 }
 
-function reference(book: string, p: Passage): string {
-  const range = p.verse_start === p.verse_end ? `${p.verse_start}` : `${p.verse_start}-${p.verse_end}`;
-  return `${chapterBookName(book)} ${p.chapter}:${range}`;
-}
-
 // §04 zone 5 — deliberately terminal. The reading journal (edition-fidelity-
 // complete S02, the mockup's finish): date, the sealed chapter, its cloth,
 // "Reading sealed", three ruled rows and the way on to Memory. The book-end
-// offers (learning what you marked, the next book) appear only on the day a
-// book is finished. Engagement is not the goal;
-// the reading is, and it happens off-screen. Book-end promotion
-// (§21, W5): of everything marked while reading this book, choose
-// exactly one to carry forward into the Leitner schedule. The
+// offer (the next book) appears only on the day a book is finished; the book
+// end offers no verses to learn (save-merge S03, owner 2026-12-25), and
+// bookmarks stay as they are. Engagement is not the goal;
+// the reading is, and it happens off-screen. The
 // next-book queue (§04) is refilled by the user here, never
 // auto-picked — a finished book must not become a decision point,
 // but it also must not become the app's decision instead of yours.
@@ -466,13 +445,6 @@ export function DismissalZone({
   onMemory,
   onTapestries,
   justFinishedBook,
-  candidates,
-  onPromote,
-  batchSize,
-  learnedIds,
-  promotionMessage,
-  promotionResolved,
-  onFinishPromotion,
   needsNextBookPick,
   onPickNextBook,
   terminalReady,
@@ -504,41 +476,6 @@ export function DismissalZone({
   const pickState = sealed ? pickStateProp : null;
   const label = [styles.promoteLabel, { color: palette.muted }];
   const [pending, setPending] = useState<string | null>(null);
-  // interface-audit S09: pick any number, then start them. Over the suggested
-  // batch size the reader chooses: start them all, or start the batch and
-  // keep the rest waiting in Later. Nothing is started before that choice.
-  const [picked, setPicked] = useState<number[]>([]);
-  const [plan, setPlan] = useState<AdmissionPlan | null>(null);
-  // Done with picks still pending asks first: picks are never lost silently.
-  const [asking, setAsking] = useState(false);
-  const [finishAfter, setFinishAfter] = useState(false);
-  const togglePick = (id: number) => {
-    setPlan(null);
-    setAsking(false);
-    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
-  const start = (ids: readonly number[], finish = finishAfter) => {
-    if (ids.length > 0) onPromote(ids);
-    setPicked([]);
-    setPlan(null);
-    setAsking(false);
-    setFinishAfter(false);
-    if (finish) onFinishPromotion();
-  };
-  const startPicked = (finish = false) => {
-    const next = planAdmission(picked.filter((id) => !learnedIds.has(id)), batchSize);
-    setAsking(false);
-    if (next.overSuggestion) {
-      setFinishAfter(finish);
-      setPlan(next);
-    } else start(next.batch, finish);
-  };
-  const pickedNow = picked.filter((id) => !learnedIds.has(id));
-  const done = () => {
-    if (pickedNow.length > 0) setAsking(true);
-    else onFinishPromotion();
-  };
-  const bookEndOffer = justFinishedBook !== null && candidates.length > 0 && !promotionResolved;
   // The sealed book's own coverage, through the day's seal (S01), when it has a
   // woven hanging: James, Ecclesiastes and (S04, S05) every family book, a long
   // one by the panel of twenty that holds the sealed chapter. A history the
@@ -930,86 +867,7 @@ export function DismissalZone({
                 </View>
               )}
 
-              {!bookEndOffer && (
-                <RuledRow icon="memory" title="Learn a passage" detail="Choose the verses to remember" onPress={onLearn} />
-              )}
-              {bookEndOffer && justFinishedBook && (
-                <View style={styles.promoteBlock}>
-                  <Text style={label}>Learn any of what you marked?</Text>
-                  {candidates.map((p) => {
-                    const learning = learnedIds.has(p.id);
-                    const on = !learning && picked.includes(p.id);
-                    const ref = reference(justFinishedBook, p);
-                    return (
-                      <Pressable
-                        key={p.id}
-                        style={[
-                          styles.candidateRow,
-                          { borderColor: palette.rule },
-                          (learning || on) && { backgroundColor: palette.soft, borderColor: palette.accent },
-                        ]}
-                        onPress={() => togglePick(p.id)}
-                        disabled={learning}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ disabled: learning, checked: on }}
-                        accessibilityLabel={learning ? `${ref}, learning` : ref}
-                      >
-                        <Text style={[styles.candidateText, { color: palette.ink }]}>
-                          {ref}
-                          {learning ? '  · Learning ✓' : on ? '  · Picked ✓' : '  · Pick'}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                  {pickedNow.length > 0 && !plan && !asking ? (
-                    <ActionButton label={`Start learning ${pickedNow.length}`} onPress={() => startPicked()} />
-                  ) : null}
-                  {asking && !plan ? (
-                    <View style={styles.planBlock}>
-                      <Text style={[styles.planText, { color: palette.ink }]}>
-                        {`You picked ${pickedNow.length} but haven't started ${pickedNow.length === 1 ? 'it' : 'them'}. Marks you don't start stay in Later.`}
-                      </Text>
-                      <ActionButton
-                        label={`Start learning ${pickedNow.length} picked ${pickedNow.length === 1 ? 'passage' : 'passages'}`}
-                        onPress={() => startPicked(true)}
-                      />
-                      <ActionButton label="Keep in Later" variant="secondary" onPress={() => start([], true)} />
-                      <ActionButton label="Back to my picks" variant="link" onPress={() => setAsking(false)} />
-                    </View>
-                  ) : null}
-                  {plan ? (
-                    <View style={styles.planBlock}>
-                      <Text style={[styles.planText, { color: palette.ink }]}>
-                        {`You picked ${plan.batch.length + plan.remainder.length}. The suggested batch is ${plan.batch.length}; the rest can wait in Later.`}
-                      </Text>
-                      <ActionButton
-                        label={`Start ${plan.batch.length}, keep ${plan.remainder.length} in Later`}
-                        onPress={() => start(plan.batch)}
-                      />
-                      <ActionButton
-                        label={`Start all ${plan.batch.length + plan.remainder.length}`}
-                        variant="secondary"
-                        onPress={() => start([...plan.batch, ...plan.remainder])}
-                      />
-                      <ActionButton
-                        label="Cancel"
-                        variant="link"
-                        onPress={() => {
-                          setPlan(null);
-                          setFinishAfter(false);
-                        }}
-                      />
-                    </View>
-                  ) : null}
-                  {!asking && !plan ? <ActionButton label="Done" variant="secondary" onPress={done} /> : null}
-                </View>
-              )}
-              {/* The combined outcome stays visible after Done, too. */}
-              {justFinishedBook && promotionMessage ? (
-                <Text style={[styles.promotionMessage, { color: palette.mark }]} accessibilityLiveRegion="polite">
-                  {promotionMessage}
-                </Text>
-              ) : null}
+              <RuledRow icon="memory" title="Learn a passage" detail="Choose the verses to remember" onPress={onLearn} />
 
               <RuledRow icon="read" title="Read again" detail={readingLabel} onPress={onReadAgain} />
               {justFinishedBook && !finishedContents && onContents ? (
@@ -1266,34 +1124,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
-  promoteBlock: {
-    width: '100%',
-    gap: 8,
-    alignItems: 'center',
-  },
   promoteLabel: {
     fontFamily: tokens.font.mono,
     fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-  },
-  candidateRow: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  candidateText: {
-    fontFamily: tokens.font.display,
-    fontSize: 14,
-  },
-  planBlock: { alignSelf: 'stretch', alignItems: 'center', gap: tokens.space[2] },
-  planText: { fontFamily: tokens.font.display, fontSize: 14, textAlign: 'center' },
-  promotionMessage: {
-    fontFamily: tokens.font.mono,
-    fontSize: 12,
   },
   // The finished reading's contents page — the book returned in the reader's words.
   contentsBlock: { alignSelf: 'stretch', gap: tokens.space[2] },

@@ -6,7 +6,7 @@ import { Log, meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import type { ReviewCardRow, ReviewHistoryRow } from '../src/log/types';
 import { IMPORT_MARKER_KEY, importLegacy, reviewsInitialised } from '../src/memory/importLegacy';
-import { activateReviews, Memory, reviewFaces, summarisePromotions, type PreEditionSafety } from '../src/memory/memory';
+import { activateReviews, Memory, reviewFaces, type PreEditionSafety } from '../src/memory/memory';
 import { ReviewStore, type ReviewSnapshot, type ReviewToken } from '../src/memory/reviewStore';
 import { createScheduler, getScheduler } from '../src/memory/scheduler';
 import { useMemoryEpoch } from '../src/state/memoryEpoch';
@@ -988,18 +988,5 @@ describe('a picker save marked while reading', () => {
     memory.unmarkCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 });
     expect(memory.later()).toHaveLength(1);
     expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM passages')?.n).toBe(1);
-  });
-});
-
-describe('the book-end multi-start outcome', () => {
-  it('says what happened to every pick in one message', () => {
-    expect(summarisePromotions([{ ok: true, id: 1 }, { ok: true, id: 2 }, { ok: false, reason: 'duplicate' }])).toBe(
-      'Started 2. 1 was already being learned.',
-    );
-    expect(summarisePromotions([{ ok: false, reason: 'missing' }, { ok: false, reason: 'missing' }])).toBe(
-      'Started none. 2 are gone.',
-    );
-    expect(summarisePromotions([{ ok: true, id: 1 }])).toBe('Started 1.');
-    expect(summarisePromotions([])).toBeNull();
   });
 });

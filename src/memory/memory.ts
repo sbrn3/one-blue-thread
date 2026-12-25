@@ -722,18 +722,3 @@ export function reviewFaces(
   return { prompt: prompt.filter((p) => !('text' in p) || p.text !== ''), answer: answer.filter((p) => p.text !== '') };
 }
 
-/**
- * One outcome for several starts at once (the book end): how many started,
- * and why any did not. Null when nothing was asked.
- */
-export function summarisePromotions(results: readonly PassageResult[]): string | null {
-  if (results.length === 0) return null;
-  const started = results.filter((r) => r.ok).length;
-  const count = (reason: string) => results.filter((r) => !r.ok && r.reason === reason).length;
-  const parts = [`Started ${started === 0 ? 'none' : started}.`];
-  const dup = count('duplicate');
-  if (dup > 0) parts.push(`${dup} ${dup === 1 ? 'was' : 'were'} already being learned.`);
-  const gone = count('missing') + count('invalid');
-  if (gone > 0) parts.push(`${gone} ${gone === 1 ? 'is' : 'are'} gone.`);
-  return parts.join(' ');
-}
