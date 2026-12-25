@@ -603,9 +603,12 @@ describe('review cutover (interface-audit S09)', () => {
   it('App activates reviews after tidyMarks, without waiting on it, and binds the store once', () => {
     const app = read('App.tsx');
     const tidy = app.indexOf('services.memory.tidyMarks();');
+    const move = app.indexOf('moveLaterToBookmarks(', tidy);
     const activate = app.indexOf('activateReviews();', tidy);
     expect(tidy).toBeGreaterThan(-1);
-    expect(activate).toBeGreaterThan(tidy);
+    // save-merge S01: the Later move runs right after tidyMarks, before activation.
+    expect(move).toBeGreaterThan(tidy);
+    expect(activate).toBeGreaterThan(move);
     expect(app).not.toMatch(/await [\w.]*activateReviews\(/);
     expect(app).toMatch(/bindReviewStore\(services\.reviews\)/);
   });

@@ -9,6 +9,7 @@ import { RECONCILE_STEPS, reconcile } from './src/log/reconcile';
 import { BUILD_SHA } from './src/log/buildSha';
 import { meta } from './src/log/log';
 import { logicalToday } from './src/log/time';
+import { moveLaterToBookmarks } from './src/memory/laterMove';
 import { OnboardingFlow } from './src/onboarding';
 import { createServices, openDb, type ReviewsStatus } from './src/services';
 import { useMemoryEpoch } from './src/state/memoryEpoch';
@@ -125,6 +126,14 @@ function AppRuntime() {
     // fix/marked-list — drop repeated marks (the July re-tap bug) and marks of
     // passages already being learned. Idempotent; cheap on every launch.
     services.memory.tidyMarks();
+    // save-merge S01 — Later verses become bookmarks. Every launch, idempotent,
+    // one transaction: a failure rolls back and retries next launch.
+    try {
+      const { kept } = moveLaterToBookmarks(db);
+      if (kept > 0) logError(db, `later move kept ${kept} invalid rows`);
+    } catch (e) {
+      logError(db, `later move failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
     // interface-audit S09: hand scheduling to the review store (snapshot
     // first). Not awaited: Read never waits on it.
     activateReviews();
