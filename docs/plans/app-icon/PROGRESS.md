@@ -12,3 +12,6 @@ Format `SNN status | files N | focused result | suite result | types result | ga
 - S02 planned | files 5 | focused pending | suite pending | types pending | gap dev separation
 - S03 planned | files 6 | focused pending | suite pending | types pending | gap tab icons, release note and integrated emulator comparison
 - S01 built | files 6 | focused 40/40 (new test failed on old weave first) | suite 1250 pass | types clean | gap device check waits for S03; build-icons now renders every size at 512 CSS px (432 window was off-centre); favicon target dropped for S03
+- S02 step 1 | failing tests added: dev mono shares release swallow, template points at ../android-icon-foreground.png (3 fail)
+- S02 step 2 | loom-foreground.png + monochrome.png written from blobs a1c8207/a86f49e (hash-object matches); template + app.config.js updated; focused 15/15
+- S02 built | files 5 | focused 15/15 (dev-variant tests failed on shared mono first) | suite 1254 pass (ran before the coordinator's stop) | types clean | DEV template = shipped dev icons (0 px diff ×3); 48 px tint lattice vs swallow, IoU 0.259 | gap themed launcher check on device in S03

@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { markSVG } from '../scripts/lib/icon-mark.mjs';
 
 /**
@@ -148,5 +149,107 @@ describe('the swallow mark', () => {
     expect(new Set(all).size).toBe(all.length);
     expect(maskIds(colour).every((id) => id.startsWith('c-'))).toBe(true);
     expect(maskIds(mono).every((id) => id.startsWith('m-'))).toBe(true);
+  });
+});
+
+// The real app.config.js, called the way Expo calls it.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const resolveConfig = require('../app.config.js') as (ctx: { config: Expo }) => Expo;
+type Expo = {
+  name: string;
+  slug: string;
+  scheme?: string;
+  icon: string;
+  android: { package: string; adaptiveIcon: Record<string, string> };
+  plugins: unknown[];
+};
+const expoCopy = () => structuredClone(app.expo) as unknown as Expo;
+
+/** Git's blob ID for a file, so preserved bytes are checked without needing history. */
+const blobId = (rel: string) => {
+  const b = readFileSync(join(ROOT, rel));
+  return createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
+};
+// The pre-S01 release loom layers (b9693e9^), kept for the development icon.
+const LOOM_FOREGROUND_BLOB = 'a1c8207daff319eea40d12347dfe486bfa107f2f';
+const LOOM_MONO_BLOB = 'a86f49e40da35ddc1cfa8e7489054225f2673a9d';
+
+describe('release and development variants', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const release = () => {
+    vi.stubEnv('APP_VARIANT', '');
+    return resolveConfig({ config: expoCopy() });
+  };
+  const dev = () => {
+    vi.stubEnv('APP_VARIANT', 'development');
+    return resolveConfig({ config: expoCopy() });
+  };
+
+  it('keeps each app its own name, slug, scheme and package', () => {
+    const r = release();
+    expect(r).toEqual(app.expo);
+    expect([r.name, r.slug, r.scheme, r.android.package]).toEqual(['One Blue Thread', 'thread', undefined, 'com.sngugi.thread']);
+    const d = dev();
+    expect([d.name, d.slug, d.scheme, d.android.package]).toEqual([
+      'One Blue Thread (dev)',
+      'thread-dev',
+      'thread-dev',
+      'com.sngugi.thread.dev',
+    ]);
+    // Independent copies: resolving dev never edits the release object.
+    expect(release().android.package).toBe('com.sngugi.thread');
+  });
+
+  it('gives the development app its own full, foreground, background and themed layers', () => {
+    const r = release();
+    const d = dev();
+    const layers = (c: Expo) => [
+      c.icon,
+      c.android.adaptiveIcon.foregroundImage,
+      c.android.adaptiveIcon.backgroundImage,
+      c.android.adaptiveIcon.monochromeImage,
+    ];
+    expect(layers(d)).toEqual([
+      './assets/dev/icon.png',
+      './assets/dev/foreground.png',
+      './assets/dev/background.png',
+      './assets/dev/monochrome.png',
+    ]);
+    layers(d).forEach((p, i) => expect(p).not.toBe(layers(r)[i]));
+    const want: [string, number, number][] = [
+      [d.icon, 1024, 2],
+      [d.android.adaptiveIcon.foregroundImage, 512, 6],
+      [d.android.adaptiveIcon.backgroundImage, 512, 2],
+      [d.android.adaptiveIcon.monochromeImage, 432, 6],
+    ];
+    for (const [rel, size, colourType] of want) {
+      expect(header(rel), rel).toEqual({ signature: true, chunk: 'IHDR', width: size, height: size, depth: 8, colourType });
+    }
+    expect(d.android.adaptiveIcon.backgroundColor).toBe(LINEN);
+    // Shared splash: only the launcher is re-badged.
+    expect(d.plugins).toEqual(r.plugins);
+  });
+
+  it('keeps the old weave as the development themed silhouette, distinct from the swallow', () => {
+    const d = dev().android.adaptiveIcon.monochromeImage;
+    expect(blobId(d)).toBe(LOOM_MONO_BLOB);
+    expect(readFileSync(join(ROOT, d)).equals(readFileSync(join(ROOT, adaptive.monochromeImage)))).toBe(false);
+  });
+
+  it('renders the development icon from its own private copy of the loom', () => {
+    const src = 'assets/dev/icon-src.html';
+    const html = readFileSync(join(ROOT, src), 'utf8');
+    const imgs = [...html.matchAll(/<img[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]);
+    expect(imgs).toEqual(['./loom-foreground.png']);
+    const target = resolve(ROOT, dirname(src), imgs[0]);
+    expect(existsSync(target)).toBe(true);
+    const rel = relative(ROOT, target).replace(/\\/g, '/');
+    expect(rel).toBe('assets/dev/loom-foreground.png');
+    expect(header(rel)).toEqual({ signature: true, chunk: 'IHDR', width: 512, height: 512, depth: 8, colourType: 6 });
+    expect(blobId(rel)).toBe(LOOM_FOREGROUND_BLOB);
+    expect(html).not.toContain('render-dev-icons');
   });
 });

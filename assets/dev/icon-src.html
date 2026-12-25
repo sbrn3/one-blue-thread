@@ -5,9 +5,15 @@
 <title>Dev Icon Source</title>
 <!--
   Source for the dev-client build's icons (app.config.js, APP_VARIANT=development).
-  Rendered to PNG with headless Edge — see scripts/render-dev-icons.mjs. Hazard
-  stripes and a DEV badge so the dev app can never be mistaken for the real one.
-  ?part=icon (1024, full square) | background (512) | foreground (512, transparent)
+  Hazard stripes and a DEV badge so the dev app can never be mistaken for the
+  real one. There is no render script: open this page in headless Edge/Chrome
+  with a transparent background and screenshot one part per run:
+  ?part=icon (1024, full square) → icon.png | background (512) → background.png
+  | foreground (512, transparent) → foreground.png.
+  The mark is loom-foreground.png, a private copy of the original weave release
+  foreground, so the release icon can change without changing this one.
+  monochrome.png (the themed silhouette) is likewise a copy of the old release
+  layer, not rendered here.
 -->
 <style>
   html, body { margin: 0; padding: 0; background: transparent; }
@@ -41,9 +47,9 @@
     html.push(`<div class="hazard" style="height:${(part === 'icon' ? 150 : 170) * k}px;--s:${22 * k}px"></div>`);
   }
   if (part !== 'background') {
-    // The release mark (android-icon-foreground.png), scaled and lifted to clear the badge.
+    // The loom mark (private copy of the old release foreground), scaled and lifted to clear the badge.
     const m = (part === 'icon' ? 470 : 400) * k;
-    html.push(`<img class="mark" src="../android-icon-foreground.png" style="width:${m}px;height:${m}px;left:${(size - m) / 2}px;top:${(part === 'icon' ? 10 : 20) * k}px">`);
+    html.push(`<img class="mark" src="./loom-foreground.png" style="width:${m}px;height:${m}px;left:${(size - m) / 2}px;top:${(part === 'icon' ? 10 : 20) * k}px">`);
     const top = (part === 'icon' ? 330 : 318) * k;
     html.push(`<div class="badge" style="top:${top}px;width:${170 * k}px;height:${62 * k}px;--f:${40 * k}px;--ring:${5 * k}px">DEV</div>`);
   }

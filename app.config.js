@@ -19,6 +19,8 @@ module.exports = ({ config }) => {
         ...config.android.adaptiveIcon,
         foregroundImage: './assets/dev/foreground.png',
         backgroundImage: './assets/dev/background.png',
+        // The old weave silhouette, so themed launchers still tell the two apps apart.
+        monochromeImage: './assets/dev/monochrome.png',
       },
     },
   };
