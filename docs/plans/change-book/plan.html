@@ -224,7 +224,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How changing book works</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built 2026-12-26 · S01–S02 · gate 1,768 passed · emulator checks passed (TalkBack left for the owner's phone)</span>
 <p class="lead">The question it answers: <strong>how do I stop this book and read another one from now on?</strong> Today the only way is at the bottom of a chapter, which you didn't find, so you reset everything instead.</p>
 
 <div class="who-legend">
@@ -288,17 +288,17 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <ul class="checklist">
     <li><input type=checkbox><span>After the release installs, tap your book's title on Read, then "Read another book", pick a book you've partly read and tap Continue → <strong>pass:</strong> you find it without hunting, and the next reading day opens where you left that book · <strong>fail:</strong> you still hunt for it, or it opens at the wrong chapter</span></li>
   </ul>
-  <p>Nothing has run yet. <a href="checks.json">checks.json</a> lists every check; <a href="PROGRESS.md">PROGRESS.md</a> will hold results.</p>
+  <p>The gate and emulator checks have run (TalkBack is left for your phone). <a href="checks.json">checks.json</a> lists every check; <a href="PROGRESS.md">PROGRESS.md</a> holds the results.</p>
 </div>
 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice'; // Programme plans use 'stage'.
-const NOW = 'Approved; queued for the orchestrator';
+const NOW = 'Built 2026-12-26 on feat/change-book; waiting to merge after tapestry-art and save-merge';
 const GROUPS = [
   { title: 'Change book', goal: 'Switch books from where you look for it.', steps: [
-    { no: '1', name: 'From a book\'s page', state: 'planned', does: 'A Continue or Start button on every other book\'s page, and Read another book on yours', get: 'Tap the book title on Read and switch from there' },
-    { no: '2', name: 'From Settings', state: 'planned', does: 'Settings › Reading › Change book opens the Library shelf', get: 'A second way in, where you looked next' },
+    { no: '1', name: 'From a book\'s page', state: 'done', does: 'A Continue or Start button on every other book\'s page, and Read another book on yours', get: 'Tap the book title on Read and switch from there' },
+    { no: '2', name: 'From Settings', state: 'done', does: 'Settings › Reading › Change book opens the Library shelf', get: 'A second way in, where you looked next' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
