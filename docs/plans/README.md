@@ -10,6 +10,7 @@ Created by `/plan`; retained by `/save-plan`.
 |------|--------|--------|-------------|
 | [tapestry-art](tapestry-art/plan.html) | Weave reading history, undyed linen and optional verse details into book landscapes. | Approved 2026-12-21 | C4. Follow issue #84 for build order and [exec.md](tapestry-art/exec.md) for the 14 slices. |
 | [save-merge](save-merge/plan.html) | Later merges into Bookmark: one Save bookmark, Later verses move to bookmarks at launch, no book-end learning offer | ✅ built, waiting to merge after tapestry-art | C4, issue #95. Stacked on `feat/tapestry`; ships in the tapestry release. See [OUTCOME.md](save-merge/OUTCOME.md). |
+| [page-transitions](page-transitions/plan.html) | Slide between pages, show tap feedback and let the swallow carry the loading progress thread | 📋 Approved 2026-12-22 | C3, #104. Build S01–S05 in the order set by #84. [Reference images](page-transitions/references/README.md). |
 | tyndale-open-resources | Offline study context, dictionary cues/search, and passage remembering | ✅ shipped | Merged to `main`, tagged v0.3.0 then v0.3.1 (corpus-size fix). |
 | aesthetic-thread-textile | Icon, palette, and the weave zone become woven cloth ("The Loom") | ✅ shipped | Merged as PRs #1–#7. Open: device checks for Psalms/Jude widths and the warp colour. |
 | account-reset | Erase everything and return to first run, as an unravel of the current bolt | ✅ shipped | Implemented directly from the grill; no plan.html. Decision is in `JOURNAL.md`. |

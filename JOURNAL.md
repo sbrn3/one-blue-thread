@@ -13,6 +13,12 @@ Orchestrator `claude-20261225-0609` built the approved save-merge plan (`adbc4b9
 - **Decision:** the E4 "marked while reading" research signal (`candidate_marked`, `marksPerChapter`) ends; the experiments were already retired.
 - **Decision (accepted side effect):** restoring the format-1 "Before the illustrated edition" copy brings back its old Later rows, so bookmarks removed since then return as bookmarks on the next launch.
 - The book end no longer offers verses to learn (owner, 2026-12-25); Memory has no Saved for later; the verse menu has one Save/Remove bookmark.
+## 2026-12-22 — Slide and the swallow
+
+The owner approved [#104](docs/plans/page-transitions/plan.html) for the build queue.
+Pages slide together. The swallow carries a blue thread whose loop follows
+real loading steps. The [reference gallery](docs/plans/page-transitions/references/index.html)
+includes the press, flight and loading states. Implementation awaits its turn in #84.
 
 ## 2026-12-21 — v0.14.4 and v0.14.5: Library contrast and the What's new popup
 

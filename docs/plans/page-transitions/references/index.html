@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slide and the swallow · Motion references</title>
+<style>
+@font-face{font-family:Heading;src:url("../../../../assets/fonts/static/NewsreaderDisplay-Medium.ttf")}
+@font-face{font-family:Text;src:url("../../../../assets/fonts/static/SchibstedGrotesk-Regular.ttf")}
+@font-face{font-family:Mono;src:url("../../../../assets/fonts/static/JetBrainsMono-Regular.ttf")}
+*{box-sizing:border-box}body{margin:0;color:#171c27;background:#f8f5ee;font:16px/1.55 Text,system-ui,sans-serif}
+main,header>div{margin:auto;width:min(1080px,91vw)}
+header{color:#faf5e8;background:#101e39;padding:42px 0 30px}
+h1,h2,h3{font-family:Heading,Georgia,serif;font-weight:400;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(40px,6.5vw,78px);margin:12px 0}
+h2{font-size:clamp(29px,4vw,42px);margin-top:8px}h3{font-size:24px;margin:14px 0 4px}
+p{margin:.6rem 0 1rem;max-width:74ch;text-wrap:pretty}header p{color:#ced8ea;max-width:65ch}
+.label{font:12px/1.5 Mono,monospace;letter-spacing:.09em;text-transform:uppercase;color:#203989}header .label,header a{color:#ffd489}
+a{color:#203989;text-underline-offset:4px}a:focus-visible{outline:3px solid #bb6933;outline-offset:3px}
+nav{display:flex;flex-wrap:wrap;gap:6px 22px}nav a{padding:8px 0;font-size:14px}
+main{padding-bottom:54px}section{padding:38px 0;border-bottom:1px solid #c3bdac;scroll-margin-top:8px}
+.intro{display:grid;grid-template-columns:minmax(270px,.85fr) 1.25fr;align-items:center;gap:32px}
+video,.wings{display:block;width:100%;border-radius:12px}video{background:#101e39}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 26px;margin-top:26px}
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+figure{margin:0;min-width:0}figure a{display:grid;place-items:center;background:#e9e4d9;border-radius:14px;padding:12px}
+figure img{display:block;max-width:100%;max-height:485px;width:auto;aspect-ratio:auto;border-radius:10px}
+figcaption{font-size:14px;color:#534f48}figcaption h3{color:#171c27;font-size:21px}
+code{font: .92em Mono,monospace}footer{padding:34px 0 0}
+@media(max-width:840px){.grid,.grid.four{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 15px}.intro{grid-template-columns:1fr}video{max-width:520px}figure a{padding:6px}figcaption{font-size:13px}}
+@media(max-width:395px){.grid,.grid.four{grid-template-columns:1fr}figure img{max-height:450px}header{padding-top:22px}}
+</style></head>
+<body><header><div>
+<div class="label">One Blue Thread &nbsp; / &nbsp; Job 104 &nbsp; / &nbsp; 22 Dec 2026</div>
+<h1>Slide and the swallow</h1>
+<p>32 reference screens, one wing study and a motion clip from the approved preview. Select an image to inspect it at full size.</p>
+<nav aria-label="Visual references"><a href="#flight">Flight</a><a href="#S01">S01</a><a href="#S02">S02</a><a href="#S03">S03</a><a href="#S04">S04</a><a href="#S05">S05</a><a href="#Variants">Variants</a><a href="../mockup.html">Interactive preview ↗</a><a href="../plan.html">Plan ↗</a></nav>
+</div></header>
+<main>
+<section class="intro" id="flight">
+<video controls playsinline muted preload="metadata" aria-label="Launch and chapter load with different simulated wait times" src="thread-progress.mp4"></video>
+<div><div class="label">Launch and chapter load</div><h2>One thread, two kinds of motion</h2>
+<p>The wings move continuously. The loop advances when a loading step completes. Watch it stay still during the longer wait, then follow the incoming page.</p>
+<p>Launch is on the left. James 3 opens on the right. These waits are simulated. A quick result goes straight to the text.</p>
+<p><a href="../mockup.html#launch">Try launch</a> &nbsp; · &nbsp; <a href="../mockup.html#chapter">Try a chapter</a></p>
+</div></section>
+<section><div class="label">Flight study &nbsp; / &nbsp; S04 and S05</div><h2>One wingbeat</h2>
+<p>The percentages show the position within one beat. The body is held level here to isolate the wing shapes. The final pose meets the first. Check the flight below for the bill, thread and forked tail.</p>
+<a href="wing-cycle.png"><img class="wings" src="wing-cycle.png" alt="Eight positions as the swallow extends, sweeps down and recovers"></a></section>
+<section id="S01">
+<div class="label">S01</div><h2>Slide and press feedback</h2>
+<p>Read to Library in 570 ms. Follow the seam, the two intact pages and the fixed tab bar. Use <code>geometry(0)</code>, <code>frame</code>, <code>down</code> and <code>release</code> in the mockup. The two pages use the same eased position. The drawings only decorate the boundary.</p>
+<div class="grid"><figure><a href="read.png"><img src="read.png" alt="Slide and press feedback · Read at rest"></a><figcaption><h3>Read at rest</h3>The ribbon hangs over Read.</figcaption></figure>
+<figure><a href="contact.png"><img src="contact.png" alt="Slide and press feedback · Press Library"></a><figcaption><h3>Press Library</h3>The tint appears at contact. A short line forms over 235 ms. Read stays selected until activation.</figcaption></figure>
+<figure><a href="first.png"><img src="first.png" alt="Slide and press feedback · 143 ms"></a><figcaption><h3>143 ms</h3>Both pages are in view. The border opens without moving the tab labels.</figcaption></figure>
+<figure><a href="middle.png"><img src="middle.png" alt="Slide and press feedback · 285 ms"></a><figcaption><h3>285 ms</h3>The seam crosses the centre. At its widest the woven strip is 14 pt.</figcaption></figure>
+<figure><a href="last.png"><img src="last.png" alt="Slide and press feedback · 428 ms"></a><figcaption><h3>428 ms</h3>The border narrows. The destination already owns focus and input.</figcaption></figure>
+<figure><a href="library.png"><img src="library.png" alt="Slide and press feedback · 570 ms"></a><figcaption><h3>570 ms</h3>Library is at rest. No decoration remains over the text.</figcaption></figure></div></section>
+<section id="S02">
+<div class="label">S02</div><h2>Library and Pray</h2>
+<p>Use <code>go</code>, <code>reverse</code> and <code>frame</code>. Look for the direction, clipping and return path. The sample lists illustrate the movement. Use the current app’s actual content, section order and selected rule.</p>
+<div class="grid four"><figure><a href="books.png"><img src="books.png" alt="Library and Pray · Library sections"></a><figcaption><h3>Library sections</h3>The destination is Books. Its underline and weight reinforce selection.</figcaption></figure>
+<figure><a href="open-book.png"><img src="open-book.png" alt="Library and Pray · Open Mark"></a><figcaption><h3>Open Mark</h3>The shelf travels left as the book enters from the right.</figcaption></figure>
+<figure><a href="return-book.png"><img src="return-book.png" alt="Library and Pray · Back to Books"></a><figcaption><h3>Back to Books</h3>The previous shelf returns from the left. Keep its scroll position.</figcaption></figure>
+<figure><a href="pray.png"><img src="pray.png" alt="Library and Pray · All prayer points"></a><figcaption><h3>All prayer points</h3>The two pages slide above the fixed Pray ribbon.</figcaption></figure></div></section>
+<section id="S03">
+<div class="label">S03</div><h2>Settings and Memory</h2>
+<p>Use <code>go</code> and <code>frame</code> with the gear, <code>length</code>, Back and <code>cards</code>. The route examples are synthetic. Keep the live modal and its privacy and discard protections as described in the recipe.</p>
+<div class="grid four"><figure><a href="row-contact.png"><img src="row-contact.png" alt="Settings and Memory · Press Sitting length"></a><figcaption><h3>Press Sitting length</h3>The pressed line stays inside the row. A cancelled press removes it.</figcaption></figure>
+<figure><a href="settings-in.png"><img src="settings-in.png" alt="Settings and Memory · Settings to Sitting length"></a><figcaption><h3>Settings to Sitting length</h3>The whole page moves inside the window.</figcaption></figure>
+<figure><a href="settings-out.png"><img src="settings-out.png" alt="Settings and Memory · Back to Settings"></a><figcaption><h3>Back to Settings</h3>The index returns and focus belongs to the original row.</figcaption></figure>
+<figure><a href="memory.png"><img src="memory.png" alt="Settings and Memory · Browse cards"></a><figcaption><h3>Browse cards</h3>The ribbon remains fixed. The selected card list slides into view.</figcaption></figure></div></section>
+<section id="S04">
+<div class="label">S04</div><h2>Launch and the thread</h2>
+<p>Use <code>flightAt</code>, <code>poseAt</code>, <code>swallow</code>, <code>guide</code>, <code>thread</code> and <code>finishDrawing</code>. Follow the blue loop along the fine line. The numbers below are simulated elapsed times that reproduce these drawings. In the app only real loading events can advance the loop.</p>
+<div class="grid"><figure><a href="linen.png"><img src="linen.png" alt="Launch and the thread · Swallow on linen"></a><figcaption><h3>Swallow on linen</h3>The opening pose continues the approved #94 mark. 0 ms.</figcaption></figure>
+<figure><a href="finding.png"><img src="finding.png" alt="Launch and the thread · Find the reading"></a><figcaption><h3>Find the reading</h3>The loop reaches the starting point as the wings return. 1,030 ms.</figcaption></figure>
+<figure><a href="requested.png"><img src="requested.png" alt="Launch and the thread · Open the chapter"></a><figcaption><h3>Open the chapter</h3>The loop settles at the first mark. 2,270 ms.</figcaption></figure>
+<figure><a href="held.png"><img src="held.png" alt="Launch and the thread · Same request, later"></a><figcaption><h3>Same request, later</h3>The wings rise while the loop holds at the same mark. 3,530 ms.</figcaption></figure>
+<figure><a href="prepared.png"><img src="prepared.png" alt="Launch and the thread · Prepare the page"></a><figcaption><h3>Prepare the page</h3>The current portion has resolved. Only the last segment remains. 5,940 ms.</figcaption></figure>
+<figure><a href="release.png"><img src="release.png" alt="Launch and the thread · Ready and sliding"></a><figcaption><h3>Ready and sliding</h3>The reading enters as the last thread is drawn. This is 51% of the Slide, independent of prior load duration.</figcaption></figure></div></section>
+<section id="S05">
+<div class="label">S05</div><h2>Chapter loading</h2>
+<p>Keep the title and Back available while the smaller swallow flies. Use the chapter view in <code>loadDrawing</code>. Reference frames include an example in which a request fails. No script time below is a minimum wait.</p>
+<div class="grid"><figure><a href="chapter.png"><img src="chapter.png" alt="Chapter loading · James 3"></a><figcaption><h3>James 3</h3>The smaller swallow carries the same line beneath the chapter heading. 1,620 ms.</figcaption></figure>
+<figure><a href="chapter-held.png"><img src="chapter-held.png" alt="Chapter loading · Waiting for the text"></a><figcaption><h3>Waiting for the text</h3>Flight continues above the first completed mark. 3,040 ms.</figcaption></figure>
+<figure><a href="chapter-next.png"><img src="chapter-next.png" alt="Chapter loading · Prepare the verses"></a><figcaption><h3>Prepare the verses</h3>The loop reaches the next mark. 4,550 ms.</figcaption></figure>
+<figure><a href="chapter-ready.png"><img src="chapter-ready.png" alt="Chapter loading · Fast or finished"></a><figcaption><h3>Fast or finished</h3>The verses and source are usable. A quick result bypasses the artwork.</figcaption></figure>
+<figure><a href="retry.png"><img src="retry.png" alt="Chapter loading · Failed chapter"></a><figcaption><h3>Failed chapter</h3>The error and Retry replace the flight. The line never claims success.</figcaption></figure>
+<figure><a href="stall.png"><img src="stall.png" alt="Chapter loading · Stalled startup"></a><figcaption><h3>Stalled startup</h3>After the existing 14-second watchdog, Retry is visible and the line remains unfinished.</figcaption></figure></div></section>
+<section id="Variants">
+<div class="label">Variants</div><h2>Reading light and accessibility</h2>
+<p>These comparisons supplement the five slices. A still image alone cannot prove that motion was cancelled, focus returned or a screen reader announced a step. Check those behaviours on the dev app.</p>
+<div class="grid"><figure><a href="night-slide.png"><img src="night-slide.png" alt="Reading light and accessibility · Night Slide"></a><figcaption><h3>Night Slide</h3>Preserve contrast without a light flash between pages.</figcaption></figure>
+<figure><a href="night-flight.png"><img src="night-flight.png" alt="Reading light and accessibility · Night flight"></a><figcaption><h3>Night flight</h3>Light feathers and a pale blue thread stand out against dark paper.</figcaption></figure>
+<figure><a href="night-chapter.png"><img src="night-chapter.png" alt="Reading light and accessibility · Night chapter"></a><figcaption><h3>Night chapter</h3>Keep the line, progress marks and caption readable.</figcaption></figure>
+<figure><a href="reduced.png"><img src="reduced.png" alt="Reading light and accessibility · Reduced motion"></a><figcaption><h3>Reduced motion</h3>A static wing pose and discrete steps replace continuous flight.</figcaption></figure>
+<figure><a href="text-only.png"><img src="text-only.png" alt="Reading light and accessibility · Artwork hidden"></a><figcaption><h3>Artwork hidden</h3>A single status remains visible even without the bird or thread.</figcaption></figure>
+<figure><a href="narrow.png"><img src="narrow.png" alt="Reading light and accessibility · Narrow reading pane"></a><figcaption><h3>Narrow reading pane</h3>Keep the full loop and status inside the viewport at 320 CSS pixels.</figcaption></figure></div></section>
+<footer><p>These are browser references made with sample data. Use live content, reader settings and device insets. Device verification remains pending.</p>
+<nav><a href="../exec.md">Build instructions</a><a href="../checks.json">Verification</a><a href="../plan.html">Approved plan</a><a href="#flight">Back to flight ↑</a></nav></footer>
+</main></body></html>
