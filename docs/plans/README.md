@@ -40,4 +40,4 @@ Keep this table and `STATUS.md`'s Active Plans table in sync.
 | [whats-new-popup](whats-new-popup/plan.html) | Show unseen release notes once after an update | ✅ shipped `v0.14.5` | C2, issue #93. |
 | [library-contrast](library-contrast/plan.md) | Library chapters and introductions follow the reading light | ✅ shipped `v0.14.4` | C1, issue #91. |
 | prayer-list | A Pray tab for prayer points, included in backups and the full reset | ✅ shipped `v0.14.3` | C4. Outcome in `OUTCOME.md`. |
-| change-book | Switch books from a book's Library page (resuming where you left off) and from Settings › Change book (#112) | 📋 queued | C2, 2 slices. Approved 2026-12-22; see plan.html and exec.md. |
+| change-book | Switch books from a book's Library page (resuming where you left off) and from Settings › Change book (#112) | ✅ built, waiting to merge after tapestry-art and save-merge | C2, 2 slices. `feat/change-book`, stacked on `feat/save-merge`; see plan.html and PROGRESS.md. |
