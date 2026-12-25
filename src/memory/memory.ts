@@ -225,7 +225,7 @@ export class Memory {
     return Number.isFinite(raw) && raw > 0 ? clampCap(raw) : DAILY_RECALL_CAP;
   }
 
-  /** recallCap() read as the suggested batch size for new cards (planAdmission). */
+  /** recallCap() read as the suggested batch size for new cards (More › Memory). */
   suggestedBatchSize(): number {
     return recallBatchSize(meta.get(this.db, 'recall_cap'));
   }

@@ -126,7 +126,7 @@ one passage. Listed in the Library with bookmarks and headnotes.
 
 **Bookmark** — a place kept in the text, one per exact range, with no words
 and no schedule. Saved and removed from the verse menu, tinted in Read and
-listed in Library › Bookmarks. Independent of learning: a bookmarked verse can
+listed in Library › Saved. Independent of learning: a bookmarked verse can
 also be learned, and never becomes a review card. (Later, the old list of verses
 kept for Memory, became bookmarks in save-merge, 2026-12.)
 

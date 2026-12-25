@@ -811,8 +811,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [memory, contextRef, memoryEpoch],
   );
-  // Add to Memory, after the sheet's own preview. A range already marked is
-  // learned in place, so its E4 mark is never repeated.
+  // Add to Memory, after the sheet's own preview. A leftover unpromoted row of
+  // the same range is learned in place rather than duplicated.
   const handleAddToMemory = useCallback(() => {
     if (!contextRef) return;
     const result = memory.add(contextRef, today);
@@ -868,7 +868,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   }, [rangeAnchor]);
 
   // The end of a reading's links (S14): back to the sealed reading's top, and
-  // learning a passage through the verse sheet (Add to Memory, or Save bookmark).
+  // learning a passage through the verse sheet (Add to Memory; Save bookmark is
+  // there too, but a bookmark is not learning).
   const handleReadAgain = useCallback(() => {
     scrollRef.current?.scrollTo({ y: Math.max(0, scriptureTopRef.current - 24), animated: !reducedMotion });
   }, [scrollRef, reducedMotion]);

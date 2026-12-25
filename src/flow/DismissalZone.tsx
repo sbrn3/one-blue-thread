@@ -84,7 +84,7 @@ interface DismissalZoneProps {
   finishedContents: ContentsRow[] | null;
   /** Back to the top of the sealed reading. */
   onReadAgain: () => void;
-  /** Learn a passage: the verse sheet on the sealed reading, whose Add to Memory and Save bookmark are the picks. */
+  /** Learn a passage: the verse sheet on the sealed reading, whose Add to Memory learns it. */
   onLearn: () => void;
   /** The book's contents page in the Library. */
   onContents?: () => void;

@@ -50,7 +50,7 @@ describe('moveLaterToBookmarks (save-merge S01)', () => {
     const db = setup();
     later(db, ['ruth', 1, 16, 17], 100, null);
     later(db, ['psalms', 23, 1, 1], 200, 'added');
-    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 2, kept: 0 });
+    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 2, invalid: 0, carded: 0 });
     expect(bookmarks(db).map((b) => [b.book, b.chapter, b.verse_start, b.verse_end])).toEqual([
       ['psalms', 23, 1, 1],
       ['ruth', 1, 16, 17],
@@ -74,7 +74,7 @@ describe('moveLaterToBookmarks (save-merge S01)', () => {
       "INSERT INTO bookmarks (book, chapter, verse_start, verse_end, created_at, updated_at) VALUES ('ruth', 1, 16, 17, 5, 6)",
     );
     later(db, ['ruth', 1, 16, 17], 100, null);
-    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 1, kept: 0 });
+    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 1, invalid: 0, carded: 0 });
     expect(bookmarks(db)).toEqual([
       { book: 'ruth', chapter: 1, verse_start: 16, verse_end: 17, created_at: 5, updated_at: 6 },
     ]);
@@ -92,7 +92,7 @@ describe('moveLaterToBookmarks (save-merge S01)', () => {
       history: dump(db, 'SELECT * FROM review_history ORDER BY id'),
       events: dump(db, 'SELECT * FROM events ORDER BY id'),
     };
-    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 2, kept: 0 });
+    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 2, invalid: 0, carded: 0 });
     expect(dump(db, 'SELECT * FROM passages WHERE promoted_at IS NOT NULL ORDER BY id')).toBe(before.learned);
     expect(dump(db, 'SELECT * FROM review_cards ORDER BY card_id')).toBe(before.cards);
     expect(dump(db, 'SELECT * FROM review_history ORDER BY id')).toBe(before.history);
@@ -107,12 +107,12 @@ describe('moveLaterToBookmarks (save-merge S01)', () => {
     later(db, ['ruth', 1, 5, 4], 100);
     later(db, ['notabook', 1, 1, 1], 100);
     later(db, ['ruth', 1, 1, 1], 100);
-    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 1, kept: 5 });
+    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 1, invalid: 5, carded: 0 });
     expect(unpromoted(db)).toBe(5);
     expect(bookmarks(db)).toHaveLength(1);
   });
 
-  it('a row a review card points at is kept, not deleted', () => {
+  it('a row a review card points at is kept in place and gets no bookmark', () => {
     const db = setup();
     later(db, ['ruth', 1, 1, 1], 100);
     const id = db.get<{ id: number }>('SELECT id FROM passages')!.id;
@@ -121,8 +121,12 @@ describe('moveLaterToBookmarks (save-merge S01)', () => {
        VALUES (1, ?, 'legacy', '2026-12-30', '2026-12-01', 'new', 1, 1)`,
       [id],
     );
-    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 0, kept: 1 });
+    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 0, invalid: 0, carded: 1 });
     expect(unpromoted(db)).toBe(1);
+    // No bookmark either, so a reader who removes it never sees it come back.
+    expect(bookmarks(db)).toHaveLength(0);
+    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 0, invalid: 0, carded: 1 });
+    expect(bookmarks(db)).toHaveLength(0);
   });
 
   it('is idempotent: a second run moves nothing and changes nothing', () => {
@@ -131,7 +135,7 @@ describe('moveLaterToBookmarks (save-merge S01)', () => {
     later(db, ['ruth', 1, 0, 1], 100);
     moveLaterToBookmarks(db, () => 999);
     const snap = dump(db, 'SELECT * FROM bookmarks ORDER BY id') + dump(db, 'SELECT * FROM passages ORDER BY id');
-    expect(moveLaterToBookmarks(db, () => 5000)).toEqual({ moved: 0, kept: 1 });
+    expect(moveLaterToBookmarks(db, () => 5000)).toEqual({ moved: 0, invalid: 1, carded: 0 });
     expect(dump(db, 'SELECT * FROM bookmarks ORDER BY id') + dump(db, 'SELECT * FROM passages ORDER BY id')).toBe(snap);
   });
 
@@ -141,7 +145,7 @@ describe('moveLaterToBookmarks (save-merge S01)', () => {
     moveLaterToBookmarks(db, () => 999);
     later(db, ['ruth', 1, 16, 17], 100);
     later(db, ['jonah', 2, 1, 2], 300, 'added');
-    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 2, kept: 0 });
+    expect(moveLaterToBookmarks(db, () => 999)).toEqual({ moved: 2, invalid: 0, carded: 0 });
     expect(bookmarks(db)).toHaveLength(2);
     expect(unpromoted(db)).toBe(0);
   });

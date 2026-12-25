@@ -12,6 +12,7 @@ import { logicalToday } from './src/log/time';
 import { moveLaterToBookmarks } from './src/memory/laterMove';
 import { OnboardingFlow } from './src/onboarding';
 import { createServices, openDb, type ReviewsStatus } from './src/services';
+import { useHeadnoteEpoch } from './src/state/headnoteEpoch';
 import { useMemoryEpoch } from './src/state/memoryEpoch';
 import { createDayWatch, scheduleDayChecks } from './src/state/navigation';
 import { mark } from './src/startup/timing';
@@ -129,8 +130,16 @@ function AppRuntime() {
     // save-merge S01 — Later verses become bookmarks. Every launch, idempotent,
     // one transaction: a failure rolls back and retries next launch.
     try {
-      const { kept } = moveLaterToBookmarks(db);
-      if (kept > 0) logError(db, `later move kept ${kept} invalid rows`);
+      const { moved, invalid, carded } = moveLaterToBookmarks(db);
+      if (invalid + carded > 0) {
+        logError(db, `later move kept ${invalid} invalid rows and ${carded} rows a review card points at`);
+      }
+      // Read's tint and the Library re-read the new bookmarks whatever the
+      // order of boot and the session load.
+      if (moved > 0) {
+        useHeadnoteEpoch.getState().bump();
+        useMemoryEpoch.getState().bump();
+      }
     } catch (e) {
       logError(db, `later move failed: ${e instanceof Error ? e.message : String(e)}`);
     }

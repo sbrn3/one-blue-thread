@@ -20,12 +20,17 @@ interface LaterRow {
 
 /**
  * Moves every valid Later row into `bookmarks`, in one transaction. A row is
- * deleted only once its range exists in `bookmarks`. `kept` counts the
- * unpromoted rows left in place (an invalid range, or one a card points at).
+ * deleted only once its range exists in `bookmarks`. Rows left in place are
+ * counted apart: `invalid` (no canonical range) and `carded` (a review card
+ * points at it; it gets no bookmark either, so removing one never comes back).
  */
-export function moveLaterToBookmarks(db: SqlDb, now: () => number = Date.now): { moved: number; kept: number } {
+export function moveLaterToBookmarks(
+  db: SqlDb,
+  now: () => number = Date.now,
+): { moved: number; invalid: number; carded: number } {
   let moved = 0;
-  let kept = 0;
+  let invalid = 0;
+  let carded = 0;
   db.tx(() => {
     const at = now();
     const rows = db.all<LaterRow>(
@@ -37,7 +42,11 @@ export function moveLaterToBookmarks(db: SqlDb, now: () => number = Date.now): {
           ? null
           : canonicalRef({ book: row.book, chapter: row.chapter, verseStart: row.verse_start, verseEnd: row.verse_end });
       if (!range) {
-        kept += 1;
+        invalid += 1;
+        continue;
+      }
+      if (db.get<{ ok: number }>('SELECT 1 AS ok FROM review_cards WHERE passage_id = ?', [row.id])) {
+        carded += 1;
         continue;
       }
       const params = [range.book, range.chapter, range.verseStart, range.verseEnd];
@@ -55,7 +64,7 @@ export function moveLaterToBookmarks(db: SqlDb, now: () => number = Date.now): {
         [row.id, ...params],
       );
       if (!movable) {
-        kept += 1;
+        carded += 1;
         continue;
       }
       db.run(
@@ -70,5 +79,5 @@ export function moveLaterToBookmarks(db: SqlDb, now: () => number = Date.now): {
     }
     if (meta.get(db, 'later_marked_saves') !== null) meta.set(db, 'later_marked_saves', '[]');
   });
-  return { moved, kept };
+  return { moved, invalid, carded };
 }
