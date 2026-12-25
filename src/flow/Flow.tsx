@@ -61,10 +61,10 @@ import {
   PLACE_KEY,
   anchorAt,
   canPersistPlace,
+  openingOffset,
   parsePlace,
   placeFor,
   restoreAnchor,
-  restoreOffset,
   sameVerse,
   serializePlace,
   verseKey,
@@ -297,7 +297,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       { book: session.book, sittingIndex: session.sittingIndex, verses: sittingVerses },
       today,
     );
-    const y = anchor ? restoreOffset(anchor, boxes, viewportHeightRef.current) : null;
+    // A portion with no place of its own (a new day's chapter) opens at the top, never at the last one's offset.
+    const y = openingOffset(anchor, boxes, viewportHeightRef.current, scrollY.value);
     if (y === null) return;
     restoring.value = true;
     scrollRef.current?.scrollTo({ y, animated: false });
@@ -305,7 +306,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     restoreTimer.current = setTimeout(() => {
       restoring.value = false;
     }, 500);
-  }, [session.status, session.book, session.sittingIndex, placeKey, contentBoxes, sittingVerses, today, db, restoring, scrollRef]);
+  }, [session.status, session.book, session.sittingIndex, placeKey, contentBoxes, sittingVerses, today, db, restoring, scrollRef, scrollY]);
   const tryRestoreRef = useRef(tryRestore);
   tryRestoreRef.current = tryRestore;
   useEffect(() => () => {

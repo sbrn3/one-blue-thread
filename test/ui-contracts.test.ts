@@ -848,7 +848,8 @@ describe('the reader (interface-audit S11)', () => {
   it('Flow restores the place without logging progress, and keeps it only at rest', () => {
     const flow = read('src/flow/Flow.tsx');
     expect(flow).toMatch(/restoreAnchor\(/);
-    expect(flow).toMatch(/restoreOffset\(/);
+    // S14: through openingOffset, which restores the anchor (restoreOffset) or opens a new portion at the top.
+    expect(flow).toMatch(/openingOffset\(/);
     expect(flow).toMatch(/canPersistPlace\(/);
     // A programmatic restore never counts as reading.
     const handler = flow.slice(flow.indexOf('useAnimatedScrollHandler('));

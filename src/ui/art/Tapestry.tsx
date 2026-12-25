@@ -1,4 +1,4 @@
-import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Image, InteractionManager, PixelRatio, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { cancelAnimation, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { wovenWithDetails } from '../../tapestry/clothCache';
@@ -11,7 +11,7 @@ import {
   glintStarPath,
 } from '../../tapestry/glint';
 import { gapFacts } from '../../tapestry/history';
-import { coverTargets, inspectTargets } from '../../tapestry/linen';
+import { coverTargets, inspectTargets, type CoverTarget, type InspectTarget } from '../../tapestry/linen';
 import { BODY, STEP_SPAN, clothShape, fellRuns, revealOf, shuttleAt, shuttleLit, stepProgress, type Reveal } from '../../tapestry/reveal';
 import {
   REPLAY_GAP_PAUSE_MS,
@@ -30,7 +30,16 @@ import { IconButton } from '../controls';
 import { afterDrawnFrame } from '../frames';
 import { easing, useMotion } from '../motion';
 import { createOwnedPathCache, createPictureCache } from './pictureCache';
-import { clearThumbnailImages, peekThumbnailImage, pictureToDataUri, queueThumbnail, thumbnailImage } from './thumbnailImage';
+import {
+  clearThumbnailImages,
+  peekThumbnailImage,
+  pictureToDataUri,
+  queueThumbnail,
+  thumbnailImage,
+  thumbnailKey,
+  thumbnailSource,
+  type ThumbnailSource,
+} from './thumbnailImage';
 
 // tapestry-art S02–S09 — the woven hanging, drawn with React Native Skia: the
 // scene's commands (src/tapestry/scene.ts) recorded once into a Skia picture
@@ -48,7 +57,7 @@ import { clearThumbnailImages, peekThumbnailImage, pictureToDataUri, queueThumbn
 // S09: committed verse details render strictly under the final grain pass.
 // A thumbnail records the same committed scene culled to its crop
 // (`cropScene`: the original commands that reach it, nothing redrawn),
-// rasterises it once on a CPU surface into a PNG data URI shown by RN's own
+// rasterises it once on a CPU surface into a data URI shown by RN's own
 // <Image> (thumbnailImage.ts), so the offer sheet adds no live GL surface.
 // Thumbnails are kept in their own small cache so the sheet never evicts the
 // journal's cloth, and built one per frame so five offers never block in one
@@ -81,6 +90,10 @@ function loadSkia(): SkiaModule | null {
   }
   return skia;
 }
+
+const NO_REPAIRS: readonly SceneRepair[] = [];
+const NO_TARGETS: readonly InspectTarget[] = [];
+const NO_COVERS: readonly CoverTarget[] = [];
 
 /** The screen-reader action of a cloth that does something (onActivate). */
 const ACTIVATE = [{ name: 'activate' as const }];
@@ -236,22 +249,24 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly
 
 export { MAX_THUMBNAILS } from './thumbnailImage';
 
-/** Thumbnail cache key: the history, its details, the crop and the drawn box. */
-function thumbnailKey(
+/** Thumbnail cache key (thumbnailImage.ts): this history on its panel, with its details, plus crop, box and ground. */
+function thumbnailKeyOf(
   snapshot: WeaveSnapshot,
   chapter: number,
   details: readonly ResolvedDetail[] | undefined,
   crop: readonly [number, number, number, number],
   width: number,
   height: number,
+  ground: string | null,
 ): string {
-  return JSON.stringify([snapshotKey(snapshot, chapter, details), crop, width, height]);
+  return thumbnailKey(snapshotKey(snapshot, chapter, details), crop, width, height, ground);
 }
 
 /**
  * The committed scene culled to one crop, recorded, then rasterised once off
- * screen into a PNG data URI; reused for the same history, details, crop and
- * box. Null (the fallback) when Skia, the cloth or the CPU surface is missing.
+ * screen into a data URI (JPEG on `ground`, else PNG); reused for the same
+ * history, details, crop, box and ground. Null (the fallback) when Skia,
+ * the cloth or the CPU surface is missing.
  */
 function thumbnailFor(
   snapshot: WeaveSnapshot,
@@ -260,16 +275,17 @@ function thumbnailFor(
   crop: readonly [number, number, number, number],
   width: number,
   height: number,
+  ground: string | null,
 ): string | null {
   const S = loadSkia();
   if (!S) return null;
-  return thumbnailImage(thumbnailKey(snapshot, chapter, details, crop, width, height), () => {
+  return thumbnailImage(thumbnailKeyOf(snapshot, chapter, details, crop, width, height, ground), () => {
     // The offers share the journal's woven cloth (clothCache.ts): never rewoven here.
     const scene = wovenWithDetails(snapshot, chapter, details);
     if (!scene || drawsOf(scene.root).length === 0) return null;
     const picture = record(S, cropScene(scene, crop));
     try {
-      return pictureToDataUri(S, picture, crop, width, height, PixelRatio.get());
+      return pictureToDataUri(S, picture, crop, width, height, PixelRatio.get(), ground);
     } finally {
       picture.dispose?.();
     }
@@ -386,6 +402,12 @@ export interface TapestryThumbnailProps {
   /** Shown inside the box until the picture is ready (S13 list: the row keeps its frame). */
   pending?: ReactNode;
   style?: StyleProp<ViewStyle>;
+  /**
+   * S14 memory: the exact colour of the page the thumbnail sits on. Given, the
+   * picture is filled with it and encoded as a JPEG about a fifth the size;
+   * omitted, a transparent PNG (its background isn't fixed).
+   */
+  ground?: string | null;
 }
 
 /**
@@ -403,8 +425,9 @@ export function TapestryThumbnail({
   fallback = null,
   pending = null,
   style,
+  ground = null,
 }: TapestryThumbnailProps) {
-  const key = thumbnailKey(snapshot, chapter, details, crop, width, height);
+  const key = thumbnailKeyOf(snapshot, chapter, details, crop, width, height, ground);
   const [state, setState] = useState<{ key: string; uri: string | null } | null>(null);
   // A picture already built for this key (a row scrolled back into view) shows at once, with no job.
   const held = state?.key === key || !loadSkia() ? undefined : peekThumbnailImage(key);
@@ -435,7 +458,7 @@ export function TapestryThumbnail({
     function job() {
       let uri: string | null = null;
       try {
-        uri = thumbnailFor(snapshot, chapter, details, crop, width, height);
+        uri = thumbnailFor(snapshot, chapter, details, crop, width, height, ground);
       } catch {
         uri = null;
       } finally {
@@ -446,6 +469,8 @@ export function TapestryThumbnail({
   }, [key]);
 
   const ready = state?.key === key ? state : held !== undefined ? { key, uri: held } : null;
+  const readyUri = ready?.uri ?? null;
+  const source = useMemo(() => (readyUri ? thumbnailSource(key, readyUri, width, height) : null), [key, readyUri, width, height]);
   if (!loadSkia() || (ready && !ready.uri)) return <>{fallback}</>;
 
   // No Skia Canvas here: the offer sheet must add no live GL surface.
@@ -456,14 +481,23 @@ export function TapestryThumbnail({
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
     >
-      {ready?.uri ? (
-        <Image source={{ uri: ready.uri, width, height }} style={{ width, height }} resizeMode="stretch" fadeDuration={0} />
+      {source ? (
+        <ThumbImage source={source} />
       ) : (
         pending
       )}
     </View>
   );
 }
+
+/**
+ * S14 memory: the Image alone, memoised on its source object (one per held
+ * URI, thumbnailSource), so a row re-rendered while the list scrolls never
+ * gives React Native's Image a new source to marshal.
+ */
+const ThumbImage = memo(function ThumbImage({ source }: { source: ThumbnailSource }) {
+  return <Image source={source} style={{ width: source.width, height: source.height }} resizeMode="stretch" fadeDuration={0} />;
+});
 
 /**
  * The woven cloth on ONE Skia Canvas (one live GL surface) at rest and in
@@ -915,19 +949,30 @@ export function Tapestry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replayStatus, replayMode, replayRunId, reduced, key, finalDrawn !== null]);
 
-  if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
-
-  const h = w > 0 ? (w * H) / W : 0;
   /** The step's two pictures are one (a fresh seal's pause, its open warp already on screen): drawn whole, no wipe. */
   const still = active !== null && active.prevDrawn === active.nextDrawn;
   const animating = active !== null && (replayStatus === 'resumed' || replayStatus === 'paused') && !reduced;
   // S07: each patch of linen is tappable at its own measured place, grown to
   // the 44-point floor; crowded patches share one target that opens them all.
-  const repairs = !animating ? (finalDrawn?.repairs ?? []) : [];
-  const targets = onInspect && repairs.length ? inspectTargets(repairs.map((r) => r.bounds), w, W, H) : [];
+  const repairs = !animating ? (finalDrawn?.repairs ?? NO_REPAIRS) : NO_REPAIRS;
+  const inspectable = !!onInspect;
+  const targets = useMemo(
+    () => (inspectable && repairs.length ? inspectTargets(repairs.map((r) => r.bounds), w, W, H) : NO_TARGETS),
+    [inspectable, repairs, w],
+  );
   // Owner decision 2026-12-22: a detail stitched over the linen keeps its own
-  // place: laid above the linen's targets, a tap there is the detail's, not the dates'.
-  const covers = targets.length && details?.length ? coverTargets(repairs, details, w, W, H) : [];
+  // place: laid above the linen's targets, a tap on its art there is the
+  // detail's, not the dates'. S14 fix 4 (e-many): only where its art is drawn
+  // over a linen target (linen.ts coverTargets), so the plain linen around it
+  // still opens the dates.
+  const covers = useMemo(
+    () => (targets.length && details?.length ? coverTargets(repairs, details, w, W, H, targets) : NO_COVERS),
+    [targets, details, repairs, w],
+  );
+
+  if (!S || (ready && !ready.drawn)) return <>{fallback}</>;
+
+  const h = w > 0 ? (w * H) / W : 0;
 
   return (
     <View
@@ -991,16 +1036,28 @@ export function Tapestry({
         );
       })}
       {covers.map((c) => (
-        <View
-          key={`cover/${c.key}`}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={c.label}
-          // S14 (e-many): a tap on a detail over the linen is the cloth's (it
-          // enlarges), never the dates' under it: no responder of its own, so
-          // it bubbles to the cloth's press and not to the sibling target.
-          style={{ position: 'absolute', left: c.left, top: c.top, width: c.width, height: c.height }}
-        />
+        <Fragment key={`cover/${c.key}`}>
+          {/* What a screen reader finds there: the detail, over the linen it covers. Touch passes through it. */}
+          <View
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={c.label}
+            pointerEvents="none"
+            style={{ position: 'absolute', left: c.left, top: c.top, width: c.width, height: c.height }}
+          />
+          {/* S14 (e-many): a tap on the detail's art over the linen is the cloth's (it
+              enlarges), never the dates' under it: no responder of their own, so it
+              bubbles to the cloth's press and not to the sibling target. Only where
+              the art is drawn: the plain linen between stays the dates'. */}
+          {c.hits.map((r, i) => (
+            <View
+              key={i}
+              importantForAccessibility="no"
+              accessibilityElementsHidden
+              style={{ position: 'absolute', left: r.left, top: r.top, width: r.width, height: r.height }}
+            />
+          ))}
+        </Fragment>
       ))}
     </View>
   );

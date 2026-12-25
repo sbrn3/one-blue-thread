@@ -8,8 +8,9 @@
 // Pen, and the strip's exact outline and bounds come back with them, so the
 // picture and the touch target agree.
 
+import { PATH_NUMBER, pathContours } from './cull';
 import { overlaps, union, type Box } from './placement';
-import type { Gradient, Pen } from './scene';
+import type { Gradient, Node, Pen } from './scene';
 
 /** At most seven picks are drawn; a longer pause keeps seven and tells its full count on tap. */
 export const MAX_PICKS = 7;
@@ -269,10 +270,8 @@ export function inspectTargets(regions: readonly Box[], width: number, logicalWi
   return targets.map((o) => o.t).sort((p, q) => p.repairs[0] - q.repairs[0]);
 }
 
-/** A verse detail stitched over the linen, as its own tap target in points: where it covers the linen, it wins. */
-export interface CoverTarget {
-  key: string;
-  label: string;
+/** A rectangle in points on the drawn cloth. */
+export interface PointRect {
   left: number;
   top: number;
   width: number;
@@ -280,32 +279,166 @@ export interface CoverTarget {
 }
 
 /**
- * Owner decision 2026-12-22: details stitch over the linen. Each committed
- * detail whose bounds meet a repair's columns gets a target of its own drawn
- * bounds (scaled, kept on the cloth), laid above the linen's, so a tap there
- * is the detail's and its label is read, not the dates under the cloth.
+ * A verse detail stitched over the linen, in points. `hits` are where its art
+ * is drawn over a linen target: there it wins the tap. The box (left, top,
+ * width, height) bounds those hits, for the detail's accessible element.
+ */
+export interface CoverTarget extends PointRect {
+  key: string;
+  label: string;
+  hits: PointRect[];
+}
+
+/** The grid (logical units) a cover is measured on: about 3 points on a phone, well under a fingertip. */
+export const COVER_CELL = 6;
+/** Room kept around the art's own strokes, logical units, so its edge still counts as the detail. */
+export const COVER_SLOP = 2;
+
+const artBoxes = new WeakMap<object, Box[]>();
+
+/**
+ * Where a detail's art is drawn, as boxes in logical units: one per contour
+ * of every draw (its stroke's half-width and COVER_SLOP added), kept inside
+ * its groups' clips. Never the pose's reservation box, which holds room
+ * around the art too (S14 e-many: the almond's spans the whole cloth).
+ */
+export function detailArtBoxes(nodes: readonly Node[]): Box[] {
+  const hit = artBoxes.get(nodes);
+  if (hit) return hit;
+  const out: Box[] = [];
+  const meet = (a: Box, b: Box | null): Box | null => {
+    if (!b) return a;
+    const c = { x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) };
+    return c.x1 > c.x0 && c.y1 > c.y0 ? c : null;
+  };
+  const visit = (n: Node, clip: Box | null) => {
+    if (n.kind === 'group') {
+      let c = clip;
+      if (n.clip) {
+        const parts = pathContours(n.clip);
+        // A clip not parsed with certainty is left out: the cover can only grow, never lose art.
+        if (parts && parts.length) c = meet(union(parts.map((q) => q.box)), clip);
+        if (!c) return;
+      }
+      for (const item of n.items) visit(item, c);
+      return;
+    }
+    const pad = (n.style === 'stroke' ? n.width / 2 : 0) + COVER_SLOP;
+    const parts = pathContours(n.d)?.map((q) => q.box) ?? [boxOfPath(n.d)];
+    for (const raw of parts) {
+      if (!raw) continue;
+      const b = meet({ x0: raw.x0 - pad, y0: raw.y0 - pad, x1: raw.x1 + pad, y1: raw.y1 + pad }, clip);
+      if (b) out.push(b);
+    }
+  };
+  for (const n of nodes) visit(n, null);
+  artBoxes.set(nodes, out);
+  return out;
+}
+
+/** Every number pair of a path (end and control points): a conservative box when its contours can't be split. */
+function boxOfPath(d: string): Box | null {
+  const n = (d.match(PATH_NUMBER) ?? []).map(Number).filter(Number.isFinite);
+  if (n.length < 2) return null;
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (let i = 0; i + 1 < n.length; i += 2) {
+    b.x0 = Math.min(b.x0, n[i]);
+    b.x1 = Math.max(b.x1, n[i]);
+    b.y0 = Math.min(b.y0, n[i + 1]);
+    b.y1 = Math.max(b.y1, n[i + 1]);
+  }
+  return b;
+}
+
+/**
+ * Owner decision 2026-12-22: details stitch over the linen, and a tap on one
+ * there is the detail's (it enlarges), not the dates under the cloth. S14 fix
+ * 4 (e-many): the detail claims only the linen its art is actually drawn on,
+ * measured on a COVER_CELL grid over each linen target (`linen`, points; the
+ * repairs' own boxes when omitted), so the plain linen around and between its
+ * shapes still opens the dates. A detail whose art misses the linen gets no
+ * cover at all.
  */
 export function coverTargets(
   repairs: readonly { bounds: Box; boxes?: readonly Box[] }[],
-  details: readonly { key: string; accessibilityLabel: string; bounds: Box }[],
+  details: readonly { key: string; accessibilityLabel: string; bounds: Box; nodes?: readonly Node[] }[],
   width: number,
   logicalWidth = 760,
   logicalHeight = 504,
+  linen?: readonly PointRect[],
 ): CoverTarget[] {
   if (!(width > 0) || repairs.length === 0) return [];
   const k = width / logicalWidth;
+  // The linen's tappable places, in logical units.
+  const zones: Box[] = linen
+    ? linen.map((t) => ({ x0: t.left / k, y0: t.top / k, x1: (t.left + t.width) / k, y1: (t.top + t.height) / k }))
+    : repairs.flatMap((r) => [...(r.boxes ?? [r.bounds])]);
   const out: CoverTarget[] = [];
   const seen = new Set<string>();
   for (const d of details) {
     if (seen.has(d.key)) continue;
-    if (!repairs.some((r) => (r.boxes ?? [r.bounds]).some((b) => overlaps(b, d.bounds)))) continue;
     seen.add(d.key);
-    const x0 = Math.max(0, d.bounds.x0) * k;
-    const y0 = Math.max(0, d.bounds.y0) * k;
-    const x1 = Math.min(logicalWidth, d.bounds.x1) * k;
-    const y1 = Math.min(logicalHeight, d.bounds.y1) * k;
-    if (x1 <= x0 || y1 <= y0) continue;
-    out.push({ key: d.key, label: d.accessibilityLabel, left: x0, top: y0, width: x1 - x0, height: y1 - y0 });
+    const art = (d.nodes ? detailArtBoxes(d.nodes) : [d.bounds]).filter((b) => b.x1 > 0 && b.x0 < logicalWidth && b.y1 > 0 && b.y0 < logicalHeight);
+    const hits: Box[] = [];
+    for (const z of zones) {
+      const near = art.filter((b) => overlaps(b, z));
+      if (near.length === 0) continue;
+      const cols = Math.max(1, Math.ceil((z.x1 - z.x0) / COVER_CELL));
+      const rows = Math.max(1, Math.ceil((z.y1 - z.y0) / COVER_CELL));
+      const cell = (c: number, r: number): Box => ({
+        x0: z.x0 + c * COVER_CELL,
+        y0: z.y0 + r * COVER_CELL,
+        x1: Math.min(z.x1, z.x0 + (c + 1) * COVER_CELL),
+        y1: Math.min(z.y1, z.y0 + (r + 1) * COVER_CELL),
+      });
+      // The cells each art box meets, marked once per box.
+      const on = new Uint8Array(cols * rows);
+      for (const b of near) {
+        const c0 = Math.max(0, Math.floor((b.x0 - z.x0) / COVER_CELL));
+        const c1 = Math.min(cols - 1, Math.ceil((b.x1 - z.x0) / COVER_CELL) - 1);
+        const r0 = Math.max(0, Math.floor((b.y0 - z.y0) / COVER_CELL));
+        const r1 = Math.min(rows - 1, Math.ceil((b.y1 - z.y0) / COVER_CELL) - 1);
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) on[r * cols + c] = 1;
+      }
+      // Each row's covered cells as runs [from, to), then runs with the same span stacked into one rectangle.
+      let open = new Map<string, Box>();
+      for (let r = 0; r < rows; r++) {
+        const runs: [number, number][] = [];
+        let from = -1;
+        for (let c = 0; c <= cols; c++) {
+          const lit = c < cols && on[r * cols + c] === 1;
+          if (lit && from < 0) from = c;
+          if (!lit && from >= 0) {
+            runs.push([from, c]);
+            from = -1;
+          }
+        }
+        const next = new Map<string, Box>();
+        for (const [a, b] of runs) {
+          const id = `${a}:${b}`;
+          const top = cell(a, r);
+          const end = cell(b - 1, r);
+          const prev = open.get(id);
+          next.set(id, prev ? { ...prev, y1: top.y1 } : { x0: top.x0, y0: top.y0, x1: end.x1, y1: top.y1 });
+          open.delete(id);
+        }
+        hits.push(...open.values());
+        open = next;
+      }
+      hits.push(...open.values());
+    }
+    if (hits.length === 0) continue;
+    const rects = hits.map((b) => ({ left: b.x0 * k, top: b.y0 * k, width: (b.x1 - b.x0) * k, height: (b.y1 - b.y0) * k }));
+    const all = union(hits);
+    out.push({
+      key: d.key,
+      label: d.accessibilityLabel,
+      left: all.x0 * k,
+      top: all.y0 * k,
+      width: (all.x1 - all.x0) * k,
+      height: (all.y1 - all.y0) * k,
+      hits: rects,
+    });
   }
   return out;
 }
@@ -319,7 +452,7 @@ export function clothHit(
 ): { kind: 'detail'; key: string } | { kind: 'linen'; repairs: number[] } | null {
   const inside = (t: { left: number; top: number; width: number; height: number }) =>
     x >= t.left && x < t.left + t.width && y >= t.top && y < t.top + t.height;
-  const c = covers.find(inside);
+  const c = covers.find((t) => t.hits.some(inside));
   if (c) return { kind: 'detail', key: c.key };
   const l = linen.find(inside);
   return l ? { kind: 'linen', repairs: l.repairs } : null;

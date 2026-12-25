@@ -1,4 +1,4 @@
-import { type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, InteractionManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
@@ -25,7 +25,7 @@ import { BookCloth, BookCover } from '../ui/art/Binding';
 import { ActionButton, IconButton, LabelledField, RuledRow } from '../ui/controls';
 import { FeedbackState } from '../ui/FeedbackState';
 import { LineIcon } from '../ui/LineIcon';
-import { Page, PageHeader } from '../ui/Page';
+import { Page, PageHeader, usePageGround } from '../ui/Page';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 
@@ -873,6 +873,14 @@ function TapestryList(p: PageProps) {
     (_: ArrayLike<CollectionPiece> | null | undefined, index: number) => ({ length: rows[index]?.length ?? 0, offset: rows[index]?.offset ?? 0, index }),
     [rows],
   );
+  // S14 memory: one press handler for every row, so a row whose own props are
+  // unchanged skips its re-render (PieceRow is memoised) when the drawn set moves.
+  const live = useRef(p);
+  live.current = p;
+  const openPiece = useCallback((key: string) => {
+    live.current.setNotice(null);
+    live.current.onPush({ key: 'tapestry', id: key });
+  }, []);
 
   if (status === 'error') {
     return <TapestryState title="Tapestries unavailable" line="Your readings are safe." action={{ label: 'Try again', onPress: retry }} />;
@@ -899,10 +907,7 @@ function TapestryList(p: PageProps) {
             })()}
             width={width}
             height={rows[index]?.length ?? 0}
-            onOpen={() => {
-              p.setNotice(null);
-              p.onPush({ key: 'tapestry', id: item.key });
-            }}
+            onOpen={openPiece}
           />
         )}
         extraData={details}
@@ -927,8 +932,13 @@ function TapestryList(p: PageProps) {
  * (pieceRowLayouts), and while its thumbnail is pending or not drawn the
  * frame holds a quiet tint with the title and count beside it: a row never
  * disappears. Under the fringe it is the page colour (plate screen-day-library).
+ *
+ * S14 memory: memoised, with one shared onOpen, so scrolling (the drawn set
+ * moving) re-renders only the rows whose piece or detail changed. The
+ * thumbnail is filled with the page's exact ground and so is a JPEG; the
+ * ground is in its key, so a change of light builds the matching one.
  */
-function PieceRow({
+const PieceRow = memo(function PieceRow({
   piece,
   artwork,
   detail,
@@ -941,16 +951,17 @@ function PieceRow({
   detail: PieceDetail | null;
   width: number;
   height: number;
-  onOpen: () => void;
+  onOpen: (key: string) => void;
 }) {
   const { palette } = useAppearance();
+  const ground = usePageGround('paper');
   const showArt = artwork && piece.artwork;
   const artHeight = Math.round((width * WHOLE[3]) / WHOLE[2]);
   const placeholder = <View style={[styles.piecePending, { backgroundColor: palette.soft }]} />;
   return (
     <View style={{ height }}>
       <Pressable
-        onPress={onOpen}
+        onPress={() => onOpen(piece.key)}
         accessibilityRole="button"
         accessibilityLabel={pieceLabel(piece)}
         accessibilityHint="Opens it enlarged"
@@ -970,6 +981,7 @@ function PieceRow({
                 pending={placeholder}
                 fallback={placeholder}
                 style={styles.thumb}
+                ground={ground}
               />
             ) : (
               placeholder
@@ -990,7 +1002,7 @@ function PieceRow({
       </Pressable>
     </View>
   );
-}
+});
 
 const ZOOM_ICON = { pause: 'pause', resume: 'play', replay: 'reset' } as const;
 

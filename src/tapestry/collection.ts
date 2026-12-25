@@ -283,8 +283,9 @@ export function dateSpan(from: string, to: string): string {
  * two rows show at once, so two either side are started before they scroll
  * in. A full-width thumbnail is at most ~730 × 480 device pixels (pixel ratio
  * capped at 2, thumbnailImage.ts), about 1.4 MB decoded, so the two extra
- * cost under 3 MB; the PNG strings stay in the same in-memory cap of
- * MAX_THUMBNAILS.
+ * cost under 3 MB. Their URIs (S14: JPEGs of about 0.25 MB on the page's
+ * own colour) stay in thumbnailImage.ts's byte-budget cache, which holds a
+ * whole list of pieces, so scrolling back never encodes one again.
  */
 export const MAX_DRAWN_PIECES = 6;
 /** How many pieces either side of the screen are drawn ahead of a scroll. */

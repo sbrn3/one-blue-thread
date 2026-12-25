@@ -1093,6 +1093,9 @@ export function DismissalZone({
                               width={THUMB_W}
                               height={THUMB_H}
                               accessibilityLabel={c.accessibilityLabel}
+                              // S14 memory: a JPEG on the sheet's own paper. An offer's crop lies inside the
+                              // opaque woven field (detailCrop), so the fill never shows, even on a pressed row.
+                              ground={palette.paper}
                             />
                           ) : null
                         }

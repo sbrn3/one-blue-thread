@@ -22,8 +22,12 @@ const ROOT = join(__dirname, '..');
 function fakeSkia(opts: { make?: 'null' | 'throw'; encode?: string | 'throw' } = {}) {
   const calls: string[] = [];
   const S: RasterSkia = {
-    ImageFormat: { PNG: 4 },
+    ImageFormat: { PNG: 4, JPEG: 3 },
     Skia: {
+      Color: (c: string) => {
+        calls.push(`color ${c}`);
+        return new Float32Array([0, 0, 0, 1]);
+      },
       Surface: {
         Make(w, h) {
           calls.push(`make ${w}x${h}`);
@@ -31,14 +35,15 @@ function fakeSkia(opts: { make?: 'null' | 'throw'; encode?: string | 'throw' } =
           if (opts.make === 'null') return null;
           return {
             getCanvas: () => ({
+              drawColor: () => calls.push('fill'),
               scale: (sx: number, sy: number) => calls.push(`scale ${sx.toFixed(3)} ${sy.toFixed(3)}`),
               translate: (dx: number, dy: number) => calls.push(`translate ${dx} ${dy}`),
               drawPicture: (p: never) => calls.push(`draw ${String(p)}`),
             }),
             flush: () => calls.push('flush'),
             makeImageSnapshot: () => ({
-              encodeToBase64: (fmt?: number) => {
-                calls.push(`encode ${fmt}`);
+              encodeToBase64: (fmt?: number, quality?: number) => {
+                calls.push(`encode ${fmt} ${quality}`);
                 if (opts.encode === 'throw') throw new Error('encode');
                 return opts.encode ?? 'QUJD';
               },
@@ -64,7 +69,7 @@ describe('pictureToDataUri', () => {
       'translate -100 -50',
       'draw pic',
       'flush',
-      'encode 4',
+      'encode 4 100',
       'image dispose',
       'surface dispose',
     ]);
@@ -122,6 +127,7 @@ describe('thumbnailImage cache', () => {
   it('keeps at most MAX_THUMBNAILS, dropping the least recently used', () => {
     let builds = 0;
     const build = () => `u${++builds}`;
+    expect(MAX_THUMBNAILS).toBeGreaterThanOrEqual(32);
     for (let i = 0; i < MAX_THUMBNAILS; i++) thumbnailImage(`k${i}`, build);
     thumbnailImage('k0', build); // touch: k1 is now the oldest
     thumbnailImage('extra', build);
