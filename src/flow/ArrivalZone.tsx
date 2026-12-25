@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useContext, useMemo, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -7,6 +7,7 @@ import { useAppearance } from '../ui/Appearance';
 import { Engraving } from '../ui/art/Engraving';
 import { ActionButton, IconButton } from '../ui/controls';
 import { OverviewLink } from '../ui/OverviewLink';
+import { isSliding, SlideRun } from '../ui/PageSlide';
 import { LIGHT_NAMES, tokens, type LightPalette } from '../ui/tokens';
 import { ChapterOpening } from './ChapterOpening';
 import type { VerseId } from './readingPlace';
@@ -169,6 +170,7 @@ function Sky({ reference }: { reference: { book: string; chapter: number } }) {
   const latest = useRef({ setLight, previewLight });
   latest.current = { setLight, previewLight };
   const count = LIGHT_NAMES.length;
+  const sliding = useContext(SlideRun);
   const gesture = useMemo(() => {
     const show = (i: number) => latest.current.previewLight(i < 0 ? null : LIGHT_NAMES[i]);
     const keep = (i: number) => {
@@ -178,6 +180,10 @@ function Sky({ reference }: { reference: { book: string; chapter: number } }) {
     return Gesture.Pan()
       .activeOffsetX([-12, 12])
       .failOffsetY([-10, 10])
+      // Read sliding in under a still finger is no drag: it must never change the light (page-transitions S01).
+      .onTouchesDown((_e, manager) => {
+        if (isSliding(sliding)) manager.fail();
+      })
       .onUpdate((e) => {
         const i = Math.min(count - 1, Math.max(0, Math.floor((e.x / width.value) * count)));
         if (i !== index.value) {
@@ -192,7 +198,7 @@ function Sky({ reference }: { reference: { book: string; chapter: number } }) {
         index.value = -1;
         runOnJS(show)(-1);
       });
-  }, [count, index, width]);
+  }, [count, index, width, sliding]);
 
   return (
     <GestureDetector gesture={gesture}>

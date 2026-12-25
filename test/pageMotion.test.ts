@@ -12,6 +12,7 @@ import {
   ribbonCurve,
   ribbonThread,
   type RunShape,
+  warmWait,
   SEAM_PEAK,
   seamAt,
   seamWidth,
@@ -410,5 +411,25 @@ describe('settling always poses the committed tab (S01 device check, HIGH)', () 
     v.settle();
     expect(v.poses()).toEqual([W, W, W, 0]);
     expect(v.tracker.run).toBeNull();
+  });
+});
+
+describe('warmWait: the Library mounts offscreen only into a quiet moment (S01 recheck D)', () => {
+  const Q = 1500;
+  it('waits out the quiet after the last touch, and every touch restarts it', () => {
+    expect(warmWait(10_000, 0, Q)).toBe(0);
+    expect(warmWait(10_000, 9_000, Q)).toBe(500);
+    expect(warmWait(10_000, 10_000, Q)).toBe(Q);
+    // Repeated taps every 300 ms from launch never let it in.
+    let last = 0;
+    for (let t = 0; t <= 6_000; t += 300) {
+      last = t;
+      expect(warmWait(t + 299, last, Q)).toBeGreaterThan(0);
+    }
+    expect(warmWait(last + Q, last, Q)).toBe(0);
+  });
+
+  it('a touch timestamp ahead of the clock never yields a wait past the quiet', () => {
+    expect(warmWait(1_000, 1_200, Q)).toBe(Q);
   });
 });

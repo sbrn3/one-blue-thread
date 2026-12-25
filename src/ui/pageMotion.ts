@@ -298,3 +298,13 @@ export function liveSetting(source: LiveSource): LiveSetting {
     },
   };
 }
+
+/**
+ * How long the Library's offscreen mount must still wait (S01 recheck D): 0
+ * once `quiet` ms have passed since the last touch, else the remainder. Every
+ * touch restarts the wait, so the mount never lands while the reader is tapping.
+ */
+export function warmWait(now: number, lastTouch: number, quiet: number): number {
+  const since = now - lastTouch;
+  return since >= quiet ? 0 : quiet - Math.max(0, since);
+}

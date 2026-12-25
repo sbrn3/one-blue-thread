@@ -656,6 +656,15 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).toMatch(/InteractionManager\.runAfterInteractions\(/);
     expect(root).toMatch(/if \(!launched \|\| warm\) return;/);
     expect(root).toMatch(/if \(warm\) seen\.current\.library = true;/);
+    // S01 recheck D: it yields to taps. It waits for a quiet with no touch, renders as a
+    // transition, and a tap there first mounts it on that tap instead.
+    expect(root).toMatch(/warmWait\(Date\.now\(\), lastTouch\.current, WARM_QUIET_MS\)/);
+    expect(root).toMatch(/startTransition\(\(\) => setWarm\(true\)\)/);
+    expect(root).toMatch(/if \(seen\.current\.library\) return;/);
+    expect(root).toMatch(/onStartShouldSetResponderCapture=\{noteTouch\}/);
+    expect(root).toMatch(/markTouch\(\);\s*return false;/);
+    // A first visit's slide waits for the new pane's mount.
+    expect(root).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, true, fresh\)/);
     // Read is always mounted; Memory and Library mount on first visit and then stay.
     expect(root).toMatch(/<Flow services=\{services\} active=\{/);
     expect(root).toMatch(/visited\.memory &&/);
@@ -664,7 +673,7 @@ describe('stable homes (interface-audit S10)', () => {
 
   it('the Slide moves two whole panes from one shared value in one clipped viewport, and its decoration is inert (page-transitions S01)', () => {
     const slide = read('src/ui/PageSlide.tsx');
-    expect(slide).toMatch(/export function usePageSlide\(key: string, order: readonly string\[\], enabled: boolean\)/);
+    expect(slide).toMatch(/export function usePageSlide\(key: string, order: readonly string\[\], enabled: boolean, fresh = false\)/);
     // Both panes read the same phase; the outgoing and incoming offsets come from pageMotion.
     expect(slide).toMatch(/placeAt\(me, r, w, progressAt\(phase\.value, r\)\)/);
     const pure = read('src/ui/pageMotion.ts');
@@ -687,6 +696,10 @@ describe('stable homes (interface-audit S10)', () => {
     // Every commit of the panes at rest re-sends their poses (device check HIGH).
     expect(slide).toMatch(/if \(!slide\.moving\.get\(\)\) repose\(\);/);
     expect(slide).toMatch(/\+ pose\.value \* POSE_NUDGE/);
+    // A fresh destination starts its full slide two frames later, from its start pose.
+    expect(slide).toMatch(/if \(freshRef\.current && next\.start === 0\)/);
+    expect(slide).toMatch(/if \(tracker\.run\?\.gen !== g\) return;/);
+    expect(slide).toMatch(/dropPending\(\);\s*if \(tracker\.run\)/);
     expect(slide).toMatch(/if \(measured\.current > 0 && w !== measured\.current\) settle\(\)/);
     expect(slide).toMatch(/if \(reduced \|\| !enabled\) settle\(\)/);
     expect(slide).toMatch(/cancelAnimation\(phase\);\s*tracker\.settle\(\);/);
@@ -707,6 +720,17 @@ describe('stable homes (interface-audit S10)', () => {
     expect(slide).toMatch(/const RIBBON = ribbonCurve\(RIBBON_BASE, RIBBON_DIP\);/);
     expect(slide).toMatch(/const SeamCloth = memo\(/);
     expect(slide).not.toMatch(/useAnimatedProps/);
+  });
+
+  it('a drag on a page sliding under a still finger fails at touch-down, so the tap reaches what is drawn (S01 recheck E)', () => {
+    const slide = read('src/ui/PageSlide.tsx');
+    expect(slide).toMatch(/<SlideRun\.Provider value=\{slide\.run\}>/);
+    expect(slide).toMatch(/export function isSliding\(run: SharedValue<RunShape> \| null\): boolean \{\s*'worklet';/);
+    for (const path of ['src/library/BookShelf.tsx', 'src/flow/ArrivalZone.tsx']) {
+      const code = read(path);
+      expect(code, path).toMatch(/const sliding = useContext\(SlideRun\);/);
+      expect(code, path).toMatch(/\.onTouchesDown\(\(_e, manager\) => \{\s*if \(isSliding\(sliding\)\) manager\.fail\(\);/);
+    }
   });
 
   it('a pressed tab tints and draws its contact thread from its own pressed state, and selection stays immediate (page-transitions S01)', () => {

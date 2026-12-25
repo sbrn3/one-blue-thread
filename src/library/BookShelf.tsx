@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -6,6 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 import { BookCover } from '../ui/art/Binding';
 import { RuledRow } from '../ui/controls';
 import { useMotion } from '../ui/motion';
+import { isSliding, SlideRun } from '../ui/PageSlide';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 
@@ -76,11 +77,16 @@ function Pullable({ onOpen, children }: { onOpen: () => void; children: ReactNod
   const latest = useRef(onOpen);
   latest.current = onOpen;
   const fire = useCallback(() => latest.current(), []);
+  const sliding = useContext(SlideRun);
   const pull = useMemo(
     () =>
       Gesture.Pan()
         .activeOffsetX([-16, 16])
         .failOffsetY([-10, 10])
+        // A shelf sliding in under a still finger is no pull: let the tap open what is drawn there (page-transitions S01).
+        .onTouchesDown((_e, manager) => {
+          if (isSliding(sliding)) manager.fail();
+        })
         .onUpdate((e) => {
           travel.value = e.translationX / width.value;
         })
@@ -90,7 +96,7 @@ function Pullable({ onOpen, children }: { onOpen: () => void; children: ReactNod
         .onFinalize(() => {
           travel.value = 0;
         }),
-    [fire, travel, width],
+    [fire, travel, width, sliding],
   );
   const moved = useAnimatedStyle(() => ({
     transform: [{ translateX: reduced ? 0 : Math.max(-1, Math.min(1, travel.value / PULL_SHARE)) * 10 }],

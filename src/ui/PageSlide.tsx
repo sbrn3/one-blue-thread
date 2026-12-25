@@ -38,6 +38,22 @@ import { tokens } from './tokens';
 /** True while the viewport's own pages are sliding: nested page motion stays still (S02). */
 export const SlideMoving = createContext(false);
 
+/**
+ * The viewport's run, for gestures on its pages (S01 recheck E). A drag
+ * recognizer measures the finger in its own view's coordinates, so a page
+ * sliding under a still finger reads as a drag: the shelf's sideways pull
+ * activated and swallowed the tap, and the sky's drag could change the light.
+ * A gesture that begins while `isSliding` is true fails at touch-down
+ * (`failWhileSliding`), and the tap goes to the Pressable drawn under the finger.
+ */
+export const SlideRun = createContext<SharedValue<RunShape> | null>(null);
+
+/** Whether a run is moving the pages now. A worklet: gestures ask on the UI thread. */
+export function isSliding(run: SharedValue<RunShape> | null): boolean {
+  'worklet';
+  return run !== null && run.value.from >= 0;
+}
+
 export interface PageSlide {
   readonly order: readonly string[];
   readonly run: SharedValue<RunShape>;
@@ -83,7 +99,7 @@ function movingFlag(): MovingFlag {
  * straight back reverses it from where it is instead). Background, a resize,
  * reduced motion, `enabled` turning off and unmount all cancel to the final pose.
  */
-export function usePageSlide(key: string, order: readonly string[], enabled: boolean): PageSlide {
+export function usePageSlide(key: string, order: readonly string[], enabled: boolean, fresh = false): PageSlide {
   const { reduced, ms } = useMotion();
   const { width: windowWidth } = useWindowDimensions();
   const index = useCallback((k: string) => order.indexOf(k), [order]);
@@ -115,6 +131,18 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
   const setMoving = flag.set;
   const still = useRef(reduced || !enabled);
   still.current = reduced || !enabled;
+  // The destination was mounted by this very change (a first visit): its
+  // native views are created on the UI thread right after this commit, and a
+  // slide timed from now would spend its frames behind that work (S01 recheck
+  // D: "replaces Read in one frame"). Such a slide starts two frames later,
+  // its pair already posed at the start, so the whole 570 ms is seen.
+  const freshRef = useRef(fresh);
+  freshRef.current = fresh;
+  const pending = useRef<number | null>(null);
+  const dropPending = useCallback(() => {
+    if (pending.current !== null) cancelAnimationFrame(pending.current);
+    pending.current = null;
+  }, []);
 
   const finish = useCallback(
     (gen: number) => {
@@ -127,6 +155,7 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
   // Always lands on the committed key (the tracker's), never a run's own pages,
   // whether or not a pair is still running.
   const settle = useCallback(() => {
+    dropPending();
     if (tracker.run) {
       cancelAnimation(phase);
       tracker.settle();
@@ -134,11 +163,12 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
     run.value = at(tracker.key);
     repose();
     setMoving(false);
-  }, [at, phase, run, tracker, repose]);
+  }, [at, phase, run, tracker, repose, dropPending]);
 
   // Before paint, so the pair starts where the pages already are.
   useLayoutEffect(() => {
     if (key === tracker.key) return;
+    dropPending();
     const current = tracker.run;
     const progress = current ? unit(phase.value - current.gen) : 1;
     cancelAnimation(phase);
@@ -153,13 +183,19 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
     // phase below catches up, the pages are drawn where this run begins.
     run.value = { from: index(next.slide.from), to: index(next.slide.to), sign: next.slide.sign, settled: index(key), gen: g, start: next.start };
     phase.value = g + next.start;
-    phase.value = withTiming(
-      g + 1,
-      { duration: Math.max(1, Math.round(ms('pageSlideMs') * (1 - next.start))), easing: easing('linear') },
-      (finished) => {
+    const duration = Math.max(1, Math.round(ms('pageSlideMs') * (1 - next.start)));
+    const go = () => {
+      pending.current = null;
+      if (tracker.run?.gen !== g) return;
+      phase.value = withTiming(g + 1, { duration, easing: easing('linear') }, (finished) => {
         if (finished) runOnJS(finish)(g);
-      },
-    );
+      });
+    };
+    if (freshRef.current && next.start === 0) {
+      pending.current = requestAnimationFrame(() => {
+        pending.current = requestAnimationFrame(go);
+      });
+    } else go();
     setMoving(true);
     // Only a committed key starts a slide.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,10 +225,11 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
   // Unmount (a restore's lock included) leaves no animation running.
   useEffect(
     () => () => {
+      dropPending();
       cancelAnimation(phase);
       tracker.settle();
     },
-    [phase, tracker],
+    [phase, tracker, dropPending],
   );
 
   const measure = useCallback(
@@ -246,7 +283,9 @@ export function SlideLayer({
   // `children` keep their identity when only this layer re-renders, so the pages do not.
   return (
     <View style={[style, styles.viewport]} onLayout={onLayout} collapsable={false}>
-      <SlideMoving.Provider value={moving}>{children}</SlideMoving.Provider>
+      <SlideRun.Provider value={slide.run}>
+        <SlideMoving.Provider value={moving}>{children}</SlideMoving.Provider>
+      </SlideRun.Provider>
       {artwork ? <SlideEdge slide={slide} padLeft={padLeft} padRight={padRight} height={height} /> : null}
     </View>
   );

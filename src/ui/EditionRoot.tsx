@@ -1,6 +1,6 @@
 import type React from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AppState, BackHandler, InteractionManager, StyleSheet, Text, View, type ViewProps } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../errors/ErrorBoundary';
@@ -22,7 +22,7 @@ import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY, type Rel
 import { Appearance, ReaderTone, useAppearance } from './Appearance';
 import { ActionButton } from './controls';
 import { focusOn, Page } from './Page';
-import { TAB_ORDER } from './pageMotion';
+import { TAB_ORDER, warmWait } from './pageMotion';
 import { SlideLayer, SlidePane, usePageSlide } from './PageSlide';
 import { SheetHost } from './Sheet';
 import { ThreadTabs } from './ThreadTabs';
@@ -67,28 +67,65 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
 
   // Memory, Pray and Library mount on their first visit and then stay.
   const seen = useRef<Record<Tab, boolean>>({ read: true, memory: false, pray: false, library: false });
+  // A tab mounted by this very change: its slide waits for the mount (PageSlide `fresh`).
+  const firstVisit = useRef<Tab | null>(null);
+  const shownTab = useRef(nav.tab);
+  if (shownTab.current !== nav.tab) {
+    firstVisit.current = seen.current[nav.tab] ? null : nav.tab;
+    shownTab.current = nav.tab;
+  }
   seen.current[nav.tab] = true;
   // page-transitions S01: mounting the Library (shelf, covers, tapestry pages)
   // on the tap that opens it held that tap ~750 ms and ate half the Slide on the
-  // device. So once the reading is up and the JS thread idle, the Library is
-  // mounted ahead of time, offscreen, inactive, untouchable and silent like any
-  // hidden pane. It reads only (its one write is a layout toggle the reader
-  // makes). The first tap then only commits and slides.
+  // device. So the Library is mounted ahead of time, offscreen, inactive,
+  // untouchable and silent like any hidden pane. It reads only (its one write
+  // is a layout toggle the reader makes). It must never get in a tap's way
+  // (S01 recheck D): it waits until the reading is up, the JS thread is idle and
+  // no touch has landed for WARM_QUIET_MS (every touch pushes it back,
+  // pageMotion `warmWait`); it renders as a transition, which React slices and
+  // drops for any tap; and a first tap on the Library before then simply
+  // mounts it on that tap, as before.
   const [launched, setLaunched] = useState(false);
   const [warm, setWarm] = useState(false);
+  const lastTouch = useRef(0);
+  const markTouch = useCallback(() => {
+    lastTouch.current = Date.now();
+  }, []);
   useEffect(() => {
     if (!launched || warm) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const idle = InteractionManager.runAfterInteractions(() => {
-      timer = setTimeout(() => setWarm(true), WARM_LIBRARY_AFTER_MS);
-    });
+    let idle: { cancel: () => void } | null = null;
+    const check = () => {
+      timer = null;
+      if (seen.current.library) return; // a tap got there first: mounted on that tap
+      const wait = warmWait(Date.now(), lastTouch.current, WARM_QUIET_MS);
+      if (wait > 0) {
+        timer = setTimeout(check, wait);
+        return;
+      }
+      idle = InteractionManager.runAfterInteractions(() => {
+        idle = null;
+        if (seen.current.library || warmWait(Date.now(), lastTouch.current, WARM_QUIET_MS) > 0) {
+          timer = setTimeout(check, WARM_QUIET_MS);
+          return;
+        }
+        startTransition(() => setWarm(true));
+      });
+    };
+    lastTouch.current = Math.max(lastTouch.current, Date.now());
+    timer = setTimeout(check, WARM_QUIET_MS);
     return () => {
-      idle.cancel();
+      idle?.cancel();
       if (timer) clearTimeout(timer);
     };
   }, [launched, warm]);
-  if (warm) seen.current.library = true;
-  const visited = seen.current;
+  // Read from state, never written into `seen` during render: a transition
+  // render React drops for a tap must leave nothing behind for that tap to mount.
+  const visited = warm && !seen.current.library ? { ...seen.current, library: true } : seen.current;
+  useEffect(() => {
+    if (warm) seen.current.library = true;
+  }, [warm]);
+  const fresh = firstVisit.current === nav.tab;
 
   const ribbon = nav.review === null;
   // The ribbon carries the bottom inset, so the panes above it take none.
@@ -292,6 +329,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             pane={pane}
             ribbon={ribbon}
             visited={visited}
+            fresh={fresh}
+            markTouch={markTouch}
             badge={badge}
             select={select}
             back={back}
@@ -348,6 +387,8 @@ function EditionShell({
   pane,
   ribbon,
   visited,
+  fresh,
+  markTouch,
   badge,
   select,
   back,
@@ -394,6 +435,8 @@ function EditionShell({
   pane: (tab: Tab) => ViewProps;
   ribbon: boolean;
   visited: Record<Tab, boolean>;
+  fresh: boolean;
+  markTouch: () => void;
   badge: number | undefined;
   select: (tab: Tab) => void;
   back: () => void;
@@ -438,9 +481,15 @@ function EditionShell({
     return { ...p, style: [p.style, { backgroundColor: palette.paper }] };
   };
   // One Slide for the four panes, keyed by the committed tab (page-transitions S01).
-  const slide = usePageSlide(nav.tab, TAB_ORDER, true);
+  const slide = usePageSlide(nav.tab, TAB_ORDER, true, fresh);
+  const noteTouch = useCallback(() => {
+    markTouch();
+    return false;
+  }, [markTouch]);
   return (
-    <View style={[styles.root, { backgroundColor: palette.paper }]}>
+    // Any touch, anywhere, pushes the Library's offscreen mount back: asked of the
+    // root first on every touch, it records the time and never takes the touch.
+    <View style={[styles.root, { backgroundColor: palette.paper }]} onStartShouldSetResponderCapture={noteTouch}>
       <ReaderStatusBar review={nav.review !== null} reading={nav.tab === 'read'} />
       <SlideLayer slide={slide} style={styles.panes} padLeft={tokens.space[3] + insets.left} padRight={tokens.space[3] + insets.right}>
         <SlidePane slide={slide} id="read" {...themedPane('read')}>
@@ -611,8 +660,8 @@ function ReaderStatusBar({ review }: { review: boolean; reading?: boolean }) {
   return <StatusBar style={review || resolved === 'night' ? 'light' : 'dark'} />;
 }
 
-/** How long after the reading is up (and the JS thread idle) the Library is mounted offscreen. */
-const WARM_LIBRARY_AFTER_MS = 1500;
+/** The quiet, with no touch, the Library's offscreen mount waits for once the reading is up. */
+const WARM_QUIET_MS = 1500;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.color.paper },
