@@ -62,8 +62,6 @@ export type SavePickResult =
 export interface SavePickOptions {
   /** Authoritative canon (defaults to bundled WEB). */
   canon?: Canon;
-  /** Actual verse ids in the sealed sitting (for rederiving legal placement). */
-  sittingIds?: readonly number[];
   /** Live session/DB generation getter (called synchronously inside db.tx). */
   liveGeneration?: () => string;
   /** Pre-choice scene builder (defaults to the cached tapestryCloth, wovenCloth). */
@@ -103,6 +101,13 @@ export interface SealPickState {
   readonly preChoiceScene: Scene;
   /** Covered verse ids per chapter on this panel, used only for the hidden remaining index. */
   readonly coveredInPanel: ReadonlyMap<number, ReadonlySet<number>>;
+  /**
+   * S14 re-review L4: the sitting's verse ids, derived from the seal row's own
+   * range (the canon's ids inside it) exactly as replay and savePick derive
+   * them, so the picker's preview, the save check and every later replay read
+   * one source. Empty when the seal's range can't be read.
+   */
+  readonly sittingIds: readonly number[];
 }
 
 export interface PickStreamResult {
@@ -356,16 +361,49 @@ export interface PickScope {
 export function resolvePickStream(
   stream: readonly WeaveStreamEvent[],
   canon: Canon = DEFAULT_CANON,
-  options: {
-    buildScene?: (weave: WeaveSnapshot, chapter: number) => Scene | null;
-    /**
-     * S14: resolve only picks on this book's panel (the rest are left out of
-     * picksBySeal and ignoredPicks; latestPickIdBySeal stays whole). Exact for
-     * that panel: a pick reads only earlier picks on its own panel.
-     */
-    only?: PickScope;
-  } = {},
+  options: PickReplayOptions = {},
 ): PickStreamResult {
+  return drainSteps(resolvePickStreamSteps(stream, canon, options));
+}
+
+export interface PickReplayOptions {
+  buildScene?: (weave: WeaveSnapshot, chapter: number) => Scene | null;
+  /**
+   * S14: resolve only picks on this book's panel (the rest are left out of
+   * picksBySeal and ignoredPicks; latestPickIdBySeal stays whole). Exact for
+   * that panel: a pick reads only earlier picks on its own panel.
+   */
+  only?: PickScope;
+}
+
+/**
+ * S14 re-review M1: work that can be done a step at a time. Each `yield`
+ * marks a point where the caller may hand the JS thread back (an idle
+ * callback, an InteractionManager tick) before calling `next()` again; the
+ * value returned at the end is the result. The steps share one snapshot of
+ * the stream, read when the first step runs.
+ */
+export type Steps<T> = Generator<void, T, void>;
+
+/** Run every step at once: the one-shot result, the same code path as the stepped one. */
+export function drainSteps<T>(steps: Steps<T>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * resolvePickStream, a step at a time: it yields after each pick it had to
+ * place (a woven prefix scene, the costly part), never after one it found in
+ * the memo, so a warm replay finishes in one step. Draining it is exactly
+ * resolvePickStream; the result does not depend on how the steps are spaced.
+ */
+export function* resolvePickStreamSteps(
+  stream: readonly WeaveStreamEvent[],
+  canon: Canon = DEFAULT_CANON,
+  options: PickReplayOptions = {},
+): Steps<PickStreamResult> {
   const buildScene = options.buildScene ?? wovenCloth;
   const only = options.only ? { book: options.only.book, panel: panelOf(options.only.chapter) } : null;
   const memoScope = `${PICK_MEMO_VERSION}|${pickMemoGeneration}|${identityOf(buildScene)}|${identityOf(canon.verseIds)}|${identityOf(canon.chapterTotal)}|`;
@@ -467,6 +505,8 @@ export function resolvePickStream(
       pickMemo.delete(ev.id);
       pickMemo.set(ev.id, { key: memoKey, detail: resolved });
       while (pickMemo.size > MAX_PICK_MEMO) pickMemo.delete(pickMemo.keys().next().value!);
+      // M1: a placement was woven; the caller may give the thread back before the next.
+      yield;
     }
     if (!resolved) {
       ignoredPicks++;
@@ -515,6 +555,8 @@ export function loadSealPickState(
   const built = buildPrefixScene(sealsThrough, target.book, target.chapter, canon, buildScene, prior.held);
   if (!built) return null;
   const currentPick = replayed.picksBySeal.get(seal.id) ?? null;
+  const sealInfo = isValidSeal(seal, canon);
+  const sittingIds = sealInfo.ok ? sittingIdsFromRange(sealInfo.book, sealInfo.chapter, sealInfo.range, canon) : [];
   const committedDetails = currentPick ? [...priorDetails, currentPick.resolved] : [...priorDetails];
 
   return {
@@ -535,6 +577,7 @@ export function loadSealPickState(
     preChoiceWeave: built.weave,
     preChoiceScene: built.scene,
     coveredInPanel: built.coveredInPanel,
+    sittingIds: Object.freeze(sittingIds),
   };
 }
 
@@ -561,6 +604,21 @@ export function loadOpenCloth(
   target: { day: string; book: string; chapter: number },
   buildScene: (weave: WeaveSnapshot, chapter: number) => Scene | null = wovenCloth,
 ): OpenClothState | null {
+  return drainSteps(loadOpenClothSteps(db, canon, target, buildScene));
+}
+
+/**
+ * loadOpenCloth a step at a time (S14 re-review M1): the log is read when the
+ * first step runs, then each pick the panel's replay has to place is its own
+ * step, so Read's idle path never weaves a whole dense panel in one task.
+ * Draining it is exactly loadOpenCloth.
+ */
+export function* loadOpenClothSteps(
+  db: SqlDb,
+  canon: Canon,
+  target: { day: string; book: string; chapter: number },
+  buildScene: (weave: WeaveSnapshot, chapter: number) => Scene | null = wovenCloth,
+): Steps<OpenClothState | null> {
   const chapterTotal = canon.chapterTotal(target.book);
   if (chapterTotal <= 0) return null;
   const stream = readWeaveStream(db);
@@ -570,7 +628,7 @@ export function loadOpenCloth(
   if (!bookHist) {
     return { weave: { book: target.book, chapterTotal, chapters: [] }, details: [], chaptersWoven: 0, chapterTotal };
   }
-  const picks = resolvePickStream(stream, canon, { buildScene, only: target }).picksBySeal;
+  const picks = (yield* resolvePickStreamSteps(stream, canon, { buildScene, only: target })).picksBySeal;
   const prior = earlierOnPanel(picks, Number.MAX_SAFE_INTEGER, target.book, target.chapter);
   const weave = holdDetails(weaveOf(bookHist, canon, awayFor(bookHist, history, daysAway(seals, target.day))), prior.held);
   return { weave, details: Object.freeze(prior.details), chaptersWoven: bookHist.chaptersComplete, chapterTotal: bookHist.chapterTotal };
@@ -584,8 +642,8 @@ export function loadOpenCloth(
  * - Compares the most recent global seal (`ORDER BY id DESC`) to expected id,
  *   date, book, chapter, sitting, range, and optional live session/DB generation.
  * - Compares the latest pick id after that seal (including explicit `null` clears).
- * - For a new choice, rederives the legal placement from actual sitting ids,
- *   range, and current scene; rejects stale preview keys (including changes to
+ * - For a new choice, rederives the legal placement from the sitting ids the
+ *   latest seal row's range gives (as replay does), range, and current scene; rejects stale preview keys (including changes to
  *   pose, support, or crop).
  * - S14: that rederivation (the replay and the scene) runs before the
  *   transaction, which stays short: inside it the live generation, the latest
@@ -654,7 +712,8 @@ export function savePick(
       if (!isWhole(v) || !eligibleIds.includes(v)) return fail('ineligible');
       const sealInfo = isValidSeal(latestSeal, canon);
       if (!sealInfo.ok) return fail('stale-seal');
-      const sittingIds = options.sittingIds ?? sittingIdsFromRange(sealInfo.book, sealInfo.chapter, sealInfo.range, canon);
+      // L4: from the latest seal row itself, as replay does (never the session's own list).
+      const sittingIds = sittingIdsFromRange(sealInfo.book, sealInfo.chapter, sealInfo.range, canon);
       const canonicalIds = canon.verseIds(sealInfo.book, sealInfo.chapter);
       const validIds = eligibleVerseIds(sealInfo.book, sealInfo.chapter, sittingIds, sealInfo.range, canonicalIds);
       if (!validIds.includes(v)) return fail('ineligible');

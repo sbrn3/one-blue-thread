@@ -426,7 +426,7 @@ describe('tapestry-art S12 — offers on the family scenes', { timeout: 120_000 
       const offers = eligibleChoices({ book: 'jonah', chapter: target.chapter, sittingIds: sitting, range: { first: sitting[0], last: sitting[sitting.length - 1] }, scene: st.preChoiceScene, reservations: st.preChoiceReservations, coveredInPanel: st.coveredInPanel });
       const o = offers.find((x) => x.verse === verse);
       expect(o, `${target.chapter}:${verse}`).toBeDefined();
-      expect(savePick(db, log, st.expectedSeal, st.latestPickId, offers.map((x) => x.verse), verse, o!.previewKey, { canon: CANON_IO, sittingIds: sitting }).ok).toBe(true);
+      expect(savePick(db, log, st.expectedSeal, st.latestPickId, offers.map((x) => x.verse), verse, o!.previewKey, { canon: CANON_IO }).ok).toBe(true);
       return loadSealPickState(db, CANON_IO, target)!.currentPick!.resolved;
     };
     const a = choose(seal(1, 1), 17);
@@ -458,7 +458,7 @@ describe('tapestry-art S12 — offers on the family scenes', { timeout: 120_000 
     const offers = eligibleChoices({ book: 'jonah', chapter: 4, sittingIds: sitting, range: { first: sitting[0], last: sitting[sitting.length - 1] }, scene: state.preChoiceScene, reservations: state.preChoiceReservations, coveredInPanel: state.coveredInPanel });
     expect(offers.length).toBeGreaterThan(0);
     const pick = offers[0];
-    const saved = savePick(db, log, state.expectedSeal, state.latestPickId, offers.map((o) => o.verse), pick.verse, pick.previewKey, { canon: CANON_IO, sittingIds: sitting });
+    const saved = savePick(db, log, state.expectedSeal, state.latestPickId, offers.map((o) => o.verse), pick.verse, pick.previewKey, { canon: CANON_IO });
     expect(saved.ok).toBe(true);
     const after = loadSealPickState(db, CANON_IO, target)!;
     expect(after.currentPick?.verse).toBe(pick.verse);

@@ -20,7 +20,7 @@ import {
 import { meta } from '../log/log';
 import {
   clearPickReplayMemo,
-  loadOpenCloth,
+  loadOpenClothSteps,
   loadSealPickState,
   savePick,
   type ExpectedSeal,
@@ -30,6 +30,8 @@ import {
 } from '../log/tapestry';
 import { addDays } from '../log/time';
 import { pickFailureReloads } from './pickFailure';
+import { logErrorQuietly } from '../errors';
+import { runSteps, type StepScheduler } from '../tapestry/steps';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
@@ -116,6 +118,11 @@ interface FlowProps {
 
 /** The canon the journal counts against: the bundled WEB's own verse ids. */
 const JOURNAL_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledChapterCount };
+/** One step of stepped work per idle callback (S14 re-review M1). */
+const onIdle: StepScheduler = (fn) => {
+  const id = requestIdleCallback(fn);
+  return () => cancelIdleCallback(id);
+};
 
 // §04 — one flow, no navigation: Arrival → Recall (if due) →
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
@@ -598,10 +605,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const pickGeneration = `${dbId}|${today}|${session.readingId}|${active ? 1 : 0}`;
   const livePickGenRef = useRef(pickGeneration);
   livePickGenRef.current = pickGeneration;
-  const currentSittingIds = useMemo(
-    () => sittingVerses.filter((v) => v.chapter === session.chapter).map((v) => v.verse),
-    [sittingVerses, session.chapter],
-  );
   useEffect(() => {
     clearTapestryPictures();
     clearPickReplayMemo();
@@ -621,13 +624,15 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     }
     if (!active) return;
     const target = { day: today, book: session.book, chapter: session.chapter };
-    // S14: like the open cloth and the collection, a failed pick read only hides the picker.
+    // S14: like the open cloth and the collection, a failed pick read only hides the picker
+    // (re-review L2: and its reason is kept in error_log).
     const load = () => {
       setJournal(loadJournal(db, target, JOURNAL_CANON));
       try {
         setPickState(loadSealPickState(db, JOURNAL_CANON, target));
-      } catch {
+      } catch (e) {
         setPickState(null);
+        logErrorQuietly(db, 'tapestry: loadSealPickState failed', e);
       }
     };
     // S08 seal handoff: while the open cloth just sealed stands in for the
@@ -657,15 +662,20 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     if (!active) return;
     const book = session.book;
     const chapter = session.chapter;
-    const id = requestIdleCallback(() => {
-      try {
-        setOpenCloth(loadOpenCloth(db, JOURNAL_CANON, { day: today, book, chapter }));
+    // S14 re-review M1: the panel's replay runs a placement per idle callback
+    // (loadOpenClothSteps), so a cold, dense panel never weaves in one task.
+    return runSteps(
+      () => loadOpenClothSteps(db, JOURNAL_CANON, { day: today, book, chapter }),
+      onIdle,
+      (cloth) => {
+        setOpenCloth(cloth);
         setOpenNow(sealTime(Date.now(), -new Date().getTimezoneOffset()));
-      } catch {
+      },
+      (e) => {
         setOpenCloth(null);
-      }
-    });
-    return () => cancelIdleCallback(id);
+        logErrorQuietly(db, 'tapestry: loadOpenCloth failed', e);
+      },
+    );
   }, [openClothReady, active, db, today, session.book, session.chapter, session.readingId]);
   const handlePickOfferConsumed = useCallback(() => setPickOfferArmed(false), []);
   const handleSavePick = useCallback(
@@ -676,11 +686,13 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       verse: number | null,
       previewKey: string | null,
     ): SavePickResult => {
+      // S14 re-review L4: savePick reads the sitting's verses from the latest seal row itself, as replay does.
       const res = savePick(db, log, expectedSeal, expectedPickId, eligibleIds, verse, previewKey, {
         canon: JOURNAL_CANON,
-        sittingIds: currentSittingIds,
         liveGeneration: () => livePickGenRef.current,
       });
+      // S14 re-review L2: past the pre-checks these mean a code fault, not a stale sheet: keep a trace.
+      if (!res.ok && (res.reason === 'ineligible' || res.reason === 'unplaceable')) logErrorQuietly(db, `tapestry: savePick ${res.reason}`, null);
       if (res.ok && res.status !== 'noop') {
         // S09 speed: a pick only changes the details, which are part of every
         // picture's key, so the cached cloth, its earlier pictures and the
@@ -694,7 +706,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       }
       return res;
     },
-    [db, log, currentSittingIds],
+    [db, log],
   );
   // interface-audit S12: the one writing sheet holds either the day's headnote
   // or a note on verses, each by its own record.
@@ -1167,7 +1179,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           journal={journal}
           onRetryJournal={retryJournal}
           sealedFrom={sealedFrom?.day === today ? sealedFrom.cloth : null}
-          sittingIds={currentSittingIds}
           pickState={pickState}
           pickGeneration={pickGeneration}
           pickOfferArmed={pickOfferArmed && active && !rehearsing && !competingSheetOpen}

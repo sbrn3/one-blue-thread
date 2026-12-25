@@ -7,18 +7,23 @@ import { Log, deriveDayRow } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import {
   clearPickReplayMemo,
+  drainSteps,
   loadOpenCloth,
+  loadOpenClothSteps,
   loadSealPickState,
   pickReplayMemoSize,
   readWeaveStream,
   resolvePickStream,
+  resolvePickStreamSteps,
   savePick,
   type PickStreamResult,
+  type Steps,
   type WeaveStreamEvent,
 } from '../src/log/tapestry';
 import type { SqlDb } from '../src/log/db';
 import { eligibleChoices } from '../src/tapestry/choices';
-import { drawnPieces, loadCollection, pieceDetail } from '../src/tapestry/collection';
+import { drawnPieces, loadCollection, pieceDetail, pieceDetailSteps } from '../src/tapestry/collection';
+import { runSteps, type StepScheduler } from '../src/tapestry/steps';
 import { wovenCloth } from '../src/tapestry/clothCache';
 import type { Canon } from '../src/tapestry/history';
 import { panelOf, type Scene, type WeaveSnapshot } from '../src/tapestry/scene';
@@ -257,7 +262,7 @@ describe('tapestry-art S14 — savePick keeps its transaction short', { timeout:
   const picks = (db: SqlDb) => db.all(`SELECT id FROM events WHERE type = 'tapestry_pick'`).length;
 
   it('weaves nothing inside db.tx: the replay and the placement run before it', () => {
-    const { db, st, offers, flask, sittingIds } = james();
+    const { db, st, offers, flask } = james();
     let inTx = false;
     const watched: SqlDb = {
       run: (sql, params) => db.run(sql, params),
@@ -280,14 +285,14 @@ describe('tapestry-art S14 — savePick keeps its transaction short', { timeout:
       return wovenCloth(w, ch);
     };
     const log = new Log({ db: watched, buildSha: 'test-sha', now: () => Date.parse('2026-12-05T08:05:00Z') });
-    const res = savePick(watched, log, st.expectedSeal, st.latestPickId, offers.map((o) => o.verse), 14, flask.previewKey, { canon: CANON, sittingIds, buildScene });
+    const res = savePick(watched, log, st.expectedSeal, st.latestPickId, offers.map((o) => o.verse), 14, flask.previewKey, { canon: CANON, buildScene });
     expect(res.ok).toBe(true);
     expect(builds).toBeGreaterThan(0);
     expect(buildsInTx).toBe(0);
   });
 
   it('rows that moved between the derivation and the write fail as stale, and nothing is written', () => {
-    const { db, st, offers, flask, sittingIds } = james();
+    const { db, st, offers, flask } = james();
     // Something rewrites an earlier row under its id (as a restore would) just as the transaction opens.
     const moved: SqlDb = {
       run: (sql, params) => db.run(sql, params),
@@ -299,13 +304,13 @@ describe('tapestry-art S14 — savePick keeps its transaction short', { timeout:
       },
     };
     const log = new Log({ db: moved, buildSha: 'test-sha', now: () => Date.parse('2026-12-05T08:05:00Z') });
-    const res = savePick(moved, log, st.expectedSeal, st.latestPickId, offers.map((o) => o.verse), 14, flask.previewKey, { canon: CANON, sittingIds });
+    const res = savePick(moved, log, st.expectedSeal, st.latestPickId, offers.map((o) => o.verse), 14, flask.previewKey, { canon: CANON });
     expect(res).toMatchObject({ ok: false, reason: 'stale-pick' });
     expect(picks(db)).toBe(0);
     // A fresh read and save then goes through.
     const again = loadSealPickState(db, CANON, { day: '2026-12-05', book: 'james', chapter: 5 })!;
     const log2 = new Log({ db, buildSha: 'test-sha', now: () => Date.parse('2026-12-05T08:06:00Z') });
-    expect(savePick(db, log2, again.expectedSeal, again.latestPickId, offers.map((o) => o.verse), 14, flask.previewKey, { canon: CANON, sittingIds }).ok).toBe(true);
+    expect(savePick(db, log2, again.expectedSeal, again.latestPickId, offers.map((o) => o.verse), 14, flask.previewKey, { canon: CANON }).ok).toBe(true);
     expect(picks(db)).toBe(1);
   });
 });
@@ -406,5 +411,234 @@ describe('tapestry-art S14 — loadSealPickState is bounded to its seal', () => 
     // The source has no dead bounding loop left.
     const src = readFileSync(join(__dirname, '..', 'src/log/tapestry.ts'), 'utf8');
     expect(src).not.toMatch(/if \(e\.type === 'seal' && e\.id > seal\.id\) break;/);
+  });
+});
+
+// S14 re-review M1 — the cold replay runs in steps (an idle callback or an
+// InteractionManager tick each), never a whole dense panel in one JS task.
+// Stepped and one-shot are the same code path: the results must be identical.
+/** A scheduler the test drives by hand: each tick runs one queued step. */
+function manual() {
+  const queue: (() => void)[] = [];
+  const schedule: StepScheduler = (fn) => {
+    queue.push(fn);
+    return () => {
+      const i = queue.indexOf(fn);
+      if (i >= 0) queue.splice(i, 1);
+    };
+  };
+  return { schedule, pending: () => queue.length, tick: () => queue.shift()?.() };
+}
+/** Runs `start` through runSteps on a manual scheduler: the result, the ticks taken and the most cloths one tick wove. */
+function stepped<T>(start: () => Steps<T>, builds: () => number): { value: T; ticks: number; maxPerTick: number } {
+  const m = manual();
+  const box: { out: { value: T } | null; error: unknown } = { out: null, error: null };
+  runSteps(start, m.schedule, (value) => (box.out = { value }), (e) => (box.error = e));
+  expect(box.out, 'nothing runs before the first tick').toBeNull();
+  let ticks = 0;
+  let maxPerTick = 0;
+  while (m.pending() > 0) {
+    const before = builds();
+    m.tick();
+    ticks++;
+    maxPerTick = Math.max(maxPerTick, builds() - before);
+  }
+  expect(box.error).toBeNull();
+  expect(box.out).not.toBeNull();
+  return { value: box.out!.value, ticks, maxPerTick };
+}
+
+describe('tapestry-art S14 re-review — the cold replay runs a placement per step', { timeout: 180_000 }, () => {
+  it('the stepped replay gives the one-shot result, cold and scoped, weaving at most one cloth per step', () => {
+    for (const k of Object.keys(OLD_PLANS)) {
+      const stream = history(k);
+      const oneShot = full(cold(stream));
+      expect(digest(oneShot), k).toBe(digest(full(cold(stream))));
+      clearPickReplayMemo();
+      const c = counting();
+      const run = stepped(() => resolvePickStreamSteps(stream, CANON, { buildScene: c.buildScene }), c.builds);
+      expect(digest(full(run.value)), `${k} stepped`).toBe(digest(oneShot));
+      expect(digest(plan(run.value)), `${k} old plan`).toBe(OLD_PLANS[k].digest);
+      expect(run.ticks, k).toBeGreaterThan(1);
+      expect(run.maxPerTick, k).toBeLessThanOrEqual(1);
+      // Warm, the memo answers every pick: one step, no cloth.
+      c.reset();
+      const warm = stepped(() => resolvePickStreamSteps(stream, CANON, { buildScene: c.buildScene }), c.builds);
+      expect([warm.ticks, c.builds()], `${k} warm`).toEqual([1, 0]);
+      expect(digest(full(warm.value))).toBe(digest(oneShot));
+    }
+    // Scoped to one panel, the same as the one-shot scoped replay.
+    const stream = history('7-40');
+    const all = cold(stream);
+    for (const p of new Map([...all.picksBySeal.values()].map((x) => [`${x.book}:${panelOf(x.chapter)}`, x] as const)).values()) {
+      const only = { book: p.book, chapter: p.chapter };
+      clearPickReplayMemo();
+      const once = full(resolvePickStream(stream, CANON, { only, buildScene: (w, ch) => wovenCloth(w, ch) }));
+      clearPickReplayMemo();
+      const c = counting();
+      const run = stepped(() => resolvePickStreamSteps(stream, CANON, { only, buildScene: c.buildScene }), c.builds);
+      expect(digest(full(run.value)), `${p.book}:${p.chapter}`).toBe(digest(once));
+      expect(run.maxPerTick).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('draining the steps is the one-shot call (drainSteps)', () => {
+    const stream = history('1-14');
+    const once = full(cold(stream));
+    clearPickReplayMemo();
+    expect(digest(full(drainSteps(resolvePickStreamSteps(stream, CANON, { buildScene: (w, ch) => wovenCloth(w, ch) }))))).toBe(digest(once));
+  });
+
+  function written() {
+    const db = openTestDb();
+    migrate(db);
+    let now = 0;
+    const log = new Log({ db, buildSha: 'test-sha', now: () => now });
+    for (const e of pickHistory(7, 40).stream) {
+      if (e.type !== 'seal' && e.type !== 'tapestry_pick') continue;
+      if (e.type === 'seal' && (e.chapter ?? 0) > bundledChapterCount(e.book ?? '')) continue;
+      now = e.ts;
+      log.write({ type: e.type, book: e.book, chapter: e.chapter, sitting: e.sitting, verse_first: e.verse_first, verse_last: e.verse_last });
+      if (e.type === 'seal') deriveDayRow(db, log, e.local_date);
+    }
+    return db;
+  }
+
+  it('Read’s open cloth in steps equals loadOpenCloth, cold, for every book on the loom', () => {
+    const db = written();
+    const books = [...new Set(readWeaveStream(db).filter((e) => e.type === 'seal').map((e) => `${e.book}|${e.chapter}`))].slice(0, 6);
+    let steppedSomewhere = false;
+    for (const bc of books) {
+      const [book, ch] = bc.split('|');
+      const target = { day: '2026-12-31', book, chapter: Number(ch) };
+      clearPickReplayMemo();
+      const once = loadOpenCloth(db, CANON, target, (w, c) => wovenCloth(w, c));
+      clearPickReplayMemo();
+      const c = counting();
+      const run = stepped(() => loadOpenClothSteps(db, CANON, target, c.buildScene), c.builds);
+      expect(digest(run.value), bc).toBe(digest(once));
+      expect(run.maxPerTick, bc).toBeLessThanOrEqual(1);
+      if (run.ticks > 1) steppedSomewhere = true;
+    }
+    expect(steppedSomewhere).toBe(true);
+  });
+
+  it('My tapestries’ pieces in steps equal pieceDetail, and a cancelled run never settles', () => {
+    const stream = history('7-40');
+    clearPickReplayMemo();
+    const reference = loadCollection(stream, CANON, { picks: cold(stream) });
+    clearPickReplayMemo();
+    const c = counting();
+    const col = loadCollection(stream, CANON, { buildScene: c.buildScene });
+    for (const p of col.pieces) {
+      const run = stepped(() => pieceDetailSteps(col, p.key, CANON), c.builds);
+      expect(digest(run.value), p.key).toBe(digest(pieceDetail(reference, p.key, CANON)));
+      expect(run.maxPerTick, p.key).toBeLessThanOrEqual(1);
+    }
+    expect(stepped(() => pieceDetailSteps(col, 'nosuchbook:0', CANON), c.builds).value).toBeNull();
+    // Cancelled between steps: no further step runs, nothing settles.
+    // (A piece whose panel has picks to place, so its cold run takes more than one step.)
+    const placed = col.pieces.find((p) => p.artwork && reference.picksFor(p.book, p.panel).size > 0)!;
+    expect(placed).toBeTruthy();
+    clearPickReplayMemo();
+    const fresh = loadCollection(stream, CANON, { buildScene: c.buildScene });
+    const m = manual();
+    let settled = 0;
+    const cancel = runSteps(() => pieceDetailSteps(fresh, placed.key, CANON), m.schedule, () => settled++, () => settled++);
+    m.tick();
+    cancel();
+    expect(m.pending()).toBe(0);
+    expect(settled).toBe(0);
+    // A step that throws is reported once, as a failure (L1: the Library tells it apart from a missing piece).
+    const failing = manual();
+    const errors: unknown[] = [];
+    runSteps(
+      () => pieceDetailSteps(loadCollection(stream, CANON, { buildScene: () => { throw new Error('scene'); } }), placed.key, CANON),
+      failing.schedule,
+      () => errors.push('done'),
+      (e) => errors.push(e),
+    );
+    while (failing.pending() > 0) failing.tick();
+    expect(errors).toHaveLength(1);
+    expect((errors[0] as Error).message).toBe('scene');
+  });
+
+  it('the app resolves pieces and the open cloth in steps, never in render', () => {
+    const library = readFileSync(join(__dirname, '..', 'src/library/Library.tsx'), 'utf8');
+    expect(library).not.toMatch(/\bpieceDetail\(/);
+    expect(library).toMatch(/return runSteps\(\s*\(\) => pieceDetailSteps\(data, next, TAPESTRY_CANON\),\s*afterInteractions,/);
+    expect(library).toMatch(/const task = InteractionManager\.runAfterInteractions\(\(\) => \{\s*timer = setTimeout\(fn, 0\);/);
+    // L1: a failure is not a missing piece: Try again on the page, words only in the list.
+    expect(library).toMatch(/const expired = status === 'ready' && data !== null && current && entry\?\.res\.status === 'missing';/);
+    expect(library).toMatch(/status === 'error' \|\| failedHere \? \(\s*<TapestryState title="Tapestries unavailable" line="Your readings are safe\." action=\{\{ label: 'Try again', onPress: retry \}\} \/>/);
+    expect(library).toMatch(/artwork=\{artwork && !failed\.has\(item\.key\)\}/);
+    const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    expect(flow).not.toMatch(/\bloadOpenCloth\(/);
+    expect(flow).toMatch(/loadOpenClothSteps\(db, JOURNAL_CANON/);
+  });
+});
+
+// S14 re-review L4 — one source for the sitting's verses: the seal row.
+describe('tapestry-art S14 re-review — the picker, the save check and replay read the sitting from the seal', { timeout: 60_000 }, () => {
+  it('a seal of part of a chapter: offers from the seal’s range save and replay as previewed; a session-list preview is refused', () => {
+    const db = openTestDb();
+    migrate(db);
+    let now = 0;
+    const log = new Log({ db, buildSha: 'test-sha', now: () => now });
+    for (let ch = 1; ch <= 4; ch++) {
+      now = Date.parse(`2026-12-0${ch}T08:00:00Z`);
+      const ids = bundledVerseIds('james', ch);
+      log.write({ type: 'seal', book: 'james', chapter: ch, sitting: 0, before_nudge: 1, verses_count: ids.length, verse_first: ids[0], verse_last: ids[ids.length - 1] });
+      deriveDayRow(db, log, `2026-12-0${ch}`);
+    }
+    // James 5:1–12 only: the whole chapter (a session's list) would differ from the seal's own range.
+    now = Date.parse('2026-12-05T08:00:00Z');
+    log.write({ type: 'seal', book: 'james', chapter: 5, sitting: 0, before_nudge: 1, verses_count: 12, verse_first: 1, verse_last: 12 });
+    deriveDayRow(db, log, '2026-12-05');
+    now += 60_000;
+    const target = { day: '2026-12-05', book: 'james', chapter: 5 };
+    const st = loadSealPickState(db, CANON, target)!;
+    const whole = bundledVerseIds('james', 5);
+    expect(st.sittingIds).toEqual(whole.filter((v) => v >= 1 && v <= 12));
+    expect(st.sittingIds).not.toEqual(whole);
+    const input = (sittingIds: readonly number[]) => ({
+      book: 'james',
+      chapter: 5,
+      sittingIds,
+      range: st.expectedSeal.range,
+      scene: st.preChoiceScene,
+      reservations: st.preChoiceReservations,
+      coveredInPanel: st.coveredInPanel,
+    });
+    const offers = eligibleChoices(input(st.sittingIds));
+    expect(offers.length).toBeGreaterThan(0);
+    const picks = () => db.all(`SELECT id FROM events WHERE type = 'tapestry_pick'`).length;
+    // Where the session's list would have previewed a verse differently, savePick refuses that preview: one source.
+    const session = eligibleChoices(input(whole));
+    for (const o of session) {
+      const mine = offers.find((x) => x.verse === o.verse);
+      if (!mine || mine.previewKey === o.previewKey) continue;
+      const res = savePick(db, log, st.expectedSeal, st.latestPickId, offers.map((x) => x.verse), o.verse, o.previewKey, { canon: CANON });
+      expect(res, `${o.verse}`).toMatchObject({ ok: false, reason: 'stale-preview' });
+      expect(picks()).toBe(0);
+    }
+    const pick = offers[0];
+    const res = savePick(db, log, st.expectedSeal, st.latestPickId, offers.map((x) => x.verse), pick.verse, pick.previewKey, { canon: CANON });
+    expect(res).toMatchObject({ ok: true, status: 'saved', previewKey: pick.previewKey });
+    // A cold replay places it exactly as the picker previewed it.
+    clearPickReplayMemo();
+    const after = loadSealPickState(db, CANON, target)!;
+    expect(after.currentPick?.verse).toBe(pick.verse);
+    expect(after.currentPick?.resolved.previewKey).toBe(pick.previewKey);
+    expect(resolvePickStream(readWeaveStream(db), CANON).picksBySeal.get(st.expectedSeal.id)?.resolved.previewKey).toBe(pick.previewKey);
+  });
+
+  it('the app gives the picker the seal’s sitting, and savePick takes no session list', () => {
+    const zone = readFileSync(join(__dirname, '..', 'src/flow/DismissalZone.tsx'), 'utf8');
+    expect(zone).toMatch(/sittingIds: pickState\.sittingIds,/);
+    const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    expect(flow).not.toMatch(/sittingIds/);
+    const src = readFileSync(join(__dirname, '..', 'src/log/tapestry.ts'), 'utf8');
+    expect(src).not.toMatch(/options\.sittingIds/);
   });
 });

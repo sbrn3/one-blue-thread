@@ -159,6 +159,21 @@ function settled(stack: Frame[]): Frame[] {
   });
 }
 
+/**
+ * The Library's stack (and caller) once the reader leaves it by a tab: with
+ * an enlarged piece from another tab on top, the stack it had before that
+ * enlarge; otherwise its own stack with any `from` marker dropped.
+ */
+function leaveLibrary(s: NavState): { stack: Frame[]; caller: Tab | null } {
+  const stack = s.stacks.library;
+  const top = stack[stack.length - 1];
+  if (top?.from && top.from.tab !== 'library') {
+    const saved = settled(top.from.library);
+    return { stack: saved.length > 0 ? saved : root('library'), caller: top.from.caller };
+  }
+  return { stack: settled(stack), caller: s.callers.library };
+}
+
 function withStack(s: NavState, stack: Frame[]): NavState {
   return { ...s, stacks: { ...s.stacks, [s.tab]: stack } };
 }
@@ -223,13 +238,16 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       }
       if (s.dirty) return { ...s, confirm: 'discard', held: a.tab };
       // Leaving the Library forgets an enlarged piece's way back to the journal.
-      const stacks = s.tab === 'library' ? { ...s.stacks, library: settled(s.stacks.library) } : s.stacks;
+      // S14 re-review L3: left from that very piece, the Library also gets back
+      // the stack and caller it had before the journal asked (exec.md: enlarging
+      // preserves the existing Library stacks), as Back from the piece does.
+      const left = s.tab === 'library' ? leaveLibrary(s) : null;
       return {
         ...s,
         tab: a.tab,
-        stacks,
+        stacks: left ? { ...s.stacks, library: left.stack } : s.stacks,
         sheet: null,
-        callers: { ...s.callers, [a.tab]: s.tab },
+        callers: { ...s.callers, ...(left ? { library: left.caller } : null), [a.tab]: s.tab },
         focus: `pane:${a.tab}`,
       };
     }

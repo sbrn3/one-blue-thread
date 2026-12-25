@@ -1774,7 +1774,9 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
       /<DismissalZone\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}\s+sealed=\{session\.sealedToday\}\s+openCloth=\{session\.sealedToday \? null : openCloth\}\s+readyToSeal=\{canSeal \|\| rehearsing\}\s+now=\{openNow\}/,
     );
     expect(flow).not.toMatch(/ReadyToSeal/);
-    expect(flow).toMatch(/setOpenCloth\(loadOpenCloth\(db, JOURNAL_CANON, \{ day: today, book, chapter \}\)\)/);
+    // S14 re-review M1: read in steps, one placement per idle callback.
+    expect(flow).toMatch(/return runSteps\(\s*\(\) => loadOpenClothSteps\(db, JOURNAL_CANON, \{ day: today, book, chapter \}\),\s*onIdle,\s*\(cloth\) => \{\s*setOpenCloth\(cloth\);/);
+    expect(flow).toMatch(/const id = requestIdleCallback\(fn\);\s*return \(\) => cancelIdleCallback\(id\);/);
     const z = zone();
     expect(z).not.toMatch(/function ReadyToSeal\(/);
     // No cloth (artwork off, nothing woven) shows only the seal before it.
@@ -1970,7 +1972,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     const effect = flow.slice(flow.indexOf('const target = { day: today, book: session.book, chapter: session.chapter };'));
     const body = effect.slice(0, effect.indexOf('}, [journalReady, active, db, today'));
     // S14 review fix 2: a failed pick read hides the picker (null), never throws from the frame timer.
-    expect(body).toMatch(/const load = \(\) => \{\s*setJournal\(loadJournal\(db, target, JOURNAL_CANON\)\);\s*try \{\s*setPickState\(loadSealPickState\(db, JOURNAL_CANON, target\)\);\s*\} catch \{\s*setPickState\(null\);\s*\}\s*\};/);
+    expect(body).toMatch(/const load = \(\) => \{\s*setJournal\(loadJournal\(db, target, JOURNAL_CANON\)\);\s*try \{\s*setPickState\(loadSealPickState\(db, JOURNAL_CANON, target\)\);\s*\} catch \(e\) \{\s*setPickState\(null\);\s*logErrorQuietly\(db, 'tapestry: loadSealPickState failed', e\);\s*\}\s*\};/);
     expect(body).toMatch(/if \(deferJournalLoad\(\{ handoff: sealedFromRef\.current\?\.day === today, loaded: journalRef\.current !== null \}\)\) \{\s*return afterFirstFrame\(load\);\s*\}\s*load\(\);/);
     // Loaded nowhere else synchronously.
     expect(flow.match(/loadSealPickState\(/g)).toHaveLength(1);

@@ -336,7 +336,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
       const offer = offers.find((o) => o.verse === verse);
       const res = savePick(f.db, f.log, state.expectedSeal, state.latestPickId, offers.map((o) => o.verse), verse, offer?.previewKey ?? null, {
         canon: CANON,
-        sittingIds,
       });
       expect(res.ok && res.status).toBe(verse === null ? 'removed' : 'saved');
       ({ journal, state, offers } = load());
@@ -395,7 +394,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     // Choose 5:14.
     const r1 = savePick(f.db, f.log, s1.expectedSeal, s1.latestPickId, eligibleIds, 14, c14.previewKey, {
       canon: CANON,
-      sittingIds,
     });
     expect(r1.ok && r1.status).toBe('saved');
     expect(pickCount(f.db)).toBe(1);
@@ -414,7 +412,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     expect(s2.currentPick?.verse).toBe(14);
     const rDup = savePick(f.db, f.log, s2.expectedSeal, s2.latestPickId, eligibleIds, 14, c14.previewKey, {
       canon: CANON,
-      sittingIds,
     });
     expect(rDup).toMatchObject({ ok: true, status: 'noop', verse: 14 });
     expect(pickCount(f.db)).toBe(1);
@@ -422,7 +419,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     // Switch to 5:18 (reopening keeps full choice list independent of 5:14).
     const r2 = savePick(f.db, f.log, s2.expectedSeal, s2.latestPickId, eligibleIds, 18, c18.previewKey, {
       canon: CANON,
-      sittingIds,
     });
     expect(r2.ok && r2.status).toBe('saved');
     expect(pickCount(f.db)).toBe(2);
@@ -434,7 +430,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     // Removal works even when zero replacements/eligibleIds are provided.
     const rRem = savePick(f.db, f.log, s3.expectedSeal, s3.latestPickId, [], null, null, {
       canon: CANON,
-      sittingIds: [],
     });
     expect(rRem.ok && rRem.status).toBe('removed');
     expect(pickCount(f.db)).toBe(3);
@@ -447,7 +442,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     // Duplicate removal is also a no-op.
     const rRemDup = savePick(f.db, f.log, s4.expectedSeal, s4.latestPickId, [], null, null, {
       canon: CANON,
-      sittingIds: [],
     });
     expect(rRemDup).toMatchObject({ ok: true, status: 'noop', verse: null });
     expect(pickCount(f.db)).toBe(3);
@@ -455,7 +449,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     // Stale pick id (from before removal) is refused.
     const rStalePick = savePick(f.db, f.log, s3.expectedSeal, s3.latestPickId, eligibleIds, 14, c14.previewKey, {
       canon: CANON,
-      sittingIds,
     });
     expect(rStalePick).toMatchObject({ ok: false, reason: 'stale-pick' });
 
@@ -488,7 +481,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     ]) {
       const res = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, eligibleIds, 14, badKey, {
         canon: CANON,
-        sittingIds,
       });
       expect(res).toMatchObject({ ok: false, reason: 'stale-preview' });
     }
@@ -498,13 +490,11 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     expect(
       savePick(f.db, f.log, { ...s.expectedSeal, id: s.expectedSeal.id - 1 }, null, eligibleIds, 14, c14.previewKey, {
         canon: CANON,
-        sittingIds,
       }),
     ).toMatchObject({ ok: false, reason: 'stale-seal' });
     expect(
       savePick(f.db, f.log, { ...s.expectedSeal, range: { first: 1, last: 10 } }, null, eligibleIds, 14, c14.previewKey, {
         canon: CANON,
-        sittingIds,
       }),
     ).toMatchObject({ ok: false, reason: 'stale-seal' });
 
@@ -512,7 +502,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     expect(
       savePick(f.db, f.log, { ...s.expectedSeal, generation: 'gen-1' }, null, eligibleIds, 14, c14.previewKey, {
         canon: CANON,
-        sittingIds,
         liveGeneration: () => 'gen-2',
       }),
     ).toMatchObject({ ok: false, reason: 'stale-generation' });
@@ -521,7 +510,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     f.setNow(utc('2026-12-06', 4, 5)); // local_date flips to 2026-12-06
     const rRoll = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, eligibleIds, 14, c14.previewKey, {
       canon: CANON,
-      sittingIds,
     });
     expect(rRoll).toMatchObject({ ok: false, reason: 'day-changed' });
     expect(pickCount(f.db)).toBe(0);
@@ -531,7 +519,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     f.setNow(utc('2026-12-04', 12, 0));
     const rBack = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, eligibleIds, 14, c14.previewKey, {
       canon: CANON,
-      sittingIds,
     });
     expect(rBack).toMatchObject({ ok: false, reason: 'day-changed' });
     expect(pickCount(f.db)).toBe(0);
@@ -554,7 +541,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     const flakyLog = new Log({ db: flakyDb, buildSha: 'test-sha', now: f.getNow });
     const rFail = savePick(flakyDb, flakyLog, s.expectedSeal, s.latestPickId, eligibleIds, 14, c14.previewKey, {
       canon: CANON,
-      sittingIds,
     });
     // Plate proposal-retry: the reading is safe, the verse was not saved.
     expect(rFail).toEqual({ ok: false, reason: 'failed', message: 'Your reading is sealed. We couldn’t save the verse.' });
@@ -563,7 +549,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
 
     const rRetry = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, eligibleIds, 14, c14.previewKey, {
       canon: CANON,
-      sittingIds,
     });
     expect(rRetry.ok && rRetry.status).toBe('saved');
     expect(pickCount(f.db)).toBe(1);
@@ -572,7 +557,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     failNext = true;
     const rRemove = savePick(flakyDb, flakyLog, s.expectedSeal, rRetry.ok ? rRetry.pickId : null, eligibleIds, null, null, {
       canon: CANON,
-      sittingIds,
     });
     expect(rRemove).toEqual({ ok: false, reason: 'failed', message: 'Your reading is sealed. We couldn’t remove the verse.' });
     expect(pickCount(f.db)).toBe(1);
@@ -623,7 +607,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     const c14 = list.find((c) => c.verse === 14)!;
     const saved = savePick(f.db, f.log, s.expectedSeal, s.latestPickId, list.map((c) => c.verse), 14, c14.previewKey, {
       canon: CANON,
-      sittingIds,
     });
     expect(saved.ok).toBe(true);
 
@@ -728,7 +711,6 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
         const f = { db, log };
         const pick = savePick(f.db, f.log, state.expectedSeal, loadSealPickState(db, CANON, target)!.latestPickId, choices.map((c) => c.verse), v, at(v).previewKey, {
           canon: CANON,
-          sittingIds,
         });
         expect(pick.ok, `pick ${v}`).toBe(true);
         const after = loadSealPickState(db, CANON, target)!;

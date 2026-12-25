@@ -8,7 +8,7 @@
 // whose range is unknown included (it is an undyed edge mark on the cloth,
 // and the piece keeps it): only a panel no seal ever touched is left out.
 
-import { resolvePickStream, type PickStreamResult, type ResolvedPick, type WeaveEvent, type WeaveStreamEvent } from '../log/tapestry';
+import { drainSteps, resolvePickStream, resolvePickStreamSteps, type PickStreamResult, type Steps, type ResolvedPick, type WeaveEvent, type WeaveStreamEvent } from '../log/tapestry';
 import { CANON, bookName, verseReference } from '../text/canon';
 import { awayFor, daysAway, project, weaveOf, type Canon, type Contribution, type History } from './history';
 import type { ResolvedDetail } from './details';
@@ -153,6 +153,12 @@ export interface Collection {
    * pick's placement reads only earlier picks on its own panel.
    */
   picksFor(book: string, panel: number): ReadonlyMap<number, ResolvedPick>;
+  /**
+   * picksFor a step at a time (S14 re-review M1): each pick the panel's
+   * replay has to place is one step; the panel is kept with this read of the
+   * log once the last step returns. Draining it is exactly picksFor.
+   */
+  picksForSteps(book: string, panel: number): Steps<ReadonlyMap<number, ResolvedPick>>;
 }
 
 /**
@@ -175,15 +181,19 @@ export function loadCollection(
   const replay = { buildScene: options.buildScene };
   let all: PickStreamResult | null = options.picks ?? (anyArt ? null : EMPTY_PICKS);
   const byPanel = new Map<string, ReadonlyMap<number, ResolvedPick>>();
-  const picksFor = (book: string, panel: number): ReadonlyMap<number, ResolvedPick> => {
+  function* picksForSteps(book: string, panel: number): Steps<ReadonlyMap<number, ResolvedPick>> {
     const key = pieceKey(book, panel);
-    let hit = byPanel.get(key);
+    const hit = byPanel.get(key);
     if (hit) return hit;
-    const source = all ?? resolvePickStream(stream, canon, { ...replay, only: { book, chapter: panel * PANEL_CHAPTERS + 1 } });
-    hit = new Map([...source.picksBySeal].filter(([, p]) => p.book === book && panelOf(p.chapter) === panel));
-    byPanel.set(key, hit);
-    return hit;
-  };
+    const source = all ?? (yield* resolvePickStreamSteps(stream, canon, { ...replay, only: { book, chapter: panel * PANEL_CHAPTERS + 1 } }));
+    // Another caller may have finished this panel between the steps: the first kept wins (both are equal).
+    const kept = byPanel.get(key);
+    if (kept) return kept;
+    const made = new Map([...source.picksBySeal].filter(([, p]) => p.book === book && panelOf(p.chapter) === panel));
+    byPanel.set(key, made);
+    return made;
+  }
+  const picksFor = (book: string, panel: number): ReadonlyMap<number, ResolvedPick> => drainSteps(picksForSteps(book, panel));
   return {
     pieces,
     seals,
@@ -193,6 +203,7 @@ export function loadCollection(
       return all;
     },
     picksFor,
+    picksForSteps,
   };
 }
 
@@ -213,8 +224,17 @@ export interface PieceDetail {
   verses: { key: string; label: string }[];
 }
 
-/** A piece's detail by key, or null when the key no longer names a piece in this collection. */
+/**
+ * A piece's detail by key, or null when the key no longer names a piece in
+ * this collection. A replay or scene that fails throws (never null), so a
+ * caller can tell a missing piece from a failed one (S14 re-review L1).
+ */
 export function pieceDetail(c: Collection, key: string | undefined | null, canon: Canon): PieceDetail | null {
+  return drainSteps(pieceDetailSteps(c, key, canon));
+}
+
+/** pieceDetail a step at a time: its panel's picks resolve in steps (picksForSteps), then the cloth in one. */
+export function* pieceDetailSteps(c: Collection, key: string | undefined | null, canon: Canon): Steps<PieceDetail | null> {
   const piece = c.pieces.find((p) => p.key === key);
   if (!piece) return null;
   const book = c.history.books.get(piece.book);
@@ -222,7 +242,8 @@ export function pieceDetail(c: Collection, key: string | undefined | null, canon
   const details: ResolvedDetail[] = [];
   const held: HeldDetail[] = [];
   const verses: { key: string; label: string }[] = [];
-  for (const [sealId, pick] of [...c.picksFor(piece.book, piece.panel)].sort((a, b) => a[0] - b[0])) {
+  const picks = yield* c.picksForSteps(piece.book, piece.panel);
+  for (const [sealId, pick] of [...picks].sort((a, b) => a[0] - b[0])) {
     details.push(pick.resolved);
     held.push({ id: `pick:${sealId}`, day: pick.localDate, boxes: pick.resolved.reserved });
     verses.push({ key: `pick:${sealId}`, label: `${verseReference(pick.book, pick.chapter, pick.verse)} · ${pick.resolved.label}` });

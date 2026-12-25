@@ -264,7 +264,6 @@ function choose(d: Device, target: { day: string; book: string; chapter: number 
   const { state, offers } = offersFor(d, target);
   const offer = verse === null ? null : offers.find((o) => o.verse === verse);
   if (verse !== null) expect(offer, `${target.book} ${target.chapter}:${verse} offered (offers ${offers.map((o) => o.verse)})`).toBeTruthy();
-  const range = state.expectedSeal.range!;
   return savePick(
     onDb,
     onLog,
@@ -275,7 +274,6 @@ function choose(d: Device, target: { day: string; book: string; chapter: number 
     offer?.previewKey ?? null,
     {
       canon: CANON,
-      sittingIds: bundledVerseIds(target.book, target.chapter).filter((v) => v >= range.first && v <= range.last),
       liveGeneration: () => generationOf(d),
     },
   );
@@ -644,12 +642,9 @@ describe('tapestry-art S14 — the whole hanging', { timeout: 240_000 }, () => {
     const { state, offers } = offersFor(d, s);
     expect(offers.length).toBeGreaterThan(0);
     const offer = offers[0];
-    const range = state.expectedSeal.range!;
-    const sittingIds = bundledVerseIds('jonah', 2).filter((v) => v >= range.first && v <= range.last);
     const save = (generation: string, expected = state) =>
       savePick(db, d.log, { ...expected.expectedSeal, generation }, expected.latestPickId, offers.map((o) => o.verse), offer.verse, offer.previewKey, {
         canon: CANON,
-        sittingIds,
         liveGeneration: () => generationOf(d),
       });
     const before = everything(db);

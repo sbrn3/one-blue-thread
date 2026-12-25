@@ -16,6 +16,20 @@ export function logError(db: SqlDb, message: string, stack?: string | null): voi
   ]);
 }
 
+/**
+ * logError for a failure the screen already absorbs (a hidden picker, a row
+ * drawn without its art): best effort, never throws, so the trace can't
+ * become a second failure. `error` may be anything thrown, or null.
+ */
+export function logErrorQuietly(db: SqlDb, message: string, error: unknown): void {
+  try {
+    const detail = error instanceof Error ? error.message : error == null ? '' : String(error);
+    logError(db, detail ? `${message}: ${detail}` : message, error instanceof Error ? (error.stack ?? null) : null);
+  } catch {
+    // Logging must never itself fail the screen.
+  }
+}
+
 export function getRecentErrors(db: SqlDb, limit = 20): ErrorLogEntry[] {
   // id DESC as a tiebreaker: several errors logged within the same
   // millisecond (a tight loop, or a crash cascading into more errors)

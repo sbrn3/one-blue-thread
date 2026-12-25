@@ -9,9 +9,12 @@ import type { SavePickFailure } from '../log/tapestry';
  * - `retry`: the message and "Try again" (a write that failed, or another
  *   save got there first: the reload gives the retry the latest pick id).
  * - `reload`: the message stays and the choices reload (a stale preview:
- *   choose again from fresh previews), no retry.
- * - `close`: the offer closes without a message (a newer seal, or a verse the
- *   sitting or the cloth no longer allows: the caption reopens fresh choices).
+ *   choose again from fresh previews; S14 re-review L2: a verse the sitting
+ *   or the cloth doesn't allow, which the pre-checks make a fault, so the
+ *   reader is told it wasn't saved instead of the sheet closing silently),
+ *   no retry.
+ * - `close`: the offer closes without a message (a newer seal: the caption
+ *   reopens fresh choices).
  * - `note`: the message only (a new day, or the screen changed).
  */
 export type PickFailureAction = 'retry' | 'reload' | 'close' | 'note';
@@ -23,10 +26,10 @@ export function pickFailureAction(reason: SavePickFailure): PickFailureAction {
     case 'stale-pick':
       return 'retry';
     case 'stale-preview':
-      return 'reload';
-    case 'stale-seal':
     case 'ineligible':
     case 'unplaceable':
+      return 'reload';
+    case 'stale-seal':
       return 'close';
     case 'day-changed':
     case 'stale-generation':

@@ -7,7 +7,9 @@ import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
 import type { Frame, SectionRequest } from '../state/navigation';
 import { readWeaveStream } from '../log/tapestry';
-import { drawnPieces, loadCollection, pieceDetail, pieceLabel, pieceRowLayouts, PIECE_TEXT_TOP, PIECE_TITLE_LINE, zoomLayout, ZOOM_BAND_GAP, ZOOM_CAPTION_LINE, ZOOM_VERSE_LINE, type Collection, type CollectionPiece } from '../tapestry/collection';
+import { logErrorQuietly } from '../errors';
+import { runSteps, type StepScheduler } from '../tapestry/steps';
+import { drawnPieces, loadCollection, pieceDetailSteps, pieceLabel, pieceRowLayouts, PIECE_TEXT_TOP, PIECE_TITLE_LINE, zoomLayout, ZOOM_BAND_GAP, ZOOM_CAPTION_LINE, ZOOM_VERSE_LINE, type Collection, type CollectionPiece, type PieceDetail } from '../tapestry/collection';
 import { gapFacts, type Canon } from '../tapestry/history';
 import { replayControl, type ReplayStatus } from '../tapestry/replay';
 import type { SceneRepair } from '../tapestry/scene';
@@ -708,17 +710,53 @@ const VIEWABILITY = { itemVisiblePercentThreshold: 10 };
 /** The whole hanging, border and fringe included, in logical units. */
 const WHOLE: readonly [number, number, number, number] = [0, 0, 760, 504];
 
+/**
+ * S14 re-review M1/L1: one piece's detail as the Library resolved it, off
+ * render. `missing`: the key no longer names a piece (a restore brought
+ * another history). `failed`: its replay or cloth threw.
+ */
+type PieceResolution = { status: 'ready'; detail: PieceDetail } | { status: 'missing' } | { status: 'failed' };
+
 interface TapestriesState {
   status: 'loading' | 'ready' | 'error';
   /** The last collection read; kept on screen while a fresh read runs, so a return never blanks the list. */
   data: Collection | null;
   retry: () => void;
+  /**
+   * Each asked-for piece, by key, with the read it was resolved on. An entry
+   * from an earlier read stays shown until the fresh read's replaces it.
+   */
+  resolved: ReadonlyMap<string, { data: Collection; res: PieceResolution }>;
+  /**
+   * Ask for these pieces (an enlarged page's or the list's drawn rows), by who
+   * asks. They resolve after interactions, one piece at a time and one pick
+   * placement per tick (pieceDetailSteps), pages before the list; render only
+   * reads `resolved`.
+   */
+  want: (who: string, keys: readonly string[]) => void;
 }
+
+/** One step per tick, only once interactions (a scroll, a transition) are over, and back through the event loop between steps. */
+const afterInteractions: StepScheduler = (fn) => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const task = InteractionManager.runAfterInteractions(() => {
+    timer = setTimeout(fn, 0);
+  });
+  return () => {
+    task.cancel?.();
+    if (timer !== null) clearTimeout(timer);
+  };
+};
+
+const NO_RESOLVED: ReadonlyMap<string, { data: Collection; res: PieceResolution }> = new Map();
+const sameKeys = (a: readonly string[] | undefined, b: readonly string[]) => (a?.length ?? 0) === b.length && b.every((k, i) => a?.[i] === k);
 
 /** Reads My tapestries whenever it comes into view (the Library shown again, the section chosen, Try again). */
 function useTapestries(db: SqlDb, wanted: boolean): TapestriesState {
   const [state, setState] = useState<{ status: TapestriesState['status']; data: Collection | null }>({ status: 'loading', data: null });
   const [attempt, setAttempt] = useState(0);
+  const [resolved, setResolved] = useState(NO_RESOLVED);
+  const [wants, setWants] = useState<Readonly<Record<string, readonly string[]>>>({});
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -737,11 +775,44 @@ function useTapestries(db: SqlDb, wanted: boolean): TapestriesState {
       task.cancel?.();
     };
   }, [db, wanted, attempt]);
+  // Another database: nothing resolved on the old one is shown.
+  useEffect(() => setResolved(NO_RESOLVED), [db]);
+  // M1: the asked-for pieces resolve here, never in render: the next one not yet
+  // resolved on this read, a pick placement per tick; each settled piece re-runs this.
+  const { status, data } = state;
+  useEffect(() => {
+    if (!wanted || status !== 'ready' || !data) return;
+    const whos = Object.keys(wants).sort((a, b) => Number(b.startsWith('page')) - Number(a.startsWith('page')));
+    const next = whos.flatMap((w) => wants[w]).find((k) => resolved.get(k)?.data !== data);
+    if (next === undefined) return;
+    const settle = (res: PieceResolution) => setResolved((m) => new Map(m).set(next, { data, res }));
+    return runSteps(
+      () => pieceDetailSteps(data, next, TAPESTRY_CANON),
+      afterInteractions,
+      (detail) => settle(detail ? { status: 'ready', detail } : { status: 'missing' }),
+      (e) => {
+        // L1: a failed piece is told apart from a missing one, and traced.
+        logErrorQuietly(db, `tapestry: piece ${next} failed`, e);
+        settle({ status: 'failed' });
+      },
+    );
+  }, [db, wanted, status, data, wants, resolved]);
+  const want = useCallback((who: string, keys: readonly string[]) => {
+    setWants((w) => {
+      if (keys.length === 0) {
+        if (!(who in w)) return w;
+        const { [who]: _gone, ...rest } = w;
+        return rest;
+      }
+      return sameKeys(w[who], keys) ? w : { ...w, [who]: keys };
+    });
+  }, []);
   const retry = useCallback(() => {
     setState({ status: 'loading', data: null });
+    setResolved(NO_RESOLVED);
     setAttempt((n) => n + 1);
   }, []);
-  return { ...state, retry };
+  return { ...state, retry, resolved, want };
 }
 
 /** The section's quiet states (plates proposal-empty, proposal-loading, proposal-error). */
@@ -763,7 +834,7 @@ const loadingState = <TapestryState title="Gathering your readings…" />;
 function TapestryList(p: PageProps) {
   const { palette, artwork } = useAppearance();
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const { status, data, retry } = p.tapestries;
+  const { status, data, retry, resolved, want } = p.tapestries;
   const pieces = useMemo(() => data?.pieces ?? [], [data]);
   const keys = useMemo(() => pieces.map((x) => x.key), [pieces]);
   const [visible, setVisible] = useState<string[]>([]);
@@ -772,31 +843,32 @@ function TapestryList(p: PageProps) {
   }).current;
   const drawn = useMemo(() => drawnPieces(keys, visible), [keys, visible]);
   // Only the drawn pieces' cloths are woven (each a projection, never the picture itself).
-  // Each piece's detail is projected once per read of the log, not again on every scroll step.
-  const projectedRef = useRef<{ data: Collection | null; map: Map<string, ReturnType<typeof pieceDetail>> }>({ data: null, map: new Map() });
+  // S14 re-review M1: they resolve in useTapestries after interactions, a pick per tick;
+  // render only reads what is ready, and a row shows its quiet placeholder until then.
+  const drawnArt = useMemo(() => (artwork ? pieces.filter((x) => x.artwork && drawn.has(x.key)).map((x) => x.key) : []), [pieces, drawn, artwork]);
+  useEffect(() => want('list', drawnArt), [want, drawnArt]);
+  useEffect(() => () => want('list', []), [want]);
   const details = useMemo(() => {
-    const out = new Map<string, ReturnType<typeof pieceDetail>>();
-    if (!data || !artwork) return out;
-    if (projectedRef.current.data !== data) projectedRef.current = { data, map: new Map() };
-    const projected = projectedRef.current.map;
-    for (const k of drawn) {
-      if (!projected.has(k)) {
-        try {
-          projected.set(k, pieceDetail(data, k, TAPESTRY_CANON));
-        } catch {
-          projected.set(k, null);
-        }
-      }
-      out.set(k, projected.get(k) ?? null);
+    const out = new Map<string, PieceResolution>();
+    for (const k of drawnArt) {
+      const r = resolved.get(k);
+      if (r) out.set(k, r.res);
     }
     return out;
-  }, [data, drawn, artwork]);
+  }, [drawnArt, resolved]);
+  // L1: a row whose resolution failed is drawn in its words-only form, never a placeholder for good.
+  // (Keyed by its contents, so the row heights change only when a row fails, not on every piece resolved.)
+  const failedKeys = useMemo(() => [...resolved].filter(([, r]) => r.data === data && r.res.status === 'failed').map(([k]) => k).sort().join('|'), [resolved, data]);
+  const failed = useMemo(() => new Set(failedKeys ? failedKeys.split('|') : []), [failedKeys]);
   // The row width is known from the first frame (the window less the gutters), so every row has its height at once.
   const [measured, setMeasured] = useState(0);
   const width = measured > 0 ? measured : Math.max(0, windowWidth - 2 * tokens.reading.gutter);
   // check2 item 5: each row's height is fixed up front (getItemLayout), so a fast scroll back never
   // blanks the list while rows are measured; rows are cheap without artwork, so a wider window renders them early.
-  const rows = useMemo(() => pieceRowLayouts(pieces.map((x) => artwork && x.artwork), width, fontScale), [pieces, artwork, width, fontScale]);
+  const rows = useMemo(
+    () => pieceRowLayouts(pieces.map((x) => artwork && x.artwork && !failed.has(x.key)), width, fontScale),
+    [pieces, artwork, failed, width, fontScale],
+  );
   const getItemLayout = useCallback(
     (_: ArrayLike<CollectionPiece> | null | undefined, index: number) => ({ length: rows[index]?.length ?? 0, offset: rows[index]?.offset ?? 0, index }),
     [rows],
@@ -820,8 +892,11 @@ function TapestryList(p: PageProps) {
         renderItem={({ item, index }) => (
           <PieceRow
             piece={item}
-            artwork={artwork}
-            detail={details.get(item.key) ?? null}
+            artwork={artwork && !failed.has(item.key)}
+            detail={(() => {
+              const r = details.get(item.key);
+              return r?.status === 'ready' ? r.detail : null;
+            })()}
             width={width}
             height={rows[index]?.length ?? 0}
             onOpen={() => {
@@ -863,7 +938,7 @@ function PieceRow({
 }: {
   piece: CollectionPiece;
   artwork: boolean;
-  detail: ReturnType<typeof pieceDetail>;
+  detail: PieceDetail | null;
   width: number;
   height: number;
   onOpen: () => void;
@@ -928,16 +1003,20 @@ const ZOOM_ICON = { pause: 'pause', resume: 'play', replay: 'reset' } as const;
 function TapestryPage(p: PageProps & { id: string }) {
   const { palette, artwork } = useAppearance();
   const { reduced } = useMotion();
-  const { status, data, retry } = p.tapestries;
-  const detail = useMemo(() => {
-    if (!data) return null;
-    try {
-      return pieceDetail(data, p.id, TAPESTRY_CANON);
-    } catch {
-      return null;
-    }
-  }, [data, p.id]);
-  const expired = status === 'ready' && data !== null && detail === null;
+  const { status, data, retry, resolved, want } = p.tapestries;
+  // S14 re-review M1: resolved after interactions (useTapestries), never in render.
+  useEffect(() => {
+    const who = `page:${p.id}`;
+    want(who, [p.id]);
+    return () => want(who, []);
+  }, [want, p.id]);
+  const entry = resolved.get(p.id);
+  // Until this read's own resolution lands, the last one stays (a return to the page never blanks it).
+  const detail = entry?.res.status === 'ready' ? entry.res.detail : null;
+  const current = entry !== undefined && entry.data === data;
+  // L1: only a key this read no longer holds is "no longer in your collection"; a failure offers Try again.
+  const expired = status === 'ready' && data !== null && current && entry?.res.status === 'missing';
+  const failedHere = current && entry?.res.status === 'failed';
   const { top, onBack, setNotice } = p;
   useEffect(() => {
     if (!expired || !top) return;
@@ -996,7 +1075,7 @@ function TapestryPage(p: PageProps & { id: string }) {
     return (
       <Page header={header}>
         {!detail ? (
-          status === 'error' ? (
+          status === 'error' || failedHere ? (
             <TapestryState title="Tapestries unavailable" line="Your readings are safe." action={{ label: 'Try again', onPress: retry }} />
           ) : (
             loadingState

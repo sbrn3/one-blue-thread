@@ -475,7 +475,7 @@ function writePick(db: SqlDb, log: Log, s: SealSpec, sittingIds: number[]): Pick
   });
   const offer = offers.find((o) => o.verse === s.pick);
   if (!offer) return { ...base, ok: false, reason: `not offered (offers: ${offers.map((o) => o.verse).join(', ') || 'none'})` };
-  const res = savePick(db, log, state.expectedSeal, state.latestPickId, offers.map((o) => o.verse), s.pick!, offer.previewKey, { canon: CANON, sittingIds });
+  const res = savePick(db, log, state.expectedSeal, state.latestPickId, offers.map((o) => o.verse), s.pick!, offer.previewKey, { canon: CANON });
   return res.ok ? { ...base, ok: true } : { ...base, ok: false, reason: res.reason };
 }
 

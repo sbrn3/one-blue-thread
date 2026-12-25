@@ -122,8 +122,6 @@ interface DismissalZoneProps {
    * or a blank box between the two.
    */
   sealedFrom?: OpenClothState | null;
-  /** tapestry-art S09 — actual verse ids in the sealed sitting (for choice eligibility). */
-  sittingIds?: readonly number[];
   /** tapestry-art S09 — committed pick state and pre-choice scene for this seal. */
   pickState?: SealPickState | null;
   /** tapestry-art S09 — live db/day/reading/active generation; changes close stale prompts. */
@@ -486,7 +484,6 @@ export function DismissalZone({
   onReplayComplete,
   onReplayCancel,
   sealedFrom = null,
-  sittingIds = [],
   pickState: pickStateProp = null,
   pickGeneration = '',
   pickOfferArmed = false,
@@ -613,19 +610,20 @@ export function DismissalZone({
 
   // S09: verse choice sheet — filtered through eligibility and placement.ts
   // against the pre-choice scene (without this seal's current choice).
+  // S14 re-review L4: the sitting's verses come from the seal row (pickState.sittingIds), as savePick and replay read them.
   const choices = useMemo(() => {
-    if (!pickState || !onSavePick || sittingIds.length === 0) return [];
+    if (!pickState || !onSavePick || pickState.sittingIds.length === 0) return [];
     return eligibleChoices({
       book,
       chapter,
-      sittingIds,
+      sittingIds: pickState.sittingIds,
       range: pickState.expectedSeal.range,
       scene: pickState.preChoiceScene,
       reservations: pickState.preChoiceReservations,
       coveredInPanel: pickState.coveredInPanel,
       activeTranslation,
     });
-  }, [pickState, onSavePick, sittingIds, book, chapter, activeTranslation]);
+  }, [pickState, onSavePick, book, chapter, activeTranslation]);
 
   const currentPick = pickState?.currentPick ?? null;
   const [pickerOpen, setPickerOpen] = useState(false);

@@ -544,22 +544,58 @@ describe('navigation — My tapestries (tapestry-art S13)', () => {
   });
 
   it('S14: the way back to the journal lapses once the reader leaves the Library', () => {
-    // journal → enlarge → Memory → Library → Back: back to the Tapestries list, not Read.
+    // journal → enlarge → Memory → Library: the Library as it was before the enlarge (re-review L3), no way back to Read.
     let s = run(initialNav(DAY), { type: 'tapestries', piece: 'james:0', generation: 0 });
     s = run(s, { type: 'tab', tab: 'memory' }, { type: 'tab', tab: 'library' });
     expect(s.stacks.library.some((f) => f.from)).toBe(false);
-    expect(s.stacks.library.map((f) => [f.key, f.id])).toEqual([['library', undefined], ['tapestry', 'james:0']]);
-    let r = onBack(s);
-    expect(r.state.tab).toBe('library');
-    expect(r.state.stacks.library).toEqual([{ key: 'library' }]);
-    expect(r.state.focus).toBe('tapestry:james:0');
-    // Then the Library's root returns to its caller, Memory.
-    r = onBack(r.state);
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+    // The Library's root returns to its caller, Memory, not Read.
+    const r = onBack(s);
     expect(r.state.tab).toBe('memory');
     // Leaving straight for Read and coming back is the same.
-    let t = run(initialNav(DAY), { type: 'tapestries', piece: 'james:0', generation: 0 }, { type: 'tab', tab: 'read' }, { type: 'tab', tab: 'library' });
-    t = onBack(t).state;
-    expect([t.tab, t.stacks.library]).toEqual(['library', [{ key: 'library' }]]);
+    const t = run(initialNav(DAY), { type: 'tapestries', piece: 'james:0', generation: 0 }, { type: 'tab', tab: 'read' }, { type: 'tab', tab: 'library' });
+    expect(t.stacks.library).toEqual([{ key: 'library' }]);
+    expect(JSON.stringify(t.stacks)).not.toMatch(/"from"/);
+  });
+
+  it('S14 re-review L3: leaving an enlarge from the journal by a tab gives the Library back its earlier stack', () => {
+    // The reader left the Library on Books › Ruth (from Memory), then enlarged the journal's cloth on Read.
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'memory' }, { type: 'tab', tab: 'library' }, { type: 'anchor', anchor: 'book:ruth' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 }, { type: 'tab', tab: 'read' });
+    const libraryBefore = s.stacks.library;
+    const callerBefore = s.callers.library;
+    expect(libraryBefore.map((f) => f.key)).toEqual(['library', 'book']);
+    s = run(s, { type: 'tapestries', piece: 'james:0', generation: 0 });
+    expect(s.stacks.library.map((f) => f.key)).toEqual(['library', 'tapestry']);
+    // Away by the ribbon (to Pray): the Library holds Books › Ruth again, its caller as before.
+    const away = run(s, { type: 'tab', tab: 'pray' });
+    expect(away.tab).toBe('pray');
+    expect(away.stacks.library).toEqual(libraryBefore);
+    expect(away.callers.library).toBe(callerBefore);
+    expect(away.callers.pray).toBe('library');
+    // Back in the Library: Ruth's page, then Back to the shelf where the reader was.
+    let back = run(away, { type: 'tab', tab: 'library' });
+    expect(back.stacks.library.map((f) => [f.key, f.id])).toEqual([['library', undefined], ['book', 'ruth']]);
+    back = onBack(back).state;
+    expect([back.tab, back.stacks.library]).toEqual(['library', [libraryBefore[0]]]);
+    expect(back.focus).toBe('book:ruth');
+    // Read's own stack is untouched throughout.
+    expect(away.stacks.read).toEqual(s.stacks.read);
+  });
+
+  it('S14 re-review L3: a held Discard out of the enlarged piece restores the Library too; a page past the piece is kept', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 }, { type: 'tab', tab: 'read' });
+    const libraryBefore = s.stacks.library;
+    s = run(s, { type: 'tapestries', piece: 'james:0', generation: 0 }, { type: 'dirty', dirty: true }, { type: 'tab', tab: 'memory' });
+    expect(s.confirm).toBe('discard');
+    s = run(s, { type: 'discard' });
+    expect(s.tab).toBe('memory');
+    expect(s.stacks.library).toEqual(libraryBefore);
+    // A page the reader opened over the enlarged piece is where they are: leaving keeps it (no marker).
+    let t = run(initialNav(DAY), { type: 'tapestries', piece: 'james:0', generation: 0 }, { type: 'push', frame: { key: 'book', id: 'james' }, generation: 0 });
+    t = run(t, { type: 'tab', tab: 'memory' });
+    expect(t.stacks.library.map((f) => [f.key, f.id])).toEqual([['library', undefined], ['tapestry', 'james:0'], ['book', 'james']]);
+    expect(t.stacks.library.some((f) => f.from)).toBe(false);
   });
 
   it('S14: repeated enlarge-from-journal cycles never nest saved Library stacks', () => {
@@ -577,7 +613,8 @@ describe('navigation — My tapestries (tapestry-art S13)', () => {
     const r = onBack(s);
     expect(r.state.tab).toBe('read');
     expect(r.state.stacks.library.some((f) => f.from)).toBe(false);
-    expect(r.state.stacks.library.map((f) => f.key)).toEqual(['library', 'tapestry']);
+    // Each lap gave the Library back its own stack (re-review L3), so Back does too.
+    expect(r.state.stacks.library).toEqual(libraryBefore);
     expect(libraryBefore.map((f) => f.key)).toEqual(['library', 'book']);
   });
 

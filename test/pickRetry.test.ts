@@ -58,14 +58,18 @@ describe('a verse that could not be saved (plate proposal-retry)', () => {
       'stale-pick': 'retry',
       'stale-preview': 'reload',
       'stale-seal': 'close',
-      ineligible: 'close',
-      unplaceable: 'close',
+      // S14 re-review L2: never a silent close; the existing message says why it wasn't saved.
+      ineligible: 'reload',
+      unplaceable: 'reload',
       'day-changed': 'note',
       'stale-generation': 'note',
     });
     // The journal re-reads its facts (and so the choices) for every failure a write retry can't fix by itself.
     expect(all.filter(pickFailureReloads).sort()).toEqual(['day-changed', 'ineligible', 'stale-pick', 'stale-preview', 'stale-seal', 'unplaceable']);
     const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    // They are traced in error_log, as is a pick read that hides the picker.
+    expect(flow).toMatch(/if \(!res\.ok && \(res\.reason === 'ineligible' \|\| res\.reason === 'unplaceable'\)\) logErrorQuietly\(db, `tapestry: savePick \$\{res\.reason\}`, null\);/);
+    expect(flow).toMatch(/setPickState\(null\);\s*logErrorQuietly\(db, 'tapestry: loadSealPickState failed', e\);/);
     expect(flow).toMatch(/\} else if \(!res\.ok && pickFailureReloads\(res\.reason\)\) \{\s*setPickOfferArmed\(false\);\s*clearTapestryPictures\(\);\s*setJournalEpoch\(\(n\) => n \+ 1\);/);
   });
 });
