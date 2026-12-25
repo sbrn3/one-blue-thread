@@ -139,3 +139,6 @@ Check 2 at 8014503 (`.device/s13/check2.md`, orchestrator viewed z15, scroll-gap
 - Long list blanked on scroll back → fixed row layouts (getItemLayout), wider window, no clipped subviews, placeholders keep frame/title/count, cached thumbnails show on first frame, MAX_DRAWN_PIECES 4 → 6 (+~2.8 MB decoded).
 - Pale strip under fringes in day light → pieceArt background removed.
 S14 speed list adds: enlarged cloth blank 1–3 s on open; list thumbnails slow under low PC memory (check ran at 1.1–1.6 GB free). Fixtures neh-door, cor-door added. Recheck of these five items on the emulator before S14.
+
+### Orchestrator — S13 fixes recheck (2026-12-25)
+Check 3 at 5a7ee85 (`.device/s13/check3.md`; orchestrator viewed z36, cycles2-min, d10): all five PASS. Verse line visible above the tab bar at font 1.0 and 1.3 (tight at 1.3 with a wrapped gap line); cloth pixel-identical on caption taps. Journal Back returns to Read at the same place (on-screen and system Back); Library Back unchanged. Psalms 1–20 above 21–40. Long list never blanks; thumbnails show as placeholders during fast scroll and fill 0.9–8 s after stopping (slow PC: 0.8–1.6 GB free) → S14 speed list. Page colour under fringes. S13 plates recorded in plate-verdicts.json. S12–S13 closed; next S14.

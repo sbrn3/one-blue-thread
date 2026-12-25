@@ -1,860 +1,910 @@
 {
- "scope": "S02-S11 Compare plates",
- "judged_at": "52744f1",
- "plates": {
-  "e-complete": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-dawn": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-day": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-dusk": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-gap0": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-gap1": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-gap3": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-gap7": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-many": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e-night": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-reread": {
-   "verdict": "PASS",
-   "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
-   "by": "offline"
-  },
-  "e-return0": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e-return1": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e-return2": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e01-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e01-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e01-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e01-v5": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e01-v5-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e01-v7": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e01-v7-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e02-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e02-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e02-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e02-v4": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e02-v4-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e02-v5": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e02-v5-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e03-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e03-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e03-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e03-v1": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e03-v1-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e03-v5": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e03-v5-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e04-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e04-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e04-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e04-v12": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e04-v12-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e04-v6": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e04-v6-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e05-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e05-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e05-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e05-v2": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e05-v2-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e05-v9": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e05-v9-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e06-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e06-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e06-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e06-v12": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e06-v12-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e06-v9": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e06-v9-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e07-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e07-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e07-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e07-v19": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e07-v19-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e07-v6": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e07-v6-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e08-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e08-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e08-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e08-v1": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e08-v1-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e08-v16": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e08-v16-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e09-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e09-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e09-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e09-v11": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e09-v11-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e09-v12": {
-   "verdict": "ACCEPTED",
-   "note": "fish downstream: 11:1 room ahead (plan rule)",
-   "by": "offline"
-  },
-  "e09-v12-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e09-v7": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e09-v7-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e10-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e10-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e10-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e10-v20": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e10-v20-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e10-v9": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e10-v9-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e11-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e11-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e11-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e11-v1": {
-   "verdict": "ACCEPTED",
-   "note": "long streamers in the lower bend per fit-ripples/room-together (owner 2026-12-25)",
-   "by": "offline"
-  },
-  "e11-v1-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e11-v3": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e11-v3-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e11-v6": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e11-v6-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e11-v7": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e11-v7-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e12-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e12-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e12-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e12-v2": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e12-v2-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e12-v4": {
-   "verdict": "PASS",
-   "note": "bird +6,-15 on the real limb; plate twig forbidden by placement rules (S14 review)",
-   "by": "offline"
-  },
-  "e12-v4-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e12-v5": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e12-v5-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "e12-v6": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "e12-v6-detail": {
-   "verdict": "PASS",
-   "note": "judged with its v-plate",
-   "by": "offline"
-  },
-  "family-city": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-desert": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-fields": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-first-waters": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-garden": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-lamp": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-peaks": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-relief": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-river": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-river-of-life": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-sea": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-stars": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "family-vines": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "fit-cut": {
-   "verdict": "PASS",
-   "note": "after d5c7d2f",
-   "by": "offline, orchestrator close-up"
-  },
-  "fit-flight": {
-   "verdict": "PASS",
-   "note": "staged by reserving every perch; unreachable by any legal history today",
-   "by": "offline"
-  },
-  "fit-flight-before": {
-   "verdict": "PASS",
-   "note": "staged by reserving every perch; unreachable by any legal history today",
-   "by": "offline"
-  },
-  "fit-perch": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "fit-perch-before": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "fit-ripples": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "fit-ripples-before": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-complete": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-dawn": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-day": {
-   "verdict": "PASS",
-   "note": "after d5c7d2f",
-   "by": "offline, orchestrator close-up"
-  },
-  "j-dusk": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-gap0": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-gap1": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-gap3": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-gap7": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-half": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-last": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-many": {
-   "verdict": "ACCEPTED",
-   "note": "moths fly about 7% high when the 4:13 city is chosen",
-   "by": "offline"
-  },
-  "j-mixed": {
-   "verdict": "PASS",
-   "note": "after d5c7d2f",
-   "by": "offline, orchestrator close-up"
-  },
-  "j-night": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-reread": {
-   "verdict": "PASS",
-   "note": "after d5c7d2f",
-   "by": "offline, orchestrator close-up"
-  },
-  "j-return0": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-return1": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-return2": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j-start": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j01-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j01-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j01-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j01-v11": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j01-v12": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j01-v6": {
-   "verdict": "PASS",
-   "note": "after d5c7d2f",
-   "by": "offline, orchestrator close-up"
-  },
-  "j02-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j02-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j02-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j02-v15": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j02-v2": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j03-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j03-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j03-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j03-v12": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j03-v4": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j03-v5": {
-   "verdict": "PASS",
-   "note": "after d5c7d2f",
-   "by": "offline, orchestrator close-up"
-  },
-  "j03-v7": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j04-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j04-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j04-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j04-v13": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j04-v14": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j05-day": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j05-ink": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j05-plain": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j05-v14": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j05-v18": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j05-v2": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j05-v7": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "j05-v9": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "panel-fin": {
-   "verdict": "ACCEPTED",
-   "note": "ten chapters fill the frame",
-   "by": "offline"
-  },
-  "panel-next": {
-   "verdict": "ACCEPTED",
-   "note": "shared river landscape, 1/20 band",
-   "by": "offline"
-  },
-  "panel-twenty": {
-   "verdict": "ACCEPTED",
-   "note": "keeps the Psalm 1 and 19 chapter pictures",
-   "by": "offline"
-  },
-  "proposal-retry": {
-   "verdict": "PASS",
-   "note": "component test and source against the plate; not staged on a device",
-   "by": "code"
-  },
-  "room-centre": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "room-pool": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "room-together": {
-   "verdict": "PASS",
-   "by": "offline"
-  },
-  "screen-bird": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-boat": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-change": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-choose": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-choose-e": {
-   "verdict": "PASS",
-   "note": "thumbnails recheck at 52744f1",
-   "by": "emulator"
-  },
-  "screen-dates": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-flask": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-journal": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-open": {
-   "verdict": "ACCEPTED",
-   "note": "the three rows show only after the seal",
-   "by": "emulator"
-  },
-  "screen-read": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-read-e": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-replay": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-ship": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-skip": {
-   "verdict": "PASS",
-   "by": "emulator"
-  },
-  "screen-valley": {
-   "verdict": "PASS",
-   "note": "cloth; text below is S13",
-   "by": "emulator"
+  "scope": "S02-S13 Compare plates",
+  "judged_at": "5a7ee85",
+  "plates": {
+    "e-complete": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-dawn": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-day": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-dusk": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-gap0": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-gap1": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-gap3": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-gap7": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-many": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e-night": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-reread": {
+      "verdict": "PASS",
+      "note": "12:5 blossom matches; east cypresses and meadow differ by owner decision (blossom only)",
+      "by": "offline"
+    },
+    "e-return0": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e-return1": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e-return2": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e01-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e01-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e01-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e01-v5": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e01-v5-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e01-v7": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e01-v7-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e02-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e02-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e02-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e02-v4": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e02-v4-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e02-v5": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e02-v5-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e03-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e03-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e03-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e03-v1": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e03-v1-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e03-v5": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e03-v5-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e04-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e04-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e04-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e04-v12": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e04-v12-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e04-v6": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e04-v6-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e05-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e05-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e05-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e05-v2": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e05-v2-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e05-v9": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e05-v9-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e06-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e06-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e06-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e06-v12": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e06-v12-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e06-v9": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e06-v9-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e07-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e07-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e07-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e07-v19": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e07-v19-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e07-v6": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e07-v6-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e08-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e08-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e08-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e08-v1": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e08-v1-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e08-v16": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e08-v16-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e09-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e09-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e09-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e09-v11": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e09-v11-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e09-v12": {
+      "verdict": "ACCEPTED",
+      "note": "fish downstream: 11:1 room ahead (plan rule)",
+      "by": "offline"
+    },
+    "e09-v12-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e09-v7": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e09-v7-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e10-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e10-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e10-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e10-v20": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e10-v20-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e10-v9": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e10-v9-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e11-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e11-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e11-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e11-v1": {
+      "verdict": "ACCEPTED",
+      "note": "long streamers in the lower bend per fit-ripples/room-together (owner 2026-12-25)",
+      "by": "offline"
+    },
+    "e11-v1-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e11-v3": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e11-v3-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e11-v6": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e11-v6-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e11-v7": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e11-v7-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e12-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e12-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e12-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e12-v2": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e12-v2-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e12-v4": {
+      "verdict": "PASS",
+      "note": "bird +6,-15 on the real limb; plate twig forbidden by placement rules (S14 review)",
+      "by": "offline"
+    },
+    "e12-v4-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e12-v5": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e12-v5-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "e12-v6": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "e12-v6-detail": {
+      "verdict": "PASS",
+      "note": "judged with its v-plate",
+      "by": "offline"
+    },
+    "family-city": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-desert": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-fields": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-first-waters": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-garden": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-lamp": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-peaks": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-relief": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-river": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-river-of-life": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-sea": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-stars": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "family-vines": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "fit-cut": {
+      "verdict": "PASS",
+      "note": "after d5c7d2f",
+      "by": "offline, orchestrator close-up"
+    },
+    "fit-flight": {
+      "verdict": "PASS",
+      "note": "staged by reserving every perch; unreachable by any legal history today",
+      "by": "offline"
+    },
+    "fit-flight-before": {
+      "verdict": "PASS",
+      "note": "staged by reserving every perch; unreachable by any legal history today",
+      "by": "offline"
+    },
+    "fit-perch": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "fit-perch-before": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "fit-ripples": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "fit-ripples-before": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-complete": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-dawn": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-day": {
+      "verdict": "PASS",
+      "note": "after d5c7d2f",
+      "by": "offline, orchestrator close-up"
+    },
+    "j-dusk": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-gap0": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-gap1": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-gap3": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-gap7": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-half": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-last": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-many": {
+      "verdict": "ACCEPTED",
+      "note": "moths fly about 7% high when the 4:13 city is chosen",
+      "by": "offline"
+    },
+    "j-mixed": {
+      "verdict": "PASS",
+      "note": "after d5c7d2f",
+      "by": "offline, orchestrator close-up"
+    },
+    "j-night": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-reread": {
+      "verdict": "PASS",
+      "note": "after d5c7d2f",
+      "by": "offline, orchestrator close-up"
+    },
+    "j-return0": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-return1": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-return2": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j-start": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j01-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j01-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j01-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j01-v11": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j01-v12": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j01-v6": {
+      "verdict": "PASS",
+      "note": "after d5c7d2f",
+      "by": "offline, orchestrator close-up"
+    },
+    "j02-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j02-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j02-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j02-v15": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j02-v2": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j03-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j03-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j03-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j03-v12": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j03-v4": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j03-v5": {
+      "verdict": "PASS",
+      "note": "after d5c7d2f",
+      "by": "offline, orchestrator close-up"
+    },
+    "j03-v7": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j04-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j04-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j04-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j04-v13": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j04-v14": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j05-day": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j05-ink": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j05-plain": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j05-v14": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j05-v18": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j05-v2": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j05-v7": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "j05-v9": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "panel-fin": {
+      "verdict": "ACCEPTED",
+      "note": "ten chapters fill the frame",
+      "by": "offline"
+    },
+    "panel-next": {
+      "verdict": "ACCEPTED",
+      "note": "shared river landscape, 1/20 band",
+      "by": "offline"
+    },
+    "panel-twenty": {
+      "verdict": "ACCEPTED",
+      "note": "keeps the Psalm 1 and 19 chapter pictures",
+      "by": "offline"
+    },
+    "proposal-retry": {
+      "verdict": "PASS",
+      "note": "component test and source against the plate; not staged on a device",
+      "by": "code"
+    },
+    "room-centre": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "room-pool": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "room-together": {
+      "verdict": "PASS",
+      "by": "offline"
+    },
+    "screen-bird": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-boat": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-change": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-choose": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-choose-e": {
+      "verdict": "PASS",
+      "note": "thumbnails recheck at 52744f1",
+      "by": "emulator"
+    },
+    "screen-dates": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-flask": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-journal": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-open": {
+      "verdict": "ACCEPTED",
+      "note": "the three rows show only after the seal",
+      "by": "emulator"
+    },
+    "screen-read": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-read-e": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-replay": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-ship": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-skip": {
+      "verdict": "PASS",
+      "by": "emulator"
+    },
+    "screen-valley": {
+      "verdict": "PASS",
+      "note": "cloth; text below is S13",
+      "by": "emulator"
+    },
+    "screen-library": {
+      "verdict": "PASS",
+      "note": "emulator check2, orchestrator viewed",
+      "by": "emulator"
+    },
+    "screen-day-library": {
+      "verdict": "PASS",
+      "note": "emulator check3: page colour under fringes after fix",
+      "by": "emulator"
+    },
+    "screen-zoom": {
+      "verdict": "PASS",
+      "note": "emulator check3: fills height, fixed band holds captions and verse line; full-screen page is the plan reading of the plate",
+      "by": "emulator"
+    },
+    "proposal-empty": {
+      "verdict": "PASS",
+      "note": "emulator check2",
+      "by": "emulator"
+    },
+    "proposal-loading": {
+      "verdict": "PASS",
+      "note": "emulator check2",
+      "by": "emulator"
+    },
+    "proposal-error": {
+      "verdict": "PASS",
+      "note": "emulator check2 (day light; plate night)",
+      "by": "emulator"
+    },
+    "proposal-panels": {
+      "verdict": "ACCEPTED",
+      "note": "emulator check3: 1-20 above 21-40 as plate; titles read \"Psalms 21-40\" not \"Chapters 21-40\" (accepted departure)",
+      "by": "emulator"
+    },
+    "proposal-art-off": {
+      "verdict": "PASS",
+      "note": "emulator check2 text-only rows",
+      "by": "emulator"
+    },
+    "proposal-large-text": {
+      "verdict": "PASS",
+      "note": "emulator check2/3 at font 1.3",
+      "by": "emulator"
+    },
+    "proposal-no-match": {
+      "verdict": "PASS",
+      "note": "emulator check2 Acts 15 seals with no offer",
+      "by": "emulator"
+    }
   }
- }
 }
