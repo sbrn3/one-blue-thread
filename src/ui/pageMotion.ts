@@ -1,0 +1,283 @@
+// Page motion, pure (docs/plans/page-transitions S01). No React Native imports,
+// so the suite can load it. The geometry functions are worklets: the pane and
+// seam styles in ./PageSlide.tsx call them on the UI thread every frame.
+//
+import { tokens } from './tokens';
+
+// One Slide moves two whole pages together (mockup `geometry(0)`): the outgoing
+// page leaves by one width while the incoming one arrives beside it, both on the
+// same eased position, under a fixed ribbon. Only the pair moves; a direct jump
+// from Read to Library never shows Memory or Pray on the way.
+
+/** The ribbon's order, which decides a slide's direction. */
+export const TAB_ORDER = ['read', 'memory', 'pray', 'library'] as const;
+
+/** An accepted change of page: from one key to another, `sign` 1 forward and -1 back. */
+export interface Slide {
+  from: string;
+  to: string;
+  sign: 1 | -1;
+  width: number;
+}
+
+/**
+ * The slide for a committed change of key, or null when the change should
+ * simply land: the same key (a reselect), the first layout (no previous key),
+ * a width not yet measured or invalid, a key outside the order, or reduced motion.
+ */
+export function slide(
+  from: string | null | undefined,
+  to: string,
+  order: readonly string[],
+  width: number,
+  reduce: boolean,
+): Slide | null {
+  if (reduce) return null;
+  if (from === null || from === undefined || from === to) return null;
+  if (!Number.isFinite(width) || width <= 0) return null;
+  const a = order.indexOf(from);
+  const b = order.indexOf(to);
+  if (a < 0 || b < 0) return null;
+  return { from, to, sign: b > a ? 1 : -1, width };
+}
+
+/** Clamped to 0..1. */
+export function unit(t: number): number {
+  'worklet';
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+/** Cosine ease in and out, as the mockup's `ease`: no overshoot, symmetric, so ease(1 - t) = 1 - ease(t). */
+export function ease(t: number): number {
+  'worklet';
+  return (1 - Math.cos(unit(t) * Math.PI)) / 2;
+}
+
+/** Cubic ease out, the mockup's `out`: the contact thread draws quickly, then settles. */
+export function easeOut(t: number): number {
+  'worklet';
+  const r = 1 - unit(t);
+  return 1 - r * r * r;
+}
+
+/**
+ * A page's x at linear progress t. The outgoing page sits at -sign × width ×
+ * eased progress; the incoming page is always one width beside it, on the side
+ * it arrives from.
+ */
+export function offset(role: 'out' | 'in', sign: number, width: number, t: number): number {
+  'worklet';
+  const out = -sign * width * ease(t);
+  return role === 'out' ? out : out + sign * width;
+}
+
+/** The x of the boundary between the two pages: the incoming page's leading edge. */
+export function seamAt(sign: number, width: number, t: number): number {
+  'worklet';
+  return sign > 0 ? offset('in', sign, width, t) : offset('out', sign, width, t);
+}
+
+/** The woven border's peak width in points, reached halfway (mockup `14*a**.6`). */
+export const SEAM_PEAK: number = tokens.passage.seamPeak;
+
+/** The woven border's width at t: nothing at either end, 14 pt at the centre. */
+export function seamWidth(t: number): number {
+  'worklet';
+  const a = Math.sin(ease(t) * Math.PI);
+  return a < 0.006 ? 0 : SEAM_PEAK * Math.pow(a, 0.6);
+}
+
+/** The centre x of tab `index` of `count` across a ribbon `width` wide, padded `left` and `right`. */
+export function tabCentre(index: number, count: number, width: number, left: number, right: number): number {
+  'worklet';
+  return left + ((width - left - right) * (index + 0.5)) / count;
+}
+
+const RIBBON_ALPHA: number = tokens.passage.ribbon.alpha;
+
+/**
+ * The thread drawn along the ribbon's top during a tab slide (mockup `frame`):
+ * it leaves the old tab's centre and reaches the new one's, strongest halfway
+ * and gone at both ends. `from` and `to` are x positions.
+ */
+export function ribbonThread(from: number, to: number, t: number): { start: number; end: number; alpha: number } {
+  'worklet';
+  const k = unit(t);
+  return { start: from, end: from + (to - from) * ease(k), alpha: RIBBON_ALPHA * Math.sin(k * Math.PI) };
+}
+
+/** Maximum length of the contact thread under a pressed target, in points. */
+export const CONTACT_MAX: number = tokens.passage.contact.max;
+
+/** The contact thread's length under a target `width` wide: inside it by 7 pt each side, at most 45 pt. */
+export function contactLength(width: number): number {
+  return Math.max(0, Math.min(width - 2 * tokens.passage.contact.inset, CONTACT_MAX));
+}
+
+/**
+ * What the UI thread knows of a viewport's run: indexes into the order (-1
+ * when nothing is sliding), the page at rest, the run's generation and the
+ * progress it starts from. The phase value runs from gen + start to gen + 1.
+ */
+export interface RunShape {
+  from: number;
+  to: number;
+  sign: number;
+  settled: number;
+  gen: number;
+  start: number;
+}
+
+/**
+ * A run's linear progress from the shared phase. A phase still on an older
+ * generation reads as the run's own start, so a run written a frame before its
+ * phase shows its first frame, never a jump (a reversal starts part-way).
+ */
+export function progressAt(phase: number, r: RunShape): number {
+  'worklet';
+  const t = unit(phase - r.gen);
+  return t < r.start ? r.start : t;
+}
+
+/**
+ * Page `me`'s x: the outgoing and incoming pages of a run on the shared
+ * position, the page at rest at 0, and every other page one width away, laid
+ * out but off the viewport (a skipped tab never shows).
+ */
+export function placeAt(me: number, r: RunShape, width: number, t: number): number {
+  'worklet';
+  if (r.from >= 0 && me === r.from) return offset('out', r.sign, width, t);
+  if (r.from >= 0 && me === r.to) return offset('in', r.sign, width, t);
+  if (me === r.settled) return 0;
+  return width;
+}
+
+/**
+ * The bookkeeping of one sliding viewport, apart from the animation itself
+ * (PageSlide drives the frames). Each accepted key change gets a new
+ * generation; a completion from an older one is ignored. A change back to the
+ * page just left, mid-slide, reverses from where the pages are, so nothing
+ * jumps; any other interruption first settles the running pair, then slides
+ * from the page that was arriving.
+ */
+export interface SlideRun {
+  slide: Slide;
+  gen: number;
+  /** Linear progress the run starts at: 0, or where a reversed run picks up. */
+  start: number;
+}
+
+export interface SlideTracker {
+  /** The key now owning the viewport. */
+  readonly key: string;
+  /** The running pair, if any. */
+  readonly run: SlideRun | null;
+  /**
+   * A committed key change. `progress` is the running pair's linear progress
+   * now (0..1). Returns the new run, or null when the change simply lands.
+   */
+  change(to: string, width: number, reduce: boolean, progress: number): SlideRun | null;
+  /** A run's completion. True only for the current generation's run. */
+  done(gen: number): boolean;
+  /** Stop any running pair where it ends (background, resize, reduction, unmount). */
+  settle(): void;
+}
+
+export function slideTracker(initial: string, order: readonly string[]): SlideTracker {
+  let key = initial;
+  let run: SlideRun | null = null;
+  let gen = 0;
+  return {
+    get key() {
+      return key;
+    },
+    get run() {
+      return run;
+    },
+    change(to, width, reduce, progress) {
+      if (to === key) return null;
+      const prior = run;
+      const from = key;
+      key = to;
+      const next = slide(from, to, order, width, reduce);
+      gen += 1;
+      if (!next) {
+        run = null;
+        return null;
+      }
+      const reversing = prior !== null && prior.slide.from === to && prior.slide.to === from;
+      run = { slide: next, gen, start: reversing ? 1 - unit(progress) : 0 };
+      return run;
+    },
+    done(g) {
+      if (!run || run.gen !== g) return false;
+      run = null;
+      return true;
+    },
+    settle() {
+      run = null;
+      gen += 1;
+    },
+  };
+}
+
+/**
+ * One live setting read from a platform source (the OS reduce-motion flag),
+ * shared by every subscriber through a single listener. The first read is a
+ * promise; an event that arrives before it resolves wins, so a late, stale
+ * answer can never re-enable motion. The listener is removed with the last
+ * subscriber; the last known value is kept and re-read on the next.
+ */
+export interface LiveSource {
+  read(): Promise<boolean>;
+  listen(fn: (value: boolean) => void): { remove(): void };
+}
+
+export interface LiveSetting {
+  get(): boolean | null;
+  subscribe(fn: () => void): () => void;
+  /** Subscribers now attached (for tests). */
+  readonly listeners: number;
+}
+
+export function liveSetting(source: LiveSource): LiveSetting {
+  let value: boolean | null = null;
+  let seq = 0;
+  let sub: { remove(): void } | null = null;
+  const fns = new Set<() => void>();
+  const set = (v: boolean) => {
+    if (value === v) return;
+    value = v;
+    for (const fn of [...fns]) fn();
+  };
+  return {
+    get: () => value,
+    get listeners() {
+      return fns.size;
+    },
+    subscribe(fn) {
+      fns.add(fn);
+      if (!sub) {
+        sub = source.listen((v) => {
+          seq += 1;
+          set(v);
+        });
+        const asked = ++seq;
+        source.read().then(
+          (v) => {
+            if (asked === seq && sub) set(v);
+          },
+          () => undefined,
+        );
+      }
+      return () => {
+        fns.delete(fn);
+        if (fns.size === 0 && sub) {
+          sub.remove();
+          sub = null;
+          seq += 1;
+        }
+      };
+    },
+  };
+}

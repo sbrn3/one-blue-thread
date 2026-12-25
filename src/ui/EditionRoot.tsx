@@ -1,7 +1,7 @@
 import type React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
+import { AppState, BackHandler, StyleSheet, Text, View, type ViewProps } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../errors/ErrorBoundary';
 import { Flow } from '../flow/Flow';
@@ -22,6 +22,8 @@ import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY, type Rel
 import { Appearance, ReaderTone, useAppearance } from './Appearance';
 import { ActionButton } from './controls';
 import { focusOn, Page } from './Page';
+import { TAB_ORDER } from './pageMotion';
+import { SlideLayer, SlidePane, usePageSlide } from './PageSlide';
 import { SheetHost } from './Sheet';
 import { ThreadTabs } from './ThreadTabs';
 import { WhatsNewPopup } from './WhatsNewPopup';
@@ -57,7 +59,6 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const navRef = useRef(nav);
   navRef.current = nav;
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
 
   // A new logical day: work started on the old one can no longer route.
   useEffect(() => {
@@ -73,10 +74,14 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   // The ribbon carries the bottom inset, so the panes above it take none.
   const paneInsets = useMemo(() => ({ ...insets, bottom: 0 }), [insets]);
 
+  // Where a pane sits is the Slide's (page-transitions S01, PageSlide.tsx): at
+  // rest the shown pane is at 0 and the rest wait a width away. Who owns touch
+  // and the screen reader is decided here, from the committed tab alone, so the
+  // destination has them from the first frame of a slide.
   const pane = (tab: Tab): ViewProps => {
     const shown = nav.tab === tab;
     return {
-      style: [StyleSheet.absoluteFill, styles.pane, { transform: [{ translateX: shown ? 0 : width }] }],
+      style: [StyleSheet.absoluteFill, styles.pane],
       pointerEvents: shown ? 'auto' : 'none',
       accessibilityElementsHidden: !shown,
       importantForAccessibility: shown ? 'auto' : 'no-hide-descendants',
@@ -407,11 +412,13 @@ function EditionShell({
     const p = pane(tab);
     return { ...p, style: [p.style, { backgroundColor: palette.paper }] };
   };
+  // One Slide for the four panes, keyed by the committed tab (page-transitions S01).
+  const slide = usePageSlide(nav.tab, TAB_ORDER, true);
   return (
     <View style={[styles.root, { backgroundColor: palette.paper }]}>
       <ReaderStatusBar review={nav.review !== null} reading={nav.tab === 'read'} />
-      <View style={styles.panes}>
-        <View {...themedPane('read')}>
+      <SlideLayer slide={slide} style={styles.panes} padLeft={tokens.space[3] + insets.left} padRight={tokens.space[3] + insets.right}>
+        <SlidePane slide={slide} id="read" {...themedPane('read')}>
           <SafeAreaInsetsContext.Provider value={paneInsets}>
             <Flow services={services} active={nav.tab === 'read'} day={day}
               topSignal={readTop}
@@ -425,10 +432,10 @@ function EditionShell({
               onLaunched={onLaunched}
             />
           </SafeAreaInsetsContext.Provider>
-        </View>
+        </SlidePane>
 
         {visited.memory && (
-          <View {...themedPane('memory')}>
+          <SlidePane slide={slide} id="memory" {...themedPane('memory')}>
             <SafeAreaInsetsContext.Provider value={ribbon ? paneInsets : insets}>
               {/* A Memory fault stays in Memory: reading keeps working. */}
               <ErrorBoundary>
@@ -448,11 +455,11 @@ function EditionShell({
                 />
               </ErrorBoundary>
             </SafeAreaInsetsContext.Provider>
-          </View>
+          </SlidePane>
         )}
 
         {visited.pray && (
-          <View {...themedPane('pray')}>
+          <SlidePane slide={slide} id="pray" {...themedPane('pray')}>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
               {/* A Pray fault stays in Pray: reading keeps working. */}
               <ErrorBoundary>
@@ -476,11 +483,11 @@ function EditionShell({
                 />
               </ErrorBoundary>
             </SafeAreaInsetsContext.Provider>
-          </View>
+          </SlidePane>
         )}
 
         {visited.library && (
-          <View {...themedPane('library')}>
+          <SlidePane slide={slide} id="library" {...themedPane('library')}>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
               <Library
                 db={db}
@@ -503,9 +510,9 @@ function EditionShell({
                 backRef={libraryBack}
               />
             </SafeAreaInsetsContext.Provider>
-          </View>
+          </SlidePane>
         )}
-      </View>
+      </SlideLayer>
 
       <Knot
         services={services}

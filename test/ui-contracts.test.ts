@@ -642,11 +642,88 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).toMatch(/importantForAccessibility: shown \? 'auto' : 'no-hide-descendants'/);
     expect(root).toMatch(/accessibilityElementsHidden: !shown/);
     expect(root).toMatch(/pointerEvents: shown \? 'auto' : 'none'/);
-    expect(root).toMatch(/translateX: shown \? 0 : width/);
+    // page-transitions S01: the fixed 0-or-width transform gave way to the Slide.
+    // Every pane is placed by one shared position keyed by the committed tab;
+    // touch and the screen reader still follow the committed tab alone.
+    expect(root).not.toMatch(/translateX: shown \? 0 : width/);
+    expect(root).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, /);
+    expect(root).toMatch(/<SlideLayer slide=\{slide\} style=\{styles\.panes\}/);
+    for (const tab of ['read', 'memory', 'pray', 'library']) {
+      expect(root).toContain(`<SlidePane slide={slide} id="${tab}" {...themedPane('${tab}')}>`);
+    }
+    expect(root).not.toMatch(/<View \{\.\.\.themedPane\(/);
     // Read is always mounted; Memory and Library mount on first visit and then stay.
     expect(root).toMatch(/<Flow services=\{services\} active=\{/);
     expect(root).toMatch(/visited\.memory &&/);
     expect(root).toMatch(/visited\.library &&/);
+  });
+
+  it('the Slide moves two whole panes from one shared value in one clipped viewport, and its decoration is inert (page-transitions S01)', () => {
+    const slide = read('src/ui/PageSlide.tsx');
+    expect(slide).toMatch(/export function usePageSlide\(key: string, order: readonly string\[\], enabled: boolean\)/);
+    // Both panes read the same phase; the outgoing and incoming offsets come from pageMotion.
+    expect(slide).toMatch(/placeAt\(me, r, w, progressAt\(phase\.value, r\)\)/);
+    const pure = read('src/ui/pageMotion.ts');
+    expect(pure).toMatch(/offset\('out', r\.sign, width, t\)/);
+    expect(pure).toMatch(/offset\('in', r\.sign, width, t\)/);
+    // The run carries its start, so a run seen before its phase draws its first frame.
+    expect(slide).toMatch(/gen: g, start: next\.start \}/);
+    expect(slide).toMatch(/viewport: \{ overflow: 'hidden' \}/);
+    // An unplaced pane waits a width away, laid out and mounted (test/pageMotion.test.ts placeAt).
+    expect(pure).toMatch(/if \(me === r\.settled\) return 0;\s*return width;/);
+    // Completions are guarded by generation, and nothing navigates from one.
+    expect(slide).toMatch(/if \(finished\) runOnJS\(finish\)\(g\)/);
+    expect(slide).toMatch(/if \(!tracker\.done\(gen\)\) return;/);
+    expect(slide).not.toMatch(/dispatch|onSelect|onPress=/);
+    // Cancelled on background, resize, reduction and unmount.
+    expect(slide).toMatch(/if \(state !== 'active'\) settle\(\)/);
+    expect(slide).toMatch(/if \(measured\.current > 0 && w !== measured\.current\) settle\(\)/);
+    expect(slide).toMatch(/if \(reduced \|\| !enabled\) settle\(\)/);
+    expect(slide).toMatch(/cancelAnimation\(phase\);\s*tracker\.settle\(\);/);
+    expect(slide).toMatch(/ms\('pageSlideMs'\)/);
+    // The seam and ribbon thread take no touch, say nothing and go with the artwork.
+    expect(slide).toMatch(/\{artwork \? <SlideEdge /);
+    expect(slide).toMatch(/pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/);
+    expect(slide).not.toMatch(/Math\.random/);
+    // As the mockup draws it: the cloth is the tapestries' shared top band, the
+    // bindings keep fixed offsets from its edges, the stitch travels and the
+    // ribbon thread dips 3 pt. All static vectors moved only by transforms.
+    expect(slide).toMatch(/from '\.\.\/tapestry\/scene'/);
+    expect(slide).toMatch(/const TILE: number = P\.tile;/);
+    expect(read('src/ui/tokens.ts')).toMatch(/tile: 230,/);
+    expect(slide).toMatch(/x \+ l \/ 2 - 1 : x - l \/ 2 - SIDE \+ 1/);
+    expect(read('src/ui/tokens.ts')).toMatch(/stitch: \{ dash: 2\.4, gap: 2, travel: 32 \}/);
+    expect(read('src/ui/tokens.ts')).toMatch(/ribbon: \{ stroke: 1\.6, dip: 3, alpha: 0\.72 \}/);
+    expect(slide).toMatch(/const SeamCloth = memo\(/);
+    expect(slide).not.toMatch(/useAnimatedProps/);
+  });
+
+  it('a pressed tab tints and draws its contact thread from its own pressed state, and selection stays immediate (page-transitions S01)', () => {
+    const tabs = read('src/ui/ThreadTabs.tsx');
+    const slide = read('src/ui/PageSlide.tsx');
+    expect(tabs).toMatch(/<PressThread pressed=\{pressed\} \/>/);
+    expect(tabs).not.toMatch(/opacity: 0\.7/);
+    expect(tabs).toMatch(/pressed: \{ backgroundColor: p\.soft \}/);
+    // One responder: onPress only, no press-in handler, delay or long press.
+    expect(tabs).not.toMatch(/onPressIn|onPressOut|delayLongPress|unstable_pressDelay|onLongPress/);
+    expect(tabs).toMatch(/onPress=\{onPress\}/);
+    // The ribbon follows the committed selection, never the press.
+    expect(tabs).toMatch(/\{selected \? <Ribbon /);
+    // Release or cancel clears the thread at once; reduction and hidden artwork draw none.
+    expect(slide).toMatch(/const on = pressed && artwork && !reduced;/);
+    expect(slide).toMatch(/cancelAnimation\(drawn\);\s*drawn\.value = 0;/);
+    expect(slide).toMatch(/if \(!artwork \|\| reduced\) return null;/);
+    expect(slide).toMatch(/ms\('contactMs'\)/);
+    expect(slide).toMatch(/setLength\(contactLength\(e\.nativeEvent\.layout\.width\)\)/);
+  });
+
+  it('useMotion follows the OS setting live through one shared listener, seeded by the launch value (page-transitions S01)', () => {
+    const motion = read('src/ui/motion.ts');
+    expect(motion).toMatch(/addEventListener\('reduceMotionChanged', fn\)/);
+    expect(motion).toMatch(/isReduceMotionEnabled\(\)/);
+    expect(motion).toMatch(/const live = useSyncExternalStore\(osMotion\.subscribe, osMotion\.get\);/);
+    expect(motion).toMatch(/const osReduced = live \?\? seed;/);
+    expect(motion).toMatch(/const reduced = osReduced \|\| localReduced;/);
   });
 
   it('the ribbon reads Read · Memory · Pray · Library, with the badge for Memory only (prayer-list S03)', () => {

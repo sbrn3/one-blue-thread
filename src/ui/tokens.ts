@@ -148,6 +148,39 @@ export const tokens = {
     restoreMs: 320, // an unravel released early re-weaves
     stitchMs: 360, // a row opening in place
     arrivalWeftMs: 600, // the weft drawn under the arrival header
+    // page-transitions (docs/plans/page-transitions, approved 2026-12-22).
+    pageSlideMs: 570, // two whole pages slide together under the fixed ribbon
+    contactMs: 235, // the short blue thread drawn under a pressed target
+    flightCycleMs: 5950, // the swallow's flight loop (S04)
+    threadAdvanceMs: 1160, // the thread drawn on to the next confirmed loading step (S04)
+  },
+  // The Slide's decoration (page-transitions S01, mockup `geometry(0)` and
+  // `down`). Outside the light palettes: the woven border is the same cloth by
+  // day and night, and the contact thread only lightens under Night.
+  passage: {
+    thread: { day: '#203989', night: '#9DBDF3' }, // the contact and ribbon threads
+    // Geometry in points, from the mockup's `geometry(0)`, `frame` and `down`.
+    seamPeak: 14, // the woven border at its widest, halfway through a Slide
+    tile: 230, // one repeat of the trim along the seam
+    drift: 78, // how far the weave travels along the seam over one Slide
+    side: 6, // each side's strip of binding lines, with room for their strokes
+    binding: { gold: 1.25, blue: 1, bronze: 1 }, // stroke widths at +0, +1 and +3 pt from the cloth's edge
+    stitch: { dash: 2.4, gap: 2, travel: 32 }, // the bronze stitch and how far it travels over one Slide
+    ribbon: { stroke: 1.6, dip: 3, alpha: 0.72 }, // the thread along the ribbon's top, at its strongest
+    contact: { max: 45, inset: 7, lift: 4, stroke: 1.8, alpha: 0.78 }, // under a pressed target
+    seam: {
+      ground: '#0C1E40', // under the cloth (mockup `deep`)
+      gold: '#FFDC98', // the binding line at each edge of the cloth
+      blue: '#193667', // the thin line just outside each binding
+      bronze: '#B1753C', // the travelling dashed stitch
+      // The cloth is the tapestries' shared top band (src/tapestry/scene.ts
+      // `border`), the mockup's trim; these are that band's own dyes.
+      band: '#10224B', // its ground
+      rule: '#FFDA94', // its outer gold rules
+      pale: '#F2D08F', // its fine inner rules
+      weft: '#7EA1CB', // its blue rules
+      tan: '#BD945B', // its inner diamonds
+    },
   },
 } as const;
 

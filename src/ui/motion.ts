@@ -1,6 +1,8 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
+import { AccessibilityInfo } from 'react-native';
 import { Easing, useReducedMotion, withTiming } from 'react-native-reanimated';
 import { motionMs, type MotionKey } from './motionTiming';
+import { liveSetting } from './pageMotion';
 
 export type EasingName = 'linear' | 'inOutCubic' | 'outCubic' | 'inCubic';
 
@@ -33,13 +35,27 @@ export function easing(name: EasingName) {
 export const MotionPreference = createContext(false);
 
 /**
+ * The OS reduce-motion flag, live (page-transitions S01). Reanimated's hook
+ * reads it once at launch; this follows a change made while the app is open.
+ * Every useMotion shares one AccessibilityInfo listener, removed with the last
+ * one, and a late first read never overrides a newer change (pageMotion.ts).
+ */
+const osMotion = liveSetting({
+  read: () => AccessibilityInfo.isReduceMotionEnabled(),
+  listen: (fn) => AccessibilityInfo.addEventListener('reduceMotionChanged', fn),
+});
+
+/**
  * `reduced` is true when either the OS or the reader asks for less motion.
  * `ms(key)` is the token's duration, or 0 when reduced. `to(target, key)`
  * animates a shared value there, or, when reduced, is the final pose itself, so
  * a preference changing mid-animation leaves the value at rest where it ends.
  */
 export function useMotion() {
-  const osReduced = useReducedMotion();
+  // Seeded by the launch-time value until the live flag has been read.
+  const seed = useReducedMotion();
+  const live = useSyncExternalStore(osMotion.subscribe, osMotion.get);
+  const osReduced = live ?? seed;
   const localReduced = useContext(MotionPreference);
   const reduced = osReduced || localReduced;
   return {
