@@ -247,7 +247,9 @@ Antigravity `invoke_subagent`), otherwise a new session given only this file, th
 protocol and the slice. A slice has three roles:
 
 - **Builder** (worker): builds the slice. It never commits and never checks its own work
-  on a device.
+  on a device. For a visual slice it views the plan's mockups first, holds the output to
+  them in tests where the plan fixes positions or counts, and reports any deliberate
+  departure from a mockup as a decision. It never makes one silently.
 - **Orchestrator**: reviews the diff, runs the gate, commits, edits the queue, and makes
   the stop calls the plan reserves for the owner. It keeps its own context for judgement,
   not for driving screens.
@@ -255,7 +257,9 @@ protocol and the slice. A slice has three roles:
   (pin the serial, e.g. `ANDROID_SERIAL=emulator-5554`, so the owner's phone is never
   touched), with synthetic data. It reports pass/fail per item and at most three
   screenshot paths; the orchestrator looks at those images itself before recording the
-  result in `PROGRESS.md`. One checker uses the emulator at a time. Checkers may keep
+  result in `PROGRESS.md`. For a visual slice the standard is the plan's mockups, never
+  earlier screenshots of the app: each one the slice names gets PASS, FAIL or
+  CANNOT-REPRODUCE, and CANNOT-REPRODUCE never counts as a pass. One checker uses the emulator at a time. Checkers may keep
   local, uncommitted helper scripts (for example, one that makes a chapter today's
   reading) so they don't re-learn the app's navigation.
 
@@ -265,6 +269,27 @@ run: new native or renderer code, performance, or flow and journal layout. A sli
 only adds more of the same content may share a later checker run; record the deferral in
 `PROGRESS.md`, as `exec.md` allows. When the orchestrator's context runs low, hand over
 through Taking over instead of continuing.
+
+**When a device failure won't yield.** After two fix-and-recheck rounds fail on the same
+symptom, stop guessing causes. Take the problem apart instead:
+- **Bisect.** Remove pieces (for example images, the art behind, an animation) until the
+  fault stops, then add them back one at a time.
+- **Run variants in parallel.** Give each its own worktree, Metro port and emulator
+  instance, never sharing one. For a second emulator, copy the AVD (for example
+  `edition_varb`), run the copy with `-port 5556` and delete it afterwards. `-read-only`
+  only works when every instance of the same AVD is read-only. Point the copy at its
+  Metro through `10.0.2.2:<port>`: the release bundle can time out over `adb reverse`.
+  Two emulators is the usual ceiling on this machine.
+- **Read alongside.** A read-only code reader ranks likely causes to choose the next
+  variants. Only a device run confirms one.
+- **Use a fast trigger.** A temporary dev-only shortcut reaches the failing screen in
+  seconds, not through a full reading or a clock change. Remove it before committing.
+- **Set a deadline.** If the cause isn't found when the variants report, ship the
+  smallest working fallback and add the full fix to the slice's deferred checks in
+  `PROGRESS.md`.
+
+Exhaust the emulator and these steps before asking the owner for the phone. A fault that
+changes when the app's code changes is an app bug, not an emulator quirk.
 
 ## Working rules
 
