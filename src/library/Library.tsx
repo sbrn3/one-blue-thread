@@ -14,7 +14,8 @@ import { gapFacts, type Canon } from '../tapestry/history';
 import { replayControl, type ReplayStatus } from '../tapestry/replay';
 import type { SceneRepair } from '../tapestry/scene';
 import { useAppearance } from '../ui/Appearance';
-import { Tapestry, TapestryThumbnail } from '../ui/art/Tapestry';
+import { TapestryPieceThumbnail } from '../ui/art/PieceThumbnail';
+import { Tapestry, skiaAvailable } from '../ui/art/Tapestry';
 import { useMotion } from '../ui/motion';
 import type { StudyProvider } from '../study';
 import { BookIntroductions, DictionaryArticle, DictionarySearch, StudySources } from '../study/DictionaryLibrary';
@@ -701,8 +702,9 @@ function SearchPage(p: PageProps & { openChapter: (target: Place & { verse?: num
 // Every visited panel, books by latest seal, a book's panels together in
 // ascending order (src/tapestry/collection.ts). The
 // list draws a thumbnail only for the pieces on screen and one either side,
-// each a bounded image (TapestryThumbnail: no Skia Canvas per row); an
-// enlarged piece is a Library page with the one Canvas of its cloth. Browsing
+// each an in-memory Skia image on one small Canvas (S14 fix 5,
+// TapestryPieceThumbnail: never a data URI through RN Image, never a picture
+// replay); rows outside the drawn set mount no Canvas. An enlarged piece is a Library page with the one Canvas of its cloth. Browsing
 // reads the log and writes nothing; headnotes are never read for artwork.
 
 const TAPESTRY_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledChapterCount };
@@ -832,7 +834,9 @@ function TapestryState({ title, line, action }: { title: string; line?: string; 
 const loadingState = <TapestryState title="Gathering your readings…" />;
 
 function TapestryList(p: PageProps) {
-  const { palette, artwork } = useAppearance();
+  const { palette, artwork: artSetting } = useAppearance();
+  // S14 fix 5: a row's thumbnail is a Skia image on a small Canvas; a build without Skia lists words only.
+  const artwork = artSetting && skiaAvailable();
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const { status, data, retry, resolved, want } = p.tapestries;
   const pieces = useMemo(() => data?.pieces ?? [], [data]);
@@ -935,8 +939,9 @@ function TapestryList(p: PageProps) {
  *
  * S14 memory: memoised, with one shared onOpen, so scrolling (the drawn set
  * moving) re-renders only the rows whose piece or detail changed. The
- * thumbnail is filled with the page's exact ground and so is a JPEG; the
- * ground is in its key, so a change of light builds the matching one.
+ * thumbnail is filled with the page's exact ground; the ground is in its
+ * key, so a change of light builds the matching one. S14 fix 5: it is an
+ * in-memory Skia image drawn on the row's own Canvas, never a data URI.
  */
 const PieceRow = memo(function PieceRow({
   piece,
@@ -970,7 +975,7 @@ const PieceRow = memo(function PieceRow({
         {showArt ? (
           <View style={[styles.pieceArt, { height: artHeight }]}>
             {detail && width > 0 ? (
-              <TapestryThumbnail
+              <TapestryPieceThumbnail
                 snapshot={detail.weave}
                 chapter={detail.chapter}
                 details={detail.details}

@@ -24,6 +24,11 @@
 //
 // The URIs live only in this bounded in-memory map: nothing is ever written
 // anywhere, and clearThumbnailImages() forgets them with the cloth's pictures.
+//
+// S14 fix 5: data URIs are now the offer sheet's only (about five static
+// thumbnails). In My tapestries' scrolling list each row mount left another
+// native copy of its URI (memory3.md), so the list's rows draw the same
+// raster kept as an image (pictureToImage, rowImages.ts) on a small Canvas.
 
 /** Skia's colour (RN Skia: a Float32Array RGBA). */
 type RasterColor = Float32Array;
@@ -44,7 +49,12 @@ interface RasterSurface {
     drawPicture(picture: never): void;
   };
   flush(): void;
-  makeImageSnapshot(): { encodeToBase64(fmt?: number, quality?: number): string; dispose?(): void };
+  makeImageSnapshot(): RasterImage;
+  dispose?(): void;
+}
+/** A CPU surface's snapshot (an SkImage on device). */
+export interface RasterImage {
+  encodeToBase64(fmt?: number, quality?: number): string;
   dispose?(): void;
 }
 
@@ -104,6 +114,43 @@ export function pictureToDataUri<P>(
     } finally {
       image.dispose?.();
     }
+  } finally {
+    surface.dispose?.();
+  }
+}
+
+/**
+ * S14 fix 5 (rowImages.ts): the same raster as pictureToDataUri, through the
+ * same crop, pixel-ratio cap and ground fill, but kept as the surface's
+ * snapshot image instead of encoded: no PNG, no base64 string. The surface
+ * is disposed; the snapshot (a raster image holding its own pixels) is the
+ * caller's to dispose. Null when there is nothing to draw or no surface.
+ */
+export function pictureToImage<P>(
+  S: RasterSkia,
+  picture: P,
+  crop: readonly [number, number, number, number],
+  width: number,
+  height: number,
+  pixelRatio = 1,
+  ground: string | null = null,
+): { image: RasterImage; width: number; height: number } | null {
+  const [cx, cy, cw, ch] = crop;
+  if (!(cw > 0 && ch > 0 && width > 0 && height > 0)) return null;
+  const ratio = Math.min(MAX_THUMBNAIL_PIXEL_RATIO, Math.max(1, pixelRatio || 1));
+  const pw = Math.max(1, Math.round(width * ratio));
+  const ph = Math.max(1, Math.round(height * ratio));
+  const surface = S.Skia.Surface.Make(pw, ph);
+  if (!surface) return null;
+  try {
+    const canvas = surface.getCanvas();
+    if (ground) canvas.drawColor(S.Skia.Color(ground));
+    canvas.scale(pw / cw, ph / ch);
+    canvas.translate(-cx, -cy);
+    canvas.drawPicture(picture as never);
+    surface.flush();
+    const image = surface.makeImageSnapshot();
+    return image ? { image, width: pw, height: ph } : null;
   } finally {
     surface.dispose?.();
   }

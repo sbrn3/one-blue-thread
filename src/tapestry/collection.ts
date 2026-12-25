@@ -278,14 +278,15 @@ export function dateSpan(from: string, to: string): string {
 }
 
 /**
- * The most thumbnails the list keeps drawn at once (each is one bounded
- * image, never a Canvas). Six, up from four (S13 fix, check2 item 5): about
+ * The most thumbnails the list keeps drawn at once. S14 fix 5: each drawn
+ * row is one in-memory Skia image on its own small Canvas (one image draw),
+ * so this also bounds the list's live GL surfaces; other rows mount none. Six, up from four (S13 fix, check2 item 5): about
  * two rows show at once, so two either side are started before they scroll
  * in. A full-width thumbnail is at most ~730 × 480 device pixels (pixel ratio
  * capped at 2, thumbnailImage.ts), about 1.4 MB decoded, so the two extra
- * cost under 3 MB. Their URIs (S14: JPEGs of about 0.25 MB on the page's
- * own colour) stay in thumbnailImage.ts's byte-budget cache, which holds a
- * whole list of pieces, so scrolling back never encodes one again.
+ * cost under 3 MB. Their images stay in rowImages.ts's byte-budget cache
+ * (no strings), which holds a whole list of pieces, so scrolling back never
+ * rasterises one again.
  */
 export const MAX_DRAWN_PIECES = 6;
 /** How many pieces either side of the screen are drawn ahead of a scroll. */

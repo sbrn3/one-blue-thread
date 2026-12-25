@@ -30,9 +30,11 @@ import { IconButton } from '../controls';
 import { afterDrawnFrame } from '../frames';
 import { easing, useMotion } from '../motion';
 import { createOwnedPathCache, createPictureCache } from './pictureCache';
+import { clearRowImages, rowImage, type RowImage } from './rowImages';
 import {
   clearThumbnailImages,
   peekThumbnailImage,
+  pictureToImage,
   pictureToDataUri,
   queueThumbnail,
   thumbnailImage,
@@ -78,9 +80,11 @@ import {
 
 type SkiaModule = typeof import('@shopify/react-native-skia');
 type SkPicture = import('@shopify/react-native-skia').SkPicture;
+export type SkImage = import('@shopify/react-native-skia').SkImage;
 
 let skia: SkiaModule | null | undefined;
-function loadSkia(): SkiaModule | null {
+/** React Native Skia, or null when this build can't load it (exported for PieceThumbnail.tsx). */
+export function loadSkia(): SkiaModule | null {
   if (skia !== undefined) return skia;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -89,6 +93,11 @@ function loadSkia(): SkiaModule | null {
     skia = null;
   }
   return skia;
+}
+
+/** Whether React Native Skia loaded (S14 fix 5: without it My tapestries lists words only). */
+export function skiaAvailable(): boolean {
+  return loadSkia() !== null;
 }
 
 const NO_REPAIRS: readonly SceneRepair[] = [];
@@ -124,6 +133,7 @@ export function snapshotKey(s: WeaveSnapshot, chapter = 1, details?: readonly Re
 export function clearTapestryPictures(): void {
   pictures.clear();
   clearThumbnailImages();
+  clearRowImages();
   parsed.clear();
 }
 
@@ -249,8 +259,8 @@ function pictureFor(snapshot: WeaveSnapshot, chapter: number, details?: readonly
 
 export { MAX_THUMBNAILS } from './thumbnailImage';
 
-/** Thumbnail cache key (thumbnailImage.ts): this history on its panel, with its details, plus crop, box and ground. */
-function thumbnailKeyOf(
+/** Thumbnail cache key (thumbnailImage.ts, rowImages.ts): this history on its panel, with its details, plus crop, box and ground. */
+export function thumbnailKeyOf(
   snapshot: WeaveSnapshot,
   chapter: number,
   details: readonly ResolvedDetail[] | undefined,
@@ -293,6 +303,37 @@ function thumbnailFor(
 }
 
 /**
+ * S14 fix 5: a My tapestries row's thumbnail as an in-memory Skia image
+ * (rowImages.ts): the same culled scene, crop, pixel-ratio cap and ground as
+ * thumbnailFor, rasterised once on a CPU surface and kept as its snapshot,
+ * never encoded to a string. Null (the fallback) when Skia, the cloth or the
+ * surface is missing.
+ */
+export function rowImageFor(
+  snapshot: WeaveSnapshot,
+  chapter: number,
+  details: readonly ResolvedDetail[] | undefined,
+  crop: readonly [number, number, number, number],
+  width: number,
+  height: number,
+  ground: string | null,
+): RowImage<SkImage> | null {
+  const S = loadSkia();
+  if (!S) return null;
+  return rowImage<SkImage>(thumbnailKeyOf(snapshot, chapter, details, crop, width, height, ground), () => {
+    const scene = wovenWithDetails(snapshot, chapter, details);
+    if (!scene || drawsOf(scene.root).length === 0) return null;
+    const picture = record(S, cropScene(scene, crop));
+    try {
+      const made = pictureToImage(S, picture, crop, width, height, PixelRatio.get(), ground);
+      return made ? Object.freeze({ image: made.image as unknown as SkImage, width: made.width, height: made.height }) : null;
+    } finally {
+      picture.dispose?.();
+    }
+  });
+}
+
+/**
  * A picture already recorded for this history, or null: never builds one, so
  * it is free to call while a new cloth is being woven (S08 seal handoff).
  */
@@ -319,7 +360,7 @@ export function inspectLabel(repairs: readonly SceneRepair[]): string {
 }
 
 /** A render failure in Skia falls back rather than taking the journal down. */
-class Guard extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+export class Guard extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
