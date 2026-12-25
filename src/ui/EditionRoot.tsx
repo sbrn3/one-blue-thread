@@ -1,7 +1,7 @@
 import type React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, Text, View, type ViewProps } from 'react-native';
+import { AppState, BackHandler, InteractionManager, StyleSheet, Text, View, type ViewProps } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../errors/ErrorBoundary';
 import { Flow } from '../flow/Flow';
@@ -68,6 +68,26 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   // Memory, Pray and Library mount on their first visit and then stay.
   const seen = useRef<Record<Tab, boolean>>({ read: true, memory: false, pray: false, library: false });
   seen.current[nav.tab] = true;
+  // page-transitions S01: mounting the Library (shelf, covers, tapestry pages)
+  // on the tap that opens it held that tap ~750 ms and ate half the Slide on the
+  // device. So once the reading is up and the JS thread idle, the Library is
+  // mounted ahead of time, offscreen, inactive, untouchable and silent like any
+  // hidden pane. It reads only (its one write is a layout toggle the reader
+  // makes). The first tap then only commits and slides.
+  const [launched, setLaunched] = useState(false);
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    if (!launched || warm) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const idle = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => setWarm(true), WARM_LIBRARY_AFTER_MS);
+    });
+    return () => {
+      idle.cancel();
+      if (timer) clearTimeout(timer);
+    };
+  }, [launched, warm]);
+  if (warm) seen.current.library = true;
   const visited = seen.current;
 
   const ribbon = nav.review === null;
@@ -240,7 +260,6 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   // shown once the launch weave has gone. Onboarding sets the marker, so a new
   // reader sees none; Settings › What's new shares the same marker.
   const [whatsNew, setWhatsNew] = useState(() => unseenReleases(RELEASES, meta.get(db, WHATS_NEW_SEEN_KEY)));
-  const [launched, setLaunched] = useState(false);
   const onLaunched = useCallback(() => setLaunched(true), []);
   const closeWhatsNew = useCallback(() => {
     const latest = latestReleaseId(RELEASES);
@@ -584,6 +603,9 @@ function ReaderStatusBar({ review }: { review: boolean; reading?: boolean }) {
   const { resolved } = useAppearance();
   return <StatusBar style={review || resolved === 'night' ? 'light' : 'dark'} />;
 }
+
+/** How long after the reading is up (and the JS thread idle) the Library is mounted offscreen. */
+const WARM_LIBRARY_AFTER_MS = 1500;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.color.paper },

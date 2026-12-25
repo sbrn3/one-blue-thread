@@ -40,7 +40,7 @@ export const MotionPreference = createContext(false);
  * Every useMotion shares one AccessibilityInfo listener, removed with the last
  * one, and a late first read never overrides a newer change (pageMotion.ts).
  */
-const osMotion = liveSetting({
+export const osMotion = liveSetting({
   read: () => AccessibilityInfo.isReduceMotionEnabled(),
   listen: (fn) => AccessibilityInfo.addEventListener('reduceMotionChanged', fn),
 });

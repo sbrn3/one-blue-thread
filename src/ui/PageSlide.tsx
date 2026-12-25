@@ -5,13 +5,14 @@ import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, w
 import Svg, { G, Line, Path } from 'react-native-svg';
 import { PAPER as SCENE_PAPER, SHADOW as SCENE_SHADOW, W as SCENE_W } from '../tapestry/scene';
 import { useAppearance } from './Appearance';
-import { easing, useMotion } from './motion';
+import { easing, osMotion, useMotion } from './motion';
 import {
   contactLength,
   ease,
   easeOut,
   placeAt,
   progressAt,
+  ribbonCurve,
   ribbonThread,
   SEAM_PEAK,
   seamAt,
@@ -42,6 +43,10 @@ export interface PageSlide {
   readonly run: SharedValue<RunShape>;
   readonly phase: SharedValue<number>;
   readonly width: SharedValue<number>;
+  /** Toggled to make every pane write its pose again (see `repose`). */
+  readonly pose: SharedValue<number>;
+  /** Re-sends every pane's pose to the native views, from the committed key. */
+  readonly repose: () => void;
   /** Whether a pair is sliding, read only by SlideLayer, so a slide never re-renders the caller's pages. */
   readonly moving: MovingFlag;
   readonly measure: (width: number) => void;
@@ -91,6 +96,19 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
   const measured = useRef(0);
   const phase = useSharedValue(0);
   const run = useSharedValue<RunShape>(at(key));
+  // A React commit re-applies an animated view's mount-time style; Reanimated
+  // normally re-merges its own latest props over it. On the device, after a
+  // slide was settled while backgrounded, a later commit (a reduce-motion
+  // change re-renders every pane) restored the mount-time poses instead: Read
+  // at 0 with Library chosen (S01 device check). So the at-rest pose is sent
+  // again after every commit of the panes: `pose` flips between 0 and 1 and
+  // each pane adds a thousandth of a point for it, which forces the write.
+  const pose = useSharedValue(0);
+  const poseBit = useRef(0);
+  const repose = useCallback(() => {
+    poseBit.current ^= 1;
+    pose.value = poseBit.current;
+  }, [pose]);
   const moving = useRef<MovingFlag | null>(null);
   moving.current ??= movingFlag();
   const flag = moving.current;
@@ -106,13 +124,17 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
     },
     [at, run, tracker],
   );
+  // Always lands on the committed key (the tracker's), never a run's own pages,
+  // whether or not a pair is still running.
   const settle = useCallback(() => {
-    if (!tracker.run) return;
-    cancelAnimation(phase);
-    tracker.settle();
+    if (tracker.run) {
+      cancelAnimation(phase);
+      tracker.settle();
+    }
     run.value = at(tracker.key);
+    repose();
     setMoving(false);
-  }, [at, phase, run, tracker]);
+  }, [at, phase, run, tracker, repose]);
 
   // Before paint, so the pair starts where the pages already are.
   useLayoutEffect(() => {
@@ -148,11 +170,19 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
     if (reduced || !enabled) settle();
   }, [reduced, enabled, settle]);
 
-  // Leaving the foreground lands it too: nothing resumes half-way.
+  // The OS setting lands it straight from its event, before React re-renders.
+  useEffect(
+    () =>
+      osMotion.subscribe(() => {
+        if (osMotion.get()) settle();
+      }),
+    [settle],
+  );
+
+  // Leaving the foreground lands it too, and coming back re-poses the
+  // committed page: nothing resumes half-way.
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') settle();
-    });
+    const sub = AppState.addEventListener('change', () => settle());
     return () => sub.remove();
   }, [settle]);
 
@@ -174,7 +204,10 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
     [settle, width],
   );
 
-  return useMemo(() => ({ order, run, phase, width, moving: flag, measure }), [order, run, phase, width, flag, measure]);
+  return useMemo(
+    () => ({ order, run, phase, width, pose, repose, moving: flag, measure }),
+    [order, run, phase, width, pose, repose, flag, measure],
+  );
 }
 
 /**
@@ -197,7 +230,12 @@ export function SlideLayer({
   const { artwork } = useAppearance();
   const moving = useSyncExternalStore(slide.moving.subscribe, slide.moving.get);
   const [height, setHeight] = useState(0);
-  const { measure } = slide;
+  const { measure, repose } = slide;
+  // After every commit of the panes (they are this layer's children, so they
+  // commit with it), send the at-rest pose again. A running slide writes every frame anyway.
+  useEffect(() => {
+    if (!slide.moving.get()) repose();
+  });
   const onLayout = useCallback(
     (e: LayoutChangeEvent) => {
       measure(e.nativeEvent.layout.width);
@@ -216,12 +254,12 @@ export function SlideLayer({
 
 /** One page of the viewport: placed by the shared position; everything else is the caller's. */
 export function SlidePane({ slide, id, style, children, ...rest }: ViewProps & { slide: PageSlide; id: string }) {
-  const { run, phase, width } = slide;
+  const { run, phase, width, pose } = slide;
   const me = slide.order.indexOf(id);
   const placed = useAnimatedStyle(() => {
     const r = run.value;
     const w = width.value;
-    return { transform: [{ translateX: placeAt(me, r, w, progressAt(phase.value, r)) }] };
+    return { transform: [{ translateX: placeAt(me, r, w, progressAt(phase.value, r)) + pose.value * POSE_NUDGE }] };
   });
   return (
     <Animated.View {...rest} style={[style, placed]}>
@@ -252,6 +290,8 @@ const SIDE: number = P.side;
 const RIBBON_DIP: number = P.ribbon.dip; // the quadratic's control point above the ribbon
 const CONTACT_ALPHA: number = P.contact.alpha;
 const RIBBON_BASE = 100; // the ribbon thread's unscaled length (layout only: it is scaled to length)
+const RIBBON = ribbonCurve(RIBBON_BASE, RIBBON_DIP);
+const POSE_NUDGE = 0.001; // points: far below a pixel, enough to force a pose write
 
 function diamond(x: number, y: number, w: number, h: number) {
   return `M${x} ${y - h}L${x + w} ${y}L${x} ${y + h}L${x - w} ${y}Z`;
@@ -410,11 +450,11 @@ function SlideEdge({ slide, padLeft, padRight, height }: { slide: PageSlide; pad
       </Animated.View>
       <SeamSide slide={slide} side={-1} height={height} />
       <SeamSide slide={slide} side={1} height={height} />
-      {/* Along the ribbon's top, dipping 3 pt between its ends (mockup quadraticCurveTo(mid, h-3)). */}
+      {/* Along the ribbon's top, its middle 3 pt above its ends (pageMotion ribbonCurve: control at 6 pt). */}
       <Animated.View style={[styles.ribbonThread, ribbon]}>
-        <Svg width={RIBBON_BASE} height={RIBBON_DIP + 1}>
+        <Svg width={RIBBON_BASE} height={RIBBON.height}>
           <Path
-            d={`M0 ${RIBBON_DIP + 1}Q${RIBBON_BASE / 2} 1 ${RIBBON_BASE} ${RIBBON_DIP + 1}`}
+            d={RIBBON.d}
             stroke={thread}
             strokeWidth={P.ribbon.stroke}
             strokeLinecap="round"
@@ -471,7 +511,7 @@ const styles = StyleSheet.create({
   cloth: { position: 'absolute', top: 0, left: 0, width: SEAM_PEAK, overflow: 'hidden' },
   side: { position: 'absolute', top: 0, left: 0, width: SIDE, overflow: 'hidden' },
   // The curve's ends sit on the ribbon's top edge, half the stroke clipped below it, as drawn at y = h.
-  ribbonThread: { position: 'absolute', left: 0, bottom: -P.ribbon.stroke / 2, width: RIBBON_BASE, height: RIBBON_DIP + 1 + P.ribbon.stroke / 2 },
+  ribbonThread: { position: 'absolute', left: 0, bottom: -P.ribbon.stroke / 2, width: RIBBON_BASE, height: RIBBON.height + P.ribbon.stroke / 2 },
   // Inside the target by 7 pt each side, 4 pt above its foot (mockup `r.y+r.h-4`).
   // Spans the whole target, so its width is the target's; the line is centred inside it (mockup `r.y+r.h-4`).
   contactBox: { position: 'absolute', left: 0, right: 0, bottom: P.contact.lift, height: P.contact.stroke, alignItems: 'center' },

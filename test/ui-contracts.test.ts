@@ -652,6 +652,10 @@ describe('stable homes (interface-audit S10)', () => {
       expect(root).toContain(`<SlidePane slide={slide} id="${tab}" {...themedPane('${tab}')}>`);
     }
     expect(root).not.toMatch(/<View \{\.\.\.themedPane\(/);
+    // The Library is mounted offscreen once the reading is up and the JS thread idle, so its first tap only slides.
+    expect(root).toMatch(/InteractionManager\.runAfterInteractions\(/);
+    expect(root).toMatch(/if \(!launched \|\| warm\) return;/);
+    expect(root).toMatch(/if \(warm\) seen\.current\.library = true;/);
     // Read is always mounted; Memory and Library mount on first visit and then stay.
     expect(root).toMatch(/<Flow services=\{services\} active=\{/);
     expect(root).toMatch(/visited\.memory &&/);
@@ -676,7 +680,13 @@ describe('stable homes (interface-audit S10)', () => {
     expect(slide).toMatch(/if \(!tracker\.done\(gen\)\) return;/);
     expect(slide).not.toMatch(/dispatch|onSelect|onPress=/);
     // Cancelled on background, resize, reduction and unmount.
-    expect(slide).toMatch(/if \(state !== 'active'\) settle\(\)/);
+    expect(slide).toMatch(/AppState\.addEventListener\('change', \(\) => settle\(\)\)/);
+    // The OS setting settles straight from its event; settle always poses the committed key.
+    expect(slide).toMatch(/if \(osMotion\.get\(\)\) settle\(\);/);
+    expect(slide).toMatch(/run\.value = at\(tracker\.key\);\s*repose\(\);/);
+    // Every commit of the panes at rest re-sends their poses (device check HIGH).
+    expect(slide).toMatch(/if \(!slide\.moving\.get\(\)\) repose\(\);/);
+    expect(slide).toMatch(/\+ pose\.value \* POSE_NUDGE/);
     expect(slide).toMatch(/if \(measured\.current > 0 && w !== measured\.current\) settle\(\)/);
     expect(slide).toMatch(/if \(reduced \|\| !enabled\) settle\(\)/);
     expect(slide).toMatch(/cancelAnimation\(phase\);\s*tracker\.settle\(\);/);
@@ -694,6 +704,7 @@ describe('stable homes (interface-audit S10)', () => {
     expect(slide).toMatch(/x \+ l \/ 2 - 1 : x - l \/ 2 - SIDE \+ 1/);
     expect(read('src/ui/tokens.ts')).toMatch(/stitch: \{ dash: 2\.4, gap: 2, travel: 32 \}/);
     expect(read('src/ui/tokens.ts')).toMatch(/ribbon: \{ stroke: 1\.6, dip: 3, alpha: 0\.72 \}/);
+    expect(slide).toMatch(/const RIBBON = ribbonCurve\(RIBBON_BASE, RIBBON_DIP\);/);
     expect(slide).toMatch(/const SeamCloth = memo\(/);
     expect(slide).not.toMatch(/useAnimatedProps/);
   });

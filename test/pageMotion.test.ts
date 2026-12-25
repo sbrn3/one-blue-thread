@@ -8,6 +8,8 @@ import {
   offset,
   placeAt,
   progressAt,
+  quadAt,
+  ribbonCurve,
   ribbonThread,
   type RunShape,
   SEAM_PEAK,
@@ -151,6 +153,17 @@ describe('offset: the two pages share one eased position', () => {
     expect(ribbonThread(a, b, 1).end).toBeCloseTo(b);
     expect(ribbonThread(a, b, 1).alpha).toBeCloseTo(0);
     expect(ribbonThread(a, b, 0.5).alpha).toBeCloseTo(0.72);
+  });
+
+  it('the ribbon thread rises a real 3 pt at its middle: the control sits at twice the dip', () => {
+    const c = ribbonCurve(100, tokens.passage.ribbon.dip);
+    expect(tokens.passage.ribbon.dip).toBe(3);
+    const peak = quadAt(c.edge, c.control, c.edge, 0.5);
+    expect(c.edge - peak).toBeCloseTo(3);
+    // No point of the curve rises past it.
+    for (let i = 0; i <= 20; i++) expect(c.edge - quadAt(c.edge, c.control, c.edge, i / 20)).toBeLessThanOrEqual(3 + 1e-9);
+    expect(c.d).toBe(`M0 ${c.edge}Q50 ${c.control} 100 ${c.edge}`);
+    expect(c.edge - c.control).toBe(6);
   });
 
   it('the contact thread stays inside its target and is at most 45 pt', () => {
@@ -339,5 +352,63 @@ describe('liveSetting: the OS reduce-motion flag, shared and live', () => {
     f.resolve(true);
     await Promise.resolve();
     expect(live.get()).toBeNull();
+  });
+});
+
+describe('settling always poses the committed tab (S01 device check, HIGH)', () => {
+  // The same bookkeeping usePageSlide does, without React: `at` is its rest run.
+  const at = (key: string): RunShape => ({ from: -1, to: -1, sign: 1, settled: TAB_ORDER.indexOf(key as never), gen: 0, start: 0 });
+  function viewport(initial: string) {
+    const tracker = slideTracker(initial, TAB_ORDER);
+    let run = at(initial);
+    let phase = 0;
+    return {
+      tracker,
+      change(to: string, reduce: boolean) {
+        const current = tracker.run;
+        const next = tracker.change(to, W, reduce, current ? Math.min(1, Math.max(0, phase - current.gen)) : 1);
+        if (!next) run = at(to);
+        else {
+          run = { from: TAB_ORDER.indexOf(next.slide.from as never), to: TAB_ORDER.indexOf(next.slide.to as never), sign: next.slide.sign, settled: TAB_ORDER.indexOf(to as never), gen: next.gen, start: next.start };
+          phase = next.gen + next.start;
+        }
+      },
+      advance(t: number) {
+        if (tracker.run) phase = tracker.run.gen + t;
+      },
+      settle() {
+        tracker.settle();
+        run = at(tracker.key);
+      },
+      poses: () => TAB_ORDER.map((_, me) => placeAt(me, run, W, progressAt(phase, run))),
+    };
+  }
+
+  it('background mid-slide, return, then a reduction change: Library at 0, every other page a width away', () => {
+    const v = viewport('read');
+    v.change('library', false);
+    v.advance(300 / 570);
+    expect(v.poses()[0]).toBeLessThan(0); // Read is leaving
+    v.settle(); // HOME
+    expect(v.poses()).toEqual([W, W, W, 0]);
+    v.settle(); // back to the foreground
+    expect(v.poses()).toEqual([W, W, W, 0]);
+    v.settle(); // reduce motion turns on (the app's toggle or the OS)
+    expect(v.poses()).toEqual([W, W, W, 0]);
+    // A late phase from the cancelled run moves nothing.
+    v.advance(1);
+    expect(v.poses()).toEqual([W, W, W, 0]);
+    // The next change under reduction lands at once.
+    v.change('read', true);
+    expect(v.poses()).toEqual([0, W, W, W]);
+  });
+
+  it('a reduction mid-slide lands on the destination at once', () => {
+    const v = viewport('read');
+    v.change('library', false);
+    v.advance(0.5);
+    v.settle();
+    expect(v.poses()).toEqual([W, W, W, 0]);
+    expect(v.tracker.run).toBeNull();
   });
 });

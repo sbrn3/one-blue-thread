@@ -106,6 +106,23 @@ export function ribbonThread(from: number, to: number, t: number): { start: numb
   return { start: from, end: from + (to - from) * ease(k), alpha: RIBBON_ALPHA * Math.sin(k * Math.PI) };
 }
 
+/**
+ * The ribbon thread's curve in a box `base` wide: a quadratic whose ends sit
+ * on the ribbon's top edge and whose middle rises `dip` points. A quadratic's
+ * middle reaches only half its control point's offset, so the control sits at
+ * twice the dip. `y` grows downward; the ends are at `edge`.
+ */
+export function ribbonCurve(base: number, dip: number, top = 1) {
+  const edge = top + 2 * dip;
+  return { d: `M0 ${edge}Q${base / 2} ${top} ${base} ${edge}`, edge, control: top, height: edge };
+}
+
+/** A quadratic's point at t, for one coordinate. */
+export function quadAt(p0: number, p1: number, p2: number, t: number): number {
+  const u = 1 - t;
+  return u * u * p0 + 2 * u * t * p1 + t * t * p2;
+}
+
 /** Maximum length of the contact thread under a pressed target, in points. */
 export const CONTACT_MAX: number = tokens.passage.contact.max;
 
