@@ -226,8 +226,8 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How the merge works</h2>
-<span class="state planned">Planned: the design, not yet built</span>
-<p class="lead">The question it answers: <strong>where did I keep that verse?</strong> From now on there's one answer: Library › Bookmarks.</p>
+<span class="state built">Built 2026-12-26: S01–S06 on feat/save-merge · gate 1,758 passed, 2 todo, types clean · emulator checks 1–6 passed</span>
+<p class="lead">The question it answers: <strong>where did I keep that verse?</strong> From now on there's one answer: Library › Saved (the Library tab is named Saved; its entries are your bookmarks).</p>
 
 <div class="who-legend">
   <span><i class="dot" style="background:var(--code)"></i>Code: fixed rules, same result every time</span>
@@ -235,7 +235,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 </div>
 
 <div class="flow">
-  <div class="box code"><span class="who">CODE</span><h3>1. The app opens</h3><p>Before anything else, it checks Memory's waiting list for verses you saved for later.</p></div>
+  <div class="box code"><span class="who">CODE</span><h3>1. The app opens</h3><p>Right after the usual tidy of Memory's list, and before reviews start, it checks for verses still saved for later. A Later verse you're already learning is tidied away first, as before the merge.</p></div>
   <div class="arrow"></div>
   <div class="ask">Is anything still waiting in Later?</div>
   <div class="fork">
@@ -245,15 +245,15 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     </div>
     <div class="path">
       <div class="tag">YES</div>
-      <div class="box code"><span class="who">CODE</span><h3>2. Becomes a bookmark</h3><p>Each verse is copied to Bookmarks with its original date. If you'd already bookmarked it, it isn't duplicated.</p></div>
+      <div class="box code"><span class="who">CODE</span><h3>2. Becomes a bookmark</h3><p>Each verse is copied to your bookmarks with its original date. If you'd already bookmarked it, it isn't duplicated. A verse with a broken reference, or one a review card points at, is left where it is and noted in the diagnostics log.</p></div>
       <div class="arrow"></div>
-      <div class="box code"><span class="who">CODE</span><h3>3. Removed from the waiting list</h3><p>Only once its bookmark exists. Verses you're learning are never touched.</p></div>
+      <div class="box code"><span class="who">CODE</span><h3>3. Removed from the waiting list</h3><p>Only once its bookmark exists, all in one step that rolls back fully if anything fails. Verses you're learning, their cards and your history are never touched. Read and Library refresh straight away.</p></div>
     </div>
   </div>
   <div class="arrow" style="margin-top:.6rem"></div>
-  <div class="box you"><span class="who">YOU</span><h3>4. One way to keep a verse</h3><p>Tap a verse and choose Save bookmark. It's tinted in Read and listed in Library › Bookmarks.</p></div>
+  <div class="box you"><span class="who">YOU</span><h3>4. One way to keep a verse</h3><p>Tap a verse and choose Save bookmark. It's tinted in Read and listed in Library › Saved. Remove bookmark takes the tint away.</p></div>
   <div class="arrow"></div>
-  <div class="box you"><span class="who">YOU</span><h3>5. At the end of a book</h3><p>No list of verses to learn. Your bookmarks simply stay bookmarked.</p></div>
+  <div class="box you"><span class="who">YOU</span><h3>5. At the end of a book</h3><p>No list of verses to learn. Your bookmarks simply stay bookmarked. "Learn a passage" is always there if you want it.</p></div>
 </div>
 
 <h2>An example</h2>
