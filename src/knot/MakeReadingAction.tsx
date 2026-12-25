@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { InteractionManager, StyleSheet, Text, View } from 'react-native';
 import type { Place } from '../library/search';
 import { makeReading, previewReadingChange, type ReadingChangePreview } from '../state/session';
 import { ActionButton } from '../ui/controls';
@@ -55,9 +55,12 @@ export function MakeReadingAction({ target, label, resetKey, primary = false, ic
   useEffect(() => {
     setChange({ step: 'idle' });
   }, [resetKey]);
-  // TalkBack lands on the question when the confirm opens.
+  // TalkBack lands on the question when the confirm opens: deferred like OnboardingScreen, so the
+  // question is mounted first (the device logged "Unable to find viewState" on an immediate call).
   useEffect(() => {
-    if (change.step === 'confirm') focusOn(titleRef);
+    if (change.step !== 'confirm') return;
+    const task = InteractionManager.runAfterInteractions(() => focusOn(titleRef));
+    return () => task.cancel();
   }, [change.step]);
   const askToMakeReading = () => {
     const preview = previewReadingChange({ book, chapter });

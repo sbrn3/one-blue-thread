@@ -1335,19 +1335,26 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(page).not.toMatch(/icon="read"/);
     // "Read it today" flips the page: the success line is announced and focus lands on Continue.
     expect(page).toMatch(/if \(when === 'today'\) setSwitched\(message\)/);
-    expect(page).toMatch(/AccessibilityInfo\.announceForAccessibility\(switched\);\s*focusOn\(continueRef\)/);
+    // Deferred like OnboardingScreen, so the flipped page's Continue is mounted first.
+    expect(page).toMatch(/AccessibilityInfo\.announceForAccessibility\(switched\);[\s\S]{0,240}InteractionManager\.runAfterInteractions\(\(\) => focusOn\(continueRef\)\)/);
     expect(page).toMatch(/<ActionButton ref=\{continueRef\} label=\{`Continue/);
     expect(page).toMatch(/resumeChapter\(db, book\)/);
     expect(page).toMatch(/resume > 1 \? `Continue \$\{bookName\(book\)\} at chapter \$\{resume\}` : `Start \$\{bookName\(book\)\}`/);
-    expect(page).toMatch(/p\.onShelf\(\)/);
+    // "Read another book" takes the same path as Settings › Change book: no sub-tab reset of its own.
+    expect(page).toMatch(/const toShelf = \(\) => p\.onShelf\(\);/);
+    expect(page).not.toMatch(/setTab\(0\)/);
     expect(library).not.toMatch(/makeReading\(|previewReadingChange\(/);
     // The shelf: the Library tab, back at its root.
     const root = read('src/ui/EditionRoot.tsx');
     expect(root).toMatch(/const openShelf = useCallback\(\(\) => \{[\s\S]{0,200}dispatch\(\{ type: 'tab', tab: 'library' \}\);/);
     expect(root).toMatch(/onShelf=\{openShelf\}/);
-    // TalkBack lands on the confirm's question.
+    // Device check item 6: every shelf request lands on the Books sub-tab, whichever was left open.
+    expect(root).toMatch(/const openShelf = useCallback\(\(\) => \{[\s\S]{0,240}setShelfHome\(\(n\) => n \+ 1\);/);
+    expect(root).toMatch(/<Library[\s\S]*?onShelf=\{openShelf\}\s*shelfSignal=\{shelfHome\}/);
+    expect(library).toMatch(/if \(shelfSeen\.current === signal\) return;\s*shelfSeen\.current = signal;\s*setTab\(0\);/);
+    // TalkBack lands on the confirm's question, deferred so the question is mounted first.
     const action = read('src/knot/MakeReadingAction.tsx');
-    expect(action).toMatch(/if \(change\.step === 'confirm'\) focusOn\(titleRef\)/);
+    expect(action).toMatch(/if \(change\.step !== 'confirm'\) return;\s*const task = InteractionManager\.runAfterInteractions\(\(\) => focusOn\(titleRef\)\);\s*return \(\) => task\.cancel\(\);/);
     expect(action).toMatch(/<Text ref=\{titleRef\}[^>]*accessibilityRole="header"/);
   });
 
