@@ -13,6 +13,7 @@ import {
   MAX_THUMBNAILS,
   MAX_THUMBNAIL_CHARS,
   THUMBNAIL_JPEG_QUALITY,
+  THUMBNAIL_LOSSY,
   clearThumbnailImages,
   heldThumbnailChars,
   peekThumbnailImage,
@@ -71,11 +72,12 @@ function fakeSkia() {
 }
 
 describe('fix 1a: a thumbnail on a known page is filled with that colour, then JPEG', () => {
-  it('fills the whole box with the exact page colour before any transform or drawing, then encodes JPEG', () => {
+  it('fills the whole box with the exact page colour before any transform or drawing, then encodes (PNG while lossy is off)', () => {
     const { S, calls } = fakeSkia();
     const day = tokens.light.palette.day.paper;
     const uri = pictureToDataUri(S, 'pic', [0, 0, 760, 504], 363, 241, 2, day);
-    expect(uri).toBe('data:image/jpeg;base64,QUJD');
+    expect(THUMBNAIL_LOSSY).toBe(false);
+    expect(uri).toBe(THUMBNAIL_LOSSY ? 'data:image/jpeg;base64,QUJD' : 'data:image/png;base64,QUJD');
     expect(calls).toEqual([
       'make 726x482',
       `color ${day}`,
@@ -84,7 +86,7 @@ describe('fix 1a: a thumbnail on a known page is filled with that colour, then J
       'translate',
       'draw',
       'flush',
-      `encode 3 ${THUMBNAIL_JPEG_QUALITY}`,
+      THUMBNAIL_LOSSY ? `encode 3 ${THUMBNAIL_JPEG_QUALITY}` : 'encode 4 100',
       'image dispose',
       'surface dispose',
     ]);

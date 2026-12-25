@@ -52,6 +52,14 @@ interface RasterSurface {
 export const MAX_THUMBNAIL_PIXEL_RATIO = 2;
 /** JPEG quality for a thumbnail on a known ground: luma within ~37 dB of the PNG, the fibres intact. */
 export const THUMBNAIL_JPEG_QUALITY = 90;
+/**
+ * Whether a thumbnail on a known ground is encoded as JPEG. Off (S14 recheck
+ * 2): Skia's JPEG halves colour resolution, and thin saturated gold on navy
+ * (the Ecclesiastes moon ring, stars) turned dark against the plates. The
+ * ground is still filled, so the PNG is opaque; the byte budget and stable
+ * sources carry the memory fix.
+ */
+export const THUMBNAIL_LOSSY = false;
 
 /**
  * Rasterise `picture` (recorded in logical 760 × 504 units) through the crop
@@ -87,7 +95,7 @@ export function pictureToDataUri<P>(
     surface.flush();
     const image = surface.makeImageSnapshot();
     try {
-      if (ground) {
+      if (ground && THUMBNAIL_LOSSY) {
         const base64 = image.encodeToBase64(S.ImageFormat.JPEG, THUMBNAIL_JPEG_QUALITY);
         return base64 ? `data:image/jpeg;base64,${base64}` : null;
       }
@@ -118,8 +126,8 @@ export function thumbnailKey(
 
 /** The most thumbnails kept in memory (apart from the journal's pictures), whatever their size. */
 export const MAX_THUMBNAILS = 64;
-/** The most URI text kept, in characters (one byte each in base64): a few dozen JPEG pieces, or about 20 PNGs. */
-export const MAX_THUMBNAIL_CHARS = 24 * 1024 * 1024;
+/** The most URI text kept, in characters (one byte each in base64): about 27 whole-cloth PNGs at 2×. */
+export const MAX_THUMBNAIL_CHARS = 32 * 1024 * 1024;
 
 /** An Image source for a held thumbnail: one object per URI, so React Native is never handed a new one. */
 export interface ThumbnailSource {
