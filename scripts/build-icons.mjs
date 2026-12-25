@@ -2,6 +2,11 @@
 //
 //   node scripts/build-icons.mjs [--out assets] [--browser "C:\path\to\msedge.exe"]
 //
+// It writes only into --out. The public site's tab icon, docs/favicon.png, is a
+// byte copy of the Expo favicon and is never written here, so a scratch --out
+// run cannot change the site. After checking a real run into assets/, copy it:
+//   node -e "require('fs').copyFileSync('assets/favicon.png','docs/favicon.png')"
+//
 // Rasterises with the headless Chromium already installed on the machine
 // (Edge or Chrome). This is deliberately NOT a dependency: the project ships
 // no image toolchain, ImageMagick is not present on the dev machine, and the
@@ -15,7 +20,9 @@
 //   * Every size lays out in a 512 CSS px window and is scaled by
 //     --force-device-scale-factor. Windows below ~100px paint unreliably, and
 //     a 432px headless window lays out wider than asked, which pushed the
-//     monochrome layer off-centre and past Android's safe circle.
+//     monochrome layer off-centre and past Android's safe circle. The icon box
+//     is a fixed 512px, not 100vw: at small scale factors (the 48 px favicon)
+//     the viewport lays out wider still and 100vw cropped the drawing.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,16 +51,19 @@ const VARIANTS = {
   background: { ground: true,  svg: '' },
   foreground: { ground: false, svg: place(markSVG({ variant: 'colour', id: 'g' }), ADAPTIVE) },
   monochrome: { ground: false, svg: place(markSVG({ variant: 'mono', id: 'h' }), ADAPTIVE) },
+  // The browser tab shows the whole 200-unit box on linen, like the mockup's
+  // 16 px tab, using the small drawing even though the PNG is 48 px.
+  favicon:    { ground: true,  svg: place(markSVG({ variant: 'small', id: 't' }), 1) },
 };
 
-// name, variant, size — the release launcher set. The splash reuses the
-// foreground (app.json). The small tab icon (favicon.png) needs a simpler
-// drawing and is not rendered from these variants.
+// name, variant, size — the release launcher set and the web tab icon. The
+// splash reuses the foreground (app.json).
 const TARGETS = [
   ['icon.png', 'full', 1024],
   ['android-icon-foreground.png', 'foreground', 512],
   ['android-icon-background.png', 'background', 512],
   ['android-icon-monochrome.png', 'monochrome', 432],
+  ['favicon.png', 'favicon', 48],
 ];
 
 const CANDIDATES = [
@@ -78,7 +88,7 @@ function findBrowser(explicit) {
 function page() {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>icon</title>
 <style>html,body{margin:0;padding:0;background:transparent}
-#s{width:100vw;height:100vw;display:grid;place-items:center}
+#s{width:512px;height:512px;display:grid;place-items:center}
 #s.g{background:${PAPER}}svg{width:100%;height:100%;display:block}</style></head>
 <body><div id="s"><svg id="m" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"></svg></div>
 <script>

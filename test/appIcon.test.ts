@@ -253,3 +253,43 @@ describe('release and development variants', () => {
     expect(html).not.toContain('render-dev-icons');
   });
 });
+
+// The pre-S03 tab icon (b32b0e7), the woven lattice.
+const OLD_FAVICON_BLOB = '9c62384294372e9a0891900587c718403f36fa9d';
+// The small swallow from drawing('swallow','linen',16) in mockup.html: one
+// 10-unit sweep instead of the looped cord, the wider themed cuts, no eye.
+const SMALL_CORD = 'M168 78C193 144 104 120 63 154';
+
+describe('the browser-tab swallow', () => {
+  const web = app.expo as unknown as { web: { favicon: string } };
+
+  it('draws the ink swallow with a single 10-unit blue sweep, wide cuts and no eye', () => {
+    const small = markSVG({ variant: 'small', id: 't' });
+    expect(small).not.toContain(OLD_WARP);
+    expect(painted(small)).toContain(`<path d="${SMALL_CORD}" stroke="${THREAD}" stroke-width="10" fill="none"/>`);
+    expect(small).not.toContain(CORD);
+    for (const d of [BODY, NEAR_WING, FAR_WING]) expect(painted(small)).toContain(`<path d="${d}`);
+    expect(colours(painted(small))).toEqual(new Set([INK, THREAD]));
+    const masks = small.match(/<mask[\s\S]*?<\/mask>/g)!.join('');
+    expect(masks).toContain(THEMED_CUTS);
+    expect(small).not.toContain(FINE_CUTS);
+    expect(small).not.toContain(FINE_FAR_CUTS);
+    expect(small).not.toMatch(/<circle/);
+    expect(painted(small)).not.toMatch(/<rect|clip-path/);
+    expect(maskIds(small).every((id) => id.startsWith('t-'))).toBe(true);
+    expect(new Set(maskRefs(small))).toEqual(new Set(maskIds(small)));
+  });
+
+  it('ships one 48 px opaque tab icon to the web app and the public site', () => {
+    expect(web.web.favicon).toBe('./assets/favicon.png');
+    const want = { signature: true, chunk: 'IHDR', width: 48, height: 48, depth: 8, colourType: 2 };
+    expect(header('assets/favicon.png')).toEqual(want);
+    expect(header('docs/favicon.png')).toEqual(want);
+    expect(readFileSync(join(ROOT, 'docs/favicon.png')).equals(readFileSync(join(ROOT, 'assets/favicon.png')))).toBe(true);
+    expect(blobId('assets/favicon.png')).not.toBe(OLD_FAVICON_BLOB);
+    for (const page of ['docs/index.html', 'docs/what-thread-asks-you.html']) {
+      const links = [...readFileSync(join(ROOT, page), 'utf8').matchAll(/<link rel="icon" href="([^"]+)"/g)].map((m) => m[1]);
+      expect(links, page).toEqual(['favicon.png']);
+    }
+  });
+});
