@@ -312,6 +312,41 @@ function buildPlates(): PlateFixture[] {
   add(journal('screen-valley', 'S11', E(), 'Read › Ecclesiastes 12 journal', {
     assumptions: [`${E_SAMPLE} The completed valley with 12:5 blossom; same history as e-night.`],
   }));
+  // S13 — My tapestries in Library
+  const shift = (xs: SealSpec[], d: number) => xs.map((s) => ({ ...s, date: addDays(s.date, d) }));
+  const libToday = { date: addDays(DEMO_END, 1), minutes: LIGHT_MINUTES.night };
+  add({
+    ...journal('screen-library', 'S13', [...shift(E(), -20), ...J()], 'Library › Tapestries'),
+    today: libToday,
+    steps: ['Open Library › Tapestries: James (latest seal) then Ecclesiastes. Compare with plates/screen-library.png; tap James for plates/screen-zoom.png.'],
+    assumptions: [`${E_SAMPLE} sealed 20 days earlier; then ${J_SAMPLE} James sealed last so it lists first.`],
+  });
+  add({
+    ...journal('screen-day-library', 'S13', [...shift(E({ picks: { 12: 4 } }), -20), ...J()], 'Library › Tapestries (reading light Day)'),
+    today: { date: libToday.date, minutes: LIGHT_MINUTES.day },
+    steps: ['Set Aa › Reading light › Day, open Library › Tapestries; compare with plates/screen-day-library.png.'],
+    assumptions: ['As screen-library, but Ecclesiastes 12 carries the 12:4 songbird (the plate shows the bird, no blossom).'],
+  });
+  const many = ['genesis', 'ruth', 'jonah', 'mark', 'john', 'acts', 'romans', 'philippians', 'jude', 'proverbs', 'isaiah', 'revelation'];
+  add({
+    ...journal('lib-long', 'S13', [...shift(E(), -40), ...shift(J(), -30), ...many.map((book, i) => ({ book, chapter: 1, date: addDays(DEMO_END, -(many.length - 1 - i)), minutes: LIGHT_MINUTES.dusk }))], 'Library › Tapestries'),
+    today: libToday,
+    steps: ['Library › Tapestries lists 14 pieces; scroll the whole list and back, watching for blank thumbnails and stutter.'],
+    assumptions: ['James and Ecclesiastes samples, then chapter 1 of twelve more books, one a day ending 17 Dec.'],
+  });
+  add(live('proposal-empty', 'S13', [], { book: 'jonah', chapter: 1 }, libToday, 'Library › Tapestries', ['Nothing sealed yet. Library › Tapestries shows the empty state; compare with plates/proposal-empty.png. Read › Jonah 1 is the S12 fish offer (hold to seal).'], {
+    file: 'fresh-jonah',
+    assumptions: ['A fresh start on Jonah 1, nothing sealed.'],
+  }));
+  add({
+    ...journal('proposal-panels', 'S13', daily('psalms', 1, 21, 'night'), 'Library › Tapestries'),
+    today: libToday,
+    steps: ['Library › Tapestries shows Psalms 1–20 (20 of 20) and 21–40 (1 of 20); compare with plates/proposal-panels.png.'],
+    assumptions: ['Psalms 1–21 read daily at night ending 17 Dec.'],
+  });
+  add(live('acts-offer', 'S12', daily('acts', 1, 13, 'day', addDays(DEMO_END, -1)), { book: 'acts', chapter: 14 }, { date: DEMO_END, minutes: LIGHT_MINUTES.day }, 'Read › Acts 14 (unsealed)', [
+    'Hold to seal Acts 14: the sheet offers 14:5 and 14:15. Then seal Acts 15: no word matches, so no prompt.',
+  ], { assumptions: ['Acts 1–13 read daily by day ending 16 Dec; today 17 Dec at noon.'] }));
   // Plates j05-v2 and j05-v14 show no linen (plain teal where chapter 3's
   // patch would be), unlike j-many and screen-flask: those two read daily.
   const unbroken = new Set([2, 14]);

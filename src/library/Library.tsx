@@ -1,5 +1,5 @@
 import { type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, InteractionManager, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
+import { FlatList, InteractionManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
 import { ReadingHistory } from './ReadingHistory';
@@ -7,7 +7,7 @@ import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
 import type { Frame, SectionRequest } from '../state/navigation';
 import { readWeaveStream } from '../log/tapestry';
-import { drawnPieces, loadCollection, pieceDetail, pieceLabel, type Collection, type CollectionPiece } from '../tapestry/collection';
+import { drawnPieces, loadCollection, pieceDetail, pieceLabel, zoomLayout, type Collection, type CollectionPiece } from '../tapestry/collection';
 import { gapFacts, type Canon } from '../tapestry/history';
 import { replayControl, type ReplayStatus } from '../tapestry/replay';
 import type { SceneRepair } from '../tapestry/scene';
@@ -906,6 +906,8 @@ function TapestryPage(p: PageProps & { id: string }) {
   const [runId, setRunId] = useState(0);
   const [inspected, setInspected] = useState<SceneRepair[] | null>(null);
   useEffect(() => setInspected(null), [detail]);
+  const [view, setView] = useState<{ width: number; height: number } | null>(null);
+  const { fontScale } = useWindowDimensions();
   const control = replayControl(replayStatus);
   const onControl = () => {
     if (control.action === 'pause') setReplayStatus('paused');
@@ -932,42 +934,79 @@ function TapestryPage(p: PageProps & { id: string }) {
         }).join('\n')
       : [detail.dates, `${detail.piece.summary} woven`].filter(Boolean).join(' · ');
 
-  return (
-    <Page header={<PageHeader title={detail?.piece.title ?? 'My tapestries'} onBack={p.onBack} titleRef={p.top ? p.titleRef : undefined} right={right} />}>
-      {!detail ? (
-        status === 'error' ? (
-          <TapestryState title="Tapestries unavailable" line="Your readings are safe." action={{ label: 'Try again', onPress: retry }} />
+  const header = <PageHeader title={detail?.piece.title ?? 'My tapestries'} onBack={p.onBack} titleRef={p.top ? p.titleRef : undefined} right={right} />;
+  const band = detail ? (
+    <View style={styles.zoomBand}>
+      <Text style={[styles.zoomCaption, { color: palette.muted }]} accessibilityLiveRegion="polite">
+        {caption}
+      </Text>
+      {detail.verses.map((v) => (
+        <Text key={v.key} style={[styles.zoomVerse, { color: palette.ink }]}>
+          {v.label}
+        </Text>
+      ))}
+    </View>
+  ) : null;
+
+  if (!detail || !showArt) {
+    // Loading, unavailable, or artwork off: the same words, in the ordinary scrolling page.
+    return (
+      <Page header={header}>
+        {!detail ? (
+          status === 'error' ? (
+            <TapestryState title="Tapestries unavailable" line="Your readings are safe." action={{ label: 'Try again', onPress: retry }} />
+          ) : (
+            loadingState
+          )
         ) : (
-          loadingState
-        )
-      ) : (
-        <View style={styles.zoom}>
-          {showArt ? (
-            <Tapestry
-              snapshot={detail.weave}
-              chapter={detail.chapter}
-              details={detail.details}
-              accessibilityLabel={pieceLabel(detail.piece)}
-              fallback={<BookCloth book={detail.piece.book} chapter={detail.chapter} />}
-              onInspect={setInspected}
-              inspecting={inspected?.[0]?.id ?? null}
-              replayStatus={replayStatus}
-              replayMode="replay"
-              replayRunId={runId}
-              onReplayComplete={() => setReplayStatus('complete')}
-              onReplayCancel={() => setReplayStatus('stopped')}
-            />
+          <View style={styles.zoom}>{band}</View>
+        )}
+      </Page>
+    );
+  }
+
+  // Plate screen-zoom: the cloth at the full height under the title, panned
+  // sideways from its left edge, with the dates and verses in a band below.
+  // One Tapestry (one Canvas), mounted once both sizes are known, never keyed:
+  // scrolling and replay only move or redraw it.
+  // The band's height is fixed from the first frame (zoomLayout): a caption opening never resizes the cloth.
+  const layout = view ? zoomLayout(view.width, view.height, fontScale) : null;
+  const size = layout?.cloth ?? null;
+  return (
+    <Page header={header} scroll={false} contentStyle={styles.flush}>
+      <View style={styles.fill} onLayout={(e) => setView({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+        <ScrollView style={styles.fill} contentContainerStyle={styles.zoomBody}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            accessibilityLabel={`${detail.piece.title} tapestry, enlarged. Scroll sideways to see all of it.`}
+            style={size ? { height: size.height } : undefined}
+          >
+            {size ? (
+              <Tapestry
+                snapshot={detail.weave}
+                chapter={detail.chapter}
+                details={detail.details}
+                width={size.width}
+                accessibilityLabel={pieceLabel(detail.piece)}
+                fallback={<BookCloth book={detail.piece.book} chapter={detail.chapter} />}
+                onInspect={setInspected}
+                inspecting={inspected?.[0]?.id ?? null}
+                replayStatus={replayStatus}
+                replayMode="replay"
+                replayRunId={runId}
+                onReplayComplete={() => setReplayStatus('complete')}
+                onReplayCancel={() => setReplayStatus('stopped')}
+              />
+            ) : null}
+          </ScrollView>
+          {layout ? (
+            <ScrollView style={{ height: layout.band }} nestedScrollEnabled>
+              {band}
+            </ScrollView>
           ) : null}
-          <Text style={[styles.zoomCaption, { color: palette.muted }]} accessibilityLiveRegion="polite">
-            {caption}
-          </Text>
-          {detail.verses.map((v) => (
-            <Text key={v.key} style={[styles.zoomVerse, { color: palette.ink }]}>
-              {v.label}
-            </Text>
-          ))}
-        </View>
-      )}
+        </ScrollView>
+      </View>
     </Page>
   );
 }
@@ -1085,6 +1124,9 @@ const styles = StyleSheet.create({
   tpStateLine: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20, textAlign: 'center' },
   notice: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18, paddingHorizontal: tokens.reading.gutter, paddingBottom: tokens.space[2] },
   zoom: { gap: tokens.space[3], paddingBottom: tokens.space[8] },
+  zoomBody: { flexGrow: 1 },
+  // Padding matches collection.ts ZOOM_BAND_PADDING (12 + 16); caption lines ZOOM_CAPTION_LINE.
+  zoomBand: { gap: tokens.space[2], paddingHorizontal: tokens.reading.gutter, paddingTop: 12, paddingBottom: 16 },
   zoomCaption: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   zoomVerse: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20 },
 });

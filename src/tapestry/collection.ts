@@ -250,3 +250,36 @@ export function pieceLabel(p: CollectionPiece): string {
   if (p.panels > 1 && p.title === bookName(p.book)) parts.push(`chapters ${p.first} to ${p.last}`);
   return parts.join(', ');
 }
+
+/** The cloth's logical size (border and fringe included): its aspect everywhere it is drawn. */
+export const CLOTH_W = 760;
+export const CLOTH_H = 504;
+
+/**
+ * An enlarged piece's drawn size (plate screen-zoom): the full height left
+ * under the title once the band of dates and verses has its room, at the
+ * cloth's own aspect, so it runs wider than the screen and pans sideways.
+ * Never smaller than the width-fitted cloth (large type can take most of the
+ * height; the page then scrolls instead of shrinking the cloth below the list's).
+ */
+export function zoomedCloth(viewWidth: number, viewHeight: number, bandHeight: number): { width: number; height: number } {
+  const fit = Math.max(0, viewWidth) * (CLOTH_H / CLOTH_W);
+  const height = Math.round(Math.max(fit, Math.max(0, viewHeight) - Math.max(0, bandHeight)));
+  return { width: Math.round((height * CLOTH_W) / CLOTH_H), height };
+}
+
+/** The enlarged page's caption type (Library zoomCaption): line height and the band's padding. */
+export const ZOOM_CAPTION_LINE = 19;
+export const ZOOM_BAND_PADDING = 12 + 16;
+
+/**
+ * The enlarged page's layout: a fixed band at the bottom for the dates and
+ * verse lines, from the first frame, sized for two caption lines at the
+ * reader's font scale (longer text scrolls inside it), and the cloth at the
+ * height left above. It depends on nothing the caption says, so opening a
+ * patch's dates never resizes the cloth under the reader's finger.
+ */
+export function zoomLayout(viewWidth: number, viewHeight: number, fontScale = 1): { band: number; cloth: { width: number; height: number } } {
+  const band = Math.ceil(ZOOM_BAND_PADDING + 2 * ZOOM_CAPTION_LINE * Math.max(1, fontScale || 1));
+  return { band, cloth: zoomedCloth(viewWidth, viewHeight, band) };
+}

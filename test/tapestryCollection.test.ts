@@ -14,6 +14,8 @@ import {
   pieceDetail,
   pieceKey,
   pieceLabel,
+  zoomedCloth,
+  zoomLayout,
 } from '../src/tapestry/collection';
 import type { ResolvedDetail } from '../src/tapestry/details';
 import { project, type Canon } from '../src/tapestry/history';
@@ -226,5 +228,37 @@ describe('My tapestries — bounded rendering and words', () => {
     expect(dateSpan('2026-11-28', '2026-12-03')).toBe('28 November – 3 December');
     expect(dateSpan('2026-12-28', '2027-01-03')).toBe('28 December 2026 – 3 January 2027');
     expect(dateSpan('bad', '2026-12-03')).toBe('');
+  });
+});
+
+describe('My tapestries — the enlarged cloth fills the height (plate screen-zoom)', () => {
+  it('takes the height left under the title after the caption band, at the cloth’s aspect', () => {
+    const z = zoomedCloth(392, 700, 96);
+    expect(z.height).toBe(604);
+    expect(z.width / z.height).toBeCloseTo(760 / 504, 2);
+    expect(z.width).toBeGreaterThan(392); // wider than the screen: it pans sideways
+  });
+
+  it('never draws smaller than the width-fitted cloth when large type takes the height', () => {
+    const z = zoomedCloth(392, 300, 260);
+    expect(z.height).toBe(Math.round((392 * 504) / 760));
+    expect(z.width).toBe(392);
+    expect(zoomedCloth(0, 0, 0)).toEqual({ width: 0, height: 0 });
+  });
+});
+
+describe('My tapestries — the enlarged cloth holds still while a caption opens', () => {
+  it('reserves a fixed band for two caption lines, so the cloth is the same height with or without one', () => {
+    const closed = zoomLayout(392, 700, 1);
+    // Opening a patch's dates (one or three lines of caption) changes nothing the layout reads.
+    const open = zoomLayout(392, 700, 1);
+    expect(open).toEqual(closed);
+    expect(closed.band).toBe(12 + 16 + 2 * 19);
+    expect(closed.cloth.height).toBe(700 - closed.band);
+    expect(closed.cloth.width / closed.cloth.height).toBeCloseTo(760 / 504, 2);
+    // Larger type gives the band room for two larger lines; the cloth takes what is left.
+    const large = zoomLayout(392, 700, 1.6);
+    expect(large.band).toBe(Math.ceil(28 + 2 * 19 * 1.6));
+    expect(large.cloth.height).toBe(700 - large.band);
   });
 });
