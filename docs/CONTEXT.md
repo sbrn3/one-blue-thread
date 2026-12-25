@@ -77,7 +77,7 @@ place when the reader switches away. Focused review has no tab bar.
 dismissal.
 
 **Memory** — the review queue and the memory library: every passage being
-learned, Later, and the counts of what is ready, waiting and paused.
+learned, and the counts of what is ready, waiting and paused.
 
 **Library** — every book's cover, chapters and readings, search, the reader's
 own entries (bookmarks, verse notes and headnotes) and the study library.
@@ -125,7 +125,10 @@ written from the verse sheet on any day, sealed or not. Several may sit on
 one passage. Listed in the Library with bookmarks and headnotes.
 
 **Bookmark** — a place kept in the text, one per exact range, with no words
-and no schedule. Not a saved verse in the Memory sense, and never a review card.
+and no schedule. Saved and removed from the verse menu, tinted in Read and
+listed in Library › Bookmarks. Independent of learning: a bookmarked verse can
+also be learned, and never becomes a review card. (Later, the old list of verses
+kept for Memory, became bookmarks in save-merge, 2026-12.)
 
 **Contents** — a book's headnotes read back as its contents page, one row per
 chapter in the book's own order. A chapter with no headnote shows only its
@@ -137,17 +140,9 @@ human commentary.
 
 ## Memory
 
-**Saved verse** — any verse the reader has kept for Memory: either learning
-(it has a review card) or waiting in Later (it has none). A bookmark or a
-verse note is not a saved verse.
-
 **Learning** — a passage with a review card: it is scheduled and comes back for
-review. Starting a passage (Add to Memory, or "Learn this" from Later) makes
-its card.
-
-**Later** — saved verses not being learned yet, including the verses marked
-while reading. No card, no schedule, no due date. "Learn this" moves one into
-learning. (The older name was the marked list.)
+review. Starting a passage (Add to Memory, from the verse menu or the Add a
+passage picker) makes its card.
 
 **Review card** — the one schedule a learning passage has. FSRS sets it on the
 phone; a card can be paused, buried until the next day, reviewed early, reset or
@@ -176,7 +171,7 @@ Each amount is met twice, first with letter stubs and then with plain gaps.
 Again steps the ladder back one rung; Hard holds it; Good and Easy move it up.
 
 **The memory library** — the Memory tab's list: every passage being learned,
-where each is on the ladder and when it is next due, plus Later. Passages are
+where each is on the ladder and when it is next due. Passages are
 added, edited, reset, paused, reviewed early and deleted here.
 
 **The batch size** — how many passages Memory suggests starting at once (1–10,
