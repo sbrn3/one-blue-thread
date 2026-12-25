@@ -32,7 +32,7 @@ import { PARTIAL_MAX, Sheet } from '../ui/Sheet';
 import { tokens, type Light } from '../ui/tokens';
 import { PickRetry } from './PickRetry';
 import { pickFailureAction } from './pickFailure';
-import { keepsReplayPlace, offerDelay } from './sealHandoff';
+import { keepsReplayPlace, offerDelay, revealOver } from './sealHandoff';
 
 interface DismissalZoneProps {
   book: string;
@@ -265,18 +265,22 @@ function useClothReplay(
   const [replayMode, setReplayMode] = useState<'seal' | 'replay'>('replay');
   const [replayRunId, setReplayRunId] = useState(0);
   const [replayFrame, setReplayFrame] = useState<ReplayFrame | null>(null);
+  // S14 (j-last): a seal's reveal that ended early (stopped, or its cloth remounted) still lets the offer open.
+  const [sealRunEnded, setSealRunEnded] = useState(false);
   const [phaseShown, setPhaseShown] = useState(phase);
   if (phaseShown !== phase) {
     setPhaseShown(phase);
     setReplayStatus('stopped');
     setReplayMode('replay');
     setReplayFrame(null);
+    setSealRunEnded(false);
   }
 
   const start = useCallback(
     (mode: 'seal' | 'replay') => {
       setReplayMode(mode);
       setReplayRunId((n) => n + 1);
+      if (mode === 'seal') setSealRunEnded(false);
       if (reduced) {
         setReplayStatus('complete');
         onReplayComplete?.(mode);
@@ -303,6 +307,7 @@ function useClothReplay(
   const stop = useCallback(() => {
     if (replayStatus === 'resumed' || replayStatus === 'paused') {
       onReplayCancel?.(replayMode);
+      if (replayMode === 'seal') setSealRunEnded(true);
     }
     setReplayStatus('stopped');
     setReplayFrame(null);
@@ -320,13 +325,14 @@ function useClothReplay(
     (mode: 'seal' | 'replay') => {
       setReplayStatus('stopped');
       setReplayFrame(null);
+      if (mode === 'seal') setSealRunEnded(true);
       onReplayCancel?.(mode);
     },
     [onReplayCancel],
   );
 
   const isAnimating = replayStatus === 'resumed' || replayStatus === 'paused';
-  return { reduced, replayStatus, replayMode, replayRunId, replayFrame, setReplayFrame, start, pause, resume, stop, done, cancelled, isAnimating };
+  return { reduced, replayStatus, replayMode, replayRunId, replayFrame, setReplayFrame, start, pause, resume, stop, done, cancelled, isAnimating, sealRunEnded };
 }
 
 /**
@@ -561,7 +567,7 @@ export function DismissalZone({
   // replay, pause, resume or stop without resubmitting a seal or firing any
   // haptic/prompt/log/notification side effect.
   const replay = useClothReplay(onReplayComplete, onReplayCancel, sealed ? 'sealed' : 'open');
-  const { reduced, replayStatus, replayMode, replayRunId, replayFrame, isAnimating, start: startReplay } = replay;
+  const { reduced, replayStatus, replayMode, replayRunId, replayFrame, isAnimating, sealRunEnded, start: startReplay } = replay;
   const revealedForRef = useRef<string | null>(null);
   const sealKey = `${day}|${book}|${chapter}`;
   const hasTapestry = artwork && weave !== null;
@@ -648,7 +654,7 @@ export function DismissalZone({
   const offerIn = offerDelay({
     woven: hasTapestry,
     reduced,
-    revealed: replayStatus === 'complete',
+    revealed: revealOver({ status: replayStatus, sealRunEnded }),
     drawn: clothDrawn !== null && clothDrawn.cloth === finishedCloth ? clothDrawn.drawn : null,
   });
 
@@ -740,8 +746,10 @@ export function DismissalZone({
   const { height: windowHeight } = useWindowDimensions();
   // S13 (plate screen-zoom): the sealed cloth enlarges as its piece in My
   // tapestries. A tap on the cloth opens it; with no linen patches to inspect
-  // the cloth itself is the accessible "Enlarge" button (with patches, each
-  // patch keeps its own target and My tapestries below leads to the piece).
+  // the cloth itself is the accessible "Enlarge" button. With patches, each
+  // patch keeps its own target, so the cloth's picture says "Enlarge …" and
+  // enlarges on a screen reader's activate (Tapestry onActivate), and a tap
+  // anywhere but a patch, a detail over the linen included, enlarges (S14 e-many).
   const enlargeable = sealed && hasTapestry && onTapestries !== undefined && !isAnimating;
   const enlargeOwnsFocus = enlargeable && (weave?.snapshot.repairs?.length ?? 0) === 0;
   const enlarge = useCallback(() => onTapestries?.(pieceKey(book, panelOf(chapter))), [onTapestries, book, chapter]);
@@ -810,6 +818,7 @@ export function DismissalZone({
                   onReplayComplete={replay.done}
                   onReplayCancel={replay.cancelled}
                   onClothDrawn={setClothDrawn}
+                  onActivate={enlargeable && !enlargeOwnsFocus ? enlarge : undefined}
                 />
               ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
               </Pressable>

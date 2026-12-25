@@ -1,4 +1,4 @@
-import { logicalToday } from '../log/time';
+import { logicalToday, msUntilNextDay } from '../log/time';
 
 // interface-audit S10 — the edition's routes, as a pure reducer (mockup
 // `pane`/`push`/`home`/`back`/`sheet`/`changeTab`). Read, Memory, Pray and
@@ -452,6 +452,61 @@ export function createDayWatch(
       current = next;
       onChange(next, previous);
       return next;
+    },
+  };
+}
+
+/** The day watch's longest wait between looks (a clock or zone change shows within it). */
+export const DAY_POLL_MS = 60_000;
+/** How far past the 4 AM boundary the watch looks, so the clock has certainly crossed it. */
+export const DAY_BOUNDARY_SLACK_MS = 250;
+
+/** How long the day watch waits before it looks again: just past the next 4 AM boundary, never longer than `poll`. */
+export function nextDayCheckMs(now: number, poll = DAY_POLL_MS, timeZone?: string): number {
+  return Math.min(poll, msUntilNextDay(now, timeZone) + DAY_BOUNDARY_SLACK_MS);
+}
+
+export interface DayCheckTimers {
+  now: () => number;
+  setTimeout: (fn: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+  timeZone?: string;
+}
+
+/**
+ * S14 item 4: runs `check` at the 4 AM boundary itself (and at least every
+ * DAY_POLL_MS), so whatever is keyed to the logical day (Read, a stale verse
+ * offer) moves on when the day does, not up to a minute later. One timer at
+ * a time; `rearm` restarts it from now (the app back in the foreground,
+ * where a timer may have slept).
+ */
+export function scheduleDayChecks(
+  check: () => void,
+  timers: DayCheckTimers = {
+    now: Date.now,
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  },
+): { rearm: () => void; stop: () => void } {
+  let handle: unknown = null;
+  let stopped = false;
+  const arm = () => {
+    if (handle !== null) timers.clearTimeout(handle);
+    handle = null;
+    if (stopped) return;
+    handle = timers.setTimeout(() => {
+      handle = null;
+      check();
+      arm();
+    }, nextDayCheckMs(timers.now(), DAY_POLL_MS, timers.timeZone));
+  };
+  arm();
+  return {
+    rearm: arm,
+    stop: () => {
+      stopped = true;
+      if (handle !== null) timers.clearTimeout(handle);
+      handle = null;
     },
   };
 }

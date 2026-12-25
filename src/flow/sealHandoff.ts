@@ -1,3 +1,5 @@
+import type { ReplayStatus } from '../tapestry/replay';
+
 // tapestry-art S08 seal handoff (plates e-return0…2): the open cloth just
 // sealed must paint in the journal on the very first frame.
 //
@@ -46,4 +48,27 @@ export function offerDelay(o: { woven: boolean; reduced: boolean; revealed: bool
   if (!o.reduced) return o.revealed ? 0 : null;
   if (o.drawn === null) return null;
   return o.drawn ? FINISHED_CLOTH_MS : 0;
+}
+
+/**
+ * S14 device finding (j-last): whether a fresh seal's reveal is over, for the
+ * verse offer. It is over when it finished, and also when it ended early with
+ * the cloth at rest: the reader stopped a paused reveal, or the cloth was
+ * remounted mid-reveal (its Tapestry cancels the run). Before this the offer
+ * waited for a 'complete' that never came, so it stayed armed but never
+ * opened, and only the inline "Weave a verse in?" link offered the verses.
+ */
+export function revealOver(o: { status: ReplayStatus; sealRunEnded: boolean }): boolean {
+  if (o.status === 'complete') return true;
+  return o.status === 'stopped' && o.sealRunEnded;
+}
+
+/**
+ * The verse offer's generation: the database, the logical day, the reading
+ * and whether Read is the tab on screen. Any change closes an open offer
+ * (DismissalZone) and disarms an unopened one (Flow), so an offer left open
+ * across 4 AM closes when the day watch moves the day (S14 item 4).
+ */
+export function pickGenerationOf(o: { dbId: number; day: string; readingId: string; active: boolean }): string {
+  return `${o.dbId}|${o.day}|${o.readingId}|${o.active ? 1 : 0}`;
 }

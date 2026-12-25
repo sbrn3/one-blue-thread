@@ -1,4 +1,4 @@
-import { formatInTimeZone } from 'date-fns-tz';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 
 // Day boundary (§06): a "day" ends at 4:00 AM local, not midnight.
 // Reading at 12:40 AM counts for the day that just ended. Hard-coded;
@@ -17,6 +17,17 @@ export function logicalDate(ts: number, timeZone: string = deviceTimeZone()): st
 
 export function logicalToday(now: () => number = Date.now): string {
   return logicalDate(now());
+}
+
+/**
+ * Milliseconds from `now` until the logical day next changes: 4:00 AM local
+ * on the following calendar day (S14 item 4: a stale offer closes at the
+ * boundary itself). Never negative.
+ */
+export function msUntilNextDay(now: number, timeZone: string = deviceTimeZone()): number {
+  const next = addDays(logicalDate(now, timeZone), 1);
+  const boundary = fromZonedTime(`${next}T${String(DAY_BOUNDARY_HOUR).padStart(2, '0')}:00:00`, timeZone).getTime();
+  return Math.max(0, boundary - now);
 }
 
 /** Device UTC offset in minutes at the given instant (east-positive). */

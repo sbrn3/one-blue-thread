@@ -51,7 +51,7 @@ import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
 import { DismissalZone } from './DismissalZone';
 import { readingTitle, sittingCount } from './readingTitle';
-import { deferJournalLoad } from './sealHandoff';
+import { deferJournalLoad, pickGenerationOf } from './sealHandoff';
 import { afterFirstFrame } from '../ui/frames';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
@@ -602,7 +602,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     }
     return id;
   }, [db]);
-  const pickGeneration = `${dbId}|${today}|${session.readingId}|${active ? 1 : 0}`;
+  const pickGeneration = pickGenerationOf({ dbId, day: today, readingId: session.readingId, active });
   const livePickGenRef = useRef(pickGeneration);
   livePickGenRef.current = pickGeneration;
   useEffect(() => {

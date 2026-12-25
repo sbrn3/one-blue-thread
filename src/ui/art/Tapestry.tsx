@@ -29,7 +29,7 @@ import { H, PAPER, SHADOW, W, Y0, Y1, clothKey, drawsOf, type Gradient, type Nod
 import { IconButton } from '../controls';
 import { afterDrawnFrame } from '../frames';
 import { easing, useMotion } from '../motion';
-import { createPictureCache } from './pictureCache';
+import { createOwnedPathCache, createPictureCache } from './pictureCache';
 import { clearThumbnailImages, peekThumbnailImage, pictureToDataUri, queueThumbnail, thumbnailImage } from './thumbnailImage';
 
 // tapestry-art S02–S09 — the woven hanging, drawn with React Native Skia: the
@@ -82,6 +82,9 @@ function loadSkia(): SkiaModule | null {
   return skia;
 }
 
+/** The screen-reader action of a cloth that does something (onActivate). */
+const ACTIVATE = [{ name: 'activate' as const }];
+
 /** The most woven pictures kept in memory at once (never written anywhere). */
 export const MAX_PICTURES = 4;
 /** A recorded cloth and (S07) the repairs laid in it, whose bounds place the tap targets. */
@@ -108,6 +111,7 @@ export function snapshotKey(s: WeaveSnapshot, chapter = 1, details?: readonly Re
 export function clearTapestryPictures(): void {
   pictures.clear();
   clearThumbnailImages();
+  parsed.clear();
 }
 
 type SkPath = import('@shopify/react-native-skia').SkPath;
@@ -115,17 +119,20 @@ type SkPath = import('@shopify/react-native-skia').SkPath;
 // pick, a thumbnail or a replay step re-records mostly the same nodes of a
 // cached scene (clothCache.ts). Scene nodes are never changed once built, and
 // a picture copies each path when it draws it, so a node's parsed path is
-// kept with the node and reused.
-const parsed = new WeakMap<object, { d: string; path: SkPath }>();
+// kept with the node and reused. S14 memory: kept by the scene that parsed it,
+// for a bounded number of scenes, then disposed (pictureCache.ts).
+/** The most scenes whose parsed paths are kept (the woven cloths, the journal's and a few crops). */
+export const MAX_PATH_SCENES = 16;
+const parsed = createOwnedPathCache<SkPath>(MAX_PATH_SCENES);
 // A cloth sealed in several lights draws the same paths once per light
 // (scene.ts clothScene): `shapes` parses each once for the whole recording.
-function pathOf(S: SkiaModule, node: object, d: string, what: string, shapes: Map<string, SkPath>): SkPath {
-  const hit = parsed.get(node);
-  if (hit && hit.d === d) return hit.path;
+function pathOf(S: SkiaModule, owner: object, node: object, d: string, what: string, shapes: Map<string, SkPath>): SkPath {
+  const hit = parsed.get(node, d);
+  if (hit) return hit;
   const path = shapes.get(d) ?? S.Skia.Path.MakeFromSVGString(d);
   if (!path) throw new Error(what);
   shapes.set(d, path);
-  parsed.set(node, { d, path });
+  parsed.set(owner, node, d, path);
   return path;
 }
 const excludes = new WeakMap<object, object>();
@@ -138,6 +145,17 @@ function excludeKey(node: object): object {
 
 function record(S: SkiaModule, scene: Scene): SkPicture {
   const { Skia, BlendMode, ClipOp, PaintStyle, StrokeCap, StrokeJoin, TileMode, createPicture } = S;
+  // S14 memory (lib-long): a recording makes a paint (and maybe a shader and a
+  // dash) for every draw, thousands a cloth. The picture keeps its own copies
+  // (Skia records paints by value and holds shaders by reference count), so
+  // they are released as soon as it is recorded, not whenever the JS
+  // collector gets round to their small host objects: a thumbnail rebuilt on
+  // each scroll past it otherwise left its native paints behind every time.
+  const made: { dispose?: () => void }[] = [];
+  const keep = <T extends { dispose?: () => void }>(o: T): T => {
+    made.push(o);
+    return o;
+  };
   const colour = (hex: string, alpha: number) => {
     const c = Skia.Color(hex);
     c[3] = alpha;
@@ -146,53 +164,60 @@ function record(S: SkiaModule, scene: Scene): SkPicture {
   const shader = (g: Gradient) => {
     const colours = g.stops.map((s) => colour(s.color, s.alpha));
     const at = g.stops.map((s) => s.at);
-    return g.kind === 'linear'
-      ? Skia.Shader.MakeLinearGradient({ x: g.x0, y: g.y0 }, { x: g.x1, y: g.y1 }, colours, at, TileMode.Clamp)
-      : Skia.Shader.MakeRadialGradient({ x: g.cx, y: g.cy }, g.r, colours, at, TileMode.Clamp);
+    return keep(
+      g.kind === 'linear'
+        ? Skia.Shader.MakeLinearGradient({ x: g.x0, y: g.y0 }, { x: g.x1, y: g.y1 }, colours, at, TileMode.Clamp)
+        : Skia.Shader.MakeRadialGradient({ x: g.cx, y: g.cy }, g.r, colours, at, TileMode.Clamp),
+    );
   };
   const shapes = new Map<string, SkPath>();
-  return createPicture(
-    (canvas) => {
-      const draw = (node: Node) => {
-        if (node.kind === 'group') {
-          canvas.save();
-          if (node.clip) {
-            const clip = pathOf(S, node, node.clip, `clip ${node.id}`, shapes);
-            canvas.clipPath(clip, ClipOp.Intersect, true);
+  parsed.begin(scene.root);
+  try {
+    return createPicture(
+      (canvas) => {
+        const draw = (node: Node) => {
+          if (node.kind === 'group') {
+            canvas.save();
+            if (node.clip) {
+              const clip = pathOf(S, scene.root, node, node.clip, `clip ${node.id}`, shapes);
+              canvas.clipPath(clip, ClipOp.Intersect, true);
+            }
+            if (node.exclude) {
+              // S07/S08/S09: protected shapes, nearer foliage and linen patches stay whole.
+              const cut = pathOf(S, scene.root, excludeKey(node), node.exclude, `exclude ${node.id}`, shapes);
+              canvas.clipPath(cut, ClipOp.Difference, true);
+            }
+            node.items.forEach(draw);
+            canvas.restore();
+            return;
           }
-          if (node.exclude) {
-            // S07/S08/S09: protected shapes, nearer foliage and linen patches stay whole.
-            const cut = pathOf(S, excludeKey(node), node.exclude, `exclude ${node.id}`, shapes);
-            canvas.clipPath(cut, ClipOp.Difference, true);
+          const path = pathOf(S, scene.root, node, node.d, `path ${node.id}`, shapes);
+          const paint = keep(Skia.Paint());
+          paint.setAntiAlias(true);
+          if (typeof node.paint === 'string') {
+            if (!node.paint.startsWith('#')) throw new Error(`unresolved paint ${node.paint}`);
+            paint.setColor(colour(node.paint, node.alpha));
+          } else {
+            paint.setShader(shader(node.paint));
+            paint.setAlphaf(node.alpha);
           }
-          node.items.forEach(draw);
-          canvas.restore();
-          return;
-        }
-        const path = pathOf(S, node, node.d, `path ${node.id}`, shapes);
-        const paint = Skia.Paint();
-        paint.setAntiAlias(true);
-        if (typeof node.paint === 'string') {
-          if (!node.paint.startsWith('#')) throw new Error(`unresolved paint ${node.paint}`);
-          paint.setColor(colour(node.paint, node.alpha));
-        } else {
-          paint.setShader(shader(node.paint));
-          paint.setAlphaf(node.alpha);
-        }
-        if (node.style === 'stroke') {
-          paint.setStyle(PaintStyle.Stroke);
-          paint.setStrokeWidth(node.width);
-          paint.setStrokeCap(StrokeCap.Round);
-          paint.setStrokeJoin(StrokeJoin.Round);
-          if (node.dash) paint.setPathEffect(Skia.PathEffect.MakeDash([node.dash[0], node.dash[1]], node.dash[2]));
-        } else paint.setStyle(PaintStyle.Fill);
-        if (node.blend === 'multiply') paint.setBlendMode(BlendMode.Multiply);
-        canvas.drawPath(path, paint);
-      };
-      draw(scene.root);
-    },
-    { width: W, height: H },
-  );
+          if (node.style === 'stroke') {
+            paint.setStyle(PaintStyle.Stroke);
+            paint.setStrokeWidth(node.width);
+            paint.setStrokeCap(StrokeCap.Round);
+            paint.setStrokeJoin(StrokeJoin.Round);
+            if (node.dash) paint.setPathEffect(keep(Skia.PathEffect.MakeDash([node.dash[0], node.dash[1]], node.dash[2])));
+          } else paint.setStyle(PaintStyle.Fill);
+          if (node.blend === 'multiply') paint.setBlendMode(BlendMode.Multiply);
+          canvas.drawPath(path, paint);
+        };
+        draw(scene.root);
+      },
+      { width: W, height: H },
+    );
+  } finally {
+    for (const o of made) o.dispose?.();
+  }
 }
 
 /** Build (or reuse) the picture for a history (with optional committed details); null when Skia is unavailable or the build fails. */
@@ -337,6 +362,15 @@ export interface TapestryProps {
    * picture is already recorded; nothing is woven for it here.
    */
   before?: { snapshot: WeaveSnapshot; details?: readonly ResolvedDetail[] } | null;
+  /**
+   * S14 device finding (e-many): the cloth's own action when its patches of
+   * linen keep their own targets, so the cloth can't be one button. The cloth
+   * then says it (`Enlarge …`) and does it on a screen reader's activate; a
+   * plain tap still reaches the caller's press around it.
+   */
+  onActivate?: () => void;
+  /** What onActivate does, spoken before the label (default "Enlarge"). */
+  activateLabel?: string;
 }
 
 export interface TapestryThumbnailProps {
@@ -608,6 +642,8 @@ export function Tapestry({
   onReplayCancel,
   onClothDrawn,
   before = null,
+  onActivate,
+  activateLabel = 'Enlarge',
 }: TapestryProps) {
   const { reduced } = useMotion();
   // A cloth mounting where another just stood (the seal's handoff to the
@@ -905,7 +941,14 @@ export function Tapestry({
             }
       }
     >
-      <View style={{ width: '100%', height: '100%' }} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+      <View
+        style={{ width: '100%', height: '100%' }}
+        accessible
+        accessibilityRole={onActivate ? 'button' : 'image'}
+        accessibilityLabel={onActivate ? `${activateLabel} ${accessibilityLabel}` : accessibilityLabel}
+        accessibilityActions={onActivate ? ACTIVATE : undefined}
+        onAccessibilityAction={onActivate ? (e) => e.nativeEvent.actionName === 'activate' && onActivate() : undefined}
+      >
         {shown ? (
           <Guard fallback={fallback}>
             {/* One Canvas at rest and in motion (S09 freeze 2): a reveal draws the
@@ -953,7 +996,9 @@ export function Tapestry({
           accessible
           accessibilityRole="image"
           accessibilityLabel={c.label}
-          onStartShouldSetResponder={() => true}
+          // S14 (e-many): a tap on a detail over the linen is the cloth's (it
+          // enlarges), never the dates' under it: no responder of its own, so
+          // it bubbles to the cloth's press and not to the sibling target.
           style={{ position: 'absolute', left: c.left, top: c.top, width: c.width, height: c.height }}
         />
       ))}
