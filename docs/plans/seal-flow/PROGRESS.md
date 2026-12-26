@@ -71,3 +71,16 @@ Native verification only. The browser renders are the comparison targets. Each n
 
 ## Build log
 - 2026-12-26 (orchestrator): started in worktree `thread-seal-flow-build`, branch `feat/seal-flow`, stacked on `feat/page-transitions` a7c592a (which carries tapestry, save-merge and change-book), not on main: both predecessors are built but wait on the owner's tapestry review before merging. The plan docs were merged in at b851e8e. Seal-flow's PR merges after page-transitions. The Settings window now uses Android's own slide (page-transitions S03 decision); the swallow poses and seam are in src/ui/flight.ts, SwallowFlight.tsx and PageSlide.tsx (SeamCloth).
+
+### S01 (builder)
+- Recipe check vs tree: Settings host (src/knot/Knot.tsx) unchanged by S01; its PageSwap and Android slide already route pages from `reduceSettings`, so the new page needs only SETTINGS_PAGES + MoreSection. Index and page read the preference via `useAppearance()` (Knot untouched). The seal mounts inside DismissalZone's `seal` slot in Flow.
+- src/ui/sealGesture.ts: done. Key `reading_seal_gesture`, Hold default.
+- src/ui/Appearance.tsx: done. `sealGesture` + `setSealGesture` (save then publish, returns false on failure); re-read on db change.
+- src/state/navigation.ts: done (`sealGesture` after `length`).
+- src/knot/MoreSection.tsx: done. Row "Seal gesture" (check icon) after Sitting length, detail Hold / Two taps; page = question, two ChoiceChips, mono hint; failed save keeps the prior chip and shows a polite alert.
+- src/flow/SealZone.tsx: done. Daily "Use two taps instead" link and its confirm row removed. Face via `sealFace`; tap/a11y-activate via `sealAction`. Two taps: first tap arms ("Confirm seal", accent 2pt edge), second submits; a 44pt Cancel slot is always reserved in Two taps, hidden/unfocusable/untouchable when idle. Disarm on refusal, submit, sealed, identity, visibility, preference change, app leaving the foreground, unmount.
+- src/flow/Flow.tsx: done. Passes `identity` = dbId|day|readingId|Settings visit (bumped by the gear and Reminder links) and `visible={active}`.
+- test/sealGesture.test.ts: done (18 pass).
+- test/ui-contracts.test.ts: done. Replaced the "Use two taps instead" and two-submit-site expectations; added the S01 contract (one labelled target, guarded confirm, reserved Cancel, resets, row order, no sealMode).
+- Decisions: Index row keeps the real Reading group (Change book first, Reminder after Seal gesture); A01's mock shows only the relevant rows. Armed face keeps S01's outlined pill with a 2pt accent edge; the filled 196×51 face is S02's. In Hold, a TalkBack/keyboard `activate` on the hold target seals directly (was: opened two taps). Reduced motion + Hold = "Tap to seal" (A06). node_modules is a local junction to thread-page-transitions-build (gitignored), for the gate only.
+- Results: focused (sealGesture, navigation, ui-contracts, backup) + brand-voice, boundaries, appearancePalette, fonts, workletCallbacks: 505 pass, 1 todo. typecheck clean. Full suite not run (orchestrator). Gap: emulator focus, real restart, A01–A07 unverified.

@@ -591,6 +591,18 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     return id;
   }, [db]);
   const pickGeneration = pickGenerationOf({ dbId, day: today, readingId: session.readingId, active });
+  // seal-flow S01: each opening of Settings from Read is a new visit; with the
+  // database, day and reading it names the seal's live identity, so a pending
+  // second tap is dropped when any of them changes.
+  const [settingsVisit, setSettingsVisit] = useState(0);
+  const openSettingsFromRead = useCallback(
+    (page?: SettingsPage) => {
+      setSettingsVisit((n) => n + 1);
+      onOpenSettings(page);
+    },
+    [onOpenSettings],
+  );
+  const sealIdentity = `${dbId}|${today}|${session.readingId}|${settingsVisit}`;
   const livePickGenRef = useRef(pickGeneration);
   livePickGenRef.current = pickGeneration;
   useEffect(() => {
@@ -1057,10 +1069,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           translation={provider ? provider.toUpperCase() : 'WEB'}
           translationName={translationName(provider)}
           onChapters={() => onChapters?.(session.book)}
-          onSettings={() => onOpenSettings()}
+          onSettings={() => openSettingsFromRead()}
           settingsAttention={settingsAttention}
           onTranslation={() => setTranslationOpen(true)}
-          onReminder={() => onOpenSettings('reminder')}
+          onReminder={() => openSettingsFromRead('reminder')}
           onHeadingLayout={(bottom) => {
             headingBottom.value = bottom;
           }}
@@ -1125,6 +1137,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
                 error={sealError}
                 canSeal={rehearsing || canSeal}
                 dayLabel={session.daysInBook}
+                identity={sealIdentity}
+                visible={active}
                 onLineLayout={(y) => {
                   // The line's Y in the stage; the stage's own Y makes it the scroll content's.
                   sealLineInStage.current = y;

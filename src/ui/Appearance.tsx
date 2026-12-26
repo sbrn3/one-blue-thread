@@ -8,6 +8,7 @@ import { ActionButton, ChoiceChip } from './controls';
 import { MotionPreference } from './motion';
 import { ActionBar, Page, PageHeader } from './Page';
 import { ReaderPalette } from './readerPalette';
+import { DEFAULT_SEAL_GESTURE, readSealGesture, writeSealGesture, type SealGesture } from './sealGesture';
 import { Sheet } from './Sheet';
 import { LIGHT_NAMES, tokens, type Light, type LightChoice, type LightPalette } from './tokens';
 
@@ -36,12 +37,16 @@ export interface AppearanceValue {
   textScale: number;
   artwork: boolean;
   reduceMotion: boolean;
+  /** seal-flow S01: how the reader seals, chosen in Settings → Reading → Seal gesture. */
+  sealGesture: SealGesture;
   setLight: (choice: LightChoice) => void;
   /** A held preview, or null to drop it. Never stored. */
   previewLight: (choice: LightChoice | null) => void;
   setScale: (index: number) => void;
   setArtwork: (on: boolean) => void;
   setReduceMotion: (on: boolean) => void;
+  /** Saves first, then publishes. False when the save failed: the active value is unchanged. */
+  setSealGesture: (next: SealGesture) => boolean;
   /** The light picker (from the date or the sky) or the reading settings (from Aa). */
   openPicker: (kind: PickerKind, reference?: ArtRef) => void;
 }
@@ -78,6 +83,8 @@ const Context = createContext<AppearanceValue>({
   setScale: noop,
   setArtwork: noop,
   setReduceMotion: noop,
+  sealGesture: DEFAULT_SEAL_GESTURE,
+  setSealGesture: () => false,
   openPicker: noop,
 });
 
@@ -111,6 +118,14 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
   const [artwork, setArtworkState] = useState(() => meta.get(db, KEY.artwork) !== '0');
   const [reduceMotion, setReduceState] = useState(() => meta.get(db, KEY.reduce) === '1');
   const [preview, setPreview] = useState<LightChoice | null>(null);
+  // seal-flow S01: read with the provider, and again when the database is replaced.
+  const [sealGesture, setSealGestureState] = useState<SealGesture>(() => readSealGesture(db));
+  const gestureDb = useRef(db);
+  useEffect(() => {
+    if (gestureDb.current === db) return;
+    gestureDb.current = db;
+    setSealGestureState(readSealGesture(db));
+  }, [db]);
 
   // The hour Auto uses: read at opening, and again only when the app comes back from the background.
   const [hour, setHour] = useState(readHour);
@@ -158,6 +173,14 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
     },
     [db],
   );
+  const setSealGesture = useCallback(
+    (next: SealGesture) => {
+      if (!writeSealGesture(db, next)) return false;
+      setSealGestureState(next);
+      return true;
+    },
+    [db],
+  );
   const openPicker = useCallback((kind: PickerKind, reference?: ArtRef) => setPicker({ kind, reference }), []);
 
   const value = useMemo<AppearanceValue>(
@@ -168,9 +191,11 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
       setScale,
       setArtwork,
       setReduceMotion,
+      sealGesture,
+      setSealGesture,
       openPicker,
     }),
-    [light, preview, hour, scaleIndex, artwork, reduceMotion, setLight, setScale, setArtwork, setReduceMotion, openPicker],
+    [light, preview, hour, scaleIndex, artwork, reduceMotion, sealGesture, setLight, setScale, setArtwork, setReduceMotion, setSealGesture, openPicker],
   );
 
   return (

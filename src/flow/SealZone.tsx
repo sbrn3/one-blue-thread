@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -15,6 +15,7 @@ import { ActionButton } from '../ui/controls';
 import { fellLineLength, fellLinePath, lineAmp } from '../ui/fellLine';
 import { afterFirstFrame } from '../ui/frames';
 import { useHoldGesture } from '../ui/holdGesture';
+import { sealAction, sealFace } from '../ui/sealGesture';
 import { tokens } from '../ui/tokens';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -60,6 +61,13 @@ interface SealZoneProps {
    * sealed at once as on a day that loaded sealed.
    */
   sealedJustNow?: 'held' | 'tapped' | null;
+  /**
+   * seal-flow S01: the live reading this seal belongs to (database, day,
+   * reading, Settings visit). Any change disarms a pending second tap.
+   */
+  identity?: string;
+  /** Read is the showing tab. Hidden, a pending second tap is dropped. */
+  visible?: boolean;
 }
 
 /**
@@ -89,12 +97,15 @@ export function SealZone({
   busy = false,
   error = null,
   sealedJustNow = null,
+  identity = '',
+  visible = true,
 }: SealZoneProps) {
   // The reading light (S11b): the line, the pill and its label take the palette.
-  const { palette } = useAppearance();
+  const { palette, sealGesture } = useAppearance();
   const { ink, accent } = palette;
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
-  const [twoTapArmed, setTwoTapArmed] = useState(false);
+  // seal-flow S01: Two taps (Settings → Reading → Seal gesture): the first tap arms, the next submits.
+  const [armed, setArmed] = useState(false);
   // S14: the hold says it is running, and an early release says nothing was sealed.
   const [holding, setHolding] = useState(false);
   const [cancelled, setCancelled] = useState(false);
@@ -106,23 +117,36 @@ export function SealZone({
 
   useEffect(() => {
     if (sealed) {
-      setTwoTapArmed(false);
+      setArmed(false);
       setCancelled(false);
     }
   }, [sealed]);
+  // A pending second tap never outlives its reading, its tab, the preference or the foreground.
+  useEffect(() => setArmed(false), [identity, visible, sealGesture]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') setArmed(false);
+    });
+    return () => sub.remove();
+  }, []);
 
-  // A plain tap seals whenever the pill is a button, so "Hold" would be wrong there.
-  const interactive = screenReaderEnabled || reducedMotion;
+  // A screen reader or reduced motion: with Hold, a plain tap seals, so "Hold" would be wrong there.
+  const direct = screenReaderEnabled || reducedMotion;
+  const face = sealFace(sealGesture, direct, armed);
+  // The pill is a button for any tap face; only the hold face carries the held gesture.
+  const interactive = face !== 'hold';
   // A seal just made keeps the press's own last words while the pill fades.
   const lastWords = sealed && sealedJustNow ? (sealedJustNow === 'held' ? 'Keep holding…' : 'Sealing…') : null;
   const restingText = busy
     ? 'Sealing…'
     : canSeal
-      ? interactive
-        ? 'Tap to seal'
-        : holding
-          ? 'Keep holding…'
-          : 'Hold to seal'
+      ? face === 'confirm'
+        ? 'Confirm seal'
+        : face === 'tap'
+          ? 'Tap to seal'
+          : holding
+            ? 'Keep holding…'
+            : 'Hold to seal'
       : 'Read to the end to seal';
   const helperText = lastWords ?? restingText;
   // The bar, said in words under the line rather than only by a dimmed pill.
@@ -154,6 +178,7 @@ export function SealZone({
     }
     firing.current = true;
     setCancelled(false);
+    setArmed(false);
     Promise.resolve(onSeal(held))
       .then((ok) => {
         if (ok === false) unwind();
@@ -163,6 +188,18 @@ export function SealZone({
       .finally(() => {
         firing.current = false;
       });
+  };
+
+  // A tap, or an accessibility activation (`assistive`: TalkBack, a keyboard), by the
+  // reader's choice: Hold needs no timed hold from an assistive route or under reduced
+  // motion; Two taps always asks once more. The held gesture is never this route.
+  const tap = (assistive: boolean) => {
+    const action = sealAction(sealGesture, direct || assistive, armed);
+    if (action === 'arm') {
+      if (canSeal && !busy && !sealed) setArmed(true);
+    } else if (action === 'submit') {
+      triggerSuccess(false);
+    }
   };
 
   // Haptic pulses over the hold, evenly spaced; the last lands with the seal.
@@ -265,14 +302,15 @@ export function SealZone({
     };
   }, [sealed, reducedMotion, sealFade]);
 
+  const confirming = face === 'confirm';
   const pillStyle = useAnimatedStyle(() => {
     const holding = ringProgress.value > 0 && sealFade.value === 0;
     return {
       opacity: 1 - sealFade.value,
-      borderColor: holding ? accent : ink,
+      borderColor: holding || confirming ? accent : ink,
       transform: [{ scale: holding ? 0.985 : 1 }],
     };
-  }, [accent, ink]);
+  }, [accent, ink, confirming]);
   const pillLabelStyle = useAnimatedStyle(() => ({
     color: ringProgress.value > 0 && sealFade.value === 0 ? accent : ink,
   }), [accent, ink]);
@@ -320,17 +358,21 @@ export function SealZone({
 
         {pillGone ? null : interactive ? (
           <Pressable
-            onPress={() => triggerSuccess(false)}
+            onPress={() => tap(false)}
             disabled={sealed || !canSeal || busy}
             style={({ pressed }) => [!canSeal && !sealed && styles.disabled, pressed && canSeal && styles.pillPressed]}
             accessible={!sealed}
             accessibilityElementsHidden={sealed}
             importantForAccessibility={sealed ? 'no-hide-descendants' : 'auto'}
             accessibilityRole="button"
-            accessibilityLabel="Seal today's reading"
+            accessibilityLabel={face === 'confirm' ? 'Confirm seal' : "Seal today's reading"}
+            accessibilityHint={face === 'confirm' ? 'Seals today’s reading. Cancel is below.' : undefined}
             accessibilityState={{ disabled: !canSeal || busy, busy }}
           >
-            <Animated.View style={[styles.pill, { backgroundColor: palette.paper }, pillStyle]} pointerEvents={sealed ? 'none' : 'auto'}>
+            <Animated.View
+              style={[styles.pill, { backgroundColor: palette.paper }, pillStyle, confirming && styles.pillArmed]}
+              pointerEvents={sealed ? 'none' : 'auto'}
+            >
               {pillBody}
             </Animated.View>
           </Pressable>
@@ -338,19 +380,17 @@ export function SealZone({
           <GestureDetector gesture={composed}>
             <Animated.View
               style={[styles.pill, { backgroundColor: palette.paper }, pillStyle, !canSeal && !sealed && styles.disabled]}
-              // An accessible target of its own: its activate action opens the two-tap confirm.
+              // An accessible target of its own: its activate action (TalkBack, a keyboard) seals directly.
               // Once sealed it is only fading out: a screen reader finds "Sealed", not a seal to press.
               accessible={!sealed}
               accessibilityElementsHidden={sealed}
               importantForAccessibility={sealed ? 'no-hide-descendants' : 'auto'}
               accessibilityRole="button"
               accessibilityLabel="Seal today's reading"
-              accessibilityHint="Hold until the thread is drawn across, or use two taps."
+              accessibilityHint="Hold until the thread reaches the end."
               accessibilityState={{ disabled: !canSeal || busy, busy }}
               accessibilityActions={[{ name: 'activate' }]}
-              onAccessibilityAction={() => {
-                if (canSeal && !busy) setTwoTapArmed(true);
-              }}
+              onAccessibilityAction={() => tap(true)}
               pointerEvents={sealed || busy ? 'none' : 'auto'}
             >
               {pillBody}
@@ -377,29 +417,17 @@ export function SealZone({
         </Text>
       ) : null}
 
-      {!sealed && !interactive ? (
-        !twoTapArmed ? (
-          <ActionButton
-            label="Use two taps instead"
-            variant="link"
-            onPress={() => setTwoTapArmed(true)}
-            disabled={!canSeal || busy}
-            style={styles.twoTapLink}
-          />
-        ) : (
-          <View style={styles.twoTapConfirmRow}>
-            <ActionButton
-              label="Seal today"
-              onPress={() => {
-                setTwoTapArmed(false);
-                triggerSuccess(false);
-              }}
-              disabled={!canSeal || busy}
-              busy={busy}
-            />
-            <ActionButton label="Cancel" variant="secondary" onPress={() => setTwoTapArmed(false)} />
-          </View>
-        )
+      {/* Two taps: room for Cancel is kept under the face, so the confirmation stays under the finger.
+          Idle, it is blank, unfocusable and untouchable. */}
+      {!sealed && sealGesture === 'two' ? (
+        <View
+          style={styles.cancelSlot}
+          pointerEvents={armed ? 'auto' : 'none'}
+          accessibilityElementsHidden={!armed}
+          importantForAccessibility={armed ? 'auto' : 'no-hide-descendants'}
+        >
+          <ActionButton label="Cancel" variant="link" onPress={() => setArmed(false)} style={[styles.cancel, !armed && styles.cancelIdle]} />
+        </View>
       ) : null}
     </View>
   );
@@ -457,15 +485,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 4,
   },
-  twoTapLink: {
-    alignSelf: 'center',
-    marginTop: 4,
+  pillArmed: {
+    borderWidth: 2,
   },
-  twoTapConfirmRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  cancelSlot: {
+    minHeight: tokens.control.minTarget,
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    marginTop: 8,
+  },
+  cancel: {
+    alignSelf: 'center',
+  },
+  cancelIdle: {
+    opacity: 0,
   },
 });

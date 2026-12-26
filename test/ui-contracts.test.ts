@@ -1531,12 +1531,13 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(flow).not.toMatch(/deriveBolt|WeaveZone/);
   });
 
-  it('the seal has a visible floor, hold feedback, a cancellation note, two taps, an accessible target and a press guard', () => {
+  it('the seal has a visible floor, hold feedback, a cancellation note, an accessible target and a press guard', () => {
     const seal = read('src/flow/SealZone.tsx');
     expect(seal).toMatch(/The seal opens when you reach the last verse\./);
     expect(seal).toMatch(/Keep holding/);
     expect(seal).toMatch(/Released early\. Nothing was sealed\./);
-    expect(seal).toMatch(/label="Use two taps instead"/);
+    // seal-flow S01: two taps is a remembered choice in Settings, not a daily link.
+    expect(seal).not.toMatch(/Use two taps instead|Seal today"|twoTapConfirmRow|twoTapLink/);
     expect(seal).toMatch(/if \(firing\.current \|\| sealed \|\| busy \|\| !canSeal\) \{\s*if \(!sealed\) unwind\(\);\s*return;/);
     // Success is felt only once the seal resolves true (or a rehearsal finishes), never on a prop change.
     expect(seal).toMatch(/if \(ok === false\) unwind\(\);\s*else void Haptics\.notificationAsync\(Haptics\.NotificationFeedbackType\.Success\)/);
@@ -1545,9 +1546,46 @@ describe('finishing a reading (interface-audit S14)', () => {
     const hold = seal.slice(seal.indexOf('<GestureDetector'), seal.indexOf('</GestureDetector>'));
     expect(hold).toMatch(/accessibilityRole="button"/);
     expect(hold).toMatch(/accessibilityLabel="Seal today's reading"/);
-    expect(hold).toMatch(/onAccessibilityAction=/);
+    // seal-flow S01: an accessibility activation (TalkBack, a keyboard) takes the direct route, no timed hold.
+    expect(hold).toMatch(/onAccessibilityAction=\{\(\) => tap\(true\)\}/);
     // A failure is announced and the line unwinds for a retry.
     expect(seal).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,120}\{error\}/);
+  });
+
+  it('seal-flow S01: the remembered gesture picks one labelled target; two taps confirm through the guarded submit', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    const flow = read('src/flow/Flow.tsx');
+    const more = read('src/knot/MoreSection.tsx');
+    // The preference comes from the provider; the face and the tap route are the pure decisions.
+    expect(seal).toMatch(/const \{ palette, sealGesture \} = useAppearance\(\);/);
+    expect(seal).toMatch(/const face = sealFace\(sealGesture, direct, armed\);/);
+    expect(seal).toMatch(/const action = sealAction\(sealGesture, direct \|\| assistive, armed\);/);
+    expect(seal).toMatch(/if \(action === 'arm'\) \{\s*if \(canSeal && !busy && !sealed\) setArmed\(true\);\s*\} else if \(action === 'submit'\) \{\s*triggerSuccess\(false\);/);
+    expect(seal).toContain("'Confirm seal'");
+    // One labelled target at a time: either the held gesture or a button, never both on one press.
+    expect(seal).toMatch(/const interactive = face !== 'hold';/);
+    expect(seal.match(/accessibilityLabel=\{face === 'confirm' \? 'Confirm seal' : "Seal today's reading"\}/g)).toHaveLength(1);
+    const hold = seal.slice(seal.indexOf('<GestureDetector'), seal.indexOf('</GestureDetector>'));
+    expect(hold).not.toMatch(/onPress=/);
+    // Cancel's room is kept under the face; idle it is hidden and unfocusable.
+    expect(seal).toMatch(/sealGesture === 'two' \? \(\s*<View\s+style=\{styles\.cancelSlot\}\s+pointerEvents=\{armed \? 'auto' : 'none'\}\s+accessibilityElementsHidden=\{!armed\}\s+importantForAccessibility=\{armed \? 'auto' : 'no-hide-descendants'\}/);
+    expect(seal).toMatch(/label="Cancel" variant="link" onPress=\{\(\) => setArmed\(false\)\}/);
+    // A pending second tap is dropped on refusal (the submit clears it), identity, tab, preference and background.
+    expect(seal).toMatch(/setCancelled\(false\);\s*setArmed\(false\);\s*Promise\.resolve\(onSeal\(held\)\)/);
+    expect(seal).toMatch(/useEffect\(\(\) => setArmed\(false\), \[identity, visible, sealGesture\]\);/);
+    expect(seal).toMatch(/if \(state !== 'active'\) setArmed\(false\);/);
+    expect(flow).toMatch(/const sealIdentity = `\$\{dbId\}\|\$\{today\}\|\$\{session\.readingId\}\|\$\{settingsVisit\}`;/);
+    expect(flow).toMatch(/identity=\{sealIdentity\}\s+visible=\{active\}/);
+    expect(flow).toMatch(/onSettings=\{\(\) => openSettingsFromRead\(\)\}/);
+    // The choice is a ruled Settings row after Sitting length, showing the current value.
+    expect(more.indexOf('page="sealGesture"')).toBeGreaterThan(more.indexOf("rowRef={row('length')}"));
+    expect(more.indexOf('page="sealGesture"')).toBeLessThan(more.indexOf('page="reminder"'));
+    expect(more).toMatch(/detail=\{SEAL_GESTURE_LABEL\[sealGesture\]\}/);
+    expect(more).toMatch(/sealGesture: 'Seal gesture'/);
+    expect(more).toMatch(/sealGesture: 'check'/);
+    // No retired experiment returns with it.
+    expect(seal).not.toMatch(/\bsealMode\b/);
+    expect(read('src/ui/sealGesture.ts')).not.toMatch(/\bsealMode\b|lab\//);
   });
 
   it('once sealed, the hold pill leaves the tree on a JS timer, not only by an animated fade', () => {
@@ -2486,7 +2524,8 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(seal).toMatch(/const helperText = lastWords \?\? restingText;/);
     // Only the hold is "held"; a tap (screen reader, reduced motion) and the two-tap confirm are not.
     expect(seal.match(/triggerSuccess\(true\)/g)).toHaveLength(1);
-    expect(seal.match(/triggerSuccess\(false\)/g)).toHaveLength(2);
+    // seal-flow S01: every tap face and the second tap share one guarded submit through `tap`.
+    expect(seal.match(/triggerSuccess\(false\)/g)).toHaveLength(1);
     expect(seal).not.toMatch(/onPress=\{triggerSuccess\}/);
     // The fade starts in one place, after the frame, and unmounting cancels it.
     expect(seal.match(/sealFade\.value = withTiming\(/g)).toHaveLength(1);
