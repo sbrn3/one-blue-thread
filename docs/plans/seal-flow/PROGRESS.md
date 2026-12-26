@@ -97,3 +97,16 @@ Native verification only. The browser renders are the comparison targets. Each n
 9. Back focus: PageSwap provides `useSwapSettled()` per page serial (slide finished, settled, or one frame after a landing); SettingsIndex moves focus to `settings:<page>` row only once settled. Pinned in ui-contracts. Device recheck needed.
 - Skipped by decision (owner final review): an armed face does not expire after scrolling away.
 - Results: 10 focused files (sealGesture, navigation, ui-contracts, backup, brand-voice, boundaries, appearancePalette, workletCallbacks, fonts, pageMotion) 582 pass, 1 todo; typecheck clean.
+
+### S01 recheck fix (builder, after 0e7ca6c)
+- Back focus: after the swap-settled focus, SettingsIndex says the same `settings:<page>` row once more after BACK_FOCUS_REASSERT_MS (500), only if the route is unchanged; the effect cleanup clears it on unmount (a page opened), close (focus null) or a new route. Pinned in ui-contracts.
+- Final phone check (owner's phone, TalkBack on):
+  - TalkBack focus after Back lands on the row (emulator: 6/9, header Back first for ~1 s).
+  - "Confirm seal. Cancel is below." announcement, and focus on the face after Cancel (CANNOT-REPRODUCE on emulator: adb taps bypass TalkBack).
+  - First system Back sometimes ignored on a settings page with TalkBack on (4/9; possibly adb-injection artefact).
+  - One unexplained seal while TalkBack was starting (removed by the reset); watch for a seal without a deliberate confirm.
+
+### S01 recheck (0e7ca6c, emulator, orchestrator-verified) — S01 CLOSED
+- Double touch PASS (taps 87–164 ms apart stay armed, no seal; a later tap seals once). Sheets disarm PASS (Aa picker, light, translation sheet).
+- TalkBack focus after Back: on the row 6 of 9 (recheck-focus.png viewed); TalkBack's window focus races ours. A 500 ms re-assert is committed with this entry, unverified on device — final phone check.
+- Plates A01–A07 PASS at a77a17a (side-by-sides viewed). The fixed filled face and the pre-seal presentation without the cloth (A04 plates) belong to S02.

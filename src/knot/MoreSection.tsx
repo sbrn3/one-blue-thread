@@ -46,6 +46,9 @@ import { SittingLengthSection } from './SittingLengthSection';
 import { TranslationSection, translationName } from './TranslationSection';
 import { WhatsNewHistory } from './WhatsNewHistory';
 
+/** seal-flow S01 recheck: how long after the settled Back focus it is said once more. */
+export const BACK_FOCUS_REASSERT_MS = 500;
+
 /** Each page's title, as its header and its index row say it. */
 export const SETTINGS_TITLE: Record<SettingsPage, string> = {
   reminder: 'Reminder',
@@ -121,10 +124,21 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
   // once the page swap has settled, so the slide and its leaving image cannot
   // take it to the header, the title or a group label afterwards.
   const settled = useSwapSettled();
+  const focusNow = useRef(focus);
+  focusNow.current = focus;
   useEffect(() => {
     if (!settled || !focus?.startsWith('settings:')) return;
     const page = focus.slice('settings:'.length) as SettingsPage;
     focusOn({ current: rows.current[page] ?? null });
+    // TalkBack's own window-change focus can land on header Back after ours:
+    // say it once more, only while the window is still open on this index with
+    // the same row to return to. Unmount (a page opened), a close (focus null)
+    // or a new route clears it.
+    const again = setTimeout(() => {
+      if (focusNow.current !== focus) return;
+      focusOn({ current: rows.current[page] ?? null });
+    }, BACK_FOCUS_REASSERT_MS);
+    return () => clearTimeout(again);
   }, [focus, settled]);
   const row = (page: SettingsPage) => (node: View | null) => {
     rows.current[page] = node;

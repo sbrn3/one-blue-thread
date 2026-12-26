@@ -1787,7 +1787,13 @@ describe('Settings and private actions (interface-audit S15)', () => {
   it('Back from a page returns screen-reader focus to its row only once the page swap has settled (seal-flow S01 fix)', () => {
     const m = more();
     const index = m.slice(m.indexOf('export function SettingsIndex('), m.indexOf('function Group('));
-    expect(index).toMatch(/const settled = useSwapSettled\(\);\s*useEffect\(\(\) => \{\s*if \(!settled \|\| !focus\?\.startsWith\('settings:'\)\) return;\s*const page = focus\.slice\('settings:'\.length\) as SettingsPage;\s*focusOn\(\{ current: rows\.current\[page\] \?\? null \}\);\s*\}, \[focus, settled\]\);/);
+    expect(index).toMatch(/const settled = useSwapSettled\(\);\s*const focusNow = useRef\(focus\);\s*focusNow\.current = focus;\s*useEffect\(\(\) => \{\s*if \(!settled \|\| !focus\?\.startsWith\('settings:'\)\) return;\s*const page = focus\.slice\('settings:'\.length\) as SettingsPage;\s*focusOn\(\{ current: rows\.current\[page\] \?\? null \}\);/);
+    // Re-asserted once ~500 ms later, only while still on the index with the same route; cleared on unmount, close or a new route.
+    expect(m).toMatch(/export const BACK_FOCUS_REASSERT_MS = 500;/);
+    expect(index).toMatch(/focusNow\.current = focus;/);
+    expect(index).toMatch(/const again = setTimeout\(\(\) => \{\s*if \(focusNow\.current !== focus\) return;\s*focusOn\(\{ current: rows\.current\[page\] \?\? null \}\);\s*\}, BACK_FOCUS_REASSERT_MS\);\s*return \(\) => clearTimeout\(again\);\s*\}, \[focus, settled\]\);/);
+    // Close resets focus to null and opening a page replaces it, so the effect's cleanup runs on both.
+    expect(read('src/state/navigation.ts')).toMatch(/closedSettings: SettingsNav = \{ open: false, page: null, dirty: false, confirm: null, focus: null \}/);
     // Each row's ref is its RuledRow, the focusable control itself.
     expect(m).toMatch(/<RuledRow\s+ref=\{rowRef\}/);
     // PageSwap says a page settled at the end of its slide, on settle, or a frame after a landing; per page serial.
