@@ -308,3 +308,185 @@ export function warmWait(now: number, lastTouch: number, quiet: number): number 
   const since = now - lastTouch;
   return since >= quiet ? 0 : quiet - Math.max(0, since);
 }
+
+// ── S02: stacks of pages (Library and Pray) ─────────────────────────────
+//
+// A stack page moves with the same 570 ms pair as a tab: a push or a
+// replacement goes forward (the new page arrives from the right), a pop or a
+// reselect back to the root goes back. Only the identity and depth of the top
+// page count: an anchor or a data refresh is never a move.
+
+/** What a stack page is, for motion: its route key and id (navigation.ts Frame). */
+export interface FrameLike {
+  key: string;
+  id?: string;
+}
+
+/** A page's stable identity: route key and id, never its anchor. */
+export function frameIdentity(f: FrameLike): string {
+  return `${f.key}:${f.id ?? ''}`;
+}
+
+/** The top of a stack: its depth and the top page's identity. */
+export interface StackTop {
+  depth: number;
+  identity: string;
+}
+
+export function stackTop(frames: readonly FrameLike[]): StackTop | null {
+  const top = frames[frames.length - 1];
+  return top ? { depth: frames.length, identity: frameIdentity(top) } : null;
+}
+
+export interface FrameMove {
+  kind: 'push' | 'replace' | 'pop';
+  sign: 1 | -1;
+}
+
+/**
+ * The move between two committed stacks, or null when the change simply lands:
+ * not `active` (the stack's tab hidden, just shown, or an outer slide running),
+ * no previous stack, or the same top page.
+ */
+export function frameMove(prev: StackTop | null, next: StackTop | null, active: boolean): FrameMove | null {
+  if (!active || !prev || !next) return null;
+  if (next.depth > prev.depth) return { kind: 'push', sign: 1 };
+  if (next.depth < prev.depth) return { kind: 'pop', sign: -1 };
+  if (next.identity !== prev.identity) return { kind: 'replace', sign: 1 };
+  return null;
+}
+
+/**
+ * Where each stack page lives. Every depth has two lanes; a new page at a
+ * depth takes the other lane from the last page there, so a page leaving
+ * (its image sliding out in its own lane, already untouchable and unspoken)
+ * never shares a lane with the live page that replaced it. Each page gets a
+ * serial, which is how the run names it. A depth emptied by a pop keeps its
+ * lane until the next page arrives there. Pure: the same stack gives the same
+ * places, so a repeated or dropped render changes nothing.
+ */
+export interface StackSlot {
+  identity: string | null;
+  serial: number;
+  lane: 0 | 1;
+}
+
+export interface StackPlaces {
+  slots: readonly StackSlot[];
+  next: number;
+}
+
+export const NO_PLACES: StackPlaces = { slots: [], next: 1 };
+
+export function stackPlaces(prev: StackPlaces, frames: readonly FrameLike[]): StackPlaces {
+  const slots: StackSlot[] = [];
+  let next = prev.next;
+  let changed = false;
+  const n = Math.max(prev.slots.length, frames.length);
+  for (let i = 0; i < n; i++) {
+    const old = prev.slots[i];
+    const f = frames[i];
+    const identity = f ? frameIdentity(f) : null;
+    if (old && old.identity === identity) {
+      slots.push(old);
+      continue;
+    }
+    changed = true;
+    if (identity === null) slots.push({ identity: null, serial: 0, lane: old ? old.lane : 0 });
+    else slots.push({ identity, serial: next++, lane: old ? ((old.lane ^ 1) as 0 | 1) : 0 });
+  }
+  return changed ? { slots, next } : prev;
+}
+
+/** The serial of the page on top of `depth` pages, or -1. */
+export function topSerial(places: StackPlaces, depth: number): number {
+  const slot = places.slots[depth - 1];
+  return slot && slot.identity !== null ? slot.serial : -1;
+}
+
+/** Frames a leaving page's image may wait for its run before it goes (the run is written just after the commit). */
+export const GHOST_WAIT = 4;
+
+/**
+ * One frame of a leaving page's image (the inert exit layer). While the run
+ * names it as the outgoing page it slides out on the shared position. Until
+ * the run catches up it holds where it was drawn, for a few frames at most.
+ * Any other run, a settle or a cancel ends it at once, so no residual image
+ * stays over the live page.
+ */
+export function ghostAt(
+  me: number,
+  r: RunShape,
+  width: number,
+  t: number,
+  seen: boolean,
+  waited: number,
+): { x: number; done: boolean; seen: boolean } {
+  'worklet';
+  if (r.from === me) return { x: offset('out', r.sign, width, t), done: t >= 1, seen: true };
+  if (!seen && waited < GHOST_WAIT && (r.settled === me || r.to === me)) return { x: placeAt(me, r, width, t), done: false, seen };
+  return { x: 2 * width, done: true, seen };
+}
+
+// ── S02: the section rule ────────────────────────────────────────────────
+
+/** A measured target along a row: its x and width. */
+export interface Span {
+  x: number;
+  width: number;
+}
+
+/** The selected target's span, or null until it has been measured (the static line shows until then). */
+export function ruleTarget(spans: readonly (Span | undefined)[], selected: number): Span | null {
+  const s = spans[selected];
+  return s && Number.isFinite(s.x) && Number.isFinite(s.width) && s.width > 0 ? s : null;
+}
+
+/** The rule between two spans at linear progress t, on the page's own ease. */
+export function ruleAt(from: Span, to: Span, t: number): Span {
+  'worklet';
+  const k = ease(t);
+  return { x: from.x + (to.x - from.x) * k, width: from.width + (to.width - from.width) * k };
+}
+
+/** What a stack host knows at a committed change. */
+export interface StackConditions {
+  /** The stack's tab is on screen now, and was before this change (not just shown). */
+  active: boolean;
+  wasActive: boolean;
+  /** An outer slide is running: one movement at a time. */
+  blocked: boolean;
+  /** Reduced motion, or the app in the background. */
+  reduce: boolean;
+  /** A text field is focused: its page never leaves as an image. */
+  typing: boolean;
+  /** The measured viewport width. */
+  width: number;
+}
+
+/**
+ * The slide for a committed stack change, by page serial, or null when it
+ * lands at once. A page that leaves (a pop or a replacement) slides out only
+ * as an inert image, so a page that may not leave as one (`exitable` false:
+ * an editor) makes the whole change land.
+ */
+export function stackChange<F extends FrameLike>(
+  prevPlaces: StackPlaces,
+  prevFrames: readonly F[],
+  places: StackPlaces,
+  frames: readonly F[],
+  c: StackConditions,
+  exitable: (f: F) => boolean,
+): { from: number; to: number; sign: 1 | -1; kind: FrameMove['kind'] } | null {
+  const from = topSerial(prevPlaces, prevFrames.length);
+  const to = topSerial(places, frames.length);
+  if (from === to || from < 0 || to < 0) return null;
+  if (c.reduce || c.blocked || !Number.isFinite(c.width) || c.width <= 0) return null;
+  const move = frameMove(stackTop(prevFrames), stackTop(frames), c.active && c.wasActive);
+  if (!move) return null;
+  if (move.kind !== 'push') {
+    const leaving = prevFrames[prevFrames.length - 1];
+    if (c.typing || leaving === undefined || !exitable(leaving)) return null;
+  }
+  return { from, to, sign: move.sign, kind: move.kind };
+}

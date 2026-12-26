@@ -6,6 +6,7 @@ import { ActionButton, IconButton, RuledRow } from '../ui/controls';
 import { FeedbackState } from '../ui/FeedbackState';
 import { LineIcon } from '../ui/LineIcon';
 import { Ornament } from '../ui/Ornament';
+import { StackSlide } from '../ui/PageSlide';
 import { focusOn, Page, PageHeader } from '../ui/Page';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
@@ -98,25 +99,16 @@ export function Pray(props: PrayProps) {
     else focusOn(titleRef);
   }, [active, focus, depth, titleRef]);
 
+  // page-transitions S02: the stack slides (StackSlide); only the top page owns touch and speech.
+  // The form never leaves as an image: its private words go with it, and Save, Discard and Delete land at once.
   return (
-    <View style={styles.fill}>
-      {stack.map((frame, i) => {
-        const top = i === stack.length - 1;
-        return (
-          <View
-            key={`${i}:${frame.key}:${frame.id ?? ''}`}
-            style={[styles.layer, t?.layer]}
-            pointerEvents={top ? 'auto' : 'none'}
-            accessibilityElementsHidden={!top}
-            importantForAccessibility={top ? 'auto' : 'no-hide-descendants'}
-          >
-            <PrayPage {...props} frame={frame} top={top} loaded={loaded} retry={bump} targets={top ? targets.current : null} />
-          </View>
-        );
-      })}
-    </View>
+    <StackSlide frames={stack} active={active} exitable={leavesAsImage} pageStyle={[styles.layer, t?.layer]}>
+      {(frame, _i, top) => <PrayPage {...props} frame={frame} top={top} loaded={loaded} retry={bump} targets={top ? targets.current : null} />}
+    </StackSlide>
   );
 }
+
+const leavesAsImage = (frame: Frame) => frame.key !== 'prayer';
 
 interface PageProps extends PrayProps {
   frame: Frame;

@@ -673,7 +673,9 @@ describe('stable homes (interface-audit S10)', () => {
 
   it('the Slide moves two whole panes from one shared value in one clipped viewport, and its decoration is inert (page-transitions S01)', () => {
     const slide = read('src/ui/PageSlide.tsx');
-    expect(slide).toMatch(/export function usePageSlide\(key: string, order: readonly string\[\], enabled: boolean, fresh = false\)/);
+    // S02: a nested viewport also lands while an outer one slides (`blocked`).
+    expect(slide).toMatch(/export function usePageSlide\(\s*key: string,\s*order: readonly string\[\],\s*enabled: boolean,\s*fresh = false,\s*blocked: \(\) => boolean = NEVER,\s*\)/);
+    expect(slide).toMatch(/still\.current \|\| blocked\(\) \|\| AppState\.currentState === 'background'/);
     // Both panes read the same phase; the outgoing and incoming offsets come from pageMotion.
     expect(slide).toMatch(/placeAt\(me, r, w, progressAt\(phase\.value, r\)\)/);
     const pure = read('src/ui/pageMotion.ts');
@@ -694,7 +696,7 @@ describe('stable homes (interface-audit S10)', () => {
     expect(slide).toMatch(/if \(osMotion\.get\(\)\) settle\(\);/);
     expect(slide).toMatch(/run\.value = at\(tracker\.key\);\s*repose\(\);/);
     // Every commit of the panes at rest re-sends their poses (device check HIGH).
-    expect(slide).toMatch(/if \(!slide\.moving\.get\(\)\) repose\(\);/);
+    expect(slide).toMatch(/if \(!moving\.get\(\)\) repose\(\);/);
     expect(slide).toMatch(/\+ pose\.value \* POSE_NUDGE/);
     // A fresh destination starts its full slide two frames later, from its start pose.
     expect(slide).toMatch(/if \(freshRef\.current && next\.start === 0\)/);
@@ -724,7 +726,10 @@ describe('stable homes (interface-audit S10)', () => {
 
   it('a drag on a page sliding under a still finger fails at touch-down, so the tap reaches what is drawn (S01 recheck E)', () => {
     const slide = read('src/ui/PageSlide.tsx');
-    expect(slide).toMatch(/<SlideRun\.Provider value=\{slide\.run\}>/);
+    // S02: a nested viewport gives its gestures the outer run while that slides, else its own.
+    expect(slide).toMatch(/<SlideRun\.Provider value=\{run\}>/);
+    expect(slide).toMatch(/<SlideRun\.Provider value=\{nestedRun\}>/);
+    expect(slide).toMatch(/useDerivedValue<RunShape>\(\(\) => \(outer !== null && outer\.value\.from >= 0 \? outer\.value : own\.value\)\)/);
     expect(slide).toMatch(/export function isSliding\(run: SharedValue<RunShape> \| null\): boolean \{\s*'worklet';/);
     for (const path of ['src/library/BookShelf.tsx', 'src/flow/ArrivalZone.tsx']) {
       const code = read(path);
@@ -797,8 +802,9 @@ describe('stable homes (interface-audit S10)', () => {
     const pray = read('src/prayer/Pray.tsx');
     expect(pray).not.toMatch(/<(?:Modal|Sheet)\b/);
     expect(pray).not.toMatch(/<Pressable\b|<TextInput\b/);
-    expect(pray).toMatch(/stack\.map\(\(frame, i\) =>/);
-    expect(pray).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
+    // page-transitions S02: the stack host is StackSlide; its lanes keep touch and speech on the top page only.
+    expect(pray).toMatch(/<StackSlide frames=\{stack\} active=\{active\} exitable=\{leavesAsImage\}/);
+    expect(read('src/ui/PageSlide.tsx')).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
     expect(pray).toMatch(/useReaderPalette\(\)/);
     expect(pray).toMatch(/label="Add a prayer point"/);
     expect(pray).toMatch(/kind="error"[\s\S]*?label: 'Retry'/);
@@ -1197,9 +1203,95 @@ describe('the Library (interface-audit S13)', () => {
     expect(handler.indexOf('libraryBack.current')).toBeGreaterThan(-1);
     expect(handler.indexOf('libraryBack.current')).toBeLessThan(handler.indexOf('onBack('));
     const library = read('src/library/Library.tsx');
-    expect(library).toMatch(/stack\.map\(\(frame, i\) =>/);
-    expect(library).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
+    // page-transitions S02: the stack host is StackSlide; every page below the top stays mounted in its lane.
+    expect(library).toMatch(/<StackSlide frames=\{stack\} active=\{props\.active\} exitable=\{leavesAsImage\}/);
+    expect(read('src/ui/PageSlide.tsx')).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
     expect(library).toMatch(/backRef=\{p\.top \? p\.backRef : undefined\}/);
+  });
+});
+
+// page-transitions S02 — Library and Pray slide their stacks and sections.
+// Source-walking pins; test/pageMotion.test.ts drives the decisions through the real reducer.
+describe('Library and Pray slides (page-transitions S02)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('a removed page leaves only as an inert image: its lane takes no touch and says nothing, in the commit that removes it', () => {
+    const slide = read('src/ui/PageSlide.tsx');
+    const host = slide.slice(slide.indexOf('export function StackSlide'), slide.indexOf('export function MovingRule'));
+    // One non-collapsable viewport; each depth has two lanes, and only the top page's lane is live.
+    expect(host).toMatch(/style=\{\[styles\.stack, styles\.viewport\]\} onLayout=\{onLayout\} collapsable=\{false\}/);
+    expect(host).toMatch(/const top = here !== undefined && i === frames\.length - 1;/);
+    expect(host).toMatch(/pointerEvents=\{top \? 'box-none' : 'none'\}\s*accessibilityElementsHidden=\{!top\}\s*importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
+    expect(host).toMatch(/collapsable=\{false\}\s*pointerEvents=/);
+    // The image is a keyed Reanimated exit that reads the shared run, never a timer, snapshot or second copy.
+    expect(host).toMatch(/<StackPage key=\{slot\.serial\}/);
+    expect(slide).toMatch(/exiting=\{exiting\}/);
+    expect(slide).toMatch(/exit \? leaveWithRun\(serial, run, phase, width\) : undefined/);
+    expect(slide).toMatch(/defineAnimation<AnimationObject<number>>/);
+    expect(slide).not.toMatch(/captureRef|makeImageFromView|snapshot\(/);
+    // Only the top page, on screen, with motion and an editor-free page, may leave as an image.
+    expect(host).toMatch(/exit=\{top && active && !reduced && canExit\(here\)\}/);
+    // A focused field, reduction, background, an outer slide, a hidden or just-shown stack: the change lands.
+    expect(host).toMatch(/const typing = TextInput\.State\.currentlyFocusedInput\(\) != null;/);
+    expect(host).toMatch(/blocked: outerMoving\(\),/);
+    expect(host).toMatch(/reduce: reduced \|\| AppState\.currentState === 'background',/);
+    expect(host).toMatch(/if \(reduced \|\| !active\) settle\(\);/);
+    expect(host).toMatch(/AppState\.addEventListener\('change', \(\) => settle\(\)\)/);
+    expect(host).toMatch(/if \(osMotion\.get\(\)\) settle\(\);/);
+    // Settle poses the committed top and re-sends the poses; completions are guarded by generation.
+    expect(host).toMatch(/run\.value = rest\(settled\.current\);\s*repose\(\);/);
+    expect(host).toMatch(/if \(current\.current\?\.gen !== g\) return;/);
+    expect(host).toMatch(/if \(!flag\.get\(\)\) repose\(\);/);
+    expect(host).not.toMatch(/dispatch|onPress=/);
+    expect(slide).not.toMatch(/Math\.random/);
+    // The stack's gestures fail under its own slide or an outer one.
+    expect(host).toMatch(/<SlideRun\.Provider value=\{nestedRun\}>/);
+  });
+
+  it('Library and Pray use the stack host; editors never leave as an image', () => {
+    const library = read('src/library/Library.tsx');
+    const pray = read('src/prayer/Pray.tsx');
+    expect(library).toMatch(/const leavesAsImage = \(frame: Frame\) => !\(frame\.key === 'chapter' && parseChapterFrame\(frame\.id \?\? ''\)\?\.mode === 'history'\);/);
+    expect(pray).toMatch(/const leavesAsImage = \(frame: Frame\) => frame\.key !== 'prayer';/);
+    for (const code of [library, pray]) expect(code).not.toMatch(/stack\.map\(/);
+    // Top-only refs and targets, as before.
+    expect(library).toMatch(/backRef=\{p\.top \? p\.backRef : undefined\}/);
+    expect(library).toMatch(/const titled = top \? titleRef : undefined;/);
+    expect(pray).toMatch(/targets=\{top \? targets\.current : null\}/);
+    // Save, discard and delete stay the form's own handlers, never animation callbacks.
+    const slide = read('src/ui/PageSlide.tsx');
+    expect(slide).not.toMatch(/savePoint|stopPoint|discard\(|deletePoint/);
+  });
+
+  it('the sections slide under a fixed header and row; the rule travels between measured labels', () => {
+    const library = read('src/library/Library.tsx');
+    const home = library.slice(library.indexOf('function LibraryHome'), library.indexOf('/** A headnote opens the sealed day'));
+    expect(home).toMatch(/const sections = usePageSlide\(String\(tab\), SECTION_KEYS, !still, false, blocked\);/);
+    expect(home).toMatch(/const still = !p\.active \|\| !top;/);
+    expect(home).toMatch(/<SlideLayer slide=\{sections\} style=\{styles\.fill\} ribbon=\{false\}>/);
+    for (const id of ['0', '1', '2', '3']) expect(home).toContain(`<SlideSection slide={sections} id="${id}"`);
+    // Selection stays immediate on the Pressable; the static line shows until the labels are measured.
+    expect(home).toMatch(/onPress=\{\(\) => select\(i as TabIndex\)\}/);
+    expect(home).toMatch(/accessibilityState=\{\{ selected \}\}/);
+    expect(home).toMatch(/selected && !rule && \[styles\.underlineSelected/);
+    expect(home).toMatch(/<MovingRule target=\{rule\} index=\{tab\} still=\{still \|\| reduced\}/);
+    expect(library).toMatch(/tab: \{ minHeight: tokens\.control\.minTarget/);
+    expect(library).toMatch(/tabSelected: \{ fontFamily: tokens\.font\.display, color: tokens\.color\.thread, fontWeight: '700' \}/);
+    const slide = read('src/ui/PageSlide.tsx');
+    // A section is laid out only while shown or named by the running pair.
+    expect(slide).toMatch(/style=\{\[style, !shown && !sliding && styles\.gone\]\}/);
+    // The rule moves only on a change of section; a resize or `still` puts it in place at once.
+    expect(slide).toMatch(/if \(!moved \|\| still \|\| reduced\) \{/);
+    expect(slide).toMatch(/pointerEvents="none"\s*accessibilityElementsHidden\s*importantForAccessibility="no-hide-descendants"\s*\/>/);
+  });
+
+  it('chapter cells take the contact thread from their own pressed state, without changing selection', () => {
+    const library = read('src/library/Library.tsx');
+    const grid = library.slice(library.indexOf('<View style={styles.grid}'), library.indexOf('<RuledRow icon="info"'));
+    expect(grid).toMatch(/onPress=\{\(\) => p\.openChapter\(\{ book, chapter: c \}\)\}/);
+    expect(grid).toMatch(/accessibilityState=\{\{ selected: current \}\}/);
+    expect(grid).toMatch(/\{current \? null : <PressThread pressed=\{pressed\} \/>\}/);
+    expect(grid).not.toMatch(/onPressIn|onPressOut|onLongPress/);
   });
 });
 

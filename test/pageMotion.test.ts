@@ -433,3 +433,284 @@ describe('warmWait: the Library mounts offscreen only into a quiet moment (S01 r
     expect(warmWait(1_000, 1_200, Q)).toBe(Q);
   });
 });
+
+// ── S02: Library and Pray stacks ────────────────────────────────────────
+// A model of StackSlide's bookkeeping, fed only committed NavState values
+// from the real reducer, as EditionShell feeds Library and Pray.
+
+import { onBack, type Frame, type Tab } from '../src/state/navigation';
+import {
+  frameIdentity,
+  frameMove,
+  ghostAt,
+  GHOST_WAIT,
+  NO_PLACES,
+  ruleAt,
+  ruleTarget,
+  stackChange,
+  stackPlaces,
+  stackTop,
+  topSerial,
+  type StackConditions,
+
+} from '../src/ui/pageMotion';
+
+type Move = { from: number; to: number; sign: number; kind: string } | null;
+
+function stackHost(tab: Tab, first: NavState, exitable: (f: Frame) => boolean = () => true) {
+  let places = stackPlaces(NO_PLACES, first.stacks[tab]);
+  let frames = first.stacks[tab];
+  let wasActive = first.tab === tab;
+  const moves: Move[] = [];
+  return {
+    get places() {
+      return places;
+    },
+    moves,
+    commit(s: NavState, extra: Partial<StackConditions> = {}) {
+      const next = stackPlaces(places, s.stacks[tab]);
+      const active = s.tab === tab;
+      if (next !== places) {
+        const c: StackConditions = { active, wasActive, blocked: false, reduce: false, typing: false, width: W, ...extra };
+        const prevTop = topSerial(places, frames.length);
+        const top = topSerial(next, s.stacks[tab].length);
+        if (prevTop !== top) moves.push(stackChange(places, frames, next, s.stacks[tab], c, exitable));
+      }
+      places = next;
+      frames = s.stacks[tab];
+      wasActive = active;
+      return moves[moves.length - 1];
+    },
+  };
+}
+
+const gen0 = (s: NavState) => s.generation;
+const push = (s: NavState, frame: Frame): NavState => reduceRoute(s, { type: 'push', frame, generation: gen0(s) });
+
+describe('frameMove: depth and the top identity decide the direction (S02)', () => {
+  const top = (frames: Frame[]) => stackTop(frames);
+  const lib: Frame = { key: 'library' };
+  const book: Frame = { key: 'book', id: 'jas' };
+
+  it('push forward, pop back, replace forward, same top nothing', () => {
+    expect(frameMove(top([lib]), top([lib, book]), true)).toEqual({ kind: 'push', sign: 1 });
+    expect(frameMove(top([lib, book]), top([lib]), true)).toEqual({ kind: 'pop', sign: -1 });
+    expect(frameMove(top([lib, { key: 'chapter', id: 'a' }]), top([lib, { key: 'chapter', id: 'b' }]), true)).toEqual({ kind: 'replace', sign: 1 });
+    expect(frameMove(top([lib, book]), top([lib, book]), true)).toBeNull();
+  });
+
+  it('an anchor or a refresh is never a move; inactive or no previous stack lands', () => {
+    expect(frameMove(top([lib, book]), top([lib, { ...book, anchor: 'row:3' }]), true)).toBeNull();
+    expect(frameIdentity({ key: 'book', id: 'jas' })).toBe(frameIdentity({ key: 'book', id: 'jas', anchor: 'x' } as Frame));
+    expect(frameMove(top([lib]), top([lib, book]), false)).toBeNull();
+    expect(frameMove(null, top([lib]), true)).toBeNull();
+  });
+});
+
+describe('stackPlaces: two lanes per depth, one serial per page (S02)', () => {
+  it('keeps a page in place, gives a replacement the other lane and a new serial', () => {
+    const a = stackPlaces(NO_PLACES, [{ key: 'library' }, { key: 'chapter', id: '1' }]);
+    expect(stackPlaces(a, [{ key: 'library' }, { key: 'chapter', id: '1' }])).toBe(a);
+    const b = stackPlaces(a, [{ key: 'library' }, { key: 'chapter', id: '2' }]);
+    expect(b.slots[0]).toBe(a.slots[0]);
+    expect(b.slots[1].lane).not.toBe(a.slots[1].lane);
+    expect(b.slots[1].serial).not.toBe(a.slots[1].serial);
+  });
+
+  it('a pop empties the depth but keeps its lane, so the next page there never shares the leaving image’s lane', () => {
+    const a = stackPlaces(NO_PLACES, [{ key: 'library' }, { key: 'book', id: 'jas' }]);
+    const popped = stackPlaces(a, [{ key: 'library' }]);
+    expect(popped.slots).toHaveLength(2);
+    expect(popped.slots[1]).toMatchObject({ identity: null, lane: a.slots[1].lane });
+    expect(topSerial(popped, 1)).toBe(a.slots[0].serial);
+    const again = stackPlaces(popped, [{ key: 'library' }, { key: 'book', id: 'jas' }]);
+    expect(again.slots[1].lane).not.toBe(a.slots[1].lane);
+    expect(again.slots[1].serial).not.toBe(a.slots[1].serial);
+  });
+
+  it('is pure: the same input from the same places gives equal places', () => {
+    const frames: Frame[] = [{ key: 'pray' }, { key: 'prayers', id: 'all' }];
+    expect(stackPlaces(NO_PLACES, frames)).toEqual(stackPlaces(NO_PLACES, frames));
+  });
+});
+
+describe('Library journeys through the real reducer (S02 demo)', () => {
+  it('Library → Books → James → chapter → Back twice: forward, forward, back, back', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'library' });
+    const host = stackHost('library', s);
+    s = push(s, { key: 'book', id: 'jas' });
+    expect(host.commit(s)).toMatchObject({ sign: 1, kind: 'push' });
+    s = push(s, { key: 'chapter', id: 'browse:jas:3' });
+    expect(host.commit(s)).toMatchObject({ sign: 1, kind: 'push' });
+    s = onBack(s).state;
+    expect(host.commit(s)).toMatchObject({ sign: -1, kind: 'pop' });
+    s = onBack(s).state;
+    expect(host.commit(s)).toMatchObject({ sign: -1, kind: 'pop' });
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+  });
+
+  it('the next chapter replaces forward, and Back then skips it', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = push(push(s, { key: 'book', id: 'jas' }), { key: 'chapter', id: 'a' });
+    const host = stackHost('library', s);
+    s = reduceRoute(s, { type: 'replace', frame: { key: 'chapter', id: 'b' }, generation: s.generation });
+    expect(host.commit(s)).toMatchObject({ sign: 1, kind: 'replace' });
+    s = onBack(s).state;
+    expect(host.commit(s)).toMatchObject({ sign: -1, kind: 'pop' });
+    expect(s.stacks.library.map((f) => f.key)).toEqual(['library', 'book']);
+  });
+
+  it('reselecting the Library tab returns to the root, back', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = push(push(s, { key: 'book', id: 'jas' }), { key: 'chapter', id: 'a' });
+    const host = stackHost('library', s);
+    s = reduceRoute(s, { type: 'tab', tab: 'library' });
+    expect(host.commit(s)).toMatchObject({ sign: -1, kind: 'pop' });
+  });
+
+  it('a book opened from Read (tab switch and push together) animates only the outer switch', () => {
+    let s = initialNav(DAY);
+    const host = stackHost('library', s);
+    s = reduceRoute(s, { type: 'tab', tab: 'library' });
+    s = push(s, { key: 'book', id: 'jas' });
+    expect(host.commit(s)).toBeNull();
+  });
+
+  it('change-book openShelf from Read lands; from the Library it slides back to the root', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = push(s, { key: 'book', id: 'jas' });
+    s = reduceRoute(s, { type: 'tab', tab: 'read' });
+    const host = stackHost('library', s);
+    // EditionRoot openShelf: tab library (not there yet), then tab library again (reselect to root), one commit.
+    s = reduceRoute(reduceRoute(s, { type: 'tab', tab: 'library' }), { type: 'tab', tab: 'library' });
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+    expect(host.commit(s)).toBeNull();
+    s = push(s, { key: 'book', id: 'mrk' });
+    expect(host.commit(s)).toMatchObject({ kind: 'push' });
+    s = reduceRoute(s, { type: 'tab', tab: 'library' });
+    expect(host.commit(s)).toMatchObject({ sign: -1, kind: 'pop' });
+  });
+
+  it('a stale generation and a hidden change never move; an outer slide, reduction or focused field lands', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'library' });
+    const host = stackHost('library', s);
+    const stale = reduceRoute(reduceRoute(s, { type: 'day', day: '2026-07-15' }), { type: 'push', frame: { key: 'book', id: 'jas' }, generation: s.generation });
+    expect(stale.stacks.library).toHaveLength(1);
+    expect(host.commit(stale)).toBeUndefined();
+    s = stale;
+    s = push(s, { key: 'book', id: 'jas' });
+    expect(host.commit(s, { blocked: true })).toBeNull();
+    s = push(s, { key: 'chapter', id: 'a' });
+    expect(host.commit(s, { reduce: true })).toBeNull();
+    s = onBack(s).state;
+    expect(host.commit(s, { typing: true })).toBeNull();
+    s = onBack(s).state;
+    expect(host.commit(s, { width: 0 })).toBeNull();
+  });
+
+  it('a reading that can hold its headnote editor never leaves as an image: that Back lands', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = push(s, { key: 'chapter', id: 'history:2026-07-01' });
+    const host = stackHost('library', s, (f) => f.id?.startsWith('history:') !== true);
+    s = onBack(s).state;
+    expect(host.commit(s)).toBeNull();
+    // Going in still slides: the page arriving is live.
+    s = push(s, { key: 'chapter', id: 'history:2026-07-01' });
+    expect(host.commit(s)).toMatchObject({ kind: 'push' });
+  });
+});
+
+describe('Pray journeys and the dirty form (S02 demo)', () => {
+  const form = (f: Frame) => f.key !== 'prayer';
+
+  it('Pray → All prayer points → Back slides forward then back', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'pray' });
+    const host = stackHost('pray', s, form);
+    s = push(s, { key: 'prayers', id: 'all' });
+    expect(host.commit(s)).toMatchObject({ sign: 1 });
+    s = onBack(s).state;
+    expect(host.commit(s)).toMatchObject({ sign: -1 });
+  });
+
+  it('a dirty form asks first: Keep editing changes nothing, Discard lands at once', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'pray' });
+    const host = stackHost('pray', s, form);
+    s = push(s, { key: 'prayer', id: 'new' });
+    expect(host.commit(s)).toMatchObject({ kind: 'push' });
+    s = reduceRoute(s, { type: 'dirty', dirty: true });
+    s = onBack(s).state;
+    expect(s.confirm).toBe('discard');
+    host.commit(s);
+    s = reduceRoute(s, { type: 'stay' });
+    host.commit(s);
+    expect(host.moves).toHaveLength(1);
+    expect(s.stacks.pray.at(-1)?.key).toBe('prayer');
+    s = onBack(s).state;
+    s = reduceRoute(s, { type: 'discard' });
+    expect(s.stacks.pray).toEqual([{ key: 'pray' }]);
+    expect(host.commit(s)).toBeNull();
+  });
+
+  it('a hidden Pray never moves its stack (a held discard pops the form as another tab shows)', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'pray' });
+    s = push(s, { key: 'prayers', id: 'all' });
+    const host = stackHost('pray', s, form);
+    s = reduceRoute(s, { type: 'tab', tab: 'read' });
+    expect(host.commit(s)).toBeUndefined();
+    s = reduceRoute(s, { type: 'tab', tab: 'pray' });
+    s = reduceRoute(s, { type: 'tab', tab: 'pray' }); // reselect to root, in the commit that shows it
+    expect(host.commit(s)).toBeNull();
+  });
+});
+
+describe('ghostAt: the leaving image follows its run and never outlives it (S02 inert exit)', () => {
+  const run = (from: number, to: number, sign: number, gen = 1): RunShape => ({ from, to, sign, settled: to, gen, start: 0 });
+  const rest = (settled: number): RunShape => ({ from: -1, to: -1, sign: 1, settled, gen: 0, start: 0 });
+
+  it('slides out on the shared position, matching the page it uncovers', () => {
+    const r = run(5, 3, -1);
+    for (const t of [0, 0.25, 0.5, 0.75]) {
+      const g = ghostAt(5, r, W, t, false, 0);
+      expect(g.done).toBe(false);
+      expect(g.x).toBeCloseTo(placeAt(5, r, W, t), 6);
+      expect(g.x - placeAt(3, r, W, t)).toBeCloseTo(W, 6); // side by side, no gap or overlap
+    }
+    expect(ghostAt(5, r, W, 1, true, 9).done).toBe(true);
+  });
+
+  it('holds where it was drawn until the run is written, for a few frames at most', () => {
+    expect(ghostAt(5, rest(5), W, 0, false, 0)).toEqual({ x: 0, done: false, seen: false });
+    expect(ghostAt(5, rest(5), W, 0, false, GHOST_WAIT).done).toBe(true);
+    // Reversed mid-push: it was arriving, and holds its pose there until the reverse run names it.
+    const arriving = run(3, 5, 1);
+    expect(ghostAt(5, arriving, W, 0.4, false, 1).x).toBeCloseTo(placeAt(5, arriving, W, 0.4), 6);
+  });
+
+  it('ends at once on a settle, another run or a cancel after it was seen', () => {
+    expect(ghostAt(5, rest(3), W, 0, false, 0).done).toBe(true);
+    expect(ghostAt(5, run(3, 2, -1, 2), W, 0.1, true, 3).done).toBe(true);
+    expect(ghostAt(5, rest(5), W, 0, true, 1).done).toBe(true);
+  });
+});
+
+describe('the section rule follows measured labels (S02 MovingRule)', () => {
+  it('has no target until the selected label is measured, then its span', () => {
+    expect(ruleTarget([], 0)).toBeNull();
+    expect(ruleTarget([{ x: 20, width: 46 }, undefined], 1)).toBeNull();
+    expect(ruleTarget([{ x: 20, width: 46 }, { x: 0, width: 0 }], 1)).toBeNull();
+    expect(ruleTarget([{ x: 20, width: 46 }, { x: 110, width: 80 }], 1)).toEqual({ x: 110, width: 80 });
+  });
+
+  it('travels on the page ease: the ends exact, halfway in the middle', () => {
+    const a = { x: 20, width: 46 };
+    const b = { x: 300, width: 80 };
+    expect(ruleAt(a, b, 0)).toEqual(a);
+    expect(ruleAt(a, b, 1)).toEqual(b);
+    const mid = ruleAt(a, b, 0.5);
+    expect(mid.x).toBeCloseTo(160, 6);
+    expect(mid.width).toBeCloseTo(63, 6);
+    expect(ruleAt(a, b, 0.25).x).toBeCloseTo(20 + 280 * ease(0.25), 6);
+  });
+});
+
+

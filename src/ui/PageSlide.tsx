@@ -1,7 +1,19 @@
 import type React from 'react';
-import { createContext, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AppState, StyleSheet, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  defineAnimation,
+  runOnJS,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+  type AnimationObject,
+  type ExitAnimationsValues,
+  type LayoutAnimation,
+  type SharedValue,
+} from 'react-native-reanimated';
 import Svg, { G, Line, Path } from 'react-native-svg';
 import { PAPER as SCENE_PAPER, SHADOW as SCENE_SHADOW, W as SCENE_W } from '../tapestry/scene';
 import { useAppearance } from './Appearance';
@@ -10,9 +22,18 @@ import {
   contactLength,
   ease,
   easeOut,
+  ghostAt,
+  NO_PLACES,
   placeAt,
+  stackChange,
+  stackPlaces,
+  topSerial,
+  type FrameLike,
+  type Span,
+  type StackPlaces,
   progressAt,
   ribbonCurve,
+  ruleAt,
   ribbonThread,
   SEAM_PEAK,
   seamAt,
@@ -35,8 +56,13 @@ import { tokens } from './tokens';
 // flags follow the committed key, never the animation, and no animation
 // callback navigates.
 
-/** True while the viewport's own pages are sliding: nested page motion stays still (S02). */
-export const SlideMoving = createContext(false);
+/**
+ * Whether this viewport's pages, or any viewport around it, are sliding now
+ * (S02). Nested page motion asks at the moment of its own change and stays
+ * still while an outer slide runs. A function, not a value, so a slide never
+ * re-renders the pages to tell them.
+ */
+export const SlideMoving = createContext<() => boolean>(() => false);
 
 /**
  * The viewport's run, for gestures on its pages (S01 recheck E). A drag
@@ -63,7 +89,7 @@ export interface PageSlide {
   readonly pose: SharedValue<number>;
   /** Re-sends every pane's pose to the native views, from the committed key. */
   readonly repose: () => void;
-  /** Whether a pair is sliding, read only by SlideLayer, so a slide never re-renders the caller's pages. */
+  /** Whether a pair is sliding, and which: read by the viewport's own parts, so a slide never re-renders the caller's pages. */
   readonly moving: MovingFlag;
   readonly measure: (width: number) => void;
 }
@@ -71,18 +97,24 @@ export interface PageSlide {
 /** A tiny external store: the caller of usePageSlide never re-renders when a slide starts or ends. */
 interface MovingFlag {
   get(): boolean;
-  set(value: boolean): void;
+  /** The running pair as `from>to` (keys), or '' at rest. */
+  pair(): string;
+  set(value: boolean, pair?: string): void;
   subscribe(fn: () => void): () => void;
 }
 
 function movingFlag(): MovingFlag {
   let value = false;
+  let named = '';
   const fns = new Set<() => void>();
   return {
     get: () => value,
-    set(v) {
-      if (v === value) return;
+    pair: () => named,
+    set(v, p = '') {
+      const next = v ? p : '';
+      if (v === value && next === named) return;
       value = v;
+      named = next;
       for (const fn of [...fns]) fn();
     },
     subscribe(fn) {
@@ -99,7 +131,13 @@ function movingFlag(): MovingFlag {
  * straight back reverses it from where it is instead). Background, a resize,
  * reduced motion, `enabled` turning off and unmount all cancel to the final pose.
  */
-export function usePageSlide(key: string, order: readonly string[], enabled: boolean, fresh = false): PageSlide {
+export function usePageSlide(
+  key: string,
+  order: readonly string[],
+  enabled: boolean,
+  fresh = false,
+  blocked: () => boolean = NEVER,
+): PageSlide {
   const { reduced, ms } = useMotion();
   const { width: windowWidth } = useWindowDimensions();
   const index = useCallback((k: string) => order.indexOf(k), [order]);
@@ -172,7 +210,8 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
     const current = tracker.run;
     const progress = current ? unit(phase.value - current.gen) : 1;
     cancelAnimation(phase);
-    const next = tracker.change(key, measured.current, still.current || AppState.currentState === 'background', progress);
+    // S02: a nested viewport lands while an outer one slides (one movement at a time).
+    const next = tracker.change(key, measured.current, still.current || blocked() || AppState.currentState === 'background', progress);
     if (!next) {
       run.value = at(key);
       setMoving(false);
@@ -196,7 +235,7 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
         pending.current = requestAnimationFrame(go);
       });
     } else go();
-    setMoving(true);
+    setMoving(true, `${next.slide.from}>${next.slide.to}`);
     // Only a committed key starts a slide.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -249,29 +288,32 @@ export function usePageSlide(key: string, order: readonly string[], enabled: boo
 
 /**
  * The one clipped viewport: the pages, then the decoration over their seam.
- * `padLeft` and `padRight` are the ribbon's side paddings, so the ribbon thread meets the tab centres.
+ * `padLeft` and `padRight` are the ribbon's side paddings, so the ribbon thread
+ * meets the tab centres. A nested viewport (Library sections, S02) draws the
+ * seam without the ribbon thread.
  */
 export function SlideLayer({
   slide,
   style,
-  padLeft,
-  padRight,
+  padLeft = 0,
+  padRight = 0,
+  ribbon = true,
   children,
 }: {
   slide: PageSlide;
   style?: StyleProp<ViewStyle>;
-  padLeft: number;
-  padRight: number;
+  padLeft?: number;
+  padRight?: number;
+  ribbon?: boolean;
   children: React.ReactNode;
 }) {
   const { artwork } = useAppearance();
-  const moving = useSyncExternalStore(slide.moving.subscribe, slide.moving.get);
   const [height, setHeight] = useState(0);
-  const { measure, repose } = slide;
+  const { measure, repose, moving } = slide;
   // After every commit of the panes (they are this layer's children, so they
   // commit with it), send the at-rest pose again. A running slide writes every frame anyway.
   useEffect(() => {
-    if (!slide.moving.get()) repose();
+    if (!moving.get()) repose();
   });
   const onLayout = useCallback(
     (e: LayoutChangeEvent) => {
@@ -280,15 +322,38 @@ export function SlideLayer({
     },
     [measure],
   );
+  const run = useNestedRun(slide.run);
+  const anyMoving = useNestedMoving(moving.get);
   // `children` keep their identity when only this layer re-renders, so the pages do not.
   return (
     <View style={[style, styles.viewport]} onLayout={onLayout} collapsable={false}>
-      <SlideRun.Provider value={slide.run}>
-        <SlideMoving.Provider value={moving}>{children}</SlideMoving.Provider>
+      <SlideRun.Provider value={run}>
+        <SlideMoving.Provider value={anyMoving}>{children}</SlideMoving.Provider>
       </SlideRun.Provider>
-      {artwork ? <SlideEdge slide={slide} padLeft={padLeft} padRight={padRight} height={height} /> : null}
+      {artwork ? (
+        <SlideEdge run={slide.run} phase={slide.phase} width={slide.width} count={slide.order.length} ribbon={ribbon} padLeft={padLeft} padRight={padRight} height={height} />
+      ) : null}
     </View>
   );
+}
+
+const NEVER = () => false;
+
+/**
+ * The run gestures inside this viewport ask about (S01 recheck E): this
+ * viewport's own, or the outer one's while that slides, so a drag fails at
+ * touch-down under either movement.
+ */
+function useNestedRun(own: SharedValue<RunShape>): SharedValue<RunShape> {
+  const outer = useContext(SlideRun);
+  const either = useDerivedValue<RunShape>(() => (outer !== null && outer.value.from >= 0 ? outer.value : own.value));
+  return outer === null ? own : (either as SharedValue<RunShape>);
+}
+
+/** This viewport's moving flag, or any outer one's. */
+function useNestedMoving(own: () => boolean): () => boolean {
+  const outer = useContext(SlideMoving);
+  return useCallback(() => outer() || own(), [outer, own]);
 }
 
 /** One page of the viewport: placed by the shared position; everything else is the caller's. */
@@ -306,6 +371,357 @@ export function SlidePane({ slide, id, style, children, ...rest }: ViewProps & {
     </Animated.View>
   );
 }
+
+/**
+ * A pane that is laid out only while shown (S02: a Library section keeps
+ * `display: none` at rest). It is shown for the length of a slide that
+ * names it, then hidden again. Only this pane re-renders for that: its
+ * children keep their identity, and the at-rest pose is sent again after.
+ */
+export function SlideSection({ slide, id, shown, style, children }: { slide: PageSlide; id: string; shown: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  const { moving, repose } = slide;
+  const pair = useSyncExternalStore(moving.subscribe, moving.pair);
+  const sliding = pair !== '' && pair.split('>').includes(id);
+  useEffect(() => {
+    if (!moving.get()) repose();
+  });
+  return (
+    <SlidePane slide={slide} id={id} style={[style, !shown && !sliding && styles.gone]}>
+      {children}
+    </SlidePane>
+  );
+}
+
+// ── S02: a stack of pages (Library and Pray) ─────────────────────────────
+//
+// A push slides the new page in from the right over the same 570 ms pair as a
+// tab; a pop, or a reselect back to the root, slides back. Pages that stay in
+// the stack are live pages placed by the shared position, as tabs are. A page
+// React removes (a pop or a replacement) is gone from React at once: its
+// state, refs and handlers are released in that commit. What slides out is
+// only its native image (a keyed Reanimated exit), in a lane the same commit
+// made untouchable and unspoken, so it can never take a tap or a screen
+// reader's focus. That image follows the shared position and ends the moment
+// its run does, is replaced or is settled. A page holding an editor (Pray's
+// form, a reading's headnote, any focused text field) never leaves as an
+// image: that change lands at once.
+
+/** One stack page and, once removed, its image. */
+function StackPage({
+  serial,
+  motion,
+  pose,
+  exit,
+  style,
+  children,
+}: {
+  serial: number;
+  motion: SlideValues;
+  pose: SharedValue<number>;
+  exit: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const { run, phase, width } = motion;
+  const placed = useAnimatedStyle(() => {
+    const r = run.value;
+    return { transform: [{ translateX: placeAt(serial, r, width.value, progressAt(phase.value, r)) + pose.value * POSE_NUDGE }] };
+  });
+  const exiting = useMemo(() => (exit ? leaveWithRun(serial, run, phase, width) : undefined), [exit, serial, run, phase, width]);
+  return (
+    <Animated.View style={[styles.page, style, placed]} exiting={exiting}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** The removed page's exit: from where it is drawn, on the shared position, until its run ends. */
+function leaveWithRun(me: number, run: SharedValue<RunShape>, phase: SharedValue<number>, width: SharedValue<number>) {
+  return (_values: ExitAnimationsValues): LayoutAnimation => {
+    'worklet';
+    const r = run.value;
+    const x = ghostAt(me, r, width.value, progressAt(phase.value, r), false, 0).x;
+    return { initialValues: { transform: [{ translateX: x }] }, animations: { transform: [{ translateX: followRun(me, run, phase, width) }] } };
+  };
+}
+
+/** An animation that reads the shared run every frame (no timer of its own), so the image and the live page never drift apart. */
+function followRun(me: number, run: SharedValue<RunShape>, phase: SharedValue<number>, width: SharedValue<number>): number {
+  'worklet';
+  return defineAnimation<AnimationObject<number>>(0, () => {
+    'worklet';
+    const onStart = (a: AnimationObject<number>, value: number) => {
+      'worklet';
+      a.current = value;
+      a.seen = false;
+      a.waited = 0;
+    };
+    const onFrame = (a: AnimationObject<number>) => {
+      'worklet';
+      const r = run.value;
+      const g = ghostAt(me, r, width.value, progressAt(phase.value, r), a.seen as boolean, a.waited as number);
+      a.seen = g.seen;
+      a.waited = (a.waited as number) + 1;
+      a.current = g.x;
+      return g.done;
+    };
+    return { onStart, onFrame, current: 0 } as AnimationObject<number>;
+  }) as unknown as number;
+}
+
+const rest = (serial: number): RunShape => ({ from: -1, to: -1, sign: 1, settled: serial, gen: 0, start: 0 });
+
+/**
+ * Library's and Pray's stack host. `frames` is the committed stack, root
+ * first; `children` draws one page. `active` is the stack's tab on screen:
+ * while hidden, just shown, or under an outer slide, a change lands.
+ * `exitable` says a page may leave as an image (default: yes).
+ */
+export function StackSlide<F extends FrameLike>({
+  frames,
+  active,
+  exitable,
+  pageStyle,
+  children,
+}: {
+  frames: readonly F[];
+  active: boolean;
+  exitable?: (frame: F) => boolean;
+  pageStyle?: StyleProp<ViewStyle>;
+  children: (frame: F, index: number, top: boolean) => React.ReactNode;
+}) {
+  const { reduced, ms } = useMotion();
+  const { artwork } = useAppearance();
+  const { width: windowWidth } = useWindowDimensions();
+  const outerMoving = useContext(SlideMoving);
+  const committed = useRef<StackPlaces>(NO_PLACES);
+  const committedFrames = useRef<readonly F[]>(frames);
+  const wasActive = useRef(active);
+  const places = stackPlaces(committed.current, frames);
+  const top = topSerial(places, frames.length);
+  // A focused field at the change: its page never leaves as an image.
+  const typing = TextInput.State.currentlyFocusedInput() != null;
+  const canExit = useCallback((f: F) => (exitable ? exitable(f) : true), [exitable]);
+
+  const width = useSharedValue(windowWidth);
+  const measured = useRef(0);
+  const phase = useSharedValue(0);
+  const run = useSharedValue<RunShape>(rest(top));
+  const pose = useSharedValue(0);
+  const poseBit = useRef(0);
+  const repose = useCallback(() => {
+    poseBit.current ^= 1;
+    pose.value = poseBit.current;
+  }, [pose]);
+  const flagRef = useRef<MovingFlag | null>(null);
+  flagRef.current ??= movingFlag();
+  const flag = flagRef.current;
+  const settled = useRef(top);
+  const current = useRef<{ from: number; to: number; gen: number } | null>(null);
+  const gen = useRef(0);
+  const motion = useMemo(() => ({ run, phase, width }), [run, phase, width]);
+
+  const finish = useCallback(
+    (g: number) => {
+      if (current.current?.gen !== g) return;
+      current.current = null;
+      run.value = rest(settled.current);
+      repose();
+      flag.set(false);
+    },
+    [run, repose, flag],
+  );
+  // Lands on the committed top; any image still leaving ends with its run.
+  const settle = useCallback(() => {
+    if (current.current) cancelAnimation(phase);
+    current.current = null;
+    gen.current += 1;
+    run.value = rest(settled.current);
+    repose();
+    flag.set(false);
+  }, [phase, run, repose, flag]);
+
+  useLayoutEffect(() => {
+    const prevPlaces = committed.current;
+    const prevFrames = committedFrames.current;
+    const was = wasActive.current;
+    committed.current = places;
+    committedFrames.current = frames;
+    const prevTop = topSerial(prevPlaces, prevFrames.length);
+    settled.current = top;
+    if (prevTop === top) return;
+    const change = stackChange(
+      prevPlaces,
+      prevFrames,
+      places,
+      frames,
+      {
+        active,
+        wasActive: was,
+        blocked: outerMoving(),
+        reduce: reduced || AppState.currentState === 'background',
+        typing,
+        width: measured.current,
+      },
+      canExit,
+    );
+    const prior = current.current;
+    const progress = prior ? unit(phase.value - prior.gen) : 1;
+    cancelAnimation(phase);
+    gen.current += 1;
+    const g = gen.current;
+    if (change === null) {
+      current.current = null;
+      run.value = rest(top);
+      repose();
+      flag.set(false);
+      return;
+    }
+    // Straight back to the page just left, mid-slide, reverses from where the pages are.
+    const start = prior !== null && prior.from === top && prior.to === prevTop ? 1 - progress : 0;
+    current.current = { from: prevTop, to: top, gen: g };
+    run.value = { from: prevTop, to: top, sign: change.sign, settled: top, gen: g, start };
+    phase.value = g + start;
+    phase.value = withTiming(g + 1, { duration: Math.max(1, Math.round(ms('pageSlideMs') * (1 - start))), easing: easing('linear') }, (done) => {
+      if (done) runOnJS(finish)(g);
+    });
+    flag.set(true, `${prevTop}>${top}`);
+    // Only a committed stack starts a slide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [places]);
+  // After the effect above, every commit: whether the stack was on screen before the next change.
+  useLayoutEffect(() => {
+    wasActive.current = active;
+  });
+
+  // Hidden, reduced, backgrounded or unmounted: land at once.
+  useEffect(() => {
+    if (reduced || !active) settle();
+  }, [reduced, active, settle]);
+  useEffect(
+    () =>
+      osMotion.subscribe(() => {
+        if (osMotion.get()) settle();
+      }),
+    [settle],
+  );
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', () => settle());
+    return () => sub.remove();
+  }, [settle]);
+  useEffect(
+    () => () => {
+      cancelAnimation(phase);
+      current.current = null;
+    },
+    [phase],
+  );
+  // After every commit at rest, send the poses again (S01 device fix 1).
+  useEffect(() => {
+    if (!flag.get()) repose();
+  });
+
+  const [height, setHeight] = useState(0);
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const w = e.nativeEvent.layout.width;
+      if (measured.current > 0 && w !== measured.current) settle();
+      measured.current = w;
+      if (w > 0) width.value = w;
+      setHeight(e.nativeEvent.layout.height);
+    },
+    [settle, width],
+  );
+  const nestedRun = useNestedRun(run);
+  const anyMoving = useNestedMoving(flag.get);
+
+  const lanes: React.ReactNode[] = [];
+  places.slots.forEach((slot, i) => {
+    const frame = i < frames.length ? frames[i] : undefined;
+    for (const lane of [0, 1] as const) {
+      const here = frame !== undefined && slot.lane === lane ? frame : undefined;
+      const top = here !== undefined && i === frames.length - 1;
+      // A lane without its live page (one whose page left, or never held one) takes no touch and says nothing.
+      lanes.push(
+        <View
+          key={`${i}:${lane}`}
+          style={StyleSheet.absoluteFill}
+          collapsable={false}
+          pointerEvents={top ? 'box-none' : 'none'}
+          accessibilityElementsHidden={!top}
+          importantForAccessibility={top ? 'auto' : 'no-hide-descendants'}
+        >
+          {here !== undefined ? (
+            <StackPage key={slot.serial} serial={slot.serial} motion={motion} pose={pose} exit={top && active && !reduced && canExit(here)} style={pageStyle}>
+              {children(here, i, top)}
+            </StackPage>
+          ) : null}
+        </View>,
+      );
+    }
+  });
+
+  return (
+    <View style={[styles.stack, styles.viewport]} onLayout={onLayout} collapsable={false}>
+      <SlideRun.Provider value={nestedRun}>
+        <SlideMoving.Provider value={anyMoving}>{lanes}</SlideMoving.Provider>
+      </SlideRun.Provider>
+      {artwork ? <SlideEdge run={run} phase={phase} width={width} count={0} ribbon={false} padLeft={0} padRight={0} height={height} /> : null}
+    </View>
+  );
+}
+
+/**
+ * The selected section's rule (S02, mockup `frame`): one line that travels
+ * from the last selected target to the new one over the page's 570 ms ease,
+ * drawn over the row's foot so nothing reflows. Null until the target is
+ * measured: the caller keeps its static selected line until then. A change of
+ * size alone (larger text) moves it at once, as does `still` (reduced motion,
+ * the Library hidden or covered).
+ */
+export function MovingRule({ target, index, still, color }: { target: Span | null; index: number; still: boolean; color: string }) {
+  const { reduced, ms } = useMotion();
+  const from = useSharedValue<Span>(target ?? { x: 0, width: 0 });
+  const to = useSharedValue<Span>(target ?? { x: 0, width: 0 });
+  const t = useSharedValue(1);
+  const shownIndex = useRef<number | null>(null);
+  const tx = target?.x ?? null;
+  const tw = target?.width ?? null;
+  useEffect(() => {
+    if (tx === null || tw === null) return;
+    const next = { x: tx, width: tw };
+    const moved = shownIndex.current !== null && shownIndex.current !== index;
+    shownIndex.current = index;
+    cancelAnimation(t);
+    if (!moved || still || reduced) {
+      from.value = next;
+      to.value = next;
+      t.value = 1;
+      return;
+    }
+    from.value = ruleAt(from.value, to.value, t.value);
+    to.value = next;
+    t.value = 0;
+    t.value = withTiming(1, { duration: ms('pageSlideMs'), easing: easing('linear') });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tx, tw, index]);
+  useEffect(() => () => cancelAnimation(t), [t]);
+  const line = useAnimatedStyle(() => {
+    const s = ruleAt(from.value, to.value, t.value);
+    return { transform: [{ translateX: s.x + s.width / 2 - RULE_BASE / 2 }, { scaleX: s.width / RULE_BASE }] };
+  });
+  if (target === null) return null;
+  return (
+    <Animated.View
+      style={[styles.rule, { backgroundColor: color }, line]}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
+}
+
+const RULE_BASE = 100; // the rule's unscaled width (layout only: it is scaled to the target)
 
 // The woven border (mockup `geometry(0)`). Its cloth is the mockup's trim: the
 // top border band every tapestry shares (src/tapestry/scene.ts `border`), y 3
@@ -414,8 +830,8 @@ const SeamCloth = memo(function SeamCloth({ height }: { height: number }) {
  * One side's binding: gold at the cloth's edge, blue 1 pt out, the bronze
  * stitch 3 pt out (mockup `l*.5`, `l*.5+1`, `l*.5+3`), whatever the cloth's width.
  */
-function SeamSide({ slide, side, height }: { slide: PageSlide; side: -1 | 1; height: number }) {
-  const { run, phase, width } = slide;
+function SeamSide({ motion, side, height }: { motion: SlideValues; side: -1 | 1; height: number }) {
+  const { run, phase, width } = motion;
   const seam = tokens.passage.seam;
   // x of each line inside this side's view; the view's edge sits 1 pt inside the cloth.
   const at = (gap: number) => (side > 0 ? 1 + gap : SIDE - 1 - gap);
@@ -447,13 +863,32 @@ function SeamSide({ slide, side, height }: { slide: PageSlide; side: -1 | 1; hei
   );
 }
 
-/** The seam's border and the ribbon thread: decoration only, untouchable and unspoken. */
-function SlideEdge({ slide, padLeft, padRight, height }: { slide: PageSlide; padLeft: number; padRight: number; height: number }) {
-  const { run, phase, width } = slide;
+/** The shared values a viewport's decoration reads. */
+interface SlideValues {
+  run: SharedValue<RunShape>;
+  phase: SharedValue<number>;
+  width: SharedValue<number>;
+}
+
+/**
+ * The seam's border and the ribbon thread: decoration only, untouchable and
+ * unspoken. A nested viewport (`ribbon` off: Library sections and stacks, S02)
+ * draws only the seam, as the mockup's page slides do.
+ */
+function SlideEdge({
+  run,
+  phase,
+  width,
+  count,
+  ribbon: withRibbon,
+  padLeft,
+  padRight,
+  height,
+}: SlideValues & { count: number; ribbon: boolean; padLeft: number; padRight: number; height: number }) {
+  const motion = useMemo(() => ({ run, phase, width }), [run, phase, width]);
   const { resolved } = useAppearance();
   const seam = tokens.passage.seam;
   const thread = resolved === 'night' ? tokens.passage.thread.night : tokens.passage.thread.day;
-  const count = slide.order.length;
 
   const cloth = useAnimatedStyle(() => {
     const r = run.value;
@@ -487,9 +922,10 @@ function SlideEdge({ slide, padLeft, padRight, height }: { slide: PageSlide; pad
           <SeamCloth height={height} />
         </Animated.View>
       </Animated.View>
-      <SeamSide slide={slide} side={-1} height={height} />
-      <SeamSide slide={slide} side={1} height={height} />
+      <SeamSide motion={motion} side={-1} height={height} />
+      <SeamSide motion={motion} side={1} height={height} />
       {/* Along the ribbon's top, its middle 3 pt above its ends (pageMotion ribbonCurve: control at 6 pt). */}
+      {withRibbon ? (
       <Animated.View style={[styles.ribbonThread, ribbon]}>
         <Svg width={RIBBON_BASE} height={RIBBON.height}>
           <Path
@@ -501,6 +937,7 @@ function SlideEdge({ slide, padLeft, padRight, height }: { slide: PageSlide; pad
           />
         </Svg>
       </Animated.View>
+      ) : null}
     </View>
   );
 }
@@ -547,6 +984,10 @@ export function PressThread({ pressed }: { pressed: boolean }) {
 
 const styles = StyleSheet.create({
   viewport: { overflow: 'hidden' },
+  gone: { display: 'none' },
+  stack: { flex: 1 },
+  page: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  rule: { position: 'absolute', left: 0, bottom: 0, width: RULE_BASE, height: 2 },
   cloth: { position: 'absolute', top: 0, left: 0, width: SEAM_PEAK, overflow: 'hidden' },
   side: { position: 'absolute', top: 0, left: 0, width: SIDE, overflow: 'hidden' },
   // The curve's ends sit on the ribbon's top edge, half the stroke clipped below it, as drawn at y = h.
