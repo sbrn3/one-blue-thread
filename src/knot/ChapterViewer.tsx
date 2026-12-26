@@ -177,8 +177,10 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
   const { artwork } = useAppearance();
   const flightValues = useFlightValues();
   const [flight, setFlight] = useState<FlightState>(FLIGHT_START);
-  const [shownFor, setShownFor] = useState(0);
-  const [speakingFor, setSpeakingFor] = useState(0);
+  // -1: nothing is shown or said before a real attempt's own 150 ms timer (fix M1:
+  // the first render is loading at attempt 0, before load() has run).
+  const [shownFor, setShownFor] = useState(-1);
+  const [speakingFor, setSpeakingFor] = useState(-1);
   const [pageWidth, setPageWidth] = useState(0);
 
   // Each request keeps its own verses and notice; a late answer for an
@@ -198,7 +200,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
       ready: (result) => setState({ status: 'ready', result }),
       failed: (e) => setState({ status: 'error', message: e instanceof Error ? e.message : String(e) }),
     });
-  }, [text, book, chapter, flightValues]);
+  }, [text, book, chapter]);
   useEffect(() => {
     load();
     // A request superseded by the next chapter, or by leaving, says and commits nothing.
@@ -211,7 +213,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
   // Nothing for the first 150 ms; then the drawing, and the words a little later
   // (at once with it when the drawing is off or still). Per attempt.
   useEffect(() => {
-    if (!loading) return;
+    if (!loading || flight.attempt <= 0) return; // no real attempt yet (M1)
     const attempt = flight.attempt;
     const show = setTimeout(() => setShownFor(attempt), CHAPTER_SHOW_MS);
     const speak = setTimeout(() => setSpeakingFor(attempt), artwork && !reduced ? CHAPTER_SPEAK_MS : CHAPTER_SHOW_MS);
@@ -277,8 +279,10 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
       </KeyboardAvoidingView>
     );
   }
-  const shown = loading && shownFor === flight.attempt;
-  const speaking = loading && speakingFor === flight.attempt;
+  const real = loading && flight.attempt > 0;
+  const shown = real && shownFor === flight.attempt;
+  const speaking = real && speakingFor === flight.attempt;
+  const said = speaking && visible ? chapterStatus(flight) : '';
   const art = chapterArt(pageWidth);
   const drawn = shown && artwork && art.width > 0;
   return (
@@ -316,8 +320,11 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
               style={[styles.status, t?.status, drawn ? { marginTop: -art.statusLift } : null]}
               accessibilityRole="text"
               accessibilityLiveRegion={visible ? 'polite' : 'none'}
+              // Empty, it keeps its height but is no element for TalkBack (fix L4).
+              importantForAccessibility={said ? 'auto' : 'no-hide-descendants'}
+              accessibilityElementsHidden={!said}
             >
-              {speaking && visible ? chapterStatus(flight) : ''}
+              {said}
             </Text>
           </View>
         </View>

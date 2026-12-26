@@ -2680,7 +2680,15 @@ describe('the chapter swallow (page-transitions S05)', () => {
     const viewer = read('src/knot/ChapterViewer.tsx');
     expect(viewer).toMatch(/setTimeout\(\(\) => setShownFor\(attempt\), CHAPTER_SHOW_MS\)/);
     expect(viewer).toMatch(/artwork && !reduced \? CHAPTER_SPEAK_MS : CHAPTER_SHOW_MS/);
-    expect(viewer).toMatch(/\{speaking && visible \? chapterStatus\(flight\) : ''\}/);
+    expect(viewer).toMatch(/const said = speaking && visible \? chapterStatus\(flight\) : '';/);
+    // M1: nothing shows or speaks before a real attempt's own timer (first render is attempt 0).
+    expect(viewer).toMatch(/const \[shownFor, setShownFor\] = useState\(-1\);\s*const \[speakingFor, setSpeakingFor\] = useState\(-1\);/);
+    expect(viewer).toMatch(/if \(!loading \|\| flight\.attempt <= 0\) return;/);
+    expect(viewer).toMatch(/const real = loading && flight\.attempt > 0;\s*const shown = real && shownFor === flight\.attempt;\s*const speaking = real && speakingFor === flight\.attempt;/);
+    // L4: the empty status keeps its height but is hidden from TalkBack.
+    expect(viewer).toMatch(/importantForAccessibility=\{said \? 'auto' : 'no-hide-descendants'\}\s*accessibilityElementsHidden=\{!said\}/);
+    // L5: the request's callback depends only on what it loads.
+    expect(viewer).toMatch(/\}, \[text, book, chapter\]\);/);
     expect(viewer.match(/accessibilityLiveRegion=\{visible \? 'polite' : 'none'\}/g)).toHaveLength(2);
     expect(viewer).not.toMatch(/accessibilityLiveRegion="polite"/);
     expect(viewer).toMatch(/Couldn&apos;t load this chapter\.[\s\S]{0,80}<ActionButton label="Retry" onPress=\{load\}/);
@@ -2698,10 +2706,15 @@ describe('the chapter swallow (page-transitions S05)', () => {
     expect(viewer).not.toMatch(/SwallowDeparture|setDeparture|handsOff|drawnAttempt|onScroll/);
     // Ready commits the verses at once; the drawing renders only while loading.
     expect(viewer).toMatch(/ready: \(result\) => setState\(\{ status: 'ready', result \}\),/);
-    expect(viewer).toMatch(/const shown = loading && shownFor === flight\.attempt;/);
+    expect(viewer).toMatch(/const shown = real && shownFor === flight\.attempt;/);
     expect(viewer).toMatch(/\{loading && \(/);
     // The launch keeps S04's departure.
     expect(read('src/flow/Flow.tsx')).toMatch(/<SwallowDeparture /);
     expect(read('src/ui/SwallowFlight.tsx')).toMatch(/const at = launchBox\(width, height\);/);
+    // L1: only the chapter drawing mounts the fade mapper; the launch's is a plain View.
+    const art = read('src/ui/SwallowFlight.tsx');
+    expect(art).toMatch(/return small \? \(\s*<ChapterFade clock=\{clock\} still=\{still\}>/);
+    expect(art.match(/useAnimatedStyle\(\(\) => \(\{ opacity: chapterReveal/g)).toHaveLength(1);
+    expect(art).toMatch(/function ChapterFade\(/);
   });
 });

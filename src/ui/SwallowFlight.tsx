@@ -3,7 +3,7 @@
 // (wings, glide, loose thread) and one progress value (the line) drive it, both
 // shared values animated by Reanimated on the UI thread. No JS frame updates.
 // The geometry is ./flight.ts, a port of the approved preview.
-import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -184,8 +184,6 @@ export const SwallowFlight = memo(function SwallowFlight({ values, width, still,
     const p = placeFlight(clock.value, amount, small, still, d ? d.exit : 0);
     return { s: swallowPaths(p), th: threadPath(p, small, amount), stops: guideStops(small, amount), reveal: p.reveal };
   });
-  // The chapter drawing fades in from the clock, as it appears; the launch's is there from the splash.
-  const fade = useAnimatedStyle(() => ({ opacity: small ? chapterReveal(clock.value, still) : 1 }));
 
   const guideProps = useAnimatedProps(() => ({ opacity: frame.value.reveal }));
   const threadProps = useAnimatedProps(() => ({ d: frame.value.th.d, strokeWidth: frame.value.th.width }));
@@ -201,8 +199,7 @@ export const SwallowFlight = memo(function SwallowFlight({ values, width, still,
   if (!artwork || width <= 0) return null;
   const line = track(small);
   const viewH = small ? CHAPTER_VIEW_H : VIEW_H;
-  return (
-    <Animated.View style={fade} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+  const drawing = (
       <Svg width={width} height={(width * viewH) / VIEW_W} viewBox={`0 0 ${VIEW_W} ${viewH}`}>
         <AnimatedPath animatedProps={guideProps} d={`M${line.left} ${line.y}H${line.right}`} stroke={colours.guide} strokeWidth={small ? 1.7 : 2} fill="none" />
         {STOPS.map((_, i) => (
@@ -218,9 +215,29 @@ export const SwallowFlight = memo(function SwallowFlight({ values, width, still,
         <AnimatedPath animatedProps={nearProps} fill={colours.ink} />
         <AnimatedPath animatedProps={nearCutProps} fill={colours.ground} />
       </Svg>
-    </Animated.View>
+  );
+  // The chapter drawing fades in from the clock as it appears (ChapterFade). The
+  // launch's is there from the splash: a plain View, so no extra mapper runs at launch or hand-off.
+  return small ? (
+    <ChapterFade clock={clock} still={still}>
+      {drawing}
+    </ChapterFade>
+  ) : (
+    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      {drawing}
+    </View>
   );
 });
+
+/** S05: the chapter drawing's fade-in, driven by the flight clock on the UI thread. Only the small drawing mounts it. */
+function ChapterFade({ clock, still, children }: { clock: SharedValue<number>; still: boolean; children: ReactNode }) {
+  const fade = useAnimatedStyle(() => ({ opacity: chapterReveal(clock.value, still) }));
+  return (
+    <Animated.View style={fade} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      {children}
+    </Animated.View>
+  );
+}
 
 type Frame = { readonly value: { stops: GuideStop[]; reveal: number } };
 
