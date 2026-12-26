@@ -296,6 +296,181 @@ export function usePageSlide(
 }
 
 /**
+ * A two-page slide driven straight from shared values (S03 latency fix): the
+ * Settings window. `enter()` and `leave()` write the run and phase from the
+ * caller's handler (Android's onShow, a close), so starting the slide needs no
+ * React render: the window is mounted, posed one width out, in the commit that
+ * opens it, and the first moving frame follows the show. Each run may carry a
+ * `done` callback, called once when it ends or is settled; a newer run drops
+ * the older one's. Reduced motion, the background, a resize and unmount settle.
+ */
+export interface WindowSlide extends PageSlide {
+  /** Slide to the page at index 1 (from wherever the pages are: a leave mid-way reverses). */
+  enter(done?: () => void): void;
+  /** Slide back to the page at index 0. */
+  leave(done?: () => void): void;
+  /** Land at once on `index`, ending any run (its done included). */
+  land(index: 0 | 1): void;
+  /** The page the window rests on, or is moving to. */
+  target(): 0 | 1;
+}
+
+export function useWindowSlide(order: readonly [string, string]): WindowSlide {
+  const { reduced, ms } = useMotion();
+  const { width: windowWidth } = useWindowDimensions();
+  const width = useSharedValue(windowWidth);
+  const phase = useSharedValue(0);
+  const run = useSharedValue<RunShape>(rest(0));
+  const pose = useSharedValue(0);
+  const poseBit = useRef(0);
+  const repose = useCallback(() => {
+    poseBit.current ^= 1;
+    pose.value = poseBit.current;
+  }, [pose]);
+  const flagRef = useRef<MovingFlag | null>(null);
+  flagRef.current ??= movingFlag();
+  const flag = flagRef.current;
+  // JS bookkeeping of the run: its generation, target, start and done.
+  const state = useRef<{ gen: number; to: 0 | 1; running: boolean; startedAt: number; startFrom: number; duration: number; done: (() => void) | null }>({
+    gen: 0,
+    to: 0,
+    running: false,
+    startedAt: 0,
+    startFrom: 0,
+    duration: 1,
+    done: null,
+  });
+  const reducedRef = useRef(reduced);
+  reducedRef.current = reduced;
+  const msRef = useRef(ms);
+  msRef.current = ms;
+
+  const end = useCallback(
+    (g: number) => {
+      const st = state.current;
+      if (st.gen !== g || !st.running) return;
+      st.running = false;
+      run.value = rest(st.to);
+      repose();
+      flag.set(false);
+      const done = st.done;
+      st.done = null;
+      done?.();
+    },
+    [run, repose, flag],
+  );
+  const land = useCallback(
+    (index: 0 | 1) => {
+      const st = state.current;
+      cancelAnimation(phase);
+      st.gen += 1;
+      st.to = index;
+      const wasRunning = st.running;
+      st.running = false;
+      run.value = rest(index);
+      repose();
+      flag.set(false);
+      const done = st.done;
+      st.done = null;
+      if (wasRunning) done?.();
+    },
+    [phase, run, repose, flag],
+  );
+  const go = useCallback(
+    (to: 0 | 1, done?: () => void) => {
+      const st = state.current;
+      if (st.to === to && st.running) {
+        st.done = done ?? st.done;
+        return;
+      }
+      if (st.to === to && !st.running) {
+        done?.();
+        return;
+      }
+      if (reducedRef.current || AppState.currentState === 'background') {
+        st.done = null;
+        land(to);
+        done?.();
+        return;
+      }
+      // Reversing mid-run starts from where the pages are, as the tab slide does.
+      let start = 0;
+      if (st.running) {
+        const elapsed = Math.min(1, st.startFrom + (Date.now() - st.startedAt) / st.duration);
+        start = 1 - elapsed;
+      }
+      cancelAnimation(phase);
+      st.gen += 1;
+      const g = st.gen;
+      st.to = to;
+      st.running = true;
+      st.done = done ?? null;
+      const duration = Math.max(1, Math.round(msRef.current('pageSlideMs') * (1 - start)));
+      st.startedAt = Date.now();
+      st.startFrom = start;
+      st.duration = msRef.current('pageSlideMs');
+      run.value = { from: to === 1 ? 0 : 1, to, sign: to === 1 ? 1 : -1, settled: to, gen: g, start };
+      phase.value = g + start;
+      phase.value = withTiming(g + 1, { duration, easing: easing('linear') }, (finished) => {
+        if (finished) runOnJS(end)(g);
+      });
+      flag.set(true, `${order[to === 1 ? 0 : 1]}>${order[to]}`);
+    },
+    [phase, run, flag, land, end, order],
+  );
+  const settle = useCallback(() => land(state.current.to), [land]);
+
+  useEffect(() => {
+    if (reduced) settle();
+  }, [reduced, settle]);
+  useEffect(
+    () =>
+      osMotion.subscribe(() => {
+        if (osMotion.get()) settle();
+      }),
+    [settle],
+  );
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', () => settle());
+    return () => sub.remove();
+  }, [settle]);
+  useEffect(
+    () => () => {
+      cancelAnimation(phase);
+      state.current.running = false;
+      state.current.done = null;
+    },
+    [phase],
+  );
+  // The window's first layout can arrive after the show: the width is taken
+  // as it comes and a running slide carries on with it (never settled by it).
+  const measure = useCallback(
+    (w: number) => {
+      if (w > 0 && w !== width.value) width.value = w;
+    },
+    [width],
+  );
+
+  return useMemo(
+    () => ({
+      order,
+      run,
+      phase,
+      width,
+      pose,
+      repose,
+      moving: flag,
+      measure,
+      enter: (done?: () => void) => go(1, done),
+      leave: (done?: () => void) => go(0, done),
+      land,
+      target: () => state.current.to,
+    }),
+    [order, run, phase, width, pose, repose, flag, measure, go, land],
+  );
+}
+
+/**
  * The one clipped viewport: the pages, then the decoration over their seam.
  * `padLeft` and `padRight` are the ribbon's side paddings, so the ribbon thread
  * meets the tab centres. A nested viewport (Library sections, S02) draws the
@@ -307,6 +482,7 @@ export function SlideLayer({
   padLeft = 0,
   padRight = 0,
   ribbon = true,
+  height: knownHeight,
   children,
 }: {
   slide: PageSlide;
@@ -314,10 +490,13 @@ export function SlideLayer({
   padLeft?: number;
   padRight?: number;
   ribbon?: boolean;
+  /** A height known up front (S03: the Settings window): the seam mounts with the first commit, not after a layout pass. */
+  height?: number;
   children: React.ReactNode;
 }) {
   const { artwork } = useAppearance();
-  const [height, setHeight] = useState(0);
+  const [measuredHeight, setHeight] = useState(0);
+  const height = knownHeight ?? measuredHeight;
   const { measure, repose, moving } = slide;
   // After every commit of the panes (they are this layer's children, so they
   // commit with it), send the at-rest pose again. A running slide writes every frame anyway.
@@ -327,9 +506,9 @@ export function SlideLayer({
   const onLayout = useCallback(
     (e: LayoutChangeEvent) => {
       measure(e.nativeEvent.layout.width);
-      setHeight(e.nativeEvent.layout.height);
+      if (knownHeight === undefined) setHeight(e.nativeEvent.layout.height);
     },
-    [measure],
+    [measure, knownHeight],
   );
   const run = useNestedRun(slide.run);
   const anyMoving = useNestedMoving(moving.get);
@@ -539,9 +718,35 @@ export function StackSlide<F extends FrameLike>({
   const focused = TextInput.State.currentlyFocusedInput() as unknown as { isConnected?: boolean } | null;
   const typing = typingNow(keyboard.get(), focused);
   const canExit = useCallback((f: F) => (exitable ? exitable(f) : true), [exitable]);
+  const measured = useRef(0);
+  // S03 recheck Q: the change is decided in the render that draws it, as in
+  // PageSwap, so the new top is drawn where the change puts it from its first
+  // frame. A pop that lands (reduced motion) drew one empty frame: the page
+  // beneath was posed off screen until the layout effect's run reached the UI thread.
+  const prevTop = topSerial(committed.current, committedFrames.current.length);
+  const change =
+    prevTop !== top
+      ? stackChange(
+          committed.current,
+          committedFrames.current,
+          places,
+          frames,
+          {
+            active,
+            wasActive: wasActive.current,
+            blocked: outerMoving(),
+            reduce: reduced || AppState.currentState === 'background',
+            typing,
+            width: measured.current,
+          },
+          canExit,
+        )
+      : null;
+  // The top page's first placement, kept while it is the top (pageMotion swapPlaceAt).
+  const topBornFor = useRef<{ serial: number; born: number }>({ serial: top, born: 0 });
+  const topBorn = topBornFor.current.serial === top ? topBornFor.current.born : change === null ? 0 : change.sign;
 
   const width = useSharedValue(windowWidth);
-  const measured = useRef(0);
   const phase = useSharedValue(0);
   const run = useSharedValue<RunShape>(rest(top));
   const pose = useSharedValue(0);
@@ -587,7 +792,6 @@ export function StackSlide<F extends FrameLike>({
   useLayoutEffect(() => {
     const prevPlaces = committed.current;
     const prevFrames = committedFrames.current;
-    const was = wasActive.current;
     committed.current = places;
     committedFrames.current = frames;
     const prevTop = topSerial(prevPlaces, prevFrames.length);
@@ -595,21 +799,7 @@ export function StackSlide<F extends FrameLike>({
     if (prevTop === top) return;
     dropPending();
     if (typing && focused?.isConnected === true) TextInput.State.blurTextInput(focused as never);
-    const change = stackChange(
-      prevPlaces,
-      prevFrames,
-      places,
-      frames,
-      {
-        active,
-        wasActive: was,
-        blocked: outerMoving(),
-        reduce: reduced || AppState.currentState === 'background',
-        typing,
-        width: measured.current,
-      },
-      canExit,
-    );
+    // `change` was decided in this render (above), from the same committed values.
     const prior = current.current;
     const progress = prior ? unit(phase.value - prior.gen) : 1;
     cancelAnimation(phase);
@@ -651,6 +841,7 @@ export function StackSlide<F extends FrameLike>({
   // After the effect above, every commit: whether the stack was on screen before the next change.
   useLayoutEffect(() => {
     wasActive.current = active;
+    topBornFor.current = { serial: top, born: topBorn };
   });
 
   // Hidden, reduced, backgrounded or unmounted: land at once.
@@ -712,7 +903,15 @@ export function StackSlide<F extends FrameLike>({
           importantForAccessibility={top ? 'auto' : 'no-hide-descendants'}
         >
           {here !== undefined ? (
-            <StackPage key={slot.serial} serial={slot.serial} motion={motion} pose={pose} exit={top && active && !reduced && canExit(here)} style={pageStyle}>
+            <StackPage
+              key={slot.serial}
+              serial={slot.serial}
+              motion={motion}
+              pose={pose}
+              exit={top && active && !reduced && canExit(here)}
+              born={top ? topBorn : 1}
+              style={pageStyle}
+            >
               {children(here, i, top)}
             </StackPage>
           ) : null}
@@ -773,6 +972,7 @@ export function PageSwap({
   const measured = useRef(0);
   // Each page's first placement, kept for its life (only its first commit can be ahead of its run).
   const bornFor = useRef<{ serial: number; born: number }>({ serial: 1, born: 0 });
+  const edgeShown = useRef(false);
   const serial = pageKey === committed.current.key ? committed.current.serial : committed.current.serial + 1;
   const exit = active && !reduced && leaves;
   // What the page being replaced allowed at its own last commit (its exit was set then).
@@ -884,6 +1084,7 @@ export function PageSwap({
     lastExit.current = exit;
     wasActive.current = active;
     bornFor.current = { serial, born };
+    if (sign !== null) edgeShown.current = true;
   });
 
   useEffect(() => {
@@ -931,6 +1132,7 @@ export function PageSwap({
   // per page: only its first commit can be ahead of the run.
   const born = bornFor.current.serial === serial ? bornFor.current.born : sign === null ? 0 : sign;
   const lane = swapLane(serial);
+  const edgeOn = edgeShown.current || sign !== null;
   // Two lanes, as StackSlide's (review M1): the live page's lane takes touch and
   // speech; the other holds only a leaving image and, in the commit that
   // removes its page, takes no touch and says nothing.
@@ -955,7 +1157,8 @@ export function PageSwap({
       <SlideRun.Provider value={nestedRun}>
         <SlideMoving.Provider value={anyMoving}>{lanes}</SlideMoving.Provider>
       </SlideRun.Provider>
-      {artwork ? <SlideEdge run={run} phase={phase} width={width} count={0} ribbon={false} padLeft={0} padRight={0} height={height} /> : null}
+      {/* The seam's vectors mount with the first change that slides (S03 latency fix), never with the window: that change starts two frames after its commit. */}
+      {artwork && edgeOn ? <SlideEdge run={run} phase={phase} width={width} count={0} ribbon={false} padLeft={0} padRight={0} height={height} /> : null}
     </View>
   );
 }

@@ -993,3 +993,41 @@ describe('PageSwap placement and lanes (S03 device fixes)', () => {
     expect(paletteName({ ...night, paper: '#000000' })).toBeNull();
   });
 });
+
+// ── S03 recheck Q: a stack change that lands draws the page beneath at once ──
+describe('a landed stack pop draws the page beneath in the same commit (S03 recheck Q)', () => {
+  const restAt = (settled: number): RunShape => ({ from: -1, to: -1, sign: 1, settled, gen: 0, start: 0 });
+
+  it('reduced motion: Library book page → Back lands, and the shelf is at 0 before the UI thread has its run', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'library' });
+    const host = stackHost('library', s);
+    s = push(s, { key: 'book', id: 'GEN' });
+    host.commit(s, { reduce: true });
+    const bookSerial = topSerial(host.places, s.stacks.library.length);
+    s = onBack(s).state;
+    const change = host.commit(s, { reduce: true });
+    expect(change).toBeNull(); // lands
+    const shelf = topSerial(host.places, s.stacks.library.length);
+    // The UI thread still holds the book's rest run for a frame: the shelf (born 0) is drawn at rest, not off screen.
+    expect(swapPlaceAt(shelf, restAt(bookSerial), W, 0, 0)).toBe(0);
+    // The old placement drew it one width away: the blank frame the device showed.
+    expect(placeAt(shelf, restAt(bookSerial), W, 0)).toBe(W);
+    // Pages below the top keep their offscreen place (born 1), as placeAt had them.
+    expect(swapPlaceAt(bookSerial + 5, restAt(shelf), W, 0, 1)).toBe(W);
+  });
+
+  it('a pop that slides brings the page beneath from the left until the run arrives', () => {
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'library' });
+    const host = stackHost('library', s);
+    s = push(s, { key: 'book', id: 'GEN' });
+    host.commit(s);
+    const bookSerial = topSerial(host.places, s.stacks.library.length);
+    s = onBack(s).state;
+    const change = host.commit(s);
+    expect(change).toMatchObject({ sign: -1, kind: 'pop' });
+    const shelf = topSerial(host.places, s.stacks.library.length);
+    expect(swapPlaceAt(shelf, restAt(bookSerial), W, 0, change!.sign)).toBe(-W);
+    const run: RunShape = { from: bookSerial, to: shelf, sign: -1, settled: shelf, gen: 2, start: 0 };
+    expect(swapPlaceAt(shelf, run, W, 0, -1)).toBeCloseTo(-W);
+  });
+});
