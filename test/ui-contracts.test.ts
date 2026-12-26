@@ -979,6 +979,18 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(flow).toMatch(/memory\.remove\(id\)[\s\S]{0,120}text: 'Removed from Memory\.'/);
   });
 
+  it('the verse sheet announces each new status, and moves focus to it when Add to Memory swaps (memory-one-tap)', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).toMatch(/AccessibilityInfo\.announceForAccessibility\(status\.text\)/);
+    expect(sheet).toMatch(/if \(swapped\) \{[\s\S]{0,120}findNodeHandle\(statusRef\.current\)[\s\S]{0,80}setAccessibilityFocus/);
+    expect(sheet).toMatch(/<Text ref=\{statusRef\} accessible/);
+    expect(sheet).toMatch(/styles\.statusRow, t\.soft\]\} accessibilityLiveRegion="polite"/);
+    // Undo stands off the edge, and the row keeps its height when Undo goes.
+    expect(sheet).toMatch(/style=\{\[styles\.control, styles\.undo\]\}/);
+    expect(sheet).toMatch(/undo: \{ paddingHorizontal: 12 \}/);
+    expect(sheet).toMatch(/statusRow: \{[^}]*minHeight: tokens\.control\.minTarget/);
+  });
+
   it('the study sheet drills down in one local stack, and Back pops it before closing', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
     expect(sheet).toMatch(/useState<StudyPage\[\]>/);

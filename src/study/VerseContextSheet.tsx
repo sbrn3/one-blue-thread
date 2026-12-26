@@ -111,6 +111,22 @@ export function VerseContextSheet(props: Props) {
   const pop = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
   const back = () => (stack.length > 1 ? pop() : props.onClose());
 
+  // memory-one-tap: the live region alone is silent inside this Modal on
+  // TalkBack, so each new status is announced. When the Add to Memory button
+  // swaps (Add, or Undo of it), focus moves to the status, not to Close.
+  const statusRef = useRef<Text>(null);
+  const lastInMemory = useRef(props.inMemory);
+  useEffect(() => {
+    const swapped = lastInMemory.current !== props.inMemory;
+    lastInMemory.current = props.inMemory;
+    if (!status) return;
+    AccessibilityInfo.announceForAccessibility(status.text);
+    if (swapped) {
+      const handle = findNodeHandle(statusRef.current);
+      if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
+    }
+  }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const focusClose = () => {
     const handle = findNodeHandle(closeRef.current);
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
@@ -157,9 +173,11 @@ export function VerseContextSheet(props: Props) {
       {quoted}
       {status ? (
         <View style={[styles.statusRow, t.soft]} accessibilityLiveRegion="polite">
-          <Text style={[styles.muted, t.ink, styles.grow]}>{status.text}</Text>
+          <Text ref={statusRef} accessible style={[styles.muted, t.ink, styles.grow]}>
+            {status.text}
+          </Text>
           {status.undo ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Undo" style={styles.control} onPress={status.undo}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Undo" style={[styles.control, styles.undo]} onPress={status.undo}>
               <Text style={[styles.controlText, t.accent]}>Undo</Text>
             </Pressable>
           ) : null}
@@ -398,6 +416,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 12,
     paddingLeft: 12,
+    // Holds its height when Undo goes, so the sheet does not shift.
+    minHeight: tokens.control.minTarget,
   },
+  undo: { paddingHorizontal: 12 },
   attribution: { fontFamily: tokens.font.mono, fontSize: 10, lineHeight: 16, marginTop: 12 },
 });
