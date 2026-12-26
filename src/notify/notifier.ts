@@ -264,6 +264,15 @@ export class Notifier {
   }
 
   /**
+   * memory-reminders S02: Memory is on screen, so a delivered short-wait
+   * notification has done its job: take it down. Pending alarms are left to
+   * syncCards. On the shared chain, after any run already queued.
+   */
+  dismissCards(): Promise<void> {
+    return this.enqueue(() => this.notifications.dismissNotificationAsync(CARDS_ID));
+  }
+
+  /**
    * After a restore: cancel and dismiss both kinds and forget the scheduled
    * hour, so the reload plans from the restored data alone. The hour is
    * forgotten at once, and again when the run settles (a run already on the

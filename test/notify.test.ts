@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import type { ReviewCardRow } from '../src/log/types';
-import { CARDS_ID, planCards } from '../src/notify/cards';
+import { CARDS_ID, planCards, routeFor, showInApp, tapDecision, tapKey, type TapResponse } from '../src/notify/cards';
 import type { NotificationsLike } from '../src/notify/notifier';
 import { CARDS_COPY, identifierFor, Notifier, REMINDER_COPY, triggerFor } from '../src/notify/notifier';
 import { planSyncWindow } from '../src/notify/schedule';
@@ -834,5 +834,96 @@ describe('Notifier short wait (cards-waiting)', () => {
     await notifier.sync('2026-07-14');
     await notifier.clearAll();
     expect(db.all('SELECT * FROM decisions')).toHaveLength(0);
+  });
+});
+
+describe('memory-reminders S02: where a tap lands', () => {
+  const start = localMs(2026, 7, 14, 10, 0);
+
+  it('routeFor: only read and memory route; missing, unknown or older requests open as today', () => {
+    expect(routeFor({ open: 'memory' })).toBe('memory');
+    expect(routeFor({ open: 'read' })).toBe('read');
+    for (const data of [undefined, null, {}, { open: 'pray' }, { open: 'library' }, { open: 1 }, 'memory', { route: 'memory' }]) {
+      expect(routeFor(data), JSON.stringify(data)).toBeNull();
+    }
+  });
+
+  it('showInApp: only the short wait, and only while Memory is not on screen', () => {
+    expect(showInApp(CARDS_ID, false)).toBe(true);
+    expect(showInApp(CARDS_ID, true)).toBe(false);
+    // The daily reminder stays silent in the app, as it is today.
+    expect(showInApp(identifierFor('2026-07-14'), false)).toBe(false);
+    expect(showInApp(identifierFor('2026-07-14'), true)).toBe(false);
+    expect(showInApp('something-else', false)).toBe(false);
+  });
+
+  it('tapDecision: the default action routes once per tap, even across a JS reload; anything else is refused', () => {
+    const DEFAULT = 'expo.modules.notifications.actions.DEFAULT';
+    const tap = (date: number, data: unknown, action = DEFAULT): TapResponse => ({
+      actionIdentifier: action,
+      notification: { date, request: { identifier: CARDS_ID, content: { data } } },
+    });
+    // A cold-start tap on a notification delivered long before this run: still routes.
+    const delivered = start - 3 * 60 * MIN;
+    const first = tapDecision(tap(delivered, { open: 'memory' }), DEFAULT, null);
+    expect(first).toEqual({ kind: 'route', key: `${CARDS_ID}@${delivered}`, tab: 'memory' });
+    // Reset / Restart reloads JS in the same process and Android replays the same response
+    // to the new listener: the key kept in meta skips it.
+    const db = openTestDb();
+    migrate(db);
+    meta.set(db, 'notification_tap_handled', tapKey(tap(delivered, { open: 'memory' })));
+    expect(tapDecision(tap(delivered, { open: 'memory' }), DEFAULT, meta.get(db, 'notification_tap_handled'))).toEqual({ kind: 'skip' });
+    // A later tap on a new delivery routes.
+    expect(tapDecision(tap(delivered + MIN, { open: 'read' }), DEFAULT, meta.get(db, 'notification_tap_handled'))).toMatchObject({ kind: 'route', tab: 'read' });
+    // Not the tap itself, or nowhere to go: refused (and cleared at once by the hook).
+    expect(tapDecision(tap(delivered, { open: 'memory' }, 'dismiss'), DEFAULT, null)).toMatchObject({ kind: 'refuse' });
+    expect(tapDecision(tap(delivered, undefined), DEFAULT, null)).toMatchObject({ kind: 'refuse' });
+  });
+
+  it('dismissCards takes down a delivered short-wait notification and leaves the rest', async () => {
+    const { reminder, fake, state, notifier } = cardsSetup(start);
+    reminder.setHour(19);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.sync('2026-07-14');
+    fake.deliver(CARDS_ID);
+    fake.deliver(identifierFor('2026-07-14'));
+    const pendingBefore = [...fake.scheduled.keys()].sort();
+    await notifier.dismissCards();
+    expect(fake.presented.has(CARDS_ID)).toBe(false);
+    expect(fake.presented.has(identifierFor('2026-07-14'))).toBe(true);
+    expect(fake.dismissed.filter((id) => id !== CARDS_ID)).toEqual([]);
+    // Nothing pending is cancelled or added.
+    expect([...fake.scheduled.keys()].sort()).toEqual(pendingBefore);
+  });
+
+  it('dismissCards waits its turn on the shared chain', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let held = false;
+    const order: string[] = [];
+    const { fake, state, notifier, make } = cardsSetup(start, {
+      onSchedule: async () => {
+        if (!held) {
+          held = true;
+          await gate;
+        }
+        order.push('schedule');
+      },
+    });
+    const dismiss = fake.dismissNotificationAsync.bind(fake);
+    fake.dismissNotificationAsync = async (id) => {
+      order.push(`dismiss:${id}`);
+      await dismiss(id);
+    };
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    const sync = notifier.syncCards();
+    await vi.waitFor(() => expect(held).toBe(true));
+    const done = make().dismissCards();
+    release();
+    await Promise.all([sync, done]);
+    // syncCards' own dismiss, its schedule, then the queued dismissCards.
+    expect(order).toEqual([`dismiss:${CARDS_ID}`, 'schedule', `dismiss:${CARDS_ID}`]);
   });
 });

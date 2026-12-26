@@ -16,7 +16,7 @@ import { Pray } from '../prayer/Pray';
 import type { ReviewsGate, Services } from '../services';
 import { useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { useMemoryEpoch } from '../state/memoryEpoch';
-import { dueBadge, initialNav, onBack, reduceRoute, type Frame, type SettingsPage, type Tab } from '../state/navigation';
+import { dueBadge, initialNav, onBack, reduceRoute, routeStep, type Frame, type SettingsPage, type Tab } from '../state/navigation';
 import { nativeResetEnv } from '../reset/nativeEnv';
 import { useSession } from '../state/session';
 import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY, type Release } from '../whatsNew';
@@ -29,6 +29,7 @@ import { SheetHost } from './Sheet';
 import { ThreadTabs } from './ThreadTabs';
 import { WhatsNewPopup } from './WhatsNewPopup';
 import { tokens } from './tokens';
+import { useNotificationRoutes } from './useNotificationRoutes';
 
 interface EditionRootProps {
   services: Services;
@@ -288,6 +289,74 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const openSafekeeping = useCallback(() => {
     openSettings('backup');
   }, [openSettings]);
+
+  // memory-reminders S02: a tapped notification's tab, held as one pending
+  // target and stepped toward on every change that could unblock it
+  // (navigation.ts routeStep): Settings closes first (a page with an unsaved
+  // entry refuses, and the target is dropped), the focused review is left as
+  // its own exit does, a dirty draft asks through the existing tab guard, and
+  // a restore's lock drops it. The response is cleared once routed or refused.
+  const [settingsShown, setSettingsShown] = useState(false);
+  const [settingsClose, setSettingsClose] = useState(0);
+  const [routeTarget, setRouteTarget] = useState<{ tab: Tab; key: string; n: number } | null>(null);
+  const routeTargetRef = useRef(routeTarget);
+  routeTargetRef.current = routeTarget;
+  const settingsShownRef = useRef(settingsShown);
+  settingsShownRef.current = settingsShown;
+  const memoryVisible = useCallback(() => {
+    const s = navRef.current;
+    return s.tab === 'memory' && !s.locked && !settingsShownRef.current && AppState.currentState === 'active';
+  }, []);
+  const onRoute = useCallback((tab: Tab, key: string) => setRouteTarget((r) => ({ tab, key, n: (r?.n ?? 0) + 1 })), []);
+  // Kept across JS reloads (Reset, Restart after restore): Android replays a launch's tap to each new listener.
+  const handledTap = useMemo(
+    () => ({ get: () => meta.get(db, NOTIFICATION_TAP_KEY), set: (key: string) => meta.set(db, NOTIFICATION_TAP_KEY, key) }),
+    [db],
+  );
+  const { settle } = useNotificationRoutes({ onRoute, memoryVisible, handled: handledTap });
+  // Settings refused the close (a page holds an unsaved entry): its own guard is the reader's answer, so the tap goes.
+  const onSettingsCloseRefused = useCallback(() => {
+    const target = routeTargetRef.current;
+    if (!target) return;
+    setRouteTarget(null);
+    settle(target.key);
+  }, [settle]);
+  // Settings is asked to close once per target, not on every step.
+  const closeAsked = useRef<number | null>(null);
+  useEffect(() => {
+    if (!routeTarget) return;
+    const step = routeStep(nav, routeTarget.tab, settingsShown);
+    if (step === 'settings') {
+      if (closeAsked.current !== routeTarget.n) {
+        closeAsked.current = routeTarget.n;
+        setSettingsClose((n) => n + 1);
+      }
+      return; // waits for Settings to report it has gone, or to refuse
+    }
+    if (step === 'review') {
+      // Memory's own Back leaves the review (saving its place) and returns to
+      // the overview; the review's close then lets the next step switch tabs.
+      if (!memoryBack.current?.()) dispatch({ type: 'review', open: false });
+      return;
+    }
+    if (step === 'tab') select(routeTarget.tab);
+    setRouteTarget(null);
+    settle(routeTarget.key);
+  }, [routeTarget, nav, settingsShown, select, settle]);
+
+  // Memory on screen with the app in front: a delivered short-wait notification has done its job.
+  const memorySelected = nav.tab === 'memory' && !nav.locked;
+  useEffect(() => {
+    if (!memorySelected) return;
+    const dismiss = () => {
+      services.notifier.dismissCards().catch((e: unknown) => logErrorQuietly(db, 'card notification dismiss failed', e));
+    };
+    if (AppState.currentState === 'active') dismiss();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') dismiss();
+    });
+    return () => sub.remove();
+  }, [memorySelected, services.notifier, db]);
   // A restore replaced the data under every store: lock the routes until a clean reload.
   // tapestry-art S14: a restore rewrites the log under the same row ids; no remembered pick verdict survives it.
   // memory-reminders S01: and no alarm planned from the old data survives; the reload plans afresh.
@@ -406,6 +475,9 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             onSettingsAttentionChange={setSettingsAttention}
             openSafekeeping={openSafekeeping}
             openSettings={openSettings}
+            settingsClose={settingsClose}
+            onSettingsShown={setSettingsShown}
+            onSettingsCloseRefused={onSettingsCloseRefused}
             restored={restored}
             memoryBack={memoryBack}
             libraryBack={libraryBack}
@@ -467,6 +539,9 @@ function EditionShell({
   onSettingsAttentionChange,
   openSafekeeping,
   openSettings,
+  settingsClose,
+  onSettingsShown,
+  onSettingsCloseRefused,
   restored,
   memoryBack,
   libraryBack,
@@ -519,6 +594,9 @@ function EditionShell({
   onSettingsAttentionChange: (attention: boolean) => void;
   openSafekeeping: () => void;
   openSettings: (page?: SettingsPage) => void;
+  settingsClose: number;
+  onSettingsShown: (shown: boolean) => void;
+  onSettingsCloseRefused: () => void;
   restored: () => void;
   memoryBack: React.MutableRefObject<(() => boolean) | null>;
   libraryBack: React.MutableRefObject<(() => boolean) | null>;
@@ -667,6 +745,9 @@ function EditionShell({
         request={settingsRequest}
         onAttentionChange={onSettingsAttentionChange}
         onChangeBook={openShelf}
+        closeRequest={settingsClose}
+        onShownChange={onSettingsShown}
+        onCloseRefused={onSettingsCloseRefused}
       />
 
       {/* Never over the launch weave or a load error; a fault inside hides only the card. */}
@@ -729,6 +810,9 @@ function ReaderStatusBar({ review }: { review: boolean; reading?: boolean }) {
   const { resolved } = useAppearance();
   return <StatusBar style={review || resolved === 'night' ? 'light' : 'dark'} />;
 }
+
+/** memory-reminders S02: the last notification tap handed to the routes (`identifier@date`). */
+const NOTIFICATION_TAP_KEY = 'notification_tap_handled';
 
 /** The quiet, with no touch, the Library's offscreen mount waits for once the reading is up. */
 const WARM_QUIET_MS = 1500;

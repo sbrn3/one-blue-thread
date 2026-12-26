@@ -2199,6 +2199,56 @@ describe('the first reading (interface-audit S16)', () => {
     expect(read('src/flow/Flow.tsx').match(/notifier\.cancelToday\(/g)).toHaveLength(1);
   });
 
+  it('memory-reminders S02: a tap routes once, by the default action, held until routed or refused', () => {
+    const hook = read('src/ui/useNotificationRoutes.ts');
+    // In the app: only the short wait, while Memory is off screen; banner and list, no sound or badge.
+    expect(hook).toMatch(/setNotificationHandler\(\{[\s\S]*showInApp\(notification\.request\.identifier, visibleRef\.current\(\)\)[\s\S]*shouldShowBanner: show, shouldShowList: show, shouldPlaySound: false, shouldSetBadge: false/);
+    // Cold start and a live tap, each handed over once.
+    expect(hook).toMatch(/take\(Notifications\.getLastNotificationResponse\(\)\);\s*const sub = Notifications\.addNotificationResponseReceivedListener\(take\);/);
+    // Once per tap, by the key kept across JS reloads; recorded before it is handed over.
+    expect(hook).toMatch(/const decision = tapDecision\(response, Notifications\.DEFAULT_ACTION_IDENTIFIER, handledRef\.current\.get\(\)\);\s*if \(decision\.kind === 'skip'\) return;\s*handledRef\.current\.set\(decision\.key\);/);
+    // Refused at once when it routes nowhere; otherwise the root settles it.
+    expect(hook).toMatch(/if \(decision\.kind === 'refuse'\) \{\s*settle\(decision\.key\);[^\n]*\n\s*return;\s*\}\s*routeRef\.current\(decision\.tab, decision\.key\);/);
+    // settle clears only the response it routed, never a newer tap.
+    expect(hook).toMatch(/const last = Notifications\.getLastNotificationResponse\(\);\s*if \(last && tapKey\(last\) === key\) Notifications\.clearLastNotificationResponse\(\);/);
+    expect(hook.match(/clearLastNotificationResponse\(/g)).toHaveLength(1);
+    // Cleans up on unmount.
+    expect(hook).toMatch(/sub\.remove\(\);\s*Notifications\.setNotificationHandler\(null\);/);
+
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/const \{ settle \} = useNotificationRoutes\(\{ onRoute, memoryVisible, handled: handledTap \}\);/);
+    expect(root).toMatch(/get: \(\) => meta\.get\(db, NOTIFICATION_TAP_KEY\), set: \(key: string\) => meta\.set\(db, NOTIFICATION_TAP_KEY, key\)/);
+    // Settings refusing the close (an unsaved entry) drops the target and clears its response.
+    expect(root).toMatch(/const onSettingsCloseRefused = useCallback\(\(\) => \{\s*const target = routeTargetRef\.current;\s*if \(!target\) return;\s*setRouteTarget\(null\);\s*settle\(target\.key\);/);
+    const step = root.slice(root.indexOf('const closeAsked'), root.indexOf('const memorySelected'));
+    expect(step).toMatch(/routeStep\(nav, routeTarget\.tab, settingsShown\)/);
+    // Settings: asked to close once per target, then waited for.
+    expect(step).toMatch(/if \(step === 'settings'\) \{[\s\S]*setSettingsClose\(\(n\) => n \+ 1\);[\s\S]*return;/);
+    // The review is left by Memory's own Back.
+    expect(step).toMatch(/if \(step === 'review'\) \{\s*[\s\S]*if \(!memoryBack\.current\?\.\(\)\) dispatch\(\{ type: 'review', open: false \}\);\s*return;/);
+    // Only a 'tab' step selects; every settled outcome (drop, done, tab) clears the response once.
+    expect(step).toMatch(/if \(step === 'tab'\) select\(routeTarget\.tab\);\s*setRouteTarget\(null\);\s*settle\(routeTarget\.key\);/);
+    // Memory visible means selected, unlocked, Settings gone and the app in front.
+    expect(root).toMatch(/return s\.tab === 'memory' && !s\.locked && !settingsShownRef\.current && AppState\.currentState === 'active';/);
+    // The hook runs above the restore lock, so a locked root drops a tap instead of losing it unseen.
+    expect(root.indexOf('useNotificationRoutes({')).toBeLessThan(root.indexOf('if (nav.locked) {'));
+    // Memory selected with the app active: a delivered short wait is taken down.
+    const dismiss = root.slice(root.indexOf('const memorySelected'), root.indexOf('const restored = useCallback'));
+    expect(dismiss).toMatch(/if \(!memorySelected\) return;/);
+    expect(dismiss).toMatch(/services\.notifier\.dismissCards\(\)\.catch\(/);
+    expect(dismiss).toMatch(/if \(AppState\.currentState === 'active'\) dismiss\(\);/);
+    expect(dismiss).toMatch(/if \(state === 'active'\) dismiss\(\);/);
+    expect(root).toMatch(/<Knot[\s\S]*?closeRequest=\{settingsClose\}\s*onShownChange=\{onSettingsShown\}\s*onCloseRefused=\{onSettingsCloseRefused\}[\s\S]*?\/>/);
+
+    const knot = read('src/knot/Knot.tsx');
+    // A close request is answered once, and refused while a page holds an unsaved entry.
+    expect(knot).toMatch(/if \(lastClose\.current === closeRequest\) return;\s*lastClose\.current = closeRequest;\s*const st = settingsRef\.current;\s*if \(!st\.open\) return;[^\n]*\n\s*if \(st\.dirty\) onCloseRefused\?\.\(\);\s*else close\(\);/);
+    // Shown from the open, gone only once the window has (closed()).
+    expect(knot).toMatch(/wasOpen\.current = true;\s*onShownChange\?\.\(true\);/);
+    const closed = knot.slice(knot.indexOf('const closed = useCallback'), knot.indexOf('const dismissed = useCallback'));
+    expect(closed).toMatch(/onShownChange\?\.\(false\);/);
+  });
+
   it('the opening header gear opens Settings directly (edition-fidelity F7)', () => {
     const opening = read('src/flow/ChapterOpening.tsx');
     expect(opening).toMatch(/accessibilityLabel=\{settingsAttention \? 'Open settings — needs attention' : 'Open settings'\}/);

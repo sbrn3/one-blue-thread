@@ -35,3 +35,23 @@ S01 review round 1 (orchestrator):
 - R4 An unreadable pending trigger is kept (at and keep); pinned.
 - R5 `clearPickReplayMemo(); dispatch(restored)` adjacent again.
 - Orchestrator: S01 touches Flow.tsx (one-line catch on notifier.sync) despite the plan's leave-alone note; accepted, behaviour unchanged.
+
+## S02
+
+Drift: no `setNotificationHandler` existed (in-app notifications never showed); Settings state lives inside Knot (EditionRoot only knew `settingsRequest`); the review's exit is Memory's own Back (`memoryBack`: `store.exit()` + overview); panes are SlideSections (display:none at rest), which changes nothing for routing.
+Decisions (for review):
+- D9 Pure `routeStep(nav, target, settingsShown)` in `navigation.ts` (drop · settings · review · done · tab); EditionRoot steps one `{tab, n}` target on every nav/Settings change. Tested as a reducer loop in `test/navigation.test.ts`.
+- D10 Knot gains `closeRequest` (counter, refused while dirty, no prompt) and `onShownChange` (true on open, false in `closed()`, after the window has gone, as change-book's hand-off).
+- D11 A focused review is left by calling `memoryBack` (the review's own exit); the route then switches once `review` clears. Memory during its own review = `done`.
+- D12 Settings showing closes first even when the target is the selected tab, so the tab shows.
+- D13 The hook clears at once only for a tap that routes nowhere; a routed tab is cleared by the root's `settle()` after drop/done/tab. Handled once per `identifier@date` (cold start can arrive by both paths).
+- D14 "Memory visible" (handler) = Memory selected, unlocked, Settings gone, app active. `dismissCards()` runs when Memory is selected and on each return to active.
+- D15 `shouldPlaySound: false` per plan, but expo's docs say Android then shows no heads-up (list only). S05 item 5: if no banner drops down, set it true.
+Device-only for S05: cold-start tap (getLastNotificationResponse timing), tap in background, banner vs Memory on screen (item 5, D15), tap over Settings with an unsaved entry (waits until closed), tap during a review (review saved, Read shows), What's new popup still over the routed tab (unchanged).
+S02 built | files 9 | focused 296 pass | suite 2061 pass | types pass | gap device S05 (cold start, banner sound D15)
+S02 review round 1 (orchestrator):
+- D16 OPEN, owner's call. No source-backed silent heads-up in the app. `ExpoNotificationBuilder.applySoundsAndVibrations` calls `setSilent(true)` only when the behaviour's `shouldPlaySound` is false (that flag also gates vibration), and setSilent stops the heads-up. With `shouldPlaySound: true`, content `sound: false` turns off only the pre-O sound calls; on Android O+ sound comes from the channel (`BaseNotificationBuilder`: the trigger's channel, else the fallback channel, created with sound and vibration). So the same notification can't be silent in the app and still sound outside it. The choices are: (a) a banner with the channel's sound in the app; (b) a new silent channel for `cards-waiting`, which makes it silent outside the app too; (c) keep the list only in the app (what the code does now, and it breaks story 5's banner). Code unchanged: `shouldPlaySound: false`.
+- D17 (R2) The orchestrator suggested a date check against this run's start, but a JS run starting after the notification's `date` (delivery) would drop every tap from a closed app (story 6). Done instead: the handed-over `identifier@date` is kept in meta `notification_tap_handled` and checked by pure `tapDecision`, so an Android replay after `reloadAsync` is skipped and a real cold-start tap still routes. Pinned in notify and ui-contracts.
+- D18 (R3) Knot's `onCloseRefused` fires when a close request meets a dirty page; EditionRoot drops the target and settles its key. Pinned.
+- D19 (R4) `settle(key)` clears only when the last response is that key. `memoryVisible` left as it is (LOW 4, accepted).
+- Orchestrator: D16 (silent in-app banner impossible via expo on Android O+) is open for the owner; committed with the list-only behaviour meanwhile.
