@@ -69,7 +69,7 @@ import {
   type SealPageState,
 } from './sealPage';
 import { afterDrawnFrame, afterFirstFrame } from '../ui/frames';
-import { SlideLayer, SlideMoving, SlidePane, usePageSlide } from '../ui/PageSlide';
+import { SlideLayer, SlideMoving, SlideSection, usePageSlide } from '../ui/PageSlide';
 import { PaneFocus } from '../ui/paneFocus';
 import type { WeaveSnapshot } from '../tapestry/scene';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
@@ -1293,7 +1293,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           tabs' ribbon: the passage (with the seal) and the reading's journal. Only the page
           the slide shows takes touch, focus and reading events. */}
       <SlideLayer slide={pages} style={styles.pages} ribbon={false}>
-        <SlidePane slide={pages} id="passage" {...pagePane('passage')}>
+        <SlideSection slide={pages} id="passage" shown={pageKey === 'passage'} restStyle={styles.paneAway} {...pagePane('passage')}>
           <PaneFocus.Provider value={pageKey === 'passage'}>
           <Animated.ScrollView
             focusable={pageKey === 'passage'}
@@ -1409,8 +1409,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
             palette={palette}
           />
           </PaneFocus.Provider>
-        </SlidePane>
-        <SlidePane slide={pages} id="journal" {...pagePane('journal')}>
+        </SlideSection>
+        <SlideSection slide={pages} id="journal" shown={pageKey === 'journal'} restStyle={styles.paneAway} {...pagePane('journal')}>
           <PaneFocus.Provider value={pageKey === 'journal'}>
           {journalMounted ? (
             <ScrollView ref={journalScrollRef} focusable={pageKey === 'journal'} style={styles.scroll} contentContainerStyle={styles.journalContent}>
@@ -1422,6 +1422,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
                 titleRef={journalTitleRef}
                 visible={journalVisible(page, active)}
                 prior={page.prior ?? prior}
+                preloadImageKey={page.attempt?.prior?.imageKey ?? null}
                 day={today}
                 readingLabel={sealedLabel}
                 animateCloth={holdsPriorBands(page)}
@@ -1453,7 +1454,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
             </ScrollView>
           ) : null}
           </PaneFocus.Provider>
-        </SlidePane>
+        </SlideSection>
       </SlideLayer>
       {/* S04: the departing swallow, inert over the live reading for one Slide. */}
       {departure ? (
@@ -1521,6 +1522,10 @@ const styles = StyleSheet.create({
   // The seal row closes the passage page (seal-flow S03).
   sealStage: { alignSelf: 'stretch', paddingBottom: 40 },
   journalContent: { flexGrow: 1 },
+  // seal-flow S03 recheck: the page not shown, at rest, is out of view by a plain style
+  // (still mounted and laid out: its scroll, state and native views are kept), so a
+  // recommit of the pane's base style while a frame is stalled can never show it.
+  paneAway: { opacity: 0 },
   rehearsalCloth: { paddingHorizontal: tokens.reading.gutter, paddingVertical: tokens.space[4] },
 });
 

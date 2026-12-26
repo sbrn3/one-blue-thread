@@ -127,6 +127,11 @@ interface DismissalZoneProps {
   pickOfferArmed?: boolean;
   /** tapestry-art S09 — called when the one-shot offer is consumed or suppressed. */
   onPickOfferConsumed?: () => void;
+  /**
+   * seal-flow S03 recheck: the held image of a seal still being committed, mounted
+   * (unseen) from `begin` so it is decoded before the slide shows it.
+   */
+  preloadImageKey?: string | null;
   /** tapestry-art S09 — synchronous save/remove handler backed by savePick(). */
   onSavePick?: (
     expectedSeal: ExpectedSeal,
@@ -472,6 +477,7 @@ export function DismissalZone({
   titleRef,
   visible = true,
   prior = null,
+  preloadImageKey = null,
   day,
   readingLabel,
   animateCloth = false,
@@ -562,6 +568,9 @@ export function DismissalZone({
     if (!visible && isAnimating) stopReplay();
   }, [visible, isAnimating, stopReplay]);
   const holdBefore = animateCloth && revealedFor !== sealKey;
+  // seal-flow S03 recheck (C05–C07): the end state (replay control, "3 of 5 chapters
+  // woven", the verse invitation) only once this seal's reveal has begun; at once when none will run.
+  const endState = !holdBefore;
 
   const handleReplay = useCallback(() => {
     setInspected(null);
@@ -755,6 +764,7 @@ export function DismissalZone({
   // the image, and only once it has (onHeldDrawn) is the image lifted.
   const holding = holdBefore && !reduced && artwork;
   const heldImage = holding ? peekHeldCloth(prior?.imageKey) : null;
+  const preloadImage = artwork && !reduced ? peekHeldCloth(preloadImageKey) : null;
   const canvasNow = !holding || (visible && journal !== null);
   const imageOver = holding && heldImage !== null && heldDrawnFor !== sealKey;
   const onHeldDrawn = useCallback(() => {
@@ -792,7 +802,7 @@ export function DismissalZone({
 
   // seal-flow S03: the replay control moves to the page header's right (plates C05, E11).
   const headerControl =
-    hasTapestry && !reduced ? (
+    hasTapestry && !reduced && endState ? (
       <IconButton accessibilityLabel={replayIcon.label} onPress={replayIcon.onPress}>
         <LineIcon name={replayIcon.icon} size={20} color={palette.muted} />
       </IconButton>
@@ -802,6 +812,11 @@ export function DismissalZone({
     // seal-flow S03: the journal's own page (stage › header, zone › completion ›
     // cloth › Tapestry). The seal stays on the passage page; unsealed, nothing.
     <View style={styles.stage} onLayout={onLayout}>
+      {preloadImage ? (
+        <View style={[styles.preload, { width: clothWidth }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <HeldCloth image={preloadImage} width={clothWidth} label={null} />
+        </View>
+      ) : null}
       {/* seal-flow S03: mounted from the seal's begin (A), so the header is made before the slide. */}
       {onBack ? (
         <View style={styles.header}>
@@ -828,7 +843,8 @@ export function DismissalZone({
                   phases (disabled before the seal), so the cloth's Canvas keeps one element path. */}
               <Pressable
                 onPress={enlargeable ? enlarge : undefined}
-                focusable={paneFocusable}
+                // Only a focus stop when it is the cloth's one target (else Tapestry's own "Enlarge" view is).
+                focusable={paneFocusable && enlargeOwnsFocus}
                 disabled={!enlargeable}
                 accessible={paneFocusable && enlargeOwnsFocus}
                 accessibilityRole={enlargeOwnsFocus ? 'button' : undefined}
@@ -900,7 +916,7 @@ export function DismissalZone({
               )}
               {replayStatus === 'paused' ? (
                 <ActionButton label="Stop replay" variant="link" onPress={replay.stop} />
-              ) : !replayLine && journal?.status === 'ready' ? (
+              ) : !replayLine && endState && journal?.status === 'ready' ? (
                 <Text style={[styles.statusCount, { color: palette.muted }]}>{chaptersWovenLine(journal.summary)}</Text>
               ) : null}
             </View>
@@ -931,7 +947,7 @@ export function DismissalZone({
                 <Text style={[styles.captionLine, { color: palette.ink }]}>“{currentPickExcerpt}”</Text>
                 <RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.accent} chevron />
               </Pressable>
-            ) : canOpenPicker ? (
+            ) : canOpenPicker && endState ? (
               <ActionButton
                 ref={pickerOpenerRef}
                 label={pickerActionLabel}
@@ -1102,6 +1118,8 @@ const THUMB_H = 74;
 const styles = StyleSheet.create({
   // The journal page (seal-flow S03): its header, then the journal.
   stage: { alignSelf: 'stretch' },
+  // The held image, decoding unseen while the seal commits (no pixels shown, no layout taken).
+  preload: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   header: { alignSelf: 'stretch' },
   zoneUnderHeader: { paddingTop: tokens.space[2], justifyContent: 'flex-start' },
   zone: {

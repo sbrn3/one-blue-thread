@@ -398,7 +398,15 @@ export function SlidePane({ slide, id, style, children, ...rest }: ViewProps & {
  * names it, then hidden again. Only this pane re-renders for that: its
  * children keep their identity, and the at-rest pose is sent again after.
  */
-export function SlideSection({ slide, id, shown, style, children }: { slide: PageSlide; id: string; shown: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+export function SlideSection({
+  slide,
+  id,
+  shown,
+  style,
+  restStyle,
+  children,
+  ...rest
+}: ViewProps & { slide: PageSlide; id: string; shown: boolean; style?: StyleProp<ViewStyle>; restStyle?: StyleProp<ViewStyle>; children: React.ReactNode }) {
   const { moving, repose } = slide;
   const pair = useSyncExternalStore(moving.subscribe, moving.pair);
   const sliding = pair !== '' && pair.split('>').includes(id);
@@ -418,7 +426,10 @@ export function SlideSection({ slide, id, shown, style, children }: { slide: Pag
   });
   const laidOut = shown || sliding || wasShown.current;
   return (
-    <SlidePane slide={slide} id={id} style={[style, !laidOut && styles.gone]}>
+    // seal-flow S03: a caller may keep the hidden pane laid out and mounted, out of
+    // view by a plain style (restStyle), so no recommit of its base style during a
+    // stalled frame can show it (the transform alone was not enough on the device).
+    <SlidePane {...rest} slide={slide} id={id} style={[style, !laidOut && (restStyle ?? styles.gone)]}>
       {children}
     </SlidePane>
   );

@@ -1298,7 +1298,7 @@ describe('Library and Pray slides (page-transitions S02)', () => {
     // A section is laid out only while shown or named by the running pair.
     // The section being left stays laid out in the change commit (review M2).
     expect(slide).toMatch(/const laidOut = shown \|\| sliding \|\| wasShown\.current;/);
-    expect(slide).toMatch(/style=\{\[style, !laidOut && styles\.gone\]\}/);
+    expect(slide).toMatch(/style=\{\[style, !laidOut && \(restStyle \?\? styles\.gone\)\]\}/);
     // The rule rides the section slide's own progress, between the latest measures (device item 1).
     expect(slide).toMatch(/r\.from >= 0 \? ruleAt\(at\(r\.from\), at\(r\.to\), progressAt\(phase\.value, r\)\) : at\(r\.settled\)/);
     expect(slide).toMatch(/pointerEvents="none"\s*accessibilityElementsHidden\s*importantForAccessibility="no-hide-descendants"\s*\/>/);
@@ -2425,7 +2425,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(flow).toMatch(/day=\{today\}\s+readingLabel=\{sealedLabel\}/);
     // Under reduced motion there is no replay.
     expect(block).toMatch(/control=\{!onBack && hasTapestry && !reduced \? replayIcon : null\}/);
-    expect(z).toMatch(/const headerControl =\s*hasTapestry && !reduced \? \(/);
+    expect(z).toMatch(/const headerControl =\s*hasTapestry && !reduced && endState \? \(/);
   });
 
   // Device check of f4d2efd (2026-12-23): after the hold the cloth box was
@@ -2439,8 +2439,8 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     // journal (one zone) is the journal page's, kept mounted once shown for the reading.
     expect(flow.match(/<DismissalZone\b/g)).toHaveLength(1);
     expect(flow.match(/<SealZone\b/g)).toHaveLength(1);
-    const passage = flow.slice(flow.indexOf('<SlidePane slide={pages} id="passage"'), flow.indexOf('<SlidePane slide={pages} id="journal"'));
-    const journalPage = flow.slice(flow.indexOf('<SlidePane slide={pages} id="journal"'), flow.indexOf('</SlideLayer>'));
+    const passage = flow.slice(flow.indexOf('<SlideSection slide={pages} id="passage"'), flow.indexOf('<SlideSection slide={pages} id="journal"'));
+    const journalPage = flow.slice(flow.indexOf('<SlideSection slide={pages} id="journal"'), flow.indexOf('</SlideLayer>'));
     expect(passage).toMatch(/<SealZone\b/);
     expect(passage).not.toMatch(/<DismissalZone\b/);
     expect(journalPage).toMatch(/\{journalMounted \? \(\s*<ScrollView ref=\{journalScrollRef\}[^>]*>\s*<DismissalZone\b/);
@@ -2968,7 +2968,11 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     const flow = read('src/flow/Flow.tsx');
     expect(flow).toMatch(/const pages = usePageSlide\(pageKey, SEAL_PAGES, active, page\.view === 'entering', outerMoving\);/);
     expect(flow).toMatch(/<SlideLayer slide=\{pages\} style=\{styles\.pages\} ribbon=\{false\}>/);
-    expect(flow.match(/<SlidePane slide=\{pages\} id="(passage|journal)"/g)).toEqual(['<SlidePane slide={pages} id="passage"', '<SlidePane slide={pages} id="journal"']);
+    expect(flow.match(/<SlideSection slide=\{pages\} id="(passage|journal)"/g)).toEqual(['<SlideSection slide={pages} id="passage"', '<SlideSection slide={pages} id="journal"']);
+    // seal-flow S03 recheck: at rest the page not shown is out of view by a plain style (kept mounted), restored for the next slide.
+    expect(flow).toMatch(/<SlideSection slide=\{pages\} id="passage" shown=\{pageKey === 'passage'\} restStyle=\{styles\.paneAway\}/);
+    expect(flow).toMatch(/<SlideSection slide=\{pages\} id="journal" shown=\{pageKey === 'journal'\} restStyle=\{styles\.paneAway\}/);
+    expect(flow).toMatch(/paneAway: \{ opacity: 0 \},/);
     // No new navigator, route stack or bird asset.
     expect(flow).not.toMatch(/createStackNavigator|NavigationContainer|swallow\.png/);
     expect(read('src/flow/sealPage.ts')).toMatch(/export const SEAL_PAGES = \['passage', 'journal'\] as const;/);
@@ -3037,7 +3041,7 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(read('src/ui/art/Tapestry.tsx')).toMatch(/style=\{\{ width: '100%', height: '100%' \}\}\s*accessible=\{paneFocusable\}/);
     for (const f of ['src/flow/SealZone.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx']) {
       const src = read(f);
-      expect(src.match(/<Pressable\b/g)?.length, f).toBe(src.match(/focusable=\{paneFocusable\}/g)?.length);
+      expect(src.match(/<Pressable\b/g)?.length, f).toBe(src.match(/focusable=\{paneFocusable(?: && [^}]+)?\}/g)?.length);
       // On Android `accessible` makes a view keyboard-focusable and focusable=false never clears it:
       // the hidden page's views say accessible false too.
       expect(src.match(/accessible=\{paneFocusable(?: && [^}]+)?\}/g)?.length ?? 0, f).toBeGreaterThanOrEqual(src.match(/<Pressable\b/g)?.length ?? 0);
@@ -3117,6 +3121,16 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(zone).toMatch(/console\.log\('\[seal\] first cloth drawn', sinceSeal\(\)/);
     // Reduced motion: nothing held, the finished cloth once.
     expect(zone).toMatch(/\(animateCloth && !reduced && prior && prior\.weave\.book === book/);
+    // Recheck: the held image is mounted unseen from begin (decoded before the slide shows it).
+    expect(flow).toMatch(/preloadImageKey=\{page\.attempt\?\.prior\?\.imageKey \?\? null\}/);
+    expect(zone).toMatch(/const preloadImage = artwork && !reduced \? peekHeldCloth\(preloadImageKey\) : null;/);
+    expect(zone).toMatch(/preload: \{ position: 'absolute', top: 0, left: 0, opacity: 0 \},/);
+    // Recheck (C05–C07): the end state only once the reveal has begun, or at once when none runs.
+    expect(zone).toMatch(/const endState = !holdBefore;/);
+    expect(zone).toMatch(/!replayLine && endState && journal\?\.status === 'ready' \?/);
+    expect(zone).toMatch(/\) : canOpenPicker && endState \? \(/);
+    // Recheck: the cloth's Pressable is a focus stop only when it is the cloth's one target.
+    expect(zone).toMatch(/focusable=\{paneFocusable && enlargeOwnsFocus\}\s*disabled=\{!enlargeable\}\s*accessible=\{paneFocusable && enlargeOwnsFocus\}/);
   });
 
   it('an interruption clears the one-shot offer (exec S03), the background included', () => {
