@@ -288,3 +288,12 @@ Checker evidence: .device/seal-flow/s03-results.md (release→slide 4.63 s media
 - Cause (confirmed in code): leaving Read releases the one held image (`if (!active) releaseHeldCloth()`), but `warmPriorRef` keeps its key. On return, the warm effect returned early on `warmPriorRef.current?.key === warmFor`, so the image was never rebuilt (`noImage`: paper box, then the slow canvas).
 - Fix: the warm effect reruns on `active`. With the same key and no held image (`peekHeldCloth`), it rebuilds only the image from the prior it already read (`holdPriorImage`, split out of warmPrior.ts: the picture, then the image, each on its own idle callback). No second log read. Memory stays bounded: one image while Read is shown, none while away.
 - Device: a warm seal after Library→Read ×2 plus ≥15 s idle; the cloth shows from the slide's first frame.
+
+### S05 closed: seal-flow BUILT (orchestrator, 2026-12-27) at 77a18b8
+- Ledger (.device/seal-flow/s05-ledger.md): 45 PASS, 1 BLOCKED (A07, needs a src edit to force a failed write), 2 CANNOT-REPRODUCE (B10, D09), 2 FAIL accepted: C01 (see below) and E11 (decision 11, full-width rows).
+- The journal drawn at the origin before the slide: 0 of 9 runs since 9c871f0 (S05 fix 2), including forced slow runs.
+- Hidden Read focus and place: PASS (84 focus stops, none in Read; reading_place unchanged).
+- Warm seal after a tab trip: the 9.5 s empty slot is fixed (77a18b8). 1 of 4 warm runs still shows the bands ~1.2 s into the slide, the late-image class accepted at S03/S04.
+- checks.json: T01–T11 are auto (the gate passes, 2028 tests). T12 (What's new) waits on the release tag, written at release (rule: don't reserve a version). I01 PASS after the S05 fixes; I03 is a font-scale-2.0 mid-word break, app-wide, filed as #121. I02 haptics, I04 and Y01: owner phone check.
+- Owner phone check (with tapestry's): reveal-time frame skips, a late held image now and then, reduced-motion labels before the cloth, the count wrapping at font 1.28, tab-switch stalls of ~0.5 s, one unrepeated Back-to-verse-1 after a D-pad walk, a future reminder after a seal (unconfirmed, the clock was changed), haptics, TalkBack, muted cloth colours, translation switch (needs the owner's key).
+- Release: merges after tapestry → save-merge → change-book → page-transitions. Write the What's new entry (hold, Settings › Reading › Seal gesture, optional verse) with the assigned tag at release.
