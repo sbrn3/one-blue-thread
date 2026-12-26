@@ -10,7 +10,7 @@
 // loose thread, and nothing else. The line advances only toward the latest stop
 // a real loading step has confirmed (`flightStage`); no timer, elapsed fraction
 // or demo clock ever sets a stage.
-import { ease, unit } from './pageMotion';
+import { ease, easeOut, unit } from './pageMotion';
 
 const PI = Math.PI;
 const TAU = 2 * Math.PI;
@@ -469,32 +469,48 @@ export function amountOf(state: FlightState): number {
 export const HANDOFF_AFTER_MS = 1050;
 
 export interface HandOffConditions {
-  /** How long the flight has been on screen. */
-  visibleMs: number;
+  /** The flight clock now, and when the attempt that resolved began: the wait is measured per attempt. */
+  clockMs: number;
+  attemptStartMs: number;
   reduced: boolean;
   artwork: boolean;
   /** Read is the visible tab. */
   active: boolean;
   /** The app is in the foreground. */
   foreground: boolean;
-  /** The attempt that resolved is the one the line was drawn for. */
-  current: boolean;
+  /** The attempt whose load resolved, and the attempt the line was drawn for. They must match. */
+  resolvedAttempt: number;
+  drawnAttempt: number;
+}
+
+/** How long the current attempt's flight has been on screen (the clock runs only while it is shown). */
+export function attemptVisibleMs(clockMs: number, attemptStartMs: number): number {
+  return Math.max(0, clockMs - attemptStartMs);
 }
 
 /** Whether the departing drawing plays. Never a reason to wait: the reading is already mounted. */
 export function handsOff(c: HandOffConditions): boolean {
-  return c.visibleMs >= HANDOFF_AFTER_MS && !c.reduced && c.artwork && c.active && c.foreground && c.current;
+  return (
+    attemptVisibleMs(c.clockMs, c.attemptStartMs) >= HANDOFF_AFTER_MS &&
+    !c.reduced &&
+    c.artwork &&
+    c.active &&
+    c.foreground &&
+    c.resolvedAttempt === c.drawnAttempt
+  );
 }
 
 /**
- * The departing drawing at `t` (0..1) of the incoming Slide: the page leaves by
- * `-width × ease(t)`, the line runs on from where it was to the end within the
- * first 58 % of the Slide, and the bird rises away with it.
+ * The departing drawing at `t` (0..1) of the incoming Slide. The line runs on
+ * from where it was to the end within the first 58 % of the Slide, and the
+ * bird rises away with it. The page leaves on a cubic ease out (`shift`), so
+ * the reading beneath, live from the start, is half shown within ~150 ms
+ * (fix round 3b; the preview's page used the symmetric ease).
  */
 export function departureAt(t: number, startAmount: number): { amount: number; exit: number; shift: number } {
   'worklet';
   const e = ease(t / 0.58);
-  return { amount: lerp(startAmount, 1, e), exit: e, shift: ease(t) };
+  return { amount: lerp(startAmount, 1, e), exit: e, shift: easeOut(t) };
 }
 
 // ── Layout (mockup `#loadingArt`, `#loadStatus`) ───────────────────────────

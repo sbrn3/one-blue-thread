@@ -34,6 +34,8 @@ interface LaunchWeaveProps {
   flight: FlightValues;
   /** The latest real loading step of the current attempt (session.load's observer). */
   stage: FlightState;
+  /** Read is the visible tab: the flight clock only runs while it is seen. */
+  active: boolean;
 }
 
 /**
@@ -46,7 +48,7 @@ interface LaunchWeaveProps {
  * the motion setting, reduced motion draws one still pose with discrete marks,
  * and with artwork hidden the status line alone remains.
  */
-export function LaunchWeave({ width, height, done, onDismissed, onRetry, flight, stage }: LaunchWeaveProps) {
+export function LaunchWeave({ width, height, done, onDismissed, onRetry, flight, stage, active }: LaunchWeaveProps) {
   const { reduced: reducedMotion } = useMotion();
   const { artwork } = useAppearance();
   const colours = useFlightColours();
@@ -64,11 +66,14 @@ export function LaunchWeave({ width, height, done, onDismissed, onRetry, flight,
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  // The watchdog runs under reduced motion too: loading never hides Retry.
+  // The watchdog runs under reduced motion too: loading never hides Retry. Each
+  // attempt arms its own: a Retry clears the stall, so the new attempt's steps
+  // show and are announced again, and offers Retry again only if it stalls.
   useEffect(() => {
+    setStalled(false);
     const stall = setTimeout(() => setStalled(true), STALL_MS);
     return () => clearTimeout(stall);
-  }, []);
+  }, [stage.attempt]);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -93,7 +98,7 @@ export function LaunchWeave({ width, height, done, onDismissed, onRetry, flight,
     <View style={[styles.wrap, { backgroundColor: colours.ground }]}>
       {artwork ? (
         <View style={[styles.art, { top: box.top, left: box.left }]} pointerEvents="none">
-          <SwallowFlight values={flight} width={box.width} still={reducedMotion} />
+          <SwallowFlight values={flight} width={box.width} still={reducedMotion} active={active} />
         </View>
       ) : null}
       <View style={[styles.words, words]}>

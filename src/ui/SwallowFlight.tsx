@@ -31,7 +31,8 @@ import {
   threadPath,
   track,
 } from './flight';
-import { ease } from './pageMotion';
+import { SEAM_PEAK, seamWidth } from './pageMotion';
+import { SeamCloth } from './PageSlide';
 import { tokens } from './tokens';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -123,6 +124,8 @@ interface DrawingProps {
   values: FlightValues;
   width: number;
   /** Reduced motion: one still pose, discrete marks, no clock. */
+  /** Read is the visible tab. The clock stops while hidden and resumes from the same time (no new lift-off). */
+  active?: boolean;
   still: boolean;
   /** For the departing image: the Slide's progress 0..1 and the amount the line had reached. */
   departure?: { t: SharedValue<number>; from: number };
@@ -134,10 +137,10 @@ interface DrawingProps {
  */
 // Memoised, with stable props from its callers: a parent's re-render must not
 // re-send this view's mount-time animated props over the live frame (S01 fix 1).
-export const SwallowFlight = memo(function SwallowFlight({ values, width, still, departure }: DrawingProps) {
+export const SwallowFlight = memo(function SwallowFlight({ values, width, still, departure, active = true }: DrawingProps) {
   const { artwork } = useAppearance();
   const colours = useFlightColours();
-  useFlightClock(values.clock, artwork && !still);
+  useFlightClock(values.clock, artwork && !still && active);
   const { clock, progress } = values;
   const dt = departure?.t;
   const from = departure?.from ?? 0;
@@ -252,21 +255,34 @@ export const SwallowDeparture = memo(function SwallowDeparture({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const panel = useAnimatedStyle(() => ({ transform: [{ translateX: -width * ease(t.value) }] }));
+  // Both from one shift: the page's trailing edge, and S01's woven seam riding
+  // on it, widest as it crosses the middle of the screen (plate `release`).
+  const panel = useAnimatedStyle(() => ({ transform: [{ translateX: -width * departureAt(t.value, 0).shift }] }));
+  const seam = useAnimatedStyle(() => {
+    const shift = departureAt(t.value, 0).shift;
+    const l = seamWidth(shift);
+    return {
+      opacity: l > 0 ? 1 : 0,
+      transform: [{ translateX: width * (1 - shift) - SEAM_PEAK / 2 }, { scaleX: l / SEAM_PEAK }],
+    };
+  });
   const departure = useMemo(() => ({ t, from }), [t, from]);
   const at = launchBox(width, height);
 
   return (
-    <Animated.View
-      pointerEvents="none"
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-      accessibilityElementsHidden
-      style={[StyleSheet.absoluteFill, { backgroundColor: colours.ground }, panel]}
-    >
-      <View style={{ position: 'absolute', top: at.top, left: at.left }}>
-        <SwallowFlight values={values} width={at.width} still={false} departure={departure} />
-      </View>
-    </Animated.View>
+    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={StyleSheet.absoluteFill}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colours.ground }, panel]}>
+        <View style={{ position: 'absolute', top: at.top, left: at.left }}>
+          <SwallowFlight values={values} width={at.width} still={false} departure={departure} />
+        </View>
+      </Animated.View>
+      <Animated.View style={[styles.seam, { height }, seam]}>
+        <SeamCloth height={height} />
+      </Animated.View>
+    </View>
   );
+});
+
+const styles = StyleSheet.create({
+  seam: { position: 'absolute', top: 0, left: 0, width: SEAM_PEAK, overflow: 'hidden' },
 });

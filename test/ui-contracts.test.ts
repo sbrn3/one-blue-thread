@@ -1055,7 +1055,7 @@ describe('the reader (interface-audit S11)', () => {
     expect(launch).toMatch(/STALL_MS/);
     // page-transitions S04: the swallow replaces the loom and the bookmark.
     expect(launch).not.toMatch(/<OpeningMark|<LaunchRow|from '\.\/loom'/);
-    expect(launch).toMatch(/<SwallowFlight values=\{flight\} width=\{box\.width\} still=\{reducedMotion\} \/>/);
+    expect(launch).toMatch(/<SwallowFlight values=\{flight\} width=\{box\.width\} still=\{reducedMotion\} active=\{active\} \/>/);
     expect(launch).toMatch(/useMotion\(\)/);
     expect(launch).not.toMatch(RAW_INTERACTIVE);
   });
@@ -2576,13 +2576,22 @@ describe('the launch swallow (page-transitions S04)', () => {
   it('the departing swallow is decided at dismissal and never delays the reading', () => {
     const flow = read('src/flow/Flow.tsx');
     expect(flow).toMatch(/mark\('launchDismissed'\);\s*handOff\.current\(\);/);
-    expect(flow).toMatch(/visibleMs: flight\.clock\.value/);
+    // Per attempt: the clock at the attempt's start, and the attempt the line was drawn for.
+    expect(flow).toMatch(/attemptStartMs\.current = flight\.clock\.value;\s*setFlightState\(beginAttempt\(attempt\)\);/);
+    expect(flow).toMatch(/clockMs: flight\.clock\.value,\s*attemptStartMs: attemptStartMs\.current,/);
+    expect(flow).toMatch(/resolvedAttempt: loadAttempt\.current,[^\n]*\n?\s*drawnAttempt: flightState\.attempt,/);
     expect(flow).toMatch(/if \(plays\) setDeparture\(\{ from: flight\.progress\.value \}\);/);
     expect(flow).toMatch(/if \(!active \|\| reducedMotion \|\| !appearance\.artwork\) setDeparture\(null\);/);
     expect(flow).toMatch(/\{departure \? \(\s*<SwallowDeparture /);
     const flight = read('src/ui/flight.ts');
     expect(flight).toMatch(/export const HANDOFF_AFTER_MS = 1050;/);
-    expect(flight).toMatch(/c\.visibleMs >= HANDOFF_AFTER_MS && !c\.reduced && c\.artwork && c\.active && c\.foreground && c\.current/);
+    expect(flight).toMatch(/attemptVisibleMs\(c\.clockMs, c\.attemptStartMs\) >= HANDOFF_AFTER_MS/);
+    expect(flight).toMatch(/c\.resolvedAttempt === c\.drawnAttempt/);
+    // The departing page carries S01's woven seam on its trailing edge, from the same shift.
+    const art = read('src/ui/SwallowFlight.tsx');
+    expect(art).toMatch(/<SeamCloth height=\{height\} \/>/);
+    expect(art).toMatch(/translateX: width \* \(1 - shift\) - SEAM_PEAK \/ 2/);
+    expect(art).toMatch(/translateX: -width \* departureAt\(t\.value, 0\)\.shift/);
   });
 
   it('SwallowFlight is decoration only: no words, no touch, hidden from TalkBack, nothing without artwork', () => {
@@ -2597,7 +2606,12 @@ describe('the launch swallow (page-transitions S04)', () => {
   it('the flight runs on the UI thread: no JS frame loop, clocks cancelled when hidden, reduced, backgrounded or removed', () => {
     const art = read('src/ui/SwallowFlight.tsx');
     expect(art).not.toMatch(/requestAnimationFrame|setInterval|setTimeout|Math\.random/);
-    expect(art).toMatch(/useFlightClock\(values\.clock, artwork && !still\);/);
+    expect(art).toMatch(/useFlightClock\(values\.clock, artwork && !still && active\);/);
+    // Resumes from where it stopped: the run starts from the clock's current value.
+    expect(art).toMatch(/const from = clock\.value;\s*clock\.value = withTiming\(CLOCK_SPAN_MS, \{ duration: Math\.max\(0, CLOCK_SPAN_MS - from\)/);
+    // Hidden Read stops the launch clock.
+    expect(read('src/ui/LaunchWeave.tsx')).toMatch(/still=\{reducedMotion\} active=\{active\} \/>/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/stage=\{flightState\}\s*active=\{active\}/);
     expect(art).toMatch(/if \(state === 'active'\) go\(\);\s*else cancelAnimation\(clock\);/);
     expect(art).toMatch(/return \(\) => \{\s*sub\.remove\(\);\s*cancelAnimation\(clock\);/);
     expect(art).toMatch(/if \(still\) \{\s*cancelAnimation\(progress\);\s*progress\.value = target;/);
@@ -2614,5 +2628,7 @@ describe('the launch swallow (page-transitions S04)', () => {
     expect(launch).toMatch(/useThreadProgress\(flight\.progress, amountOf\(stage\), reducedMotion, stage\.attempt\);/);
     expect(launch).toMatch(/\{stalled && !done \? <ActionButton label="Retry" onPress=\{onRetry\} \/> : null\}/);
     expect(launch).toMatch(/mark\('weaveFirstFrame'\);\s*releaseSplash\(\);/);
+    // Each attempt arms its own watchdog and clears the last stall, so a Retry's steps show again.
+    expect(launch).toMatch(/useEffect\(\(\) => \{\s*setStalled\(false\);\s*const stall = setTimeout\(\(\) => setStalled\(true\), STALL_MS\);\s*return \(\) => clearTimeout\(stall\);\s*\}, \[stage\.attempt\]\);/);
   });
 });

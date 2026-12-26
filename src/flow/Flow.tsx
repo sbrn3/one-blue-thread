@@ -177,10 +177,13 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const loadAttempt = useRef(0);
   const [flightState, setFlightState] = useState<FlightState>(FLIGHT_START);
   const flight = useFlightValues();
+  // The flight clock when the current attempt began: the long-wait rule is per attempt.
+  const attemptStartMs = useRef(0);
   const startLoad = useCallback(() => {
     const attempt = ++loadAttempt.current;
     let observe: LoadObserver | undefined;
     if (launching.current) {
+      attemptStartMs.current = flight.clock.value;
       setFlightState(beginAttempt(attempt));
       observe = (stage) => {
         if (attempt !== loadAttempt.current || !launching.current) return;
@@ -934,12 +937,15 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   handOff.current = () => {
     launching.current = false;
     const plays = handsOff({
-      visibleMs: flight.clock.value,
+      clockMs: flight.clock.value,
+      attemptStartMs: attemptStartMs.current,
       reduced: reducedMotion,
       artwork: appearance.artwork,
       active: activeRef.current,
       foreground: AppState.currentState === 'active',
-      current: useSession.getState().status === 'ready',
+      // The newest attempt is the only one the session can resolve; the line must be drawn for it.
+      resolvedAttempt: loadAttempt.current,
+      drawnAttempt: flightState.attempt,
     });
     if (plays) setDeparture({ from: flight.progress.value });
   };
@@ -1010,6 +1016,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         onRetry={handleRetryLoad}
         flight={flight}
         stage={flightState}
+        active={active}
       />
     );
   }

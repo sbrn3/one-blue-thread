@@ -11,6 +11,7 @@ import {
   VIEW_W,
   WING_POSES,
   amountOf,
+  attemptVisibleMs,
   beginAttempt,
   billOf,
   departureAt,
@@ -249,27 +250,47 @@ describe('reduced motion', () => {
 });
 
 describe('the hand-off to the reading', () => {
-  const ok = { visibleMs: 2400, reduced: false, artwork: true, active: true, foreground: true, current: true };
+  const ok = { clockMs: 2400, attemptStartMs: 0, reduced: false, artwork: true, active: true, foreground: true, resolvedAttempt: 1, drawnAttempt: 1 };
 
   it('plays only for a long wait already on screen', () => {
     expect(HANDOFF_AFTER_MS).toBe(1050);
     expect(handsOff(ok)).toBe(true);
-    expect(handsOff({ ...ok, visibleMs: 1049 })).toBe(false); // a fast load skips it
+    expect(handsOff({ ...ok, clockMs: 1049 })).toBe(false); // a fast load skips it
     expect(handsOff({ ...ok, reduced: true })).toBe(false);
     expect(handsOff({ ...ok, artwork: false })).toBe(false);
     expect(handsOff({ ...ok, active: false })).toBe(false); // hidden Read
     expect(handsOff({ ...ok, foreground: false })).toBe(false);
-    expect(handsOff({ ...ok, current: false })).toBe(false); // interrupted
+  });
+
+  it('measures the wait per attempt: a quick Retry after a long first attempt skips it', () => {
+    // 14 s of a stalled first attempt, then a Retry that resolves 300 ms later.
+    expect(handsOff({ ...ok, clockMs: 14300, attemptStartMs: 14000, resolvedAttempt: 2, drawnAttempt: 2 })).toBe(false);
+    expect(handsOff({ ...ok, clockMs: 15100, attemptStartMs: 14000, resolvedAttempt: 2, drawnAttempt: 2 })).toBe(true);
+    expect(attemptVisibleMs(100, 400)).toBe(0);
+  });
+
+  it('plays only when the resolved attempt is the one the line was drawn for', () => {
+    expect(handsOff({ ...ok, resolvedAttempt: 3, drawnAttempt: 2 })).toBe(false);
   });
 
   it('finishes the last segment in the first 58% of the Slide and carries the page off', () => {
     expect(departureAt(0, 2 / 3)).toEqual({ amount: 2 / 3, exit: 0, shift: 0 });
     expect(departureAt(0.58, 2 / 3).amount).toBeCloseTo(1, 9);
     expect(departureAt(1, 2 / 3)).toEqual({ amount: 1, exit: 1, shift: 1 });
-    // At the reference frame (51% of the Slide) the line is nearly finished.
     const mid = departureAt(0.51, 2 / 3);
     expect(mid.amount).toBeGreaterThan(0.95);
     expect(mid.shift).toBeGreaterThan(0.5);
+  });
+
+  it('reveals at least half the live reading within ~150 ms of the 570 ms Slide', () => {
+    expect(tokens.motion.pageSlideMs).toBe(570);
+    expect(departureAt(150 / 570, 0).shift).toBeGreaterThanOrEqual(0.5);
+    let last = 0;
+    for (let t = 0; t <= 1; t += 0.01) {
+      const s = departureAt(t, 0).shift;
+      expect(s).toBeGreaterThanOrEqual(last);
+      last = s;
+    }
   });
 });
 

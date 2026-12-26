@@ -1100,7 +1100,8 @@ function bandPaths() {
 const BAND = bandPaths();
 
 /** The band laid along the seam: scene x runs down the strip, scene y across it. */
-const SeamCloth = memo(function SeamCloth({ height }: { height: number }) {
+/** The woven trim, upright, one SEAM_PEAK wide. Exported for the launch's departing page (S04). */
+export const SeamCloth = memo(function SeamCloth({ height }: { height: number }) {
   const band = tokens.passage.seam;
   const tiles = Math.ceil((height + DRIFT) / TILE) + 1;
   const across = SEAM_PEAK / (BAND_BOTTOM - BAND_TOP);
