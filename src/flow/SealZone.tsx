@@ -1,13 +1,15 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { AccessibilityInfo, AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useAppearance } from '../ui/Appearance';
 import { ActionButton } from '../ui/controls';
+import { LineIcon } from '../ui/LineIcon';
 import { afterFirstFrame } from '../ui/frames';
 import { useHoldGesture } from '../ui/holdGesture';
 import { focusOn } from '../ui/Page';
+import { usePaneFocusable } from '../ui/paneFocus';
 import { sealAction, sealFace } from '../ui/sealGesture';
 import { tokens } from '../ui/tokens';
 import { SealFlight } from './SealFlight';
@@ -46,7 +48,7 @@ interface SealZoneProps {
    * line unwinds and the pill takes a retry. Nothing else here claims success.
    * `held` is true for the hold, false for a tap or the two-tap confirm.
    */
-  onSeal: (held: boolean) => Promise<boolean> | void;
+  onSeal: (held: boolean) => Promise<boolean | 'already'> | void;
   onHoldCancel: () => void;
   onScrollLock: (locked: boolean) => void;
   /** Whether today's reading has met the bar to seal yet. Defaults to true (no gate) when omitted. */
@@ -75,6 +77,20 @@ interface SealZoneProps {
   identity?: string;
   /** Read is the showing tab. Hidden, a pending second tap is dropped. */
   visible?: boolean;
+  /**
+   * seal-flow S03 (plate C01): the seal just made, while its journal slides in.
+   * The row keeps its height and the moment: the finished thread over
+   * "Reading sealed", inert, with no fade.
+   */
+  frozen?: boolean;
+  /**
+   * seal-flow S03 (plate D07): once sealed and settled, the row is one ruled
+   * link to the reading's journal, never a seal. Omitted (the dev rehearsal),
+   * the sealed label fades in as before.
+   */
+  onOpenJournal?: () => void;
+  /** The journal link, for focus on return from the journal. */
+  linkRef?: RefObject<View | null>;
 }
 
 /**
@@ -106,7 +122,14 @@ export function SealZone({
   sealedJustNow = null,
   identity = '',
   visible = true,
+  frozen: frozenProp = false,
+  onOpenJournal,
+  linkRef,
 }: SealZoneProps) {
+  const paneFocusable = usePaneFocusable();
+  // seal-flow S03: frozen only once sealed (a refusal leaves the live face); the link only after.
+  const frozen = sealed && frozenProp;
+  const linked = sealed && !frozen && onOpenJournal !== undefined;
   // The reading light (S11b): the line, the pill and its label take the palette.
   const { palette, sealGesture, artwork } = useAppearance();
   const { ink, accent, onAccent } = palette;
@@ -163,7 +186,7 @@ export function SealZone({
         : holding && canSeal
           ? 'Keep holding…'
           : 'Hold to seal';
-  const helperText = lastWords ?? restingText;
+  const helperText = frozen ? 'Reading sealed' : (lastWords ?? restingText);
   // The bar, said in words under the line rather than only by a dimmed pill.
   const floorNote = 'The seal opens when you reach the last verse.';
 
@@ -210,7 +233,8 @@ export function SealZone({
     Promise.resolve(onSeal(held))
       .then((ok) => {
         if (ok === false) unwind();
-        else void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        // seal-flow S03: already sealed by another route shows the sealed row, with no new success signal.
+        else if (ok !== 'already') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       })
       .catch(unwind)
       .finally(() => {
@@ -372,7 +396,8 @@ export function SealZone({
   // S02: the column's width, measured, for the drawing and the face (sealLayout).
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const [zoneWidth, setZoneWidth] = useState(windowWidth);
-  const showArt = artwork && !sealed;
+  // seal-flow S03: the frozen row keeps the finished drawing (C01).
+  const showArt = artwork && (!sealed || frozen);
   const layout = sealLayout(zoneWidth, fontScale, showArt);
 
   // Sealed by any route (hold, tap, two taps): pull the line taut if it is not
@@ -407,7 +432,16 @@ export function SealZone({
       setHolding(false);
       scrollLockRef.current(false);
     };
-    if (reducedMotion) {
+    if (frozen) {
+      // seal-flow S03: the face stays as the seal left it while the journal slides
+      // in; the gesture is gone, so the scroll is freed here.
+      sealFade.value = 0;
+      setPillGone(false);
+      setHolding(false);
+      scrollLockRef.current(false);
+      return;
+    }
+    if (linked || reducedMotion) {
       sealFade.value = 1;
       leave();
       return;
@@ -421,7 +455,7 @@ export function SealZone({
       cancel();
       if (id !== null) clearTimeout(id);
     };
-  }, [sealed, reducedMotion, sealFade]);
+  }, [sealed, reducedMotion, sealFade, frozen, linked]);
 
   const confirming = face === 'confirm';
   // The filled face (B02): accent with its own ink; pressed, a touch smaller and deeper (B03).
@@ -488,6 +522,27 @@ export function SealZone({
     </View>
   );
 
+  // seal-flow S03 (D07): back from the journal, the row is one ruled link to it.
+  if (linked) {
+    return (
+      <View style={styles.zone} onLayout={(e) => (zoneY.current = e.nativeEvent.layout.y)}>
+        <Pressable
+          ref={linkRef}
+          focusable={paneFocusable}
+          onPress={onOpenJournal}
+          accessibilityRole="button"
+          accessibilityLabel="Reading sealed"
+          accessibilityHint="Opens the reading journal"
+          style={({ pressed: down }) => [styles.link, { borderColor: palette.rule }, down && { backgroundColor: palette.soft }]}
+        >
+          <LineIcon name="check" size={16} color={accent} />
+          <Text style={[styles.linkLabel, { color: accent }]}>Reading sealed</Text>
+          <LineIcon name="next" size={17} color={accent} />
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <View
       style={styles.zone}
@@ -504,11 +559,14 @@ export function SealZone({
           reportLine();
         }}
       >
+        {/* seal-flow S03 (C01): frozen, the same tree stays mounted (no remount at the seal's
+            commit); sealed, both routes are already inert and hidden from screen readers. */}
         {pillGone || artInTarget ? null : art}
         {pillGone ? null : interactive ? (
           // One press area and one accessible target for the swallow and the face.
           <Pressable
             ref={faceRef}
+            focusable={paneFocusable}
             onPress={() => tap(false)}
             disabled={sealed || !canSeal || busy}
             // The face's pressed look, as for the hold (B03): smaller and deeper, the drawing still.
@@ -551,7 +609,7 @@ export function SealZone({
           </GestureDetector>
         )}
 
-        {sealed ? (
+        {sealed && !frozen ? (
           <Animated.View style={[styles.sealedWrap, { backgroundColor: palette.paper }, sealedStyle]} pointerEvents="none">
             <Text style={[styles.sealedLabel, { color: accent }]}>{typeof dayLabel === 'number' ? `Sealed · day ${dayLabel}` : 'Sealed'}</Text>
           </Animated.View>
@@ -560,8 +618,8 @@ export function SealZone({
 
       {/* Two taps: room for Cancel is kept under the face, so the confirmation stays under the finger.
           Idle, it is a plain spacer of the same height: no control, so no touch, speech or keyboard stop. */}
-      {!sealed && sealGesture === 'two' ? (
-        armed ? (
+      {(!sealed || frozen) && sealGesture === 'two' ? (
+        armed && !sealed ? (
           <View style={styles.cancelSlot}>
             <ActionButton
               label="Cancel"
@@ -581,7 +639,7 @@ export function SealZone({
 
       {/* The feedback line (B01, B08, B09, B11): always mounted, so each change is said once; its room is
           kept in Hold, so a message never moves the face. A refusal is the session's own words, in mark. */}
-      {sealed ? null : (
+      {sealed && !frozen ? null : (
         <Text
           style={[styles.note, feedback !== '' && styles.notePad, sealGesture !== 'two' && styles.noteRoom, { color: error ? palette.mark : palette.muted }]}
           accessibilityLiveRegion="polite"
@@ -669,5 +727,23 @@ const styles = StyleSheet.create({
   },
   cancel: {
     alignSelf: 'center',
+  },
+  // seal-flow S03 (D07): the sealed row, ruled above and below, inside the reading gutters.
+  link: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.space[3],
+    minHeight: tokens.control.minTarget + tokens.space[4],
+    marginHorizontal: tokens.reading.gutter,
+    paddingHorizontal: tokens.space[1],
+    borderTopWidth: StyleSheet.hairlineWidth * 2,
+    borderBottomWidth: StyleSheet.hairlineWidth * 2,
+  },
+  linkLabel: {
+    flex: 1,
+    fontFamily: tokens.font.display,
+    fontWeight: '500',
+    fontSize: 16,
+    lineHeight: 22,
   },
 });

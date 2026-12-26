@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
@@ -22,32 +22,48 @@ import { pieceKey } from '../tapestry/collection';
 import { BookPicker } from '../ui/BookPicker';
 import { Contents } from '../ui/Contents';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
+import { PageHeader } from '../ui/Page';
 import { LineIcon, type LineIconName } from '../ui/LineIcon';
 import { useMotion } from '../ui/motion';
 import { Ornament } from '../ui/Ornament';
 import { OverviewLink } from '../ui/OverviewLink';
+import { usePaneFocusable } from '../ui/paneFocus';
 import { PARTIAL_MAX, Sheet } from '../ui/Sheet';
 import { tokens, type Light } from '../ui/tokens';
 import { PickRetry } from './PickRetry';
 import { pickFailureAction } from './pickFailure';
 import { keepsReplayPlace, offerDelay, revealOver } from './sealHandoff';
+import type { HeldPrior } from './sealPage';
 
 interface DismissalZoneProps {
   book: string;
   chapter: number;
   /**
-   * Today's reading is sealed: the journal. Before the seal (false) the zone
-   * holds only the seal: seal-flow S02 moved the open cloth off Read (plate B02).
-   * Defaults to sealed.
+   * Today's reading is sealed: the journal. Unsealed (false) it shows nothing:
+   * seal-flow S03 keeps the seal on the passage page and the journal on its own
+   * page. Defaults to sealed.
    */
   sealed?: boolean;
-  /**
-   * The seal itself (Flow's SealZone): alone before the seal, over the journal
-   * after it.
-   */
-  seal?: ReactNode;
-  /** The zone's own layout, so Flow can place the seal line in the scroll content. */
+  /** The zone's own layout. */
   onLayout?: (e: LayoutChangeEvent) => void;
+  /**
+   * seal-flow S03 (plates C05, D09): the journal's own page header, Back on the
+   * left ("Back to the reading"), the replay control on the right. Omitted, no header.
+   */
+  onBack?: () => void;
+  /** The header title, for focus on arrival. */
+  titleRef?: Ref<Text>;
+  /**
+   * The journal page is on screen and at rest. A fresh seal's reveal starts
+   * only then; hidden mid-reveal, the reveal stops and the cloth settles.
+   */
+  visible?: boolean;
+  /**
+   * seal-flow S03: the book's cloth as it stood before this seal (its open
+   * tail of days away included), held while the journal slides in and woven
+   * over by the reveal. Null: the replay timeline's own earlier frame.
+   */
+  prior?: HeldPrior | null;
   /** The logical day the reading was sealed on, for the journal's date line. */
   day: string;
   /** The sealed reading's title ("Psalm 23", "Genesis 1–20"): the journal's heading and Read again's detail. */
@@ -382,12 +398,14 @@ interface ChoiceRowProps {
  * chosen row's picture is framed in the accent with a tick at the right.
  */
 function ChoiceRow({ choice: c, selected, thumbnail, onPress }: ChoiceRowProps) {
+  const paneFocusable = usePaneFocusable();
   const { palette } = useAppearance();
   const [focused, setFocused] = useState(false);
   const ref = `${c.reference}${c.showSourceLabel ? ` · ${c.sourceLabel}` : ''}`;
   return (
     <Pressable
       onPress={onPress}
+      focusable={paneFocusable}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       accessibilityRole="button"
@@ -426,8 +444,11 @@ export function DismissalZone({
   book,
   chapter,
   sealed = true,
-  seal = null,
   onLayout,
+  onBack,
+  titleRef,
+  visible = true,
+  prior = null,
   day,
   readingLabel,
   animateCloth = false,
@@ -459,6 +480,7 @@ export function DismissalZone({
   activeTranslation = null,
   children,
 }: DismissalZoneProps) {
+  const paneFocusable = usePaneFocusable();
   const { palette, artwork } = useAppearance(); // the reading light (S11b)
   // Before the seal there is no journal yet: only the seal.
   const journal = sealed ? journalProp : null;
@@ -498,11 +520,22 @@ export function DismissalZone({
   const sealKey = `${day}|${book}|${chapter}`;
   const hasTapestry = artwork && weave !== null;
 
+  // seal-flow S03: a fresh seal's band grows only once its journal is on screen
+  // and at rest (C05 → C06), and once per seal. Until then the cloth holds the
+  // bands it had before this seal (Tapestry holdBefore).
+  const [revealedFor, setRevealedFor] = useState<string | null>(null);
   useEffect(() => {
-    if (!hasTapestry || !animateCloth || revealedForRef.current === sealKey) return;
+    if (!hasTapestry || !animateCloth || !visible || revealedForRef.current === sealKey) return;
     revealedForRef.current = sealKey;
+    setRevealedFor(sealKey);
     startReplay('seal');
-  }, [hasTapestry, animateCloth, sealKey, startReplay]);
+  }, [hasTapestry, animateCloth, visible, sealKey, startReplay]);
+  // Leaving the journal (Back, another tab) stops a running reveal or replay: the cloth settles.
+  const stopReplay = replay.stop;
+  useEffect(() => {
+    if (!visible && isAnimating) stopReplay();
+  }, [visible, isAnimating, stopReplay]);
+  const holdBefore = animateCloth && revealedFor !== sealKey;
 
   const handleReplay = useCallback(() => {
     setInspected(null);
@@ -514,13 +547,32 @@ export function DismissalZone({
     sealed && artwork && sealedFrom && sealedFrom.weave.book === book && hasCloth(sealedFrom.weave)
       ? { snapshot: sealedFrom.weave, details: sealedFrom.details }
       : null;
+  // seal-flow S03: the bands before this seal, with the details already chosen on
+  // earlier seals of the panel, held while the journal slides in and woven over.
+  const priorDetails = pickState?.priorDetails;
+  // Captured before the seal (warm: details and held places already applied), or read
+  // after it (cold fallback: the pick state's earlier details, laid as the journal lays them).
+  const before = useMemo(
+    () =>
+      handoff ??
+      (animateCloth && prior && prior.weave.book === book
+        ? prior.details
+          ? { snapshot: prior.weave, details: prior.details }
+          : { snapshot: held ? holdDetails(prior.weave, held) : prior.weave, details: priorDetails }
+        : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [handoff?.snapshot, handoff?.details, animateCloth, prior, book, held, priorDetails],
+  );
   // The journal's cloth. Until the journal has loaded, a handed-off cloth (when
   // a caller supplies one) is kept as it is, in the same Canvas.
   const clothShown = weave
     ? { snapshot: weave.snapshot, details: pickState?.committedDetails, label: weave.label }
     : journal === null && handoff
       ? { snapshot: handoff.snapshot, details: handoff.details, label: `${bookName(book)} tapestry` }
-      : null;
+      : journal === null && before && artwork
+        ? // seal-flow S03: the prior bands from the slide's first frame (C02–C04), until the journal loads.
+          { snapshot: before.snapshot, details: before.details, label: `${bookName(book)} tapestry` }
+        : null;
 
   // fidelity (plate screen-replay): while the cloth is woven again, the sealed
   // row says what is on the loom ("Weaving James 1…"); it is never "Complete"
@@ -679,15 +731,25 @@ export function DismissalZone({
     onPress: control.action === 'pause' ? replay.pause : control.action === 'resume' ? replay.resume : handleReplay,
   };
 
+  // seal-flow S03: the replay control moves to the page header's right (plates C05, E11).
+  const headerControl =
+    hasTapestry && !reduced ? (
+      <IconButton accessibilityLabel={replayIcon.label} onPress={replayIcon.onPress}>
+        <LineIcon name={replayIcon.icon} size={20} color={palette.muted} />
+      </IconButton>
+    ) : undefined;
+
   return (
-    // One stage before and after the seal. seal-flow S02: before it, only the
-    // seal (the swallow over one action, plate B02; no cloth on Read). After it,
-    // the journal (stage › zone › completion › cloth › Tapestry) with the seal
-    // over it, until S03 moves the journal to its own page.
+    // seal-flow S03: the journal's own page (stage › header, zone › completion ›
+    // cloth › Tapestry). The seal stays on the passage page; unsealed, nothing.
     <View style={styles.stage} onLayout={onLayout}>
-      {sealed ? seal : null}
+      {sealed && onBack ? (
+        <View style={styles.header}>
+          <PageHeader title="Reading journal" onBack={onBack} backLabel="Back to the reading" right={headerControl} titleRef={titleRef} />
+        </View>
+      ) : null}
       {sealed ? (
-        <View style={styles.zone}>
+        <View style={[styles.zone, onBack ? styles.zoneUnderHeader : null]}>
           {/* interface-audit S14: completion first, the moment the seal commits. */}
           <View style={styles.completion}>
             <View style={styles.headingBlock}>
@@ -696,8 +758,9 @@ export function DismissalZone({
                 title={readingLabel}
                 time={headingTime}
                 timeLabel={(clock) => (sealedAt ? `Sealed at ${clock}` : headingTime ? `${clock}, ${headingTime.light}` : clock)}
-                control={hasTapestry && !reduced ? replayIcon : null}
-                controlComing={keepsReplayPlace({ sealed, journalLoaded: journal !== null, artwork, reduced })}
+                // With a page header the control is the header's (S03); inline only without one.
+                control={!onBack && hasTapestry && !reduced ? replayIcon : null}
+                controlComing={!onBack && keepsReplayPlace({ sealed, journalLoaded: journal !== null, artwork, reduced })}
               />
             </View>
             <View style={styles.cloth}>
@@ -705,6 +768,7 @@ export function DismissalZone({
                   phases (disabled before the seal), so the cloth's Canvas keeps one element path. */}
               <Pressable
                 onPress={enlargeable ? enlarge : undefined}
+                focusable={paneFocusable}
                 disabled={!enlargeable}
                 accessible={enlargeOwnsFocus}
                 accessibilityRole={enlargeOwnsFocus ? 'button' : undefined}
@@ -722,7 +786,8 @@ export function DismissalZone({
                   chapter={chapter}
                   details={clothShown.details}
                   accessibilityLabel={clothShown.label}
-                  before={handoff}
+                  before={before}
+                  holdBefore={holdBefore}
                   fallback={<BookCloth book={book} chapter={chapter} />}
                   onInspect={sealed ? setInspected : undefined}
                   inspecting={sealed ? (inspected?.[0]?.id ?? null) : null}
@@ -736,7 +801,7 @@ export function DismissalZone({
                   onClothDrawn={setClothDrawn}
                   onActivate={enlargeable && !enlargeOwnsFocus ? enlarge : undefined}
                 />
-              ) : journal === null ? null : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
+              ) : journal?.status !== 'ready' ? null : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
               </Pressable>
             </View>
             <View style={styles.statusRow}>
@@ -775,6 +840,7 @@ export function DismissalZone({
             ) : currentPick && currentPickExcerpt && canOpenPicker ? (
               <Pressable
                 ref={pickerOpenerRef}
+                focusable={paneFocusable}
                 onPress={openPicker}
                 accessibilityRole="button"
                 accessibilityLabel={`Woven detail: ${pickerActionLabel}, “${currentPickExcerpt}”. Open to change or remove.`}
@@ -937,7 +1003,6 @@ export function DismissalZone({
           ) : null}
         </View>
       ) : null}
-      {sealed ? null : seal}
     </View>
   );
 }
@@ -954,8 +1019,10 @@ const THUMB_H = 74;
 const CLOTH_BLEED = tokens.reading.gutter - 10;
 
 const styles = StyleSheet.create({
-  // The seal alone before the seal; the journal with the seal over it after (seal-flow S02).
+  // The journal page (seal-flow S03): its header, then the journal.
   stage: { alignSelf: 'stretch' },
+  header: { alignSelf: 'stretch' },
+  zoneUnderHeader: { paddingTop: tokens.space[2], justifyContent: 'flex-start' },
   zone: {
     minHeight: 300,
     justifyContent: 'center',

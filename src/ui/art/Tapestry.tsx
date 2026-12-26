@@ -349,6 +349,15 @@ function safePictureFor(snapshot: WeaveSnapshot, chapter: number, details?: read
   }
 }
 
+/**
+ * seal-flow S03: record a cloth's picture ahead of need (Read idle before the
+ * seal), so a fresh seal's journal holds its prior bands from the slide's
+ * first frame. Bounded by the same cache; a failure records nothing.
+ */
+export function prewarmTapestryPicture(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): boolean {
+  return safePictureFor(snapshot, chapter, details) !== null;
+}
+
 /** The accessible name of one tap target: the facts of every repair it opens. */
 export function inspectLabel(repairs: readonly SceneRepair[]): string {
   return repairs
@@ -428,6 +437,15 @@ export interface TapestryProps {
   onActivate?: () => void;
   /** What onActivate does, spoken before the label (default "Enlarge"). */
   activateLabel?: string;
+  /**
+   * seal-flow S03 (plates C01–C05): a fresh seal's cloth holds its previously
+   * committed bands while its journal slides in, until the reveal's first
+   * active frame: `before` when given, else the timeline's own previous frame
+   * at the seal's start (runStep's rule, its open-gap step included). Never one
+   * frame of the finished cloth first; nothing is inspectable meanwhile. Under
+   * reduced motion (or once the caller drops it) the cloth settles to the final.
+   */
+  holdBefore?: boolean;
 }
 
 export interface TapestryThumbnailProps {
@@ -719,6 +737,7 @@ export function Tapestry({
   before = null,
   onActivate,
   activateLabel = 'Enlarge',
+  holdBefore = false,
 }: TapestryProps) {
   const { reduced } = useMotion();
   // A cloth mounting where another just stood (the seal's handoff to the
@@ -730,7 +749,10 @@ export function Tapestry({
 
   const key = snapshotKey(snapshot, chapter, details);
   const cloth = clothKey(snapshot, chapter);
-  const needsTimeline = replayHistory !== null || replayStatus !== 'stopped' || replayRunId > 0;
+  // seal-flow S03: the held frame, while the journal slides in and until the reveal's first step is set.
+  const waitingSeal = replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;
+  const holdFrame = (holdBefore && !reduced) || waitingSeal;
+  const needsTimeline = replayHistory !== null || replayStatus !== 'stopped' || replayRunId > 0 || holdFrame;
   const timeline = useMemo(
     () => (needsTimeline ? (replayHistory ?? replayFromSnapshot(snapshot, chapter)) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -783,6 +805,31 @@ export function Tapestry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // seal-flow S03: what the held frame shows. `before` when given (its picture is
+  // built here if it isn't cached yet), else the bands before the seal's own start
+  // on the timeline: the very picture runStep weaves the new band over, so the
+  // old bands never move when the reveal begins.
+  const heldSource = holdFrame
+    ? (before ?? (timeline && timeline.steps.length > 0 ? { snapshot: stepWeave(timeline, sealStart(timeline)).prev, details: undefined } : null))
+    : null;
+  const heldKey = heldSource ? snapshotKey(heldSource.snapshot, chapter, heldSource.details) : null;
+  const [heldBuilt, setHeldBuilt] = useState<{ key: string; drawn: Drawn | null } | null>(null);
+  // Declared before the final picture's build, so the held frame is recorded first.
+  useEffect(() => {
+    if (!heldKey || !heldSource) return;
+    const hit = cachedPictureFor(heldSource.snapshot, chapter, heldSource.details);
+    if (hit) {
+      setHeldBuilt({ key: heldKey, drawn: hit });
+      return;
+    }
+    const id = setTimeout(() => {
+      const drawn = safePictureFor(heldSource.snapshot, chapter, heldSource.details);
+      if (mountedRef.current) setHeldBuilt({ key: heldKey, drawn });
+    }, 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heldKey]);
+
   // Build the final complete picture after the first frame so the reserved box paints first.
   useEffect(() => {
     const id = setTimeout(() => {
@@ -807,7 +854,7 @@ export function Tapestry({
   const beforeDrawn = useMemo(
     () => (before ? cachedPictureFor(before.snapshot, chapter, before.details) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [beforeKey],
+    [beforeKey, heldBuilt],
   );
   const beforeRef = useRef<Drawn | null>(null);
   /** The cloth a fresh seal weaves over, for the whole of its reveal. */
@@ -816,10 +863,15 @@ export function Tapestry({
   const beforeShown = beforeDrawn && w > 0 ? beforeDrawn : null;
   // A fresh seal's reveal weaves over `before`: until its first step is set,
   // the earlier cloth stays (never one frame of the whole new cloth first).
-  const awaitingReveal = beforeShown !== null && replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;
-  const shown = awaitingReveal ? beforeShown : (finalDrawn ?? held ?? beforeShown);
+  // seal-flow S03: while held, the earlier bands or nothing yet, never the finished cloth.
+  // A picture already recorded (prewarmed before the seal) is shown in this very render.
+  const heldPicture =
+    heldBuilt && heldBuilt.key === heldKey ? heldBuilt.drawn : heldSource ? cachedPictureFor(heldSource.snapshot, chapter, heldSource.details) : null;
+  const heldDrawn = heldPicture && w > 0 ? heldPicture : null;
+  const shown = holdFrame ? (heldDrawn ?? beforeShown) : (finalDrawn ?? held ?? beforeShown);
 
-  const finished = finalDrawn ? 'drawn' : ready && !ready.drawn ? 'missing' : null;
+  // Said only once the finished cloth itself is on screen (not while the earlier bands are held).
+  const finished = holdFrame ? null : finalDrawn ? 'drawn' : ready && !ready.drawn ? 'missing' : null;
   useEffect(() => {
     if (finished === null) return;
     if (finished === 'missing') {
@@ -995,7 +1047,8 @@ export function Tapestry({
   const animating = active !== null && (replayStatus === 'resumed' || replayStatus === 'paused') && !reduced;
   // S07: each patch of linen is tappable at its own measured place, grown to
   // the 44-point floor; crowded patches share one target that opens them all.
-  const repairs = !animating ? (finalDrawn?.repairs ?? NO_REPAIRS) : NO_REPAIRS;
+  // Never against the finished picture while the earlier bands are held (S03).
+  const repairs = !animating && !holdFrame ? (finalDrawn?.repairs ?? NO_REPAIRS) : NO_REPAIRS;
   const inspectable = !!onInspect;
   const targets = useMemo(
     () => (inspectable && repairs.length ? inspectTargets(repairs.map((r) => r.bounds), w, W, H) : NO_TARGETS),

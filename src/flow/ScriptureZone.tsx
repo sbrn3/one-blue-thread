@@ -3,6 +3,7 @@ import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View, t
 import type { TermCue } from '../study';
 import type { Verse } from '../text/provider';
 import { useReaderPalette } from '../ui/readerPalette';
+import { usePaneFocusable } from '../ui/paneFocus';
 import { tokens, type LightPalette } from '../ui/tokens';
 import { openingInitial, sameVerse, verseKey, type VerseBox, type VerseId } from './readingPlace';
 
@@ -69,6 +70,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
   },
   ref,
 ) {
+  const paneFocusable = usePaneFocusable();
   // library-contrast (#91): a caller that omits the palette (the Library's
   // chapter page) follows the reading light instead of drawing Day ink on Night paper.
   const readerPalette = useReaderPalette();
@@ -137,7 +139,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
           <Text style={[styles.selectionText, { color: palette.accent }]}>
             Verse {selectionAnchor.chapter}:{selectionAnchor.verse} selected · tap the last verse
           </Text>
-          <Pressable accessibilityRole="button" style={styles.cancel} onPress={onCancelSelection}>
+          <Pressable focusable={paneFocusable} accessibilityRole="button" style={styles.cancel} onPress={onCancelSelection}>
             <Text style={[styles.cancelText, { color: palette.accent }]}>Cancel</Text>
           </Pressable>
         </View>
@@ -160,6 +162,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
         return (
           <Pressable
             key={verseKey(id)}
+            focusable={paneFocusable}
             ref={(node) => {
               if (node) verseRefs.current.set(refKey, node);
               else verseRefs.current.delete(refKey);

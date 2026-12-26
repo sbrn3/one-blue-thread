@@ -220,7 +220,8 @@ describe('the verse offer waits for the finished cloth', () => {
   it('the cloth reports itself after its frame, by its own key, and the offer listens for this seal’s', () => {
     const read = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
     const tapestry = read('src/ui/art/Tapestry.tsx');
-    expect(tapestry).toMatch(/const finished = finalDrawn \? 'drawn' : ready && !ready\.drawn \? 'missing' : null;/);
+    // seal-flow S03: never while the earlier bands are held in its place.
+    expect(tapestry).toMatch(/const finished = holdFrame \? null : finalDrawn \? 'drawn' : ready && !ready\.drawn \? 'missing' : null;/);
     expect(tapestry).toMatch(/return afterDrawnFrame\(\(\) => callbacksRef\.current\.onClothDrawn\?\.\(\{ cloth, drawn: true \}\)\);\s*\}, \[cloth, finished\]\);/);
     const zone = read('src/flow/DismissalZone.tsx');
     expect(zone).toMatch(/onClothDrawn=\{setClothDrawn\}/);

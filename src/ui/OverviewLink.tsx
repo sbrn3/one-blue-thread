@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { overviewsFor, type Overview } from '../study/overviews';
+import { usePaneFocusable } from './paneFocus';
 import { bookName } from '../text/canon';
 import { useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
@@ -23,6 +24,7 @@ function linkLabel(o: Overview, multiPart: boolean): string {
  * the KeyGuide pattern.
  */
 export function OverviewLink({ book, lead }: OverviewLinkProps) {
+  const paneFocusable = usePaneFocusable();
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   // On the reader it takes the reading light (S11b); in the Library it keeps its fixed colour.
   const palette = useReaderPalette();
@@ -49,6 +51,7 @@ export function OverviewLink({ book, lead }: OverviewLinkProps) {
         {overviews.map((o) => (
           <Pressable
             key={o.url}
+            focusable={paneFocusable}
             accessibilityRole="link"
             accessibilityLabel={`Open BibleProject's overview of ${o.covers ?? bookName(book)}${o.part ? `, part ${o.part}` : ''}`}
             onPress={() => open(o.url)}

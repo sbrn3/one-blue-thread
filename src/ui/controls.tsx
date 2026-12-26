@@ -14,6 +14,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { FlowArrow, LineIcon, type LineIconName } from './LineIcon';
 import { PressThread } from './PageSlide';
+import { usePaneFocusable } from './paneFocus';
 import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
@@ -65,7 +66,8 @@ const readerTone = byPalette((p) => ({
 /** Keyboard and switch-access focus, drawn as an outline ring. */
 function useFocusRing() {
   const [focused, setFocused] = useState(false);
-  return { focused, onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
+  const focusable = usePaneFocusable();
+  return { focused, focusable, onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
 }
 
 function Glyph({ d, color, size = 16 }: { d: string; color: string; size?: number }) {
@@ -137,6 +139,7 @@ export function ActionButton({
       ref={ref}
       onPress={onPress}
       onFocus={ring.onFocus}
+      focusable={ring.focusable}
       onBlur={ring.onBlur}
       disabled={isDisabled}
       hitSlop={hitSlop ? HIT_SLOP : undefined}
@@ -184,6 +187,7 @@ export function ChoiceChip({ label, onPress, selected = false, disabled = false,
     <Pressable
       onPress={onPress}
       onFocus={ring.onFocus}
+      focusable={ring.focusable}
       onBlur={ring.onBlur}
       disabled={disabled}
       accessibilityRole={role}
@@ -238,6 +242,7 @@ export function IconButton({
       ref={ref}
       onPress={onPress}
       onFocus={ring.onFocus}
+      focusable={ring.focusable}
       onBlur={ring.onBlur}
       disabled={disabled}
       hitSlop={HIT_SLOP}
@@ -326,6 +331,7 @@ export function RuledRow({ title, detail, onPress, icon, tone = 'default', disab
       ref={ref}
       onPress={press.onPress}
       onFocus={ring.onFocus}
+      focusable={ring.focusable}
       onBlur={ring.onBlur}
       disabled={disabled}
       accessibilityRole="button"

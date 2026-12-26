@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAppearance } from '../ui/Appearance';
 import { tokens } from '../ui/tokens';
+import { usePaneFocusable } from '../ui/paneFocus';
 
 interface StudyHintProps {
   onDismiss: () => void;
@@ -13,12 +14,14 @@ interface StudyHintProps {
  * doesn't have to guess.
  */
 export function StudyHint({ onDismiss }: StudyHintProps) {
+  const paneFocusable = usePaneFocusable();
   const { palette } = useAppearance(); // the reading light (S11b)
   return (
     <View style={[styles.wrap, { backgroundColor: palette.soft }]} accessibilityLiveRegion="polite">
       <Text style={[styles.text, { color: palette.muted }]}>Tap a verse for study notes or to remember it.</Text>
       <Pressable
         onPress={onDismiss}
+        focusable={paneFocusable}
         accessibilityRole="button"
         accessibilityLabel="Dismiss this hint"
         style={({ pressed }) => [styles.dismiss, pressed && styles.dismissPressed]}

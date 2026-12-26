@@ -260,9 +260,13 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   // first too); this sees only what is left.
   const memoryBack = useRef<(() => boolean) | null>(null);
   const libraryBack = useRef<(() => boolean) | null>(null);
+  // seal-flow S03: Read's journal page. Asked only on a clean Read tab with no
+  // route review, sheet, draft or confirmation left: those keep priority.
+  const readBack = useRef<(() => boolean) | null>(null);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       const s = navRef.current;
+      if (s.tab === 'read' && !s.locked && !s.dirty && !s.confirm && !s.review && !s.sheet && readBack.current?.()) return true;
       if (s.tab === 'memory' && !s.dirty && memoryBack.current?.()) return true;
       if (s.tab === 'library' && !s.dirty && libraryBack.current?.()) return true;
       const r = onBack(s);
@@ -355,6 +359,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             restored={restored}
             memoryBack={memoryBack}
             libraryBack={libraryBack}
+            readBack={readBack}
             memoryHome={memoryHome}
             shelfHome={shelfHome}
             readTop={readTop}
@@ -413,6 +418,7 @@ function EditionShell({
   restored,
   memoryBack,
   libraryBack,
+  readBack,
   memoryHome,
   shelfHome,
   readTop,
@@ -461,6 +467,7 @@ function EditionShell({
   restored: () => void;
   memoryBack: React.MutableRefObject<(() => boolean) | null>;
   libraryBack: React.MutableRefObject<(() => boolean) | null>;
+  readBack: React.MutableRefObject<(() => boolean) | null>;
   memoryHome: number;
   shelfHome: number;
   readTop: number;
@@ -505,6 +512,7 @@ function EditionShell({
               onMemory={() => select('memory')}
               onTapestries={openTapestries}
               onLaunched={onLaunched}
+              backRef={readBack}
             />
           </SafeAreaInsetsContext.Provider>
         </SlidePane>
