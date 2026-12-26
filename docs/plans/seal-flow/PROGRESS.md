@@ -270,3 +270,10 @@ Checker evidence: .device/seal-flow/s03-results.md (release→slide 4.63 s media
   - E08/E14: the count wraps to 2 right-aligned lines at narrow width plus font scale 1.28 (the plate shows one line).
   - Translation switch untested (NIV and ESV need the owner's key); muted cloth colours under swiftshader.
 - Carried into S05 (integration): D-pad down past "Read again" on the journal moves focus into the off-screen Library tab's book list (likely pre-existing; check the tab pane's focusability when hidden).
+
+### S05 fix (builder; .device/seal-flow/s05-results.md C5 and the fh1 origin flash)
+- Every tab, Read included, rests as a `display: 'none'` SlideSection (EditionRoot `laidOut`). On RN 0.86 Android this makes the pane INVISIBLE: Fabric keeps its native views and scroll (`useTraitHiddenOnAndroid` is off), Tab and D-pad focus search skip it, and hidden children get no 0-size onLayout. Read has no `measure()` calls. The warm Library is laid out for 2 frames before it rests hidden (`primed`). This replaces d33c217, which covered only Memory, Pray and Library.
+- `savePlace` writes `reading_place` only while Read is active, except the save made when leaving the tab (`leaving`). scrollY is still updated while hidden, so an app-driven restore stays tracked.
+- Origin flash: `Flow` is `memo` and EditionShell passes it a stable `openMemory`, so a shell render doesn't reach Read's PaneGate. Flow's `busyRef` is true from the seal hold (scroll lock) through the attempt, entering/returning, the reveal and the page slide. The Library's offscreen mount and its priming wait while it is set.
+- Not done (orchestrator call): starting `flag.start` from the UI thread in PageSlide; the device check decides whether it is needed.
+- Device: fresh-process first seal at 390×810 several times (no journal at the origin); D-pad and TAB from Library, Memory and Pray don't reach Read; `reading_place` unchanged while away, and Read's place survives a Library round trip; tab-switch speed, returning to Read especially.

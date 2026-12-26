@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { isLoaded as fontLoaded } from 'expo-font';
 import { AppState, ScrollView, StyleSheet, View, useWindowDimensions, type Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -146,6 +146,8 @@ interface FlowProps {
    * it: the journal slides back to the sealed passage.
    */
   backRef?: MutableRefObject<(() => boolean) | null>;
+  /** seal-flow S05: whether Read is sealing, sliding or revealing, for the shell's offscreen Library mount to wait. */
+  busyRef?: MutableRefObject<(() => boolean) | null>;
 }
 
 /** The canon the journal counts against: the bundled WEB's own verse ids. */
@@ -155,7 +157,8 @@ const JOURNAL_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledC
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, dueCount, onTapestries, onLaunched, overlayOpen = false, backRef }: FlowProps) {
+// seal-flow S05: memoised, so a shell render (the Library's offscreen mount) never re-renders Read mid-seal.
+export const Flow = memo(function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, dueCount, onTapestries, onLaunched, overlayOpen = false, backRef, busyRef }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -316,7 +319,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     return boxes;
   }, [sittingVerses]);
   const savePlace = useCallback(
-    (y?: number) => {
+    (y?: number, leaving = false) => {
+      // seal-flow S05: the place is Read's own: never written while Read is hidden, save the leave itself.
+      if (!activeRef.current && !leaving) return;
       if (!canPersistPlace({ ready: session.status === 'ready', restored: restoredFor.current === placeKey })) return;
       if (__DEV__ && useSealRehearsal.getState().phase !== 'off') return;
       const boxes = contentBoxes();
@@ -383,7 +388,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const savePlaceRef = useRef(savePlace);
   savePlaceRef.current = savePlace;
   useEffect(() => {
-    if (!active) savePlace();
+    if (!active) savePlace(undefined, true);
     // Only the change of tab: savePlace itself changes with every reading.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
@@ -1190,6 +1195,19 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       if (backRef.current === fn) backRef.current = null;
     };
   }, [backRef, active, leaveJournal]);
+  // seal-flow S05: Read is busy from the seal's hold (its scroll lock) until the journal's band
+  // has grown: the shell holds the Library's offscreen mount and its priming meanwhile.
+  const holdLocked = useRef(false);
+  const busyNow = useRef(false);
+  busyNow.current = session.sealing || page.attempt !== null || page.view === 'entering' || page.view === 'returning' || page.revealPending;
+  useEffect(() => {
+    if (!busyRef) return;
+    const fn = () => holdLocked.current || busyNow.current || pages.moving.get();
+    busyRef.current = fn;
+    return () => {
+      if (busyRef.current === fn) busyRef.current = null;
+    };
+  }, [busyRef, pages]);
   // The journal page is kept once shown, for this reading only.
   const journalFor = `${dbId}|${today}|${session.readingId}`;
   const [journalKept, setJournalKept] = useState<string | null>(null);
@@ -1372,7 +1390,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
                 reducedMotion={reducedMotion}
                 onSeal={rehearsing ? useSealRehearsal.getState().finish : handleSeal}
                 onHoldCancel={rehearsing ? () => undefined : handleHoldCancel}
-                onScrollLock={(locked) => setScrollEnabled(!locked)}
+                onScrollLock={(locked) => {
+                  holdLocked.current = locked;
+                  setScrollEnabled(!locked);
+                }}
                 busy={session.sealing}
                 error={sealError}
                 canSeal={rehearsing || canSeal}
@@ -1516,7 +1537,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       </Sheet>
     </View>
   );
-}
+});
 
 // Timing logs for device checks: on in dev, or in a release-speed bundle served
 // with EXPO_PUBLIC_DEBUG_STARTUP=1 (docs/plans/reading-screen-and-motion).

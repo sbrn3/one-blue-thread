@@ -23,7 +23,7 @@ import { Appearance, ReaderTone, useAppearance } from './Appearance';
 import { ActionButton } from './controls';
 import { focusOn, Page } from './Page';
 import { TAB_ORDER, warmWait } from './pageMotion';
-import { SlideLayer, SlidePane, SlideSection, usePageSlide } from './PageSlide';
+import { SlideLayer, SlideSection, usePageSlide } from './PageSlide';
 import { SheetHost } from './Sheet';
 import { ThreadTabs } from './ThreadTabs';
 import { WhatsNewPopup } from './WhatsNewPopup';
@@ -44,8 +44,8 @@ interface EditionRootProps {
  * Read, Memory, Pray and Library each keep a stable home along one ribbon. Read
  * is always mounted; Memory, Pray and Library mount on their first visit. A hidden pane
  * stays mounted, so it keeps its place, but it sits offscreen, takes no touch
- * and is hidden from screen readers; Memory, Pray and Library at rest are also
- * `display: 'none'`, out of keyboard and D-pad focus. Over the panes sits the
+ * and is hidden from screen readers; every tab at rest is also `display: 'none'`,
+ * out of keyboard and D-pad focus. Over the panes sits the
  * focused review (no ribbon). The Library's pages, a recorded chapter
  * included, are frames in its own stack (S13), never a sheet over the routes.
  * Hardware Back goes to Memory's own pages, or the top Library page's inner
@@ -89,6 +89,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const [launched, setLaunched] = useState(false);
   const [warm, setWarm] = useState(false);
   const lastTouch = useRef(0);
+  // seal-flow S05: Read says while it seals, slides or reveals (Flow `busyRef`).
+  const readBusy = useRef<(() => boolean) | null>(null);
   const markTouch = useCallback(() => {
     lastTouch.current = Date.now();
   }, []);
@@ -99,6 +101,11 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     const check = () => {
       timer = null;
       if (seen.current.library) return; // a tap got there first: mounted on that tap
+      // seal-flow S05: never while Read seals, slides or reveals (its commits come first).
+      if (readBusy.current?.()) {
+        timer = setTimeout(check, WARM_QUIET_MS);
+        return;
+      }
       const wait = warmWait(Date.now(), lastTouch.current, WARM_QUIET_MS);
       if (wait > 0) {
         timer = setTimeout(check, wait);
@@ -106,7 +113,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
       }
       idle = InteractionManager.runAfterInteractions(() => {
         idle = null;
-        if (seen.current.library || warmWait(Date.now(), lastTouch.current, WARM_QUIET_MS) > 0) {
+        if (seen.current.library || readBusy.current?.() || warmWait(Date.now(), lastTouch.current, WARM_QUIET_MS) > 0) {
           timer = setTimeout(check, WARM_QUIET_MS);
           return;
         }
@@ -126,20 +133,34 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   useEffect(() => {
     if (warm) seen.current.library = true;
   }, [warm]);
-  // seal-flow S04 recheck §3: a tab at rest off screen is `display: 'none'` (SlideSection),
-  // the one block Android's Tab / D-pad focus search honours for a whole subtree (Fabric
-  // keeps its native views and scroll; the pane turns INVISIBLE). The warm Library is laid
-  // out for two frames first, so its first slide in finds its layout already measured.
+  // seal-flow S04 recheck §3 / S05: every tab at rest off screen, Read included, is
+  // `display: 'none'` (SlideSection), the one block Android's Tab / D-pad focus search
+  // honours for a whole subtree (Fabric keeps its native views and scroll; the pane turns
+  // INVISIBLE). The warm Library is laid out for two frames first, so its first slide in
+  // finds its layout already measured; that render also waits while Read is busy.
   const [primed, setPrimed] = useState(false);
   useEffect(() => {
     if (!warm || primed) return;
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => startTransition(() => setPrimed(true)));
-    });
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let frames = 0;
+    const tick = () => {
+      frame = 0;
+      frames += 1;
+      if (frames < 2) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      if (readBusy.current?.()) {
+        timer = setTimeout(tick, PRIME_RETRY_MS);
+        return;
+      }
+      startTransition(() => setPrimed(true));
+    };
+    frame = requestAnimationFrame(tick);
     return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
+      if (frame) cancelAnimationFrame(frame);
+      if (timer) clearTimeout(timer);
     };
   }, [warm, primed]);
   const laidOut = (tab: Tab) => nav.tab === tab || (tab === 'library' && warm && !primed);
@@ -379,6 +400,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             memoryBack={memoryBack}
             libraryBack={libraryBack}
             readBack={readBack}
+            readBusy={readBusy}
             memoryHome={memoryHome}
             shelfHome={shelfHome}
             readTop={readTop}
@@ -439,6 +461,7 @@ function EditionShell({
   memoryBack,
   libraryBack,
   readBack,
+  readBusy,
   memoryHome,
   shelfHome,
   readTop,
@@ -459,7 +482,7 @@ function EditionShell({
   insets: ReturnType<typeof useSafeAreaInsets>;
   paneInsets: ReturnType<typeof useSafeAreaInsets>;
   pane: (tab: Tab) => ViewProps;
-  /** Whether a tab other than Read is laid out at rest (else `display: 'none'`, out of focus search). */
+  /** Whether a tab is laid out at rest (else `display: 'none'`, out of focus search). */
   laidOut: (tab: Tab) => boolean;
   ribbon: boolean;
   visited: Record<Tab, boolean>;
@@ -490,6 +513,7 @@ function EditionShell({
   memoryBack: React.MutableRefObject<(() => boolean) | null>;
   libraryBack: React.MutableRefObject<(() => boolean) | null>;
   readBack: React.MutableRefObject<(() => boolean) | null>;
+  readBusy: React.MutableRefObject<(() => boolean) | null>;
   memoryHome: number;
   shelfHome: number;
   readTop: number;
@@ -505,6 +529,8 @@ function EditionShell({
   const { palette } = useAppearance();
   const session = useSession();
   const { db, text } = services;
+  // seal-flow S05: stable, so the memoised Flow is not re-rendered by a shell render.
+  const openMemory = useCallback(() => select('memory'), [select]);
   const themedPane = (tab: Tab): ViewProps => {
     const p = pane(tab);
     return { ...p, style: [p.style, { backgroundColor: palette.paper }] };
@@ -521,7 +547,7 @@ function EditionShell({
     <View style={[styles.root, { backgroundColor: palette.paper }]} onStartShouldSetResponderCapture={noteTouch}>
       <ReaderStatusBar review={nav.review !== null} reading={nav.tab === 'read'} />
       <SlideLayer slide={slide} style={styles.panes} padLeft={tokens.space[3] + insets.left} padRight={tokens.space[3] + insets.right}>
-        <SlidePane slide={slide} id="read" {...themedPane('read')}>
+        <SlideSection slide={slide} id="read" shown={laidOut('read')} {...themedPane('read')}>
           <SafeAreaInsetsContext.Provider value={paneInsets}>
             <Flow services={services} active={nav.tab === 'read'} day={day}
               topSignal={readTop}
@@ -531,15 +557,16 @@ function EditionShell({
               settingsAttention={settingsAttention}
               draftGuard={draftGuard}
               overlayOpen={launched && session.status === 'ready' && whatsNew.length > 0}
-              onMemory={() => select('memory')}
+              onMemory={openMemory}
               // seal-flow S04 (D11): the journal's quiet Memory link, from the ribbon's own badge.
               dueCount={badge}
               onTapestries={openTapestries}
               onLaunched={onLaunched}
               backRef={readBack}
+              busyRef={readBusy}
             />
           </SafeAreaInsetsContext.Provider>
-        </SlidePane>
+        </SlideSection>
 
         {visited.memory && (
           <SlideSection slide={slide} id="memory" shown={laidOut('memory')} {...themedPane('memory')}>
@@ -695,6 +722,8 @@ function ReaderStatusBar({ review }: { review: boolean; reading?: boolean }) {
 
 /** The quiet, with no touch, the Library's offscreen mount waits for once the reading is up. */
 const WARM_QUIET_MS = 1500;
+// seal-flow S05: how often the warm Library's priming asks again while Read is busy.
+const PRIME_RETRY_MS = 250;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.color.paper },

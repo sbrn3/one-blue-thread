@@ -649,18 +649,36 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).not.toMatch(/translateX: shown \? 0 : width/);
     expect(root).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, /);
     expect(root).toMatch(/<SlideLayer slide=\{slide\} style=\{styles\.panes\}/);
-    expect(root).toContain(`<SlidePane slide={slide} id="read" {...themedPane('read')}>`);
-    // seal-flow S04 recheck §3: D-pad focus left Read's journal for the off-screen Library
-    // and scrolled its book list. Android's focus search skips only an INVISIBLE subtree,
-    // which on Fabric is `display: 'none'` (views and scroll kept), so Memory, Pray and the
-    // Library rest as SlideSections: laid out only while shown or named by the running pair.
-    for (const tab of ['memory', 'pray', 'library']) {
+    // seal-flow S04 recheck §3 / S05 C5: D-pad focus left Read's journal for the off-screen
+    // Library (and the other tabs reached and scrolled the hidden Read passage). Android's
+    // focus search skips only an INVISIBLE subtree, which on Fabric is `display: 'none'`
+    // (views and scroll kept), so every tab rests as a SlideSection: laid out only while
+    // shown or named by the running pair.
+    for (const tab of ['read', 'memory', 'pray', 'library']) {
       expect(root).toContain(`<SlideSection slide={slide} id="${tab}" shown={laidOut('${tab}')} {...themedPane('${tab}')}>`);
       expect(root).not.toContain(`<SlidePane slide={slide} id="${tab}"`);
     }
     expect(root).toMatch(/const laidOut = \(tab: Tab\) => nav\.tab === tab \|\| \(tab === 'library' && warm && !primed\);/);
     // The warm Library is laid out for two frames before it rests display:none.
-    expect(root).toMatch(/requestAnimationFrame\(\(\) => startTransition\(\(\) => setPrimed\(true\)\)\)/);
+    expect(root).toMatch(/if \(frames < 2\) \{\s*frame = requestAnimationFrame\(tick\);/);
+    expect(root).not.toMatch(/import \{[^}]*\bSlidePane\b[^}]*\} from '\.\/PageSlide'/);
+    // seal-flow S05 (2): the offscreen Library mount and its priming wait while Read seals, slides or reveals.
+    expect(root).toMatch(/if \(seen\.current\.library\) return;[^\n]*\n\s*\/\/[^\n]*\n\s*if \(readBusy\.current\?\.\(\)\) \{\s*timer = setTimeout\(check, WARM_QUIET_MS\);/);
+    expect(root).toMatch(/if \(seen\.current\.library \|\| readBusy\.current\?\.\(\) \|\| warmWait\(/);
+    expect(root).toMatch(/if \(readBusy\.current\?\.\(\)\) \{\s*timer = setTimeout\(tick, PRIME_RETRY_MS\);\s*return;\s*\}\s*startTransition\(\(\) => setPrimed\(true\)\);/);
+    expect(root).toMatch(/busyRef=\{readBusy\}/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/const fn = \(\) => holdLocked\.current \|\| busyNow\.current \|\| pages\.moving\.get\(\);/);
+    expect(flow).toMatch(/busyNow\.current = session\.sealing \|\| page\.attempt !== null \|\| page\.view === 'entering' \|\| page\.view === 'returning' \|\| page\.revealPending;/);
+    expect(flow).toMatch(/holdLocked\.current = locked;\s*setScrollEnabled\(!locked\);/);
+    // A shell render never re-renders Read: Flow is memoised and the shell hands it no inline arrow.
+    expect(flow).toMatch(/export const Flow = memo\(function Flow\(/);
+    const flowEl = root.slice(root.indexOf('<Flow '), root.indexOf('/>', root.indexOf('<Flow ')));
+    expect(flowEl).not.toMatch(/=\{\s*\([^)]*\)\s*=>/);
+    expect(root).toMatch(/const openMemory = useCallback\(\(\) => select\('memory'\), \[select\]\);/);
+    // seal-flow S05 C5 (b): the reading place is never written while Read is hidden, save the leave itself.
+    expect(flow).toMatch(/\(y\?: number, leaving = false\) => \{\s*\/\/[^\n]*\n\s*if \(!activeRef\.current && !leaving\) return;/);
+    expect(flow).toMatch(/if \(!active\) savePlace\(undefined, true\);/);
     // SlideSection without a restStyle is the display:none section (ShownSection), not Read's kept pair.
     expect(root).not.toMatch(/<SlideSection slide=\{slide\}[^>]*restStyle/);
     expect(root).not.toMatch(/<View \{\.\.\.themedPane\(/);
@@ -1678,7 +1696,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(label).toMatch(/readingTitle\(session\)/);
     expect(read('src/flow/readingTitle.ts')).toMatch(/const name = chapterBookName\(r\.book\);/);
     // Go to Memory is the Memory tab, through the same select as the tab bar.
-    expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{\(\) => select\('memory'\)\}/);
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{openMemory\}/);
   });
 
   it('the cloth stitches its closing row only on a fresh seal and prints the seal strand in gold', () => {
