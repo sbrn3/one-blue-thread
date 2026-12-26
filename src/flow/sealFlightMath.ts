@@ -187,8 +187,12 @@ export function faceOpacity(sealFade: number, busy: boolean, canSeal: boolean): 
   return (1 - unit(sealFade)) * state;
 }
 
-/** A hold that fails this soon is a scroll that began on the drawing, not a release. */
-export const HOLD_SLIP_MS = 150;
+/**
+ * Any hold that ends this soon (a quarter of the 1,200 ms hold) is silent, whatever ended it: a
+ * scroll begun on the drawing reaches the recogniser late on some devices (recheck B: 150 ms
+ * was not enough on the emulator).
+ */
+export const HOLD_SLIP_MS = 300;
 
 /** How a hold that did not seal ends. */
 export type HoldOutcome = 'silent' | 'released' | 'interrupted';

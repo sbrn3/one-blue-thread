@@ -196,9 +196,10 @@ describe('fix round: the face stands back while saving and before the last verse
 });
 
 describe('fix round: a hold that did not seal', () => {
-  it('a scroll begun on the drawing (under 150 ms) is silent and logs nothing', () => {
-    expect(HOLD_SLIP_MS).toBe(150);
-    for (const ms of [0, 40, 149, Number.NaN]) {
+  it('any end before 300 ms (a quarter of the hold) is silent and logs nothing', () => {
+    expect(HOLD_SLIP_MS).toBe(300);
+    expect(HOLD_SLIP_MS / tokens.seal.holdMs).toBe(0.25);
+    for (const ms of [0, 40, 149, 250, 299, Number.NaN]) {
       expect(holdOutcome(ms, false)).toBe('silent');
     }
     expect(logsHoldCancel('silent')).toBe(false);
@@ -206,7 +207,7 @@ describe('fix round: a hold that did not seal', () => {
   });
 
   it('a real early release says so and logs hold_cancel', () => {
-    for (const ms of [150, 600, 1199]) expect(holdOutcome(ms, false)).toBe('released');
+    for (const ms of [300, 600, 1199]) expect(holdOutcome(ms, false)).toBe('released');
     expect(logsHoldCancel('released')).toBe(true);
     expect(holdNote('released')).toBe('Released early. Nothing was sealed.');
   });

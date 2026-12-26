@@ -249,17 +249,35 @@ export function SealZone({
   };
   const holdingRef = useRef(false);
   holdingRef.current = holding;
+  const sealedRef = useRef(sealed);
+  sealedRef.current = sealed;
+  // A hold the background cut off: on return the face and drawing remount once (recheck A).
+  const cutOff = useRef(false);
+  const [paintKey, setPaintKey] = useState(0);
   // Backgrounded mid-hold: the recogniser may never report its release, so free the scroll here.
   // Its late cancel is the app's, not the reader's (no hold_cancel). Back in the foreground no
   // finger can still be down, so the face drops its pressed look at once.
   useEffect(() => {
+    // Recheck A: an animated unwind started in the background never paints, so every change
+    // writes the idle frame directly (no withTiming), unless a seal is in flight or made. Back in
+    // the foreground after a cut-off hold, the face and drawing also remount (`paintKey`), which
+    // resets their animated views whatever the UI thread kept.
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active' && holdingRef.current) {
         interrupted.current = true;
+        cutOff.current = true;
         setCancelled('interrupted');
         releaseHold();
       }
-      if (state === 'active') pressed.value = 0;
+      if (!firing.current && !sealedRef.current) {
+        cancelAnimation(ringProgress);
+        ringProgress.value = 0;
+      }
+      pressed.value = 0;
+      if (state === 'active' && cutOff.current) {
+        cutOff.current = false;
+        setPaintKey((n) => n + 1);
+      }
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -304,7 +322,11 @@ export function SealZone({
         stopPulses();
         // A scroll begun on the drawing fails at once: silent. A real early release says so and logs
         // hold_cancel. One the app cut off says only that nothing was sealed (fix round 3, 9).
-        const outcome = holdOutcome(Date.now() - pressStartedAt.current, interrupted.current);
+        // Recheck A: Android cancels the touch as the app leaves; that cancel can reach JS before
+        // the AppState event, so the app's own state, read here, also marks it cut off.
+        const away = AppState.currentState !== 'active';
+        if (away) cutOff.current = true;
+        const outcome = holdOutcome(Date.now() - pressStartedAt.current, interrupted.current || away);
         if (outcome !== 'silent') setCancelled(outcome);
         if (logsHoldCancel(outcome)) onHoldCancel(); // the line unwinds, and only hold_cancel is logged
       },
@@ -421,6 +443,7 @@ export function SealZone({
   const artInTarget = !(sealGesture === 'hold' && direct);
   const art = showArt ? (
     <View
+      key={`art-${paintKey}`}
       style={[styles.art, { width: layout.artWidth }, dim && styles.artDim]}
       pointerEvents={artInTarget ? 'box-none' : 'none'}
       accessible={false}
@@ -434,7 +457,7 @@ export function SealZone({
 
   // The armed face's ring (A05) sits outside the face, so the face keeps its centre and width.
   const face_ = (
-    <View style={faceBox}>
+    <View key={`face-${paintKey}`} style={faceBox}>
       <Animated.View style={[styles.pill, pillStyle]} onLayout={(e) => setFaceH(e.nativeEvent.layout.height)}>
         {pillBody}
       </Animated.View>
