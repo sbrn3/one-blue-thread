@@ -224,7 +224,8 @@ describe('the verse offer waits for the finished cloth', () => {
     expect(tapestry).toMatch(/const finished = holdFrame \? null : finalDrawn \? 'drawn' : ready && !ready\.drawn \? 'missing' : null;/);
     expect(tapestry).toMatch(/return afterDrawnFrame\(\(\) => callbacksRef\.current\.onClothDrawn\?\.\(\{ cloth, drawn: true \}\)\);\s*\}, \[cloth, finished\]\);/);
     const zone = read('src/flow/DismissalZone.tsx');
-    expect(zone).toMatch(/onClothDrawn=\{setClothDrawn\}/);
+    expect(zone).toMatch(/onClothDrawn=\{onClothDrawn\}/);
+    expect(zone).toMatch(/const onClothDrawn = useCallback\(\(e: \{ cloth: string; drawn: boolean \}\) => \{[\s\S]{0,240}setClothDrawn\(e\);/);
     expect(zone).toMatch(/drawn: clothDrawn !== null && clothDrawn\.cloth === finishedCloth \? clothDrawn\.drawn : null,/);
     expect(zone).toMatch(/const id = setTimeout\(offer, offerIn\);\s*return \(\) => clearTimeout\(id\);/);
   });

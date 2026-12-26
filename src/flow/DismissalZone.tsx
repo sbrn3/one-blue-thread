@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { headnoteReference, type ContentsRow, type Headnote } from '../headnote';
 import type { ExpectedSeal, OpenClothState, SavePickResult, SealPickState } from '../log/tapestry';
@@ -16,6 +16,10 @@ import { bookName, chapterBookName, verseReference } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { Tapestry, TapestryThumbnail } from '../ui/art/Tapestry';
+import { peekHeldCloth, releaseHeldCloth, type HeldClothImage } from '../ui/art/heldCloth';
+import { H as CLOTH_H, W as CLOTH_W } from '../tapestry/scene';
+import { DEBUG_SEAL_TIMING, sinceSeal } from './sealTiming';
+import { CLOTH_BLEED, ZONE_GUTTER, journalClothWidth } from './journalLayout';
 import { hasCloth, panelProgress } from '../tapestry/valley';
 import { PANEL_CHAPTERS, clothKey, holdDetails, panelOf, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { pieceKey } from '../tapestry/collection';
@@ -354,13 +358,14 @@ function JournalHeading({
   controlComing?: boolean;
 }) {
   const { palette } = useAppearance();
+  const paneFocusable = usePaneFocusable();
   const clock = sealedClock(time);
   return (
     <>
       <View style={styles.eyebrowRow}>
         <Text style={[styles.eyebrow, { color: palette.muted }]}>{journalDate(day)}</Text>
         {clock && time ? (
-          <View style={styles.clock} accessible accessibilityLabel={timeLabel(clock)}>
+          <View style={styles.clock} accessible={paneFocusable} accessibilityLabel={timeLabel(clock)}>
             <LineIcon name={SKY_ICON[time.light]} size={15} color={palette.accent} />
             <Text style={[styles.clockText, { color: palette.accent }]}>{clock}</Text>
           </View>
@@ -406,6 +411,7 @@ function ChoiceRow({ choice: c, selected, thumbnail, onPress }: ChoiceRowProps) 
     <Pressable
       onPress={onPress}
       focusable={paneFocusable}
+      accessible={paneFocusable}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       accessibilityRole="button"
@@ -440,6 +446,23 @@ function ChoiceRow({ choice: c, selected, thumbnail, onPress }: ChoiceRowProps) 
 // next-book queue (§04) is refilled by the user here, never
 // auto-picked — a finished book must not become a decision point,
 // but it also must not become the app's decision instead of yours.
+/** The held bands as one image (heldCloth.ts), at the cloth's size; memoised on its image. */
+const HeldCloth = memo(function HeldCloth({ image, width, label }: { image: HeldClothImage; width: number; label: string | null }) {
+  const paneFocusable = usePaneFocusable();
+  return (
+    <Image
+      source={image}
+      style={{ width, aspectRatio: CLOTH_W / CLOTH_H }}
+      resizeMode="stretch"
+      fadeDuration={0}
+      accessible={paneFocusable && label !== null}
+      accessibilityRole={label !== null ? 'image' : undefined}
+      accessibilityLabel={label ?? undefined}
+      importantForAccessibility={label !== null ? 'yes' : 'no-hide-descendants'}
+    />
+  );
+});
+
 export function DismissalZone({
   book,
   chapter,
@@ -524,12 +547,15 @@ export function DismissalZone({
   // and at rest (C05 → C06), and once per seal. Until then the cloth holds the
   // bands it had before this seal (Tapestry holdBefore).
   const [revealedFor, setRevealedFor] = useState<string | null>(null);
+  // The held frame is on the canvas (Tapestry onHeldDrawn): its image is lifted and the reveal may start.
+  const [heldDrawnFor, setHeldDrawnFor] = useState<string | null>(null);
   useEffect(() => {
     if (!hasTapestry || !animateCloth || !visible || revealedForRef.current === sealKey) return;
+    if (!reduced && heldDrawnFor !== sealKey) return;
     revealedForRef.current = sealKey;
     setRevealedFor(sealKey);
     startReplay('seal');
-  }, [hasTapestry, animateCloth, visible, sealKey, startReplay]);
+  }, [hasTapestry, animateCloth, visible, sealKey, startReplay, reduced, heldDrawnFor]);
   // Leaving the journal (Back, another tab) stops a running reveal or replay: the cloth settles.
   const stopReplay = replay.stop;
   useEffect(() => {
@@ -552,16 +578,17 @@ export function DismissalZone({
   const priorDetails = pickState?.priorDetails;
   // Captured before the seal (warm: details and held places already applied), or read
   // after it (cold fallback: the pick state's earlier details, laid as the journal lays them).
+  // Under reduced motion (OS or app) nothing is held: the finished cloth, once (no prior bands first).
   const before = useMemo(
     () =>
       handoff ??
-      (animateCloth && prior && prior.weave.book === book
+      (animateCloth && !reduced && prior && prior.weave.book === book
         ? prior.details
           ? { snapshot: prior.weave, details: prior.details }
           : { snapshot: held ? holdDetails(prior.weave, held) : prior.weave, details: priorDetails }
         : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [handoff?.snapshot, handoff?.details, animateCloth, prior, book, held, priorDetails],
+    [handoff?.snapshot, handoff?.details, animateCloth, reduced, prior, book, held, priorDetails],
   );
   // The journal's cloth. Until the journal has loaded, a handed-off cloth (when
   // a caller supplies one) is kept as it is, in the same Canvas.
@@ -638,6 +665,11 @@ export function DismissalZone({
     }
     if (offerIn === null) return;
     const offer = () => {
+      // seal-flow S03 (exec: an interruption clears the one-shot offer): away from the app, it goes unshown.
+      if (AppState.currentState !== 'active') {
+        onPickOfferConsumed?.();
+        return;
+      }
       setPickError(null);
       setRetryTarget(null);
       setPickerOpen(true);
@@ -712,7 +744,34 @@ export function DismissalZone({
     [currentPick],
   );
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // seal-flow S03: the cloth's own width, from the journal column's layout (and
+  // capped on a wide window), so its height is always width × H/W: the whole
+  // hanging, never cropped (E11). The held image is built at this same size.
+  const clothWidth = journalClothWidth(windowWidth, insets.right);
+  // While a fresh seal holds its prior bands, the slide shows them as one image
+  // (or, cold, a paper box of the cloth's size): no canvas until the page is at
+  // rest and the journal has loaded; then the canvas draws the same bands under
+  // the image, and only once it has (onHeldDrawn) is the image lifted.
+  const holding = holdBefore && !reduced && artwork;
+  const heldImage = holding ? peekHeldCloth(prior?.imageKey) : null;
+  const canvasNow = !holding || (visible && journal !== null);
+  const imageOver = holding && heldImage !== null && heldDrawnFor !== sealKey;
+  const onHeldDrawn = useCallback(() => {
+    if (DEBUG_SEAL_TIMING) console.log('[seal] first cloth drawn (held)', sinceSeal(), 'ms since begin');
+    setHeldDrawnFor(sealKey);
+  }, [sealKey]);
+  useEffect(() => {
+    if (heldDrawnFor === sealKey && prior?.imageKey) releaseHeldCloth(prior.imageKey);
+  }, [heldDrawnFor, sealKey, prior?.imageKey]);
+  const loggedDrawn = useRef(false);
+  const onClothDrawn = useCallback((e: { cloth: string; drawn: boolean }) => {
+    if (DEBUG_SEAL_TIMING && !loggedDrawn.current) {
+      loggedDrawn.current = true;
+      console.log('[seal] first cloth drawn', sinceSeal(), 'ms since begin');
+    }
+    setClothDrawn(e);
+  }, []);
   // S13 (plate screen-zoom): the sealed cloth enlarges as its piece in My
   // tapestries. A tap on the cloth opens it; with no linen patches to inspect
   // the cloth itself is the accessible "Enlarge" button. With patches, each
@@ -743,7 +802,8 @@ export function DismissalZone({
     // seal-flow S03: the journal's own page (stage › header, zone › completion ›
     // cloth › Tapestry). The seal stays on the passage page; unsealed, nothing.
     <View style={styles.stage} onLayout={onLayout}>
-      {sealed && onBack ? (
+      {/* seal-flow S03: mounted from the seal's begin (A), so the header is made before the slide. */}
+      {onBack ? (
         <View style={styles.header}>
           <PageHeader title="Reading journal" onBack={onBack} backLabel="Back to the reading" right={headerControl} titleRef={titleRef} />
         </View>
@@ -770,11 +830,21 @@ export function DismissalZone({
                 onPress={enlargeable ? enlarge : undefined}
                 focusable={paneFocusable}
                 disabled={!enlargeable}
-                accessible={enlargeOwnsFocus}
+                accessible={paneFocusable && enlargeOwnsFocus}
                 accessibilityRole={enlargeOwnsFocus ? 'button' : undefined}
                 accessibilityLabel={enlargeOwnsFocus && weave ? `Enlarge ${weave.label}` : undefined}
               >
-              {artwork && clothShown ? (
+              {artwork && holding && !canvasNow ? (
+                heldImage ? (
+                  <HeldCloth image={heldImage} width={clothWidth} label={`${bookName(book)} tapestry`} />
+                ) : (
+                  <View style={{ width: clothWidth, aspectRatio: CLOTH_W / CLOTH_H }} accessible={paneFocusable} accessibilityRole="image" accessibilityLabel={`${bookName(book)} tapestry`} />
+                )
+              ) : artwork && clothShown ? (
+                <View
+                  style={{ width: clothWidth }}
+                  onLayout={DEBUG_SEAL_TIMING ? (e) => console.log('[seal] cloth width', Math.round(e.nativeEvent.layout.width), 'derived', Math.round(clothWidth)) : undefined}
+                >
                 // tapestry-art S02–S08: a book with a woven hanging shows it (a long book, the
                 // sealed chapter's panel); the cloth stays its fallback. Until the journal
                 // has loaded, the open cloth just sealed holds its place (S08 seal handoff).
@@ -798,9 +868,20 @@ export function DismissalZone({
                   onReplayProgress={replay.setReplayFrame}
                   onReplayComplete={replay.done}
                   onReplayCancel={replay.cancelled}
-                  onClothDrawn={setClothDrawn}
+                  onClothDrawn={onClothDrawn}
+                  onHeldDrawn={onHeldDrawn}
+                  width={clothWidth}
                   onActivate={enlargeable && !enlargeOwnsFocus ? enlarge : undefined}
                 />
+                {imageOver && heldImage ? (
+                  <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                    <HeldCloth image={heldImage} width={clothWidth} label={null} />
+                  </View>
+                ) : null}
+                </View>
+              ) : artwork && animateCloth && sealed && journal === null ? (
+                // Reduced motion: the cloth's place, empty until the finished cloth is drawn once.
+                <View style={{ width: clothWidth, aspectRatio: CLOTH_W / CLOTH_H }} />
               ) : journal?.status !== 'ready' ? null : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
               </Pressable>
             </View>
@@ -841,6 +922,7 @@ export function DismissalZone({
               <Pressable
                 ref={pickerOpenerRef}
                 focusable={paneFocusable}
+                accessible={paneFocusable}
                 onPress={openPicker}
                 accessibilityRole="button"
                 accessibilityLabel={`Woven detail: ${pickerActionLabel}, “${currentPickExcerpt}”. Open to change or remove.`}
@@ -1016,7 +1098,6 @@ const THUMB_H = 74;
  * tapestry.css .tp-piece), to 10 points from the screen's edges: about 95% of a
  * phone's width. The same before and after the seal, so the cloth never moves.
  */
-const CLOTH_BLEED = tokens.reading.gutter - 10;
 
 const styles = StyleSheet.create({
   // The journal page (seal-flow S03): its header, then the journal.
@@ -1027,7 +1108,7 @@ const styles = StyleSheet.create({
     minHeight: 300,
     justifyContent: 'center',
     alignItems: 'stretch',
-    paddingHorizontal: tokens.reading.gutter,
+    paddingHorizontal: ZONE_GUTTER,
     paddingVertical: 40,
     gap: 12,
   },

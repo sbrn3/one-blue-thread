@@ -31,6 +31,8 @@ import type { WeaveSnapshot } from '../tapestry/scene';
 export interface HeldPrior {
   readonly weave: WeaveSnapshot;
   readonly details?: readonly ResolvedDetail[];
+  /** The one held image of these bands at the journal's cloth slot (src/ui/art/heldCloth.ts), when built. */
+  readonly imageKey?: string;
 }
 
 export type SealView = 'passage' | 'entering' | 'journal' | 'returning';
@@ -160,6 +162,16 @@ export function journalVisible(s: SealPageState, active: boolean): boolean {
  * The fresh seal's cloth holds its previously committed bands: from the seal
  * until its reveal starts on a visible journal (C01–C05). Never for a reopen.
  */
+/**
+ * Whether Read keeps the journal page mounted: from a seal's `begin` (under the
+ * frozen row, before the await, so its native views are made while the seal
+ * commits), and once sealed while it shows, slides back, or was kept for this reading.
+ */
+export function mountsJournal(s: SealPageState, sealed: boolean, kept: boolean): boolean {
+  if (s.attempt !== null) return true;
+  return sealed && (sealPageKey(s) === 'journal' || s.view === 'returning' || kept);
+}
+
 export function holdsPriorBands(s: SealPageState): boolean {
   return s.fresh !== null && s.revealPending && (s.view === 'entering' || s.view === 'journal');
 }

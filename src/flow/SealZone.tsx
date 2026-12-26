@@ -529,6 +529,7 @@ export function SealZone({
         <Pressable
           ref={linkRef}
           focusable={paneFocusable}
+          accessible={paneFocusable}
           onPress={onOpenJournal}
           accessibilityRole="button"
           accessibilityLabel="Reading sealed"
@@ -576,7 +577,7 @@ export function SealZone({
             onPressOut={() => {
               pressed.value = 0;
             }}
-            accessible={!sealed}
+            accessible={paneFocusable && !sealed}
             accessibilityElementsHidden={sealed}
             importantForAccessibility={sealed ? 'no-hide-descendants' : 'auto'}
             accessibilityRole="button"
@@ -592,7 +593,7 @@ export function SealZone({
             <Animated.View
               // An accessible target of its own: its activate action (TalkBack, a keyboard) seals directly.
               // Once sealed it is only fading out: a screen reader finds "Sealed", not a seal to press.
-              accessible={!sealed}
+              accessible={paneFocusable && !sealed}
               accessibilityElementsHidden={sealed}
               importantForAccessibility={sealed ? 'no-hide-descendants' : 'auto'}
               accessibilityRole="button"

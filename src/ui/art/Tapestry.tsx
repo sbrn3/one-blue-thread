@@ -27,8 +27,10 @@ import {
 } from '../../tapestry/replay';
 import { H, PAPER, SHADOW, W, Y0, Y1, clothKey, drawsOf, type Gradient, type Node, type Scene, type SceneRepair, type WeaveSnapshot } from '../../tapestry/scene';
 import { IconButton } from '../controls';
+import { usePaneFocusable } from '../paneFocus';
 import { afterDrawnFrame } from '../frames';
 import { easing, useMotion } from '../motion';
+import type { HeldClothImage } from './heldCloth';
 import { createOwnedPathCache, createPictureCache } from './pictureCache';
 import { clearRowImages, rowImage, type RowImage } from './rowImages';
 import {
@@ -358,6 +360,33 @@ export function prewarmTapestryPicture(snapshot: WeaveSnapshot, chapter: number,
   return safePictureFor(snapshot, chapter, details) !== null;
 }
 
+/**
+ * seal-flow S03: the whole cloth as one image at the journal's cloth slot
+ * (`widthPts` × H/W points, at most its pixel size), rasterised off screen from
+ * the recorded picture (never rewoven). PNG, so it sits on any reading light.
+ * Null without Skia, a cloth or a CPU surface.
+ */
+export function buildHeldClothImage(
+  snapshot: WeaveSnapshot,
+  chapter: number,
+  details: readonly ResolvedDetail[] | undefined,
+  widthPts: number,
+): HeldClothImage | null {
+  const S = loadSkia();
+  if (!S || !(widthPts > 0)) return null;
+  const drawn = safePictureFor(snapshot, chapter, details);
+  if (!drawn) return null;
+  const width = Math.round(widthPts);
+  const height = Math.round((widthPts * H) / W);
+  const uri = pictureToDataUri(S, drawn.picture, [0, 0, W, H], width, height, PixelRatio.get(), null);
+  return uri ? { uri, width, height } : null;
+}
+
+/** The held image's cache key: the cloth's own key and the slot's width. */
+export function heldClothKeyOf(snapshot: WeaveSnapshot, chapter: number, details: readonly ResolvedDetail[] | undefined, widthPts: number): string {
+  return `${snapshotKey(snapshot, chapter, details)}@${Math.round(widthPts)}`;
+}
+
 /** The accessible name of one tap target: the facts of every repair it opens. */
 export function inspectLabel(repairs: readonly SceneRepair[]): string {
   return repairs
@@ -420,6 +449,11 @@ export interface TapestryProps {
    * clothKey(snapshot, chapter), so an earlier cloth is never taken for this one.
    */
   onClothDrawn?: (e: { cloth: string; drawn: boolean }) => void;
+  /**
+   * seal-flow S03: once the held frame (the bands before this seal) is drawn on
+   * screen, or can't be: the journal then lifts its held image and lets the reveal start.
+   */
+  onHeldDrawn?: () => void;
   /**
    * S08 seal handoff (plates e-return0…2): the cloth that was on screen before
    * this one, the open cloth just sealed. While this cloth's picture is being
@@ -738,7 +772,10 @@ export function Tapestry({
   onActivate,
   activateLabel = 'Enlarge',
   holdBefore = false,
+  onHeldDrawn,
 }: TapestryProps) {
+  // seal-flow S03: on a page kept off screen, no view of the cloth takes keyboard focus.
+  const paneFocusable = usePaneFocusable();
   const { reduced } = useMotion();
   // A cloth mounting where another just stood (the seal's handoff to the
   // journal) starts at the last measured column width, so its first frame is
@@ -752,12 +789,31 @@ export function Tapestry({
   // seal-flow S03: the held frame, while the journal slides in and until the reveal's first step is set.
   const waitingSeal = replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;
   const holdFrame = (holdBefore && !reduced) || waitingSeal;
-  const needsTimeline = replayHistory !== null || replayStatus !== 'stopped' || replayRunId > 0 || holdFrame;
-  const timeline = useMemo(
-    () => (needsTimeline ? (replayHistory ?? replayFromSnapshot(snapshot, chapter)) : null),
+  // seal-flow S03: with `before` given the held frame needs no timeline, and a
+  // replay built from the snapshot is woven after the commit, never in render.
+  const needsTimeline = replayHistory !== null || replayStatus !== 'stopped' || replayRunId > 0 || (holdFrame && !before);
+  const lateTimeline = before !== null && replayHistory === null;
+  const syncTimeline = useMemo(
+    () => (needsTimeline && !lateTimeline ? (replayHistory ?? replayFromSnapshot(snapshot, chapter)) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [needsTimeline, replayHistory, key, chapter],
+    [needsTimeline, lateTimeline, replayHistory, key, chapter],
   );
+  const [built, setBuilt] = useState<{ key: string; timeline: ReplayHistory } | null>(null);
+  useEffect(() => {
+    if (!needsTimeline || !lateTimeline || built?.key === key) return;
+    const id = setTimeout(() => {
+      let t: ReplayHistory | null = null;
+      try {
+        t = replayFromSnapshot(snapshot, chapter);
+      } catch {
+        t = null;
+      }
+      if (t && mountedRef.current) setBuilt({ key, timeline: t });
+    }, 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsTimeline, lateTimeline, key, chapter]);
+  const timeline = lateTimeline ? (built?.key === key ? built.timeline : null) : syncTimeline;
 
   // The clock driving the woven clip over cached Skia pictures (reveal.ts stepProgress).
   const clock = useSharedValue(0);
@@ -774,8 +830,8 @@ export function Tapestry({
   activeRef.current = active;
   const runKeyRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
-  const callbacksRef = useRef({ onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn });
-  callbacksRef.current = { onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn };
+  const callbacksRef = useRef({ onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn, onHeldDrawn });
+  callbacksRef.current = { onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn, onHeldDrawn };
   const modeRef = useRef<'seal' | 'replay'>(replayMode);
   modeRef.current = replayMode;
   const statusRef = useRef<ReplayStatus>(replayStatus);
@@ -869,6 +925,17 @@ export function Tapestry({
     heldBuilt && heldBuilt.key === heldKey ? heldBuilt.drawn : heldSource ? cachedPictureFor(heldSource.snapshot, chapter, heldSource.details) : null;
   const heldDrawn = heldPicture && w > 0 ? heldPicture : null;
   const shown = holdFrame ? (heldDrawn ?? beforeShown) : (finalDrawn ?? held ?? beforeShown);
+  // seal-flow S03: the held frame is on screen (or can't be): said once per held cloth.
+  const heldMissing = holdFrame && heldBuilt !== null && heldBuilt.key === heldKey && heldBuilt.drawn === null;
+  const heldOnScreen = holdFrame && shown !== null ? heldKey : null;
+  useEffect(() => {
+    if (heldMissing) {
+      callbacksRef.current.onHeldDrawn?.();
+      return;
+    }
+    if (heldOnScreen === null) return;
+    return afterDrawnFrame(() => callbacksRef.current.onHeldDrawn?.());
+  }, [heldOnScreen, heldMissing]);
 
   // Said only once the finished cloth itself is on screen (not while the earlier bands are held).
   const finished = holdFrame ? null : finalDrawn ? 'drawn' : ready && !ready.drawn ? 'missing' : null;
@@ -1040,7 +1107,7 @@ export function Tapestry({
     }
     runStep(replayMode === 'seal' ? sealStart(timeline, groundRef.current?.snapshot) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [replayStatus, replayMode, replayRunId, reduced, key, finalDrawn !== null]);
+  }, [replayStatus, replayMode, replayRunId, reduced, key, finalDrawn !== null, timeline !== null]);
 
   /** The step's two pictures are one (a fresh seal's pause, its open warp already on screen): drawn whole, no wipe. */
   const still = active !== null && active.prevDrawn === active.nextDrawn;
@@ -1082,7 +1149,7 @@ export function Tapestry({
     >
       <View
         style={{ width: '100%', height: '100%' }}
-        accessible
+        accessible={paneFocusable}
         accessibilityRole={onActivate ? 'button' : 'image'}
         accessibilityLabel={onActivate ? `${activateLabel} ${accessibilityLabel}` : accessibilityLabel}
         accessibilityActions={onActivate ? ACTIVATE : undefined}
@@ -1133,7 +1200,7 @@ export function Tapestry({
         <Fragment key={`cover/${c.key}`}>
           {/* What a screen reader finds there: the detail, over the linen it covers. Touch passes through it. */}
           <View
-            accessible
+            accessible={paneFocusable}
             accessibilityRole="image"
             accessibilityLabel={c.label}
             pointerEvents="none"

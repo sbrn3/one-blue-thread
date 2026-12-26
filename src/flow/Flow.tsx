@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { isLoaded as fontLoaded } from 'expo-font';
 import { AppState, ScrollView, StyleSheet, View, useWindowDimensions, type Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,6 +47,9 @@ import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
 import { DismissalZone } from './DismissalZone';
+import { journalClothWidth } from './journalLayout';
+import { markSeal, sinceSeal } from './sealTiming';
+import { peekHeldCloth, releaseHeldCloth } from '../ui/art/heldCloth';
 import { readingTitle, sittingCount } from './readingTitle';
 import { deferJournalLoad, pickGenerationOf } from './sealHandoff';
 import {
@@ -54,6 +57,7 @@ import {
   holdsPriorBands,
   initialSealPage,
   journalVisible,
+  mountsJournal,
   priorCoverage,
   reduceSealPage,
   sameLive,
@@ -493,7 +497,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // warmEpoch, so a prior woven before it is never handed to the journal.
   const warmPriorRef = useRef<{ key: string; prior: HeldPrior } | null>(null);
   const [warmEpoch, setWarmEpoch] = useState(0);
-  const warmFor = `${dbId}|${today}|${session.readingId}|${warmEpoch}`;
+  // The held image is built at the journal cloth's own size (DismissalZone journalClothWidth).
+  const { width: frameWidth } = useWindowDimensions();
+  const clothWidth = journalClothWidth(frameWidth, insets.right);
+  const warmFor = `${dbId}|${today}|${session.readingId}|${warmEpoch}|${Math.round(clothWidth)}`;
   // seal-flow S03 — Read's two pages, the passage and the reading's journal
   // (src/flow/sealPage.ts). The model lives in a ref so a seal's await can
   // read the attempt it began; each accepted change re-renders once.
@@ -515,6 +522,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     // read here; the journal reads its prior after the seal, as before (accepted departure).
     const prior: HeldPrior | null = warmPriorRef.current?.key === warmFor ? warmPriorRef.current.prior : null;
     const cold = prior === null && appearance.artwork;
+    // Warm, but its image not built yet: the journal holds a paper box of the cloth's size instead.
+    const noImage = prior !== null && appearance.artwork && peekHeldCloth(prior.imageKey) === null;
+    markSeal();
     // One reading, one seal: only a begin the model accepts goes on to the commit.
     const before = pageRef.current;
     dispatchPage({ type: 'begin', prior });
@@ -545,6 +555,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     else settle();
     // The cold case is worth knowing about: its held cloth is woven while the slide runs.
     if (outcome === 'ok' && cold) logErrorQuietly(db, 'seal-flow: no warm prior at seal', null);
+    else if (outcome === 'ok' && noImage) logErrorQuietly(db, 'seal-flow: held image not ready', null);
     if (!result.ok) {
       // Already sealed (another route got there first) is shown as the settled sealed row, not as a failure.
       if (result.reason === 'already-sealed') return 'already';
@@ -688,7 +699,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const passageLive = active && pageKey === 'passage';
   activeRef.current = passageLive;
   const sealingHere = page.attempt !== null || page.fresh !== null;
-  const journalShown = pageKey === 'journal';
+  const pageView = page.view;
   const livePickGenRef = useRef(pickGeneration);
   livePickGenRef.current = pickGeneration;
   useEffect(() => {
@@ -710,12 +721,18 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       db,
       JOURNAL_CANON,
       { day: today, book: session.book, chapter: session.chapter },
+      clothWidth,
       (prior) => {
         warmPriorRef.current = { key: warmFor, prior };
       },
       (e) => logErrorQuietly(db, 'seal-flow: warm prior failed', e),
     );
-  }, [warmReady, active, db, today, session.book, session.chapter, warmFor]);
+  }, [warmReady, active, db, today, session.book, session.chapter, warmFor, clothWidth]);
+  // The one held image goes when Read is left or the warm key changes (heldCloth.ts).
+  useEffect(() => {
+    if (!active) releaseHeldCloth();
+  }, [active]);
+  useEffect(() => () => releaseHeldCloth(), [warmFor]);
   useEffect(() => {
     if (!journalReady) {
       setJournal(null);
@@ -729,8 +746,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     // only after the await, but the session's own set() renders the sealed day first, so keyed
     // on it this effect ran the whole journal load (the pick weave) inside the seal's commit.
     const fresh = sealingHere || justSealedOn === today;
-    // That journal loads once its page is showing (the slide's start), never in the seal's commit.
-    if (fresh && journalRef.current === null && !journalShown) return;
+    // That journal loads once its page is at rest (the slide settled), never in the seal's
+    // commit and never over the slide's frames; the held image covers the wait (C02–C04).
+    if (fresh && journalRef.current === null && pageView !== 'journal') return;
     // S14: like the open cloth and the collection, a failed pick read only hides the picker
     // (re-review L2: and its reason is kept in error_log).
     const load = () => {
@@ -763,7 +781,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       return afterDrawnFrame(load);
     }
     load();
-  }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch, sealingHere, journalShown]);
+  }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch, sealingHere, pageView]);
   const retryJournal = useCallback(() => setJournalEpoch((n) => n + 1), []);
   const handleSavePick = useCallback(
     (
@@ -1019,9 +1037,16 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     },
     [dispatchPage],
   );
+  // D08: Read again lands on the page's top (date row, heading, engraving): the passage,
+  // still hidden, is set there before it slides back in, and again once landed.
   const handleReadAgain = useCallback(() => {
-    if (!leaveJournal('opening', 'readAgain')) scrollToOpening();
-  }, [leaveJournal, scrollToOpening]);
+    if (pageRef.current?.view !== 'journal' && pageRef.current?.view !== 'entering') {
+      scrollToOpening();
+      return;
+    }
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    leaveJournal('opening', 'readAgain');
+  }, [leaveJournal, scrollToOpening, scrollRef]);
   const handleLearn = useCallback(() => {
     const first = sittingVerses[0];
     if (!first) return;
@@ -1142,7 +1167,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   }, [active, competingSheetOpen, overlayOpen, dispatchPage]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') dispatchPage({ type: 'interrupt' });
+      if (state === 'active') return;
+      // exec S03: an interruption clears the one-shot offer (and lands the slide).
+      setPickOfferArmed(false);
+      dispatchPage({ type: 'interrupt' });
     });
     return () => sub.remove();
   }, [dispatchPage]);
@@ -1166,7 +1194,12 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   useEffect(() => {
     if (pageKey === 'journal') setJournalKept(journalFor);
   }, [pageKey, journalFor]);
-  const journalMounted = session.sealedToday && !rehearsing && (pageKey === 'journal' || page.view === 'returning' || journalKept === journalFor);
+  // A: from the seal's begin, so the journal page's native views are made under the
+  // frozen row while the seal commits; no canvas until the page is at rest (DismissalZone).
+  const journalMounted = !rehearsing && mountsJournal(page, session.sealedToday, journalKept === journalFor);
+  useLayoutEffect(() => {
+    if (DEBUG_TIMING && journalMounted) console.log('[seal] journal mount', sinceSeal(), 'ms since begin');
+  }, [journalMounted]);
   const journalScrollRef = useRef<ScrollView>(null);
   const journalTitleRef = useRef<Text>(null);
   const sealLinkRef = useRef<View>(null);
@@ -1189,10 +1222,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     if (page.view !== 'passage' || was !== 'returning') return;
     const after = afterReturn.current;
     afterReturn.current = null;
-    if (after === 'readAgain') scrollToOpening();
+    if (after === 'readAgain') scrollRef.current?.scrollTo({ y: 0, animated: false });
     else if (after === 'top') scrollToTop();
     else requestAnimationFrame(() => focusOn(sealLinkRef));
-  }, [page.view, scrollToOpening, scrollToTop]);
+  }, [page.view, scrollToTop, scrollRef]);
   const onReveal = useCallback(
     (mode: 'seal' | 'replay') => {
       const fresh = pageRef.current?.fresh ?? null;

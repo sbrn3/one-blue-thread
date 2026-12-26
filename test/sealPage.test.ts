@@ -8,6 +8,7 @@ import {
   holdsPriorBands,
   initialSealPage,
   journalVisible,
+  mountsJournal,
   priorCoverage,
   reduceSealPage,
   sealPageKey,
@@ -156,6 +157,25 @@ describe('a committed seal opens its journal once (sealPage.ts)', () => {
     // A refusal or a stale result never hands it over.
     const refused = reduceSealPage(reduceSealPage(initialSealPage(live()), { type: 'begin', prior }), { type: 'result', token: 1, live: live(), outcome: 'refused' });
     expect(refused.prior).toBeNull();
+  });
+
+  it('the journal page mounts at begin (under the frozen row), not after a refusal, and only for this reading', () => {
+    const idle = initialSealPage(live('r'));
+    expect(mountsJournal(idle, false, false)).toBe(false);
+    const begun = reduceSealPage(idle, { type: 'begin' });
+    // Before the await: the session is not sealed yet, the page is already mounted.
+    expect(mountsJournal(begun, false, false)).toBe(true);
+    const a = begun.attempt!;
+    const refused = reduceSealPage(begun, { type: 'result', token: a.token, live: a.live, outcome: 'refused' });
+    expect(mountsJournal(refused, false, false)).toBe(false);
+    const ok = reduceSealPage(begun, { type: 'result', token: a.token, live: a.live, outcome: 'ok' });
+    expect(mountsJournal(ok, true, false)).toBe(true);
+    // Another reading on screen: a new page model, no attempt, nothing mounted.
+    const other = reduceSealPage(begun, { type: 'live', live: live('other') });
+    expect(mountsJournal(other, false, false)).toBe(false);
+    // Kept for this reading once shown; sealed passage after Back keeps it mounted.
+    const back = run(ok, { type: 'settled', token: ok.token }, { type: 'back' });
+    expect(mountsJournal(run(back, { type: 'settled', token: back.token }), true, true)).toBe(true);
   });
 
   it('a double activation begins once; the second never starts its own attempt', () => {
