@@ -225,7 +225,8 @@ export type BirdFrame = { readonly value: { s: SwallowPaths } };
  * seal-flow S02: shared by the launch and chapter drawings and the seal's
  * (src/flow/SealFlight.tsx), so there is one bird, never a second asset.
  */
-export function SwallowBird({ frame, ink, ground }: { frame: BirdFrame; ink: string; ground: string }) {
+// Memoised: its props are a derived value and two colours, so a parent's commit never re-sends them.
+export const SwallowBird = memo(function SwallowBird({ frame, ink, ground }: { frame: BirdFrame; ink: string; ground: string }) {
   const farProps = useAnimatedProps(() => ({ d: frame.value.s.far }));
   const farCutProps = useAnimatedProps(() => ({ d: frame.value.s.farCuts, fillOpacity: frame.value.s.farCutAlpha }));
   const bodyProps = useAnimatedProps(() => ({ d: frame.value.s.body }));
@@ -246,7 +247,7 @@ export function SwallowBird({ frame, ink, ground }: { frame: BirdFrame; ink: str
       <AnimatedPath animatedProps={nearCutProps} fill={ground} />
     </>
   );
-}
+});
 
 /** S05: the chapter drawing's fade-in, driven by the flight clock on the UI thread. Only the small drawing mounts it. */
 function ChapterFade({ clock, still, children }: { clock: SharedValue<number>; still: boolean; children: ReactNode }) {

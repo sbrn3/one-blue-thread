@@ -169,3 +169,52 @@ describe('the hold’s feel: timings, press and drift', () => {
     expect(SEAL_FACE.minHeight).toBeGreaterThanOrEqual(tokens.control.minTarget);
   });
 });
+
+// S02 fix round: the face's state opacity (B10, B01) and how a hold that did not seal ends (fix 3, 9).
+import {
+  HOLD_SLIP_MS,
+  SEAL_BUSY_OPACITY,
+  SEAL_DISABLED_OPACITY,
+  faceOpacity,
+  holdNote,
+  holdOutcome,
+  logsHoldCancel,
+} from '../src/flow/sealFlightMath';
+
+describe('fix round: the face stands back while saving and before the last verse', () => {
+  it('B10 saving .62, B01 disabled .35, ready 1, all times the crossfade', () => {
+    expect(faceOpacity(0, true, true)).toBe(SEAL_BUSY_OPACITY);
+    expect(SEAL_BUSY_OPACITY).toBe(0.62);
+    expect(faceOpacity(0, false, false)).toBe(SEAL_DISABLED_OPACITY);
+    expect(SEAL_DISABLED_OPACITY).toBe(0.35);
+    expect(faceOpacity(0, true, false)).toBe(SEAL_BUSY_OPACITY); // saving wins
+    expect(faceOpacity(0, false, true)).toBe(1);
+    expect(faceOpacity(0.5, true, true)).toBeCloseTo(0.31, 6);
+    expect(faceOpacity(1, false, true)).toBe(0);
+    expect(faceOpacity(2, false, true)).toBe(0);
+  });
+});
+
+describe('fix round: a hold that did not seal', () => {
+  it('a scroll begun on the drawing (under 150 ms) is silent and logs nothing', () => {
+    expect(HOLD_SLIP_MS).toBe(150);
+    for (const ms of [0, 40, 149, Number.NaN]) {
+      expect(holdOutcome(ms, false)).toBe('silent');
+    }
+    expect(logsHoldCancel('silent')).toBe(false);
+    expect(holdNote('silent')).toBeNull();
+  });
+
+  it('a real early release says so and logs hold_cancel', () => {
+    for (const ms of [150, 600, 1199]) expect(holdOutcome(ms, false)).toBe('released');
+    expect(logsHoldCancel('released')).toBe(true);
+    expect(holdNote('released')).toBe('Released early. Nothing was sealed.');
+  });
+
+  it('a hold the app cut off (background, covered, new reading, refused at 1.2 s) is neutral and logs nothing', () => {
+    for (const ms of [0, 600, 1200]) expect(holdOutcome(ms, true)).toBe('interrupted');
+    expect(logsHoldCancel('interrupted')).toBe(false);
+    expect(holdNote('interrupted')).toBe('Nothing was sealed.');
+    expect(holdNote(null)).toBeNull();
+  });
+});

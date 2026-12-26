@@ -1535,7 +1535,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     const seal = read('src/flow/SealZone.tsx');
     expect(seal).toMatch(/The seal opens when you reach the last verse\./);
     expect(seal).toMatch(/Keep holding/);
-    expect(seal).toMatch(/Released early\. Nothing was sealed\./);
+    expect(read('src/flow/sealFlightMath.ts')).toMatch(/Released early\. Nothing was sealed\./);
     // seal-flow S01: two taps is a remembered choice in Settings, not a daily link.
     expect(seal).not.toMatch(/Use two taps instead|Seal today"|twoTapConfirmRow|twoTapLink/);
     expect(seal).toMatch(/if \(firing\.current \|\| sealed \|\| busy \|\| !canSeal\) \{\s*if \(!sealed\) unwind\(\);\s*return;/);
@@ -1549,7 +1549,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     // seal-flow S01: an accessibility activation (TalkBack, a keyboard) takes the direct route, no timed hold.
     expect(hold).toMatch(/onAccessibilityAction=\{\(\) => tap\(true\)\}/);
     // A failure is announced and the line unwinds for a retry (seal-flow S02: one always-mounted feedback line).
-    expect(seal).toMatch(/const feedback = sealed \? '' : error \? error : cancelled \? 'Released early\. Nothing was sealed\.' : !canSeal \? floorNote : '';/);
+    expect(seal).toMatch(/const feedback = sealed \? '' : error \? error : \(holdNote\(cancelled\) \?\? \(!canSeal \? floorNote : ''\)\);/);
     expect(seal).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,120}\{feedback\}/);
   });
 
@@ -1577,8 +1577,9 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(seal).toMatch(/setArmed\(false\);\s*\/\/[^\n]*\n\s*requestAnimationFrame\(\(\) => focusOn\(faceRef\)\);/);
     expect(seal).toMatch(/<Pressable\s+ref=\{faceRef\}/);
     // A pending second tap is dropped on refusal (the submit clears it), identity, tab, preference and background.
-    expect(seal).toMatch(/setCancelled\(false\);\s*setArmed\(false\);\s*Promise\.resolve\(onSeal\(held\)\)/);
-    expect(seal).toMatch(/useEffect\(\(\) => setArmed\(false\), \[identity, visible, sealGesture\]\);/);
+    expect(seal).toMatch(/setCancelled\(null\);\s*setArmed\(false\);\s*Promise\.resolve\(onSeal\(held\)\)/);
+    // S02 fix 10: the last hold's line goes with them.
+    expect(seal).toMatch(/useEffect\(\(\) => \{\s*setArmed\(false\);\s*setCancelled\(null\);\s*\}, \[identity, visible, sealGesture\]\);/);
     expect(seal).toMatch(/if \(state !== 'active'\) setArmed\(false\);/);
     expect(flow).toMatch(/const sealIdentity = `\$\{dbId\}\|\$\{today\}\|\$\{session\.readingId\}\|\$\{settingsVisit\}`;/);
     // Any sheet over Read (translation, verse, headnote, Aa/light, What's new) counts as hidden.
@@ -2520,9 +2521,8 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     const body = effect.slice(0, effect.indexOf('}, [journalReady, active, db, today'));
     // S14 review fix 2: a failed pick read hides the picker (null), never throws from the frame timer.
     expect(body).toMatch(/const load = \(\) => \{\s*setJournal\(loadJournal\(db, target, JOURNAL_CANON\)\);\s*try \{\s*setPickState\(loadSealPickState\(db, JOURNAL_CANON, target\)\);\s*\} catch \(e\) \{\s*setPickState\(null\);\s*logErrorQuietly\(db, 'tapestry: loadSealPickState failed', e\);\s*\}\s*\};/);
-    // seal-flow S02: no open-cloth frame to wait for any more; the journal loads at once.
-    expect(body).toMatch(/\};\s*load\(\);\s*$/);
-    expect(flow).not.toMatch(/deferJournalLoad/);
+    // seal-flow S02 fix 1: keyed on the fresh seal (no open cloth any more), the load waits one painted frame.
+    expect(body).toMatch(/if \(deferJournalLoad\(\{ handoff: justSealedOn === today, loaded: journalRef\.current !== null \}\)\) \{\s*return afterFirstFrame\(load\);\s*\}\s*load\(\);/);
     // Loaded nowhere else synchronously.
     expect(flow.match(/loadSealPickState\(/g)).toHaveLength(1);
     const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
@@ -2556,8 +2556,10 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     // The fading pill is no longer a seal to press for a screen reader, in either form, nor dimmed.
     expect(seal.match(/importantForAccessibility=\{sealed \? 'no-hide-descendants' : 'auto'\}/g)).toHaveLength(2);
     expect(seal.match(/accessibilityElementsHidden=\{sealed\}/g)).toHaveLength(2);
-    // seal-flow S02: one face for both routes, dimmed only while unsealed (disabled or saving).
-    expect(seal.match(/dim && !sealed && \(busy \? styles\.busy : styles\.disabled\)/g)).toHaveLength(1);
+    // seal-flow S02 fix B10: the state's dim is inside the animated opacity, only while unsealed.
+    expect(seal).toMatch(/opacity: faceOpacity\(sealFade\.value, faceBusy, faceEnabled\),/);
+    expect(seal).toMatch(/const faceBusy = busy && !sealed;\s*const faceEnabled = canSeal \|\| sealed;/);
+    expect(seal).not.toMatch(/styles\.busy|styles\.disabled/);
   });
 
   it("a fresh seal's reveal clock starts after the step is drawn, and a pause before that spends nothing", () => {
@@ -2789,9 +2791,13 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
   it('one press area and one accessible target span the drawing and the face, in both routes', () => {
     const seal = read('src/flow/SealZone.tsx');
     const hold = seal.slice(seal.indexOf('<GestureDetector'), seal.indexOf('</GestureDetector>'));
-    expect(hold).toMatch(/\{art\}\s*\{face_\}/);
-    const tapped = seal.slice(seal.indexOf('<Pressable', seal.indexOf('pillGone ? null')), seal.indexOf('</Pressable>'));
-    expect(tapped).toMatch(/\{art\}\s*\{face_\}/);
+    expect(hold).toMatch(/\{artInTarget \? art : null\}\s*\{face_\}/);
+    const tapped = seal.slice(seal.indexOf('<Pressable', seal.indexOf('pillGone ? null : interactive')), seal.indexOf('</Pressable>'));
+    expect(tapped).toMatch(/\{artInTarget \? art : null\}\s*\{face_\}/);
+    // S02 fix 4: reduced motion or TalkBack with Hold: only the face takes the tap; the drawing is inert, outside it.
+    expect(seal).toMatch(/const artInTarget = !\(sealGesture === 'hold' && direct\);/);
+    expect(seal).toMatch(/\{pillGone \|\| artInTarget \? null : art\}/);
+    expect(seal).toMatch(/pointerEvents=\{artInTarget \? 'box-none' : 'none'\}/);
     // Exactly one of them is mounted: the hold face never also takes a tap.
     expect(seal).toMatch(/\{pillGone \? null : interactive \? \(/);
     expect(hold).not.toMatch(/onPress=/);
@@ -2824,13 +2830,18 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     expect(art).not.toMatch(/withTiming|withRepeat|setTimeout|setInterval|requestAnimationFrame|useEffect|useLayoutEffect|useState|Math\.random/);
     // The shipped bird, never a second asset or imported HTML.
     expect(art).toMatch(/<SwallowBird frame=\{frame\} ink=\{palette\.ink\} ground=\{palette\.paper\} \/>/);
-    expect(read('src/ui/SwallowFlight.tsx')).toMatch(/export function SwallowBird\(/);
+    // S02 fix 5: the bird is memoised and SealFlight takes only the shared value and its width; the dim is a wrapper's.
+    expect(read('src/ui/SwallowFlight.tsx')).toMatch(/export const SwallowBird = memo\(function SwallowBird\(/);
+    expect(art).toMatch(/export const SealFlight = memo\(function SealFlight\(\{ progress, width \}: SealFlightProps\)/);
     expect(read('src/ui/SwallowFlight.tsx')).toMatch(/<SwallowBird frame=\{frame\} ink=\{colours\.ink\} ground=\{colours\.ground\} \/>/);
     expect(art).not.toMatch(/\.png|\.html|require\(/);
     // The seal passes its one shared value; artwork off mounts nothing.
     const seal = read('src/flow/SealZone.tsx');
     expect(seal).toMatch(/const showArt = artwork && !sealed;/);
-    expect(seal).toMatch(/const art = showArt \? <SealFlight progress=\{ringProgress\} width=\{layout\.artWidth\} dim=\{dim\} \/> : null;/);
+    expect(seal).toMatch(/style=\{\[styles\.art, \{ width: layout\.artWidth \}, dim && styles\.artDim\]\}/);
+    expect(seal).toMatch(/<SealFlight progress=\{ringProgress\} width=\{layout\.artWidth\} \/>/);
+    // E09: the drawing is centred on the column, like the face.
+    expect(seal).toMatch(/art: \{\s*alignSelf: 'center',/);
     // Guide, start dot and end ring in the reading palette; a blue strand day and night.
     expect(art).toMatch(/stroke=\{palette\.rule\} strokeWidth=\{stroke\}/);
     expect(art).toMatch(/fill=\{palette\.paper\} stroke=\{palette\.edge\}/);
@@ -2841,13 +2852,23 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     const seal = read('src/flow/SealZone.tsx');
     expect(seal).toMatch(/useHoldGesture\(\s*ringProgress,\s*\{ holdMs: tokens\.seal\.holdMs, maxDriftPx: tokens\.seal\.maxDriftPx, releaseMs: UNWIND_MS, enabled: canSeal && !busy \}/);
     // Submit only from the native completion, and only for the same live reading in the foreground.
-    expect(seal).toMatch(/onCommit: \(\) => \{\s*stopPulses\(\);\s*if \(!holdStillValid\(\)\) \{[\s\S]{0,140}unwind\(\);\s*releaseHold\(\);\s*return;\s*\}\s*triggerSuccess\(true\);/);
+    expect(seal).toMatch(/onCommit: \(\) => \{\s*stopPulses\(\);\s*if \(!holdStillValid\(\)\) \{[\s\S]{0,200}setCancelled\('interrupted'\);\s*unwind\(\);\s*releaseHold\(\);\s*return;\s*\}\s*triggerSuccess\(true\);/);
+    // S02 fix 3, 9: a slip at once is silent, an app-cut hold is neutral; only a real release logs hold_cancel.
+    expect(seal).toMatch(/const outcome = holdOutcome\(Date\.now\(\) - pressStartedAt\.current, interrupted\.current\);\s*if \(outcome !== 'silent'\) setCancelled\(outcome\);\s*if \(logsHoldCancel\(outcome\)\) onHoldCancel\(\);/);
+    // S02 fix 7: the face leaving the hold with a finger down unwinds and releases.
+    expect(seal).toMatch(/useEffect\(\(\) => \{\s*if \(face === 'hold' \|\| !holdingRef\.current\) return;\s*interrupted\.current = true;\s*unwind\(\);\s*releaseHold\(\);[\s\S]{0,80}\}, \[face\]\);/);
+    // Device fix: back from the background, the face drops its pressed look; an unwind does too.
+    expect(seal).toMatch(/if \(state === 'active'\) pressed\.value = 0;/);
+    expect(seal).toMatch(/const unwind = \(\) => \{\s*pressed\.value = 0;/);
+    // S02 fix 8: the line is placed from the measured row and face.
+    expect(seal).toMatch(/onLineLayout\?\.\(zoneY\.current \+ rowY\.current \+ guideRef\.current\)/);
+    expect(seal).toMatch(/const guideY = showArt \? layout\.guideY : faceH \/ 2;/);
     expect(seal).toMatch(/AppState\.currentState === 'active' && live\.current\.visible && pressIdentity\.current === live\.current\.identity/);
     // Release, background and unmount free the scroll at once and stop the pulses.
     expect(seal).toMatch(/const releaseHold = \(\) => \{\s*stopPulses\(\);\s*pressed\.value = 0;\s*pressIdentity\.current = null;\s*setHolding\(false\);\s*scrollLockRef\.current\(false\);/);
-    expect(seal).toMatch(/if \(state !== 'active' && holdingRef\.current\) releaseHold\(\);/);
+    expect(seal).toMatch(/if \(state !== 'active' && holdingRef\.current\) \{\s*interrupted\.current = true;\s*setCancelled\('interrupted'\);\s*releaseHold\(\);/);
     expect(seal).toMatch(/\(\) => \(\) => \{\s*stopPulses\(\);\s*if \(holdingRef\.current\) scrollLockRef\.current\(false\);/);
-    expect(seal).toMatch(/onPressIn: \(\) => \{\s*pressIdentity\.current = live\.current\.identity;\s*pressed\.value = 1;[\s\S]{0,80}onScrollLock\(true\);/);
+    expect(seal).toMatch(/onPressIn: \(\) => \{\s*pressIdentity\.current = live\.current\.identity;\s*pressStartedAt\.current = Date\.now\(\);\s*interrupted\.current = false;\s*pressed\.value = 1;[\s\S]{0,80}onScrollLock\(true\);/);
     // The recogniser itself is unchanged (shared with the reset hold).
     const gesture = read('src/ui/holdGesture.ts');
     expect(gesture).toMatch(/\.onStart\(\(\) => \{\s*committed\.value = true;/);
@@ -2857,6 +2878,9 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
   it('feedback: the floor, an early release and the session’s own refusal (mark), in one live line that never moves the face', () => {
     const seal = read('src/flow/SealZone.tsx');
     expect(seal).toMatch(/color: error \? palette\.mark : palette\.muted/);
+    // B01: before the last verse the face keeps "Hold to seal"; the line under it explains.
+    expect(seal).not.toMatch(/Read to the end to seal/);
+    expect(seal).toMatch(/const feedback = sealed \? '' : error \? error : \(holdNote\(cancelled\) \?\? \(!canSeal \? floorNote : ''\)\);/);
     expect(seal).toMatch(/accessibilityRole=\{error \? 'alert' : undefined\}/);
     expect(seal).toMatch(/sealGesture !== 'two' && styles\.noteRoom/);
     expect(seal).toMatch(/noteRoom: \{\s*minHeight: SEAL_FEEDBACK_H,/);
@@ -2875,5 +2899,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     expect(flow).toMatch(/const checkFitsOnScreen = useCallback\(/);
     expect(flow).toMatch(/onSeal=\{rehearsing \? useSealRehearsal\.getState\(\)\.finish : handleSeal\}/);
     expect(flow).toMatch(/onHoldCancel=\{rehearsing \? \(\) => undefined : handleHoldCancel\}/);
+    // S02 fix 2: before the journal loads, the cloth slot is empty, never the sample BookCloth.
+    expect(codeOf(join(SRC, 'flow', 'DismissalZone.tsx'))).toMatch(/\) : journal === null \? null : artwork \? <BookCloth /);
   });
 });

@@ -167,3 +167,49 @@ export function mixHex(a: string, b: string, t: number): string {
       .toUpperCase()
   );
 }
+
+// ── The face's state (S02 fix round) ───────────────────────────────────────
+
+/** The face stands back while saving (B10) and before the last verse (B01). */
+export const SEAL_BUSY_OPACITY = 0.62;
+export const SEAL_DISABLED_OPACITY = 0.35;
+/** The drawing stands back with it. */
+export const SEAL_ART_DIM_OPACITY = 0.6;
+
+/**
+ * The face's opacity: its crossfade to the sealed label times its state. One
+ * value, computed in the worklet, so a static style can never be overridden by
+ * the animated one (the B10 device FAIL).
+ */
+export function faceOpacity(sealFade: number, busy: boolean, canSeal: boolean): number {
+  'worklet';
+  const state = busy ? SEAL_BUSY_OPACITY : !canSeal ? SEAL_DISABLED_OPACITY : 1;
+  return (1 - unit(sealFade)) * state;
+}
+
+/** A hold that fails this soon is a scroll that began on the drawing, not a release. */
+export const HOLD_SLIP_MS = 150;
+
+/** How a hold that did not seal ends. */
+export type HoldOutcome = 'silent' | 'released' | 'interrupted';
+
+/**
+ * `interrupted`: the app left the foreground, Read was covered or the reading
+ * changed: a neutral line, no hold_cancel. A failure inside HOLD_SLIP_MS: the
+ * thread goes back silently and nothing is logged. Otherwise a real early
+ * release: its line, and hold_cancel.
+ */
+export function holdOutcome(elapsedMs: number, interrupted: boolean): HoldOutcome {
+  if (interrupted) return 'interrupted';
+  return Number.isFinite(elapsedMs) && elapsedMs >= HOLD_SLIP_MS ? 'released' : 'silent';
+}
+
+/** Whether an outcome logs hold_cancel (the annoyance signal): only a real early release. */
+export function logsHoldCancel(outcome: HoldOutcome): boolean {
+  return outcome === 'released';
+}
+
+/** The feedback line for an outcome; null says nothing. */
+export function holdNote(outcome: HoldOutcome | null): string | null {
+  return outcome === 'released' ? 'Released early. Nothing was sealed.' : outcome === 'interrupted' ? 'Nothing was sealed.' : null;
+}

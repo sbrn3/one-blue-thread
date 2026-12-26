@@ -47,7 +47,8 @@ import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
 import { DismissalZone } from './DismissalZone';
 import { readingTitle, sittingCount } from './readingTitle';
-import { pickGenerationOf } from './sealHandoff';
+import { deferJournalLoad, pickGenerationOf } from './sealHandoff';
+import { afterFirstFrame } from '../ui/frames';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
@@ -563,6 +564,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // Read-only: a failed read leaves the seal standing and offers a retry.
   const journalReady = session.status === 'ready' && session.sealedToday && session.day === today && !rehearsing;
   const [journal, setJournal] = useState<JournalSnapshot | null>(null);
+  const journalRef = useRef<JournalSnapshot | null>(null);
+  journalRef.current = journal;
   const [pickState, setPickState] = useState<SealPickState | null>(null);
   const [journalEpoch, setJournalEpoch] = useState(0);
   // S09: stable DB identity so a restore or replacement invalidates caches and generation.
@@ -621,6 +624,11 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         logErrorQuietly(db, 'tapestry: loadSealPickState failed', e);
       }
     };
+    // seal-flow S02 fix 1: on a fresh seal, load after the sealed frame has painted, so the
+    // journal's reads and the sealed cloth's weave never stall the seal moment itself.
+    if (deferJournalLoad({ handoff: justSealedOn === today, loaded: journalRef.current !== null })) {
+      return afterFirstFrame(load);
+    }
     load();
   }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch]);
   const retryJournal = useCallback(() => setJournalEpoch((n) => n + 1), []);

@@ -714,6 +714,8 @@ export function DismissalZone({
                 // tapestry-art S02–S08: a book with a woven hanging shows it (a long book, the
                 // sealed chapter's panel); the cloth stays its fallback. Until the journal
                 // has loaded, the open cloth just sealed holds its place (S08 seal handoff).
+                // seal-flow S02 fix 2: with nothing handed off, the slot stays empty until the
+                // journal loads: never the sample BookCloth for the reading just sealed.
                 // Before the seal, nothing on the cloth is pressable: no linen targets.
                 <Tapestry
                   snapshot={clothShown.snapshot}
@@ -734,7 +736,7 @@ export function DismissalZone({
                   onClothDrawn={setClothDrawn}
                   onActivate={enlargeable && !enlargeOwnsFocus ? enlarge : undefined}
                 />
-              ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
+              ) : journal === null ? null : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
               </Pressable>
             </View>
             <View style={styles.statusRow}>

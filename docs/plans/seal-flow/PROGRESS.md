@@ -125,3 +125,20 @@ Native verification only. The browser renders are the comparison targets. Each n
 - Decisions (for review): (1) the post-seal journal now loads at once with no open-cloth ground (its only source is gone); until S03 the cloth box may show the BookCloth fallback for the first frames. (2) After a seal the drawing leaves at once; the face fades into "Sealed · day N" as before (S03 owns the sealed row). (3) Disabled face .35 / drawing .6, saving face .62 / drawing .6: approximations of B01/B10's greys. (4) Face width follows the OS font scale, not the app's Aa scripture scale. (5) Armed ring 2 pt, 5 pt outside the face (A05). (6) The whole drawing is the press area (plan), so a touch on it locks the scroll until a 20 pt slip cancels: device check. (7) Thread colour is `passage.thread` day for dawn/day/dusk, night pale blue. (8) An interrupted hold (background, covered, new identity) at 1,200 ms unwinds without the "Released early" line. (9) Hold + hardware keyboard gap from S01 unchanged.
 - Results: focused command 255 pass, 1 todo; brand-voice, boundaries, tapestryReplay, tapestryReplayMemo, flight, fellLine, tapestrySealHandoff, appearancePalette, fonts, sealGesture 286 pass; typecheck clean. Full suite not run (orchestrator).
 - Gap: emulator unverified. Device items: B01–B11, E01–E04, E06, E09, E12, A04–A06; scroll arbitration on the drawing; frame cadence; pulses/success haptic once; one TalkBack target; scroll free after backgrounding mid-hold; B11 with a forced refusal; B10 with a delayed save; journal cloth box just after the seal.
+
+### S02 fix round (builder, after 6dc8df8)
+- B10: the face's dim moved into the worklet: `faceOpacity(sealFade, busy && !sealed, canSeal || sealed)` = (1 − fade) × .62 saving / .35 disabled / 1. Cause: the animated opacity overrode the static `busy`/`disabled` styles (now removed). Tested.
+- B01: the disabled face reads "Hold to seal" (or Tap to seal); "Read to the end to seal" is gone. The floor line stays.
+- E09: the drawing sits in a centred wrapper (`styles.art`, alignSelf center, column width ≤ 560). Logged, out of scope: on the tablet the passage itself still runs full width.
+- Pressed look after the background: `pressed` resets in `unwind()` and whenever AppState returns to active.
+- 1: the journal load waits one painted frame on a fresh seal: `deferJournalLoad({ handoff: justSealedOn === today, loaded: journalRef.current !== null })` → `afterFirstFrame(load)`. Pinned.
+- 2: with nothing handed off, the cloth slot is empty while `journal === null` (never the sample BookCloth). Pinned.
+- 3: `holdOutcome(elapsed, interrupted)`. Under HOLD_SLIP_MS 150 the hold unwinds silently with no hold_cancel. A drift after 150 ms still counts as a release (the recogniser doesn't say which, and it stays unchanged). Tested.
+- 4: when Hold seals on one tap (reduced motion, TalkBack), the drawing is rendered outside the Pressable, with pointerEvents none. Pinned.
+- 5: SealFlight takes only `progress` and `width`; its dim is SealZone's wrapper; `SwallowBird` is memoised. Pinned.
+- 6: covered by B10.
+- 7: an effect on `face`: if it leaves 'hold' with a finger down, it unwinds and releases, with no line and no log. Pinned.
+- 8: `onLineLayout(zoneY + rowY + guide)`. rowY is measured, so it includes the 10 pt top padding. With artwork off, it uses the measured face height / 2. Pinned.
+- 9: a refusal at 1.2 s, or a background during a hold, shows "Nothing was sealed." and logs no hold_cancel (`interrupted` ref). Tested.
+- 10: the [identity, visible, sealGesture] effect also clears `cancelled`. Pinned.
+- Results: focused command 259 pass, 1 todo; brand-voice, boundaries, tapestryReplay, tapestryReplayMemo, tapestrySealHandoff, flight, sealGesture, appearancePalette 250 pass; typecheck clean. Device recheck pending: B10, B01, E09, return from the background mid-hold, scroll over the drawing (silent), the journal's first frame after a seal.

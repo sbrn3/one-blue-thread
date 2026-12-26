@@ -22,13 +22,12 @@ interface SealFlightProps {
   progress: SharedValue<number>;
   /** The drawing's width in points; its height follows the 760 × 267 box. */
   width: number;
-  /** Disabled or saving: the drawing stands back with the face (B01, B10). */
-  dim: boolean;
 }
 
-// Memoised with stable props, so a parent's re-render never re-sends the
-// mount-time animated props over the live frame (page-transitions S01 fix 1).
-export const SealFlight = memo(function SealFlight({ progress, width, dim }: SealFlightProps) {
+// Memoised with stable props (the shared value and the width only; SealZone dims
+// a wrapper), so a parent's re-render while saving never re-sends the mount-time
+// animated props, the progress-0 pose, over the live frame (page-transitions S01 fix 1).
+export const SealFlight = memo(function SealFlight({ progress, width }: SealFlightProps) {
   const { palette, resolved } = useAppearance();
   const thread = resolved === 'night' ? tokens.passage.thread.night : tokens.passage.thread.day;
 
@@ -46,7 +45,6 @@ export const SealFlight = memo(function SealFlight({ progress, width, dim }: Sea
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
-      style={dim ? { opacity: 0.6 } : undefined}
     >
       <Svg width={width} height={(width * SEAL_VIEW_H) / SEAL_VIEW_W} viewBox={`0 0 ${SEAL_VIEW_W} ${SEAL_VIEW_H}`}>
         <Path d={`M${x0} ${y}H${x1}`} stroke={palette.rule} strokeWidth={stroke} fill="none" />
