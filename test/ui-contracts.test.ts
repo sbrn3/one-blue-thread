@@ -681,6 +681,18 @@ describe('stable homes (interface-audit S10)', () => {
     expect(pray).toMatch(/kind="error"[\s\S]*?label: 'Retry'/);
   });
 
+  it('Pray\'s Today list says when each point is prayed, under its words (prayer-repeat S02, mockup frame 4)', () => {
+    const pray = read('src/prayer/Pray.tsx');
+    const today = pray.slice(pray.indexOf('today.map((point)'), pray.indexOf('styles.rows'));
+    expect(today).toMatch(/const when = describe\(point, day\);/);
+    expect(today).toMatch(/<Text style=\{\[styles\.point, t\?\.point\]\}>\{point\.text\}<\/Text>\s*<Text style=\{\[styles\.pointWhen, t\?\.pointWhen\]\}>\{when\}<\/Text>/);
+    expect(today).toMatch(/accessibilityLabel=\{`\$\{point\.text\}, \$\{when\}`\}/);
+    // The same detail type as RuledRow, which All prayer points uses.
+    const detail = /rowDetail: \{\s*fontFamily: tokens\.font\.display,\s*fontSize: 13,\s*lineHeight: 18,/;
+    expect(read('src/ui/controls.tsx')).toMatch(detail);
+    expect(pray).toMatch(/pointWhen: \{\s*fontFamily: tokens\.font\.display,\s*fontSize: 13,\s*lineHeight: 18,/);
+  });
+
   it('PrayerForm is built from LabelledField, ChoiceChip and ActionBar, with no raw input or Modal (prayer-list S04)', () => {
     const form = read('src/prayer/PrayerForm.tsx');
     for (const part of ['<LabelledField', '<ChoiceChip', '<ActionBar', '<Page', '<PageHeader']) expect(form, part).toContain(part);
