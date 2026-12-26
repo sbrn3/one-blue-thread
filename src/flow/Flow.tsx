@@ -21,18 +21,15 @@ import {
 import { meta } from '../log/log';
 import {
   clearPickReplayMemo,
-  loadOpenClothSteps,
   loadSealPickState,
   savePick,
   type ExpectedSeal,
-  type OpenClothState,
   type SavePickResult,
   type SealPickState,
 } from '../log/tapestry';
 import { addDays } from '../log/time';
 import { pickFailureReloads } from './pickFailure';
 import { logErrorQuietly } from '../errors';
-import { runSteps, type StepScheduler } from '../tapestry/steps';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
@@ -41,7 +38,7 @@ import { useSealRehearsal } from '../state/sealRehearsal';
 import { readingLoggable, useSession, type LoadObserver } from '../state/session';
 import { chapterBookName, verseReference } from '../text/canon';
 import { bundledChapterCount, bundledVerseIds } from '../text';
-import { loadJournal, sealTime, type Canon, type JournalSnapshot, type SealTime } from '../tapestry/history';
+import { loadJournal, type Canon, type JournalSnapshot } from '../tapestry/history';
 import type { Verse } from '../text/provider';
 import { TranslationSection, translationName } from '../knot/TranslationSection';
 import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
@@ -50,8 +47,7 @@ import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
 import { DismissalZone } from './DismissalZone';
 import { readingTitle, sittingCount } from './readingTitle';
-import { deferJournalLoad, pickGenerationOf } from './sealHandoff';
-import { afterFirstFrame } from '../ui/frames';
+import { pickGenerationOf } from './sealHandoff';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
@@ -121,11 +117,6 @@ interface FlowProps {
 
 /** The canon the journal counts against: the bundled WEB's own verse ids. */
 const JOURNAL_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledChapterCount };
-/** One step of stepped work per idle callback (S14 re-review M1). */
-const onIdle: StepScheduler = (fn) => {
-  const id = requestIdleCallback(fn);
-  return () => cancelIdleCallback(id);
-};
 
 // §04 — one flow, no navigation: Arrival → Recall (if due) →
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
@@ -445,12 +436,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // interface-audit S14: why the last seal failed, shown under the line until the next try.
   const [sealError, setSealError] = useState<string | null>(null);
   useEffect(() => setSealError(null), [today]);
-  // S08 seal handoff (plates e-return0…2): the open cloth over the seal, kept
-  // for the journal so the cloth stays on screen until the sealed one is woven.
-  const [sealedFrom, setSealedFrom] = useState<{ day: string; cloth: OpenClothState } | null>(null);
-  const sealedFromRef = useRef(sealedFrom);
-  sealedFromRef.current = sealedFrom;
-  const openClothRef = useRef<OpenClothState | null>(null);
+  // seal-flow S02: Read no longer shows the open cloth over the seal (the swallow
+  // shows the hold; the journal shows what the reading added), so there is no
+  // pre-seal cloth to carry into the journal: S03 holds the prior bands instead.
   // Seal handoff variant A: the seal moves over the journal as it commits, so
   // its SealZone mounts again; set before the commit, it fades in from the hold.
   // `held`: by the hold, so the pill keeps the hold's words as it fades.
@@ -461,8 +449,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const handleSeal = useCallback(async (held: boolean): Promise<boolean> => {
     if (!activeRef.current) return false;
     setSealError(null);
-    // Taken before the seal commits: the journal mounts in the same render that shows it sealed.
-    if (openClothRef.current) setSealedFrom({ day: today, cloth: openClothRef.current });
     setSealedHere({ day: today, held });
     const result = await session.seal(db, log, text, today, { readingId: session.readingId });
     if (!result.ok) {
@@ -577,8 +563,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // Read-only: a failed read leaves the seal standing and offers a retry.
   const journalReady = session.status === 'ready' && session.sealedToday && session.day === today && !rehearsing;
   const [journal, setJournal] = useState<JournalSnapshot | null>(null);
-  const journalRef = useRef<JournalSnapshot | null>(null);
-  journalRef.current = journal;
   const [pickState, setPickState] = useState<SealPickState | null>(null);
   const [journalEpoch, setJournalEpoch] = useState(0);
   // S09: stable DB identity so a restore or replacement invalidates caches and generation.
@@ -637,48 +621,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         logErrorQuietly(db, 'tapestry: loadSealPickState failed', e);
       }
     };
-    // S08 seal handoff: while the open cloth just sealed stands in for the
-    // journal, load after its first frame (sealHandoff.ts): the pick state
-    // weaves the sealed cloth, which used to hold that frame back.
-    if (deferJournalLoad({ handoff: sealedFromRef.current?.day === today, loaded: journalRef.current !== null })) {
-      return afterFirstFrame(load);
-    }
     load();
   }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch]);
   const retryJournal = useCallback(() => setJournalEpoch((n) => n + 1), []);
-  // fidelity (plate screen-open): before the seal, the book's cloth as it stands
-  // over the seal, read once the reading is idle. Read-only; artwork off or a
-  // failed read shows nothing, never a blocked seal.
-  const openClothReady =
-    session.status === 'ready' && !session.sealedToday && session.day === today && !rehearsing && appearance.artwork;
-  const [openCloth, setOpenCloth] = useState<OpenClothState | null>(null);
-  // fidelity (plate screen-open): the heading over the open cloth shows the
-  // light and time now, read once with the cloth (never a log stamp).
-  const [openNow, setOpenNow] = useState<SealTime | null>(null);
-  openClothRef.current = openCloth;
-  useEffect(() => {
-    if (!openClothReady) {
-      setOpenCloth(null);
-      return;
-    }
-    if (!active) return;
-    const book = session.book;
-    const chapter = session.chapter;
-    // S14 re-review M1: the panel's replay runs a placement per idle callback
-    // (loadOpenClothSteps), so a cold, dense panel never weaves in one task.
-    return runSteps(
-      () => loadOpenClothSteps(db, JOURNAL_CANON, { day: today, book, chapter }),
-      onIdle,
-      (cloth) => {
-        setOpenCloth(cloth);
-        setOpenNow(sealTime(Date.now(), -new Date().getTimezoneOffset()));
-      },
-      (e) => {
-        setOpenCloth(null);
-        logErrorQuietly(db, 'tapestry: loadOpenCloth failed', e);
-      },
-    );
-  }, [openClothReady, active, db, today, session.book, session.chapter, session.readingId]);
   const handlePickOfferConsumed = useCallback(() => setPickOfferArmed(false), []);
   const handleSavePick = useCallback(
     (
@@ -1112,16 +1057,12 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           palette={palette}
           insetLeft={12}
         />
-        {/* Seal handoff variant A: the open cloth, the seal and the journal are one
-            stage, so the cloth's Canvas is the same element before and after the
-            seal; only the seal moves across it (DismissalZone). */}
+        {/* seal-flow S02: before the seal the stage holds only the seal (the swallow over
+            one action, plate B02); after it, the journal with the seal over it (DismissalZone). */}
         <DismissalZone
           book={session.book}
           chapter={session.chapter}
           sealed={session.sealedToday}
-          openCloth={session.sealedToday ? null : openCloth}
-          readyToSeal={canSeal || rehearsing}
-          now={openNow}
           onLayout={(e) => {
             sealStageY.current = e.nativeEvent.layout.y;
             if (sealLineInStage.current !== null) sealLineY.value = sealStageY.current + sealLineInStage.current;
@@ -1172,7 +1113,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           finishedContents={finishedContents}
           journal={journal}
           onRetryJournal={retryJournal}
-          sealedFrom={sealedFrom?.day === today ? sealedFrom.cloth : null}
           pickState={pickState}
           pickGeneration={pickGeneration}
           pickOfferArmed={pickOfferArmed && active && !rehearsing && !competingSheetOpen}

@@ -1,32 +1,24 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  cancelAnimation,
-  useAnimatedProps,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useAppearance } from '../ui/Appearance';
 import { ActionButton } from '../ui/controls';
-import { fellLineLength, fellLinePath, lineAmp } from '../ui/fellLine';
 import { afterFirstFrame } from '../ui/frames';
 import { useHoldGesture } from '../ui/holdGesture';
 import { focusOn } from '../ui/Page';
 import { sealAction, sealFace } from '../ui/sealGesture';
 import { tokens } from '../ui/tokens';
+import { SealFlight } from './SealFlight';
+import { SEAL_FACE, SEAL_FEEDBACK_H, SEAL_PRESSED_MIX, SEAL_PRESSED_SCALE, mixHex, sealLayout } from './sealFlightMath';
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-// The seal is the fell line, made a thing you press: a thread run across the
-// page at the edge between what is read and what is not. Holding draws the weft
-// along it and pulls it taut; releasing early pulls it back out. Same gesture,
-// same timings, same shared value — only the mark changes.
-const ROW_H = 84;
-const LINE_X0 = 0; // edge-to-edge across the reading page
+// seal-flow S02 (plates B01–B11): one filled action under the ink swallow. The
+// drawing and the face are one press area and one accessible target. Holding
+// carries the swallow and its blue thread along the guide on the hold's own
+// progress (useHoldGesture, UI thread); an early release or a slip of more
+// than 20 pt draws it back over 220 ms. Same gesture, timings and shared value
+// as the fell line it replaces; only the mark changes.
 const PULSES = 6; // haptic pulses over the hold, evenly spaced
 const UNWIND_MS = tokens.motion.unwindMs;
 const SETTLE_MS = tokens.motion.settleMs;
@@ -102,8 +94,8 @@ export function SealZone({
   visible = true,
 }: SealZoneProps) {
   // The reading light (S11b): the line, the pill and its label take the palette.
-  const { palette, sealGesture } = useAppearance();
-  const { ink, accent } = palette;
+  const { palette, sealGesture, artwork } = useAppearance();
+  const { ink, accent, onAccent } = palette;
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   // seal-flow S01: Two taps (Settings → Reading → Seal gesture): the first tap arms, the next submits.
   const [armed, setArmed] = useState(false);
@@ -114,6 +106,8 @@ export function SealZone({
   const [holding, setHolding] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const ringProgress = useSharedValue(sealed ? 1 : 0);
+  // S02: the face's pressed look, set at contact and cleared at release (not when the thread is back).
+  const pressed = useSharedValue(0);
   // Read at mount: a seal made just now fades in from the hold's last frame.
   // Reduced motion has no fade, so it mounts sealed with no pill at all.
   const settled = sealed && (!sealedJustNow || reducedMotion);
@@ -170,10 +164,19 @@ export function SealZone({
   // line so the reader can try again. The success haptic follows a seal that
   // resolved true (or a rehearsal's finish), never the press or a prop change.
   const firing = useRef(false);
+  const scrollLockRef = useRef(onScrollLock);
+  scrollLockRef.current = onScrollLock;
   const unwind = () => {
     cancelAnimation(ringProgress);
     ringProgress.value = reducedMotion ? 0 : withTiming(0, { duration: UNWIND_MS });
   };
+  // S02: an interrupted or replaced hold never submits: the app left the
+  // foreground, Read was covered, or the reading changed under the finger.
+  const pressIdentity = useRef<string | null>(null);
+  const live = useRef({ identity, visible });
+  live.current = { identity, visible };
+  const holdStillValid = () =>
+    AppState.currentState === 'active' && live.current.visible && pressIdentity.current === live.current.identity;
   const triggerSuccess = (held: boolean) => {
     // A refused hold must not leave the line drawn.
     if (firing.current || sealed || busy || !canSeal) {
@@ -216,13 +219,40 @@ export function SealZone({
     pulses.current.forEach(clearTimeout);
     pulses.current = [];
   };
-  useEffect(() => stopPulses, []);
+  // Release, by any route: the label comes back and the scroll unlocks at once (B08).
+  const releaseHold = () => {
+    stopPulses();
+    pressed.value = 0;
+    pressIdentity.current = null;
+    setHolding(false);
+    scrollLockRef.current(false);
+  };
+  const holdingRef = useRef(false);
+  holdingRef.current = holding;
+  // Backgrounded mid-hold: the recogniser may never report its release, so free the scroll here.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' && holdingRef.current) releaseHold();
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Unmounted mid-hold (a new day, a remount): no pulse outlives it and the scroll is free.
+  useEffect(
+    () => () => {
+      stopPulses();
+      if (holdingRef.current) scrollLockRef.current(false);
+    },
+    [],
+  );
 
   const composed = useHoldGesture(
     ringProgress,
     { holdMs: tokens.seal.holdMs, maxDriftPx: tokens.seal.maxDriftPx, releaseMs: UNWIND_MS, enabled: canSeal && !busy },
     {
       onPressIn: () => {
+        pressIdentity.current = live.current.identity;
+        pressed.value = 1;
         setHolding(true);
         setCancelled(false);
         onScrollLock(true);
@@ -231,6 +261,12 @@ export function SealZone({
       },
       onCommit: () => {
         stopPulses();
+        if (!holdStillValid()) {
+          // Interrupted at the last instant: nothing is sealed, the thread goes back.
+          unwind();
+          releaseHold();
+          return;
+        }
         triggerSuccess(true);
       },
       onCancel: () => {
@@ -239,26 +275,16 @@ export function SealZone({
         onHoldCancel(); // released early: the line unwinds, and only hold_cancel is logged
       },
       onPressOut: () => {
-        stopPulses();
-        setHolding(false);
-        onScrollLock(false);
+        releaseHold();
       },
     },
   );
 
-  // react-native-svg has no getTotalLength, so the dash length comes from the
-  // generated polyline at its slackest — guessing high would make the pass
-  // finish before the hold does.
-  const { width: windowWidth } = useWindowDimensions();
-  const [rowWidth, setRowWidth] = useState(windowWidth);
-  const liveLength = useMemo(() => fellLineLength(rowWidth, LINE_X0), [rowWidth]);
-  const baseY = ROW_H / 2;
-  const barePath = useMemo(() => fellLinePath(rowWidth, LINE_X0, lineAmp(0), baseY), [rowWidth, baseY]);
-
-  const weftProps = useAnimatedProps(() => ({
-    d: fellLinePath(rowWidth, LINE_X0, lineAmp(ringProgress.value), baseY),
-    strokeDashoffset: liveLength * (1 - ringProgress.value),
-  }));
+  // S02: the column's width, measured, for the drawing and the face (sealLayout).
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const [zoneWidth, setZoneWidth] = useState(windowWidth);
+  const showArt = artwork && !sealed;
+  const layout = sealLayout(zoneWidth, fontScale, showArt);
 
   // Sealed by any route (hold, tap, two taps): pull the line taut if it is not
   // already. Unsealed (a new day) resets. The crossfade is below.
@@ -281,8 +307,6 @@ export function SealZone({
   // reduced motion). A JS timer, not the fade's own callback, so a stalled UI
   // thread or a dropped animated frame can never leave "Hold to seal" showing.
   const [pillGone, setPillGone] = useState(settled);
-  const scrollLockRef = useRef(onScrollLock);
-  scrollLockRef.current = onScrollLock;
   useEffect(() => {
     if (!sealed) {
       setPillGone(false);
@@ -311,65 +335,70 @@ export function SealZone({
   }, [sealed, reducedMotion, sealFade]);
 
   const confirming = face === 'confirm';
+  // The filled face (B02): accent with its own ink; pressed, a touch smaller and deeper (B03).
+  const pressedFill = mixHex(accent, ink, SEAL_PRESSED_MIX);
   const pillStyle = useAnimatedStyle(() => {
-    const holding = ringProgress.value > 0 && sealFade.value === 0;
+    const down = pressed.value > 0 && sealFade.value === 0;
     return {
       opacity: 1 - sealFade.value,
-      borderColor: holding || confirming ? accent : ink,
-      transform: [{ scale: holding ? 0.985 : 1 }],
+      backgroundColor: down ? pressedFill : accent,
+      transform: [{ scale: down ? SEAL_PRESSED_SCALE : 1 }],
     };
-  }, [accent, ink, confirming]);
-  const pillLabelStyle = useAnimatedStyle(() => ({
-    color: ringProgress.value > 0 && sealFade.value === 0 ? accent : ink,
-  }), [accent, ink]);
+  }, [accent, pressedFill]);
   const sealedStyle = useAnimatedStyle(() => ({ opacity: sealFade.value }));
 
-  // Report the line's content-Y (zone y + row y + half the row) so the rail can
-  // lock onto it. The two layouts arrive separately, children first.
+  // Report the guide's content-Y (zone y + the guide's y in the drawing), so the
+  // rail and the rehearsal can find the seal. With artwork off, the face's centre.
   const zoneY = useRef<number | null>(null);
-  const rowY = useRef<number | null>(null);
+  const guideY = showArt ? layout.guideY : SEAL_FACE.minHeight / 2;
+  const guideRef = useRef(guideY);
+  guideRef.current = guideY;
   const reportLine = () => {
-    if (zoneY.current !== null && rowY.current !== null) onLineLayout?.(zoneY.current + rowY.current + ROW_H / 2);
+    if (zoneY.current !== null) onLineLayout?.(zoneY.current + guideRef.current);
   };
+  useEffect(reportLine, [guideY]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pillBody = <Animated.Text style={[styles.pillLabel, pillLabelStyle]}>{helperText}</Animated.Text>;
+  const pillBody = (
+    <Text style={[styles.pillLabel, { color: onAccent }]}>{helperText}</Text>
+  );
+  const dim = !canSeal || busy;
+  // The face: centred, 196 wide at default type and wider with large type, never narrower than its words.
+  const faceBox = { width: layout.faceWidth, alignSelf: 'center' as const };
+  const art = showArt ? <SealFlight progress={ringProgress} width={layout.artWidth} dim={dim} /> : null;
+  // What the line under the face says: the actual refusal (mark colour), an early release, or the floor.
+  const feedback = sealed ? '' : error ? error : cancelled ? 'Released early. Nothing was sealed.' : !canSeal ? floorNote : '';
+
+  // The armed face's ring (A05) sits outside the face, so the face keeps its centre and width.
+  const face_ = (
+    <View style={faceBox}>
+      <Animated.View style={[styles.pill, pillStyle, dim && !sealed && (busy ? styles.busy : styles.disabled)]}>{pillBody}</Animated.View>
+      {confirming ? <View pointerEvents="none" style={[styles.armedRing, { borderColor: accent }]} /> : null}
+    </View>
+  );
 
   return (
     <View
       style={styles.zone}
       onLayout={(e) => {
         zoneY.current = e.nativeEvent.layout.y;
+        setZoneWidth(e.nativeEvent.layout.width);
         reportLine();
       }}
     >
-      <View
-        style={styles.row}
-        onLayout={(e) => {
-          rowY.current = e.nativeEvent.layout.y;
-          setRowWidth(e.nativeEvent.layout.width);
-          reportLine();
-        }}
-      >
-        {/* the warp line at rest, and the weft passing along it */}
-        <Svg style={styles.line} width={rowWidth} height={ROW_H} pointerEvents="none" accessible={false}>
-          <Path d={barePath} stroke={palette.edge} strokeWidth={1.6} strokeOpacity={0.45} strokeLinecap="round" fill="none" />
-          <AnimatedPath
-            stroke={accent}
-            strokeWidth={3}
-            strokeOpacity={0.95}
-            fill="none"
-            strokeLinecap="round"
-            strokeDasharray={liveLength}
-            animatedProps={weftProps}
-          />
-        </Svg>
-
+      <View style={styles.row}>
         {pillGone ? null : interactive ? (
+          // One press area and one accessible target for the swallow and the face.
           <Pressable
             ref={faceRef}
             onPress={() => tap(false)}
             disabled={sealed || !canSeal || busy}
-            style={({ pressed }) => [!canSeal && !sealed && styles.disabled, pressed && canSeal && styles.pillPressed]}
+            // The face's pressed look, as for the hold (B03): smaller and deeper, the drawing still.
+            onPressIn={() => {
+              pressed.value = 1;
+            }}
+            onPressOut={() => {
+              pressed.value = 0;
+            }}
             accessible={!sealed}
             accessibilityElementsHidden={sealed}
             importantForAccessibility={sealed ? 'no-hide-descendants' : 'auto'}
@@ -378,17 +407,12 @@ export function SealZone({
             accessibilityHint={face === 'confirm' ? 'Seals today’s reading. Cancel is below.' : undefined}
             accessibilityState={{ disabled: !canSeal || busy, busy }}
           >
-            <Animated.View
-              style={[styles.pill, { backgroundColor: palette.paper }, pillStyle, confirming && styles.pillArmed]}
-              pointerEvents={sealed ? 'none' : 'auto'}
-            >
-              {pillBody}
-            </Animated.View>
+            {art}
+            {face_}
           </Pressable>
         ) : (
           <GestureDetector gesture={composed}>
             <Animated.View
-              style={[styles.pill, { backgroundColor: palette.paper }, pillStyle, !canSeal && !sealed && styles.disabled]}
               // An accessible target of its own: its activate action (TalkBack, a keyboard) seals directly.
               // Once sealed it is only fading out: a screen reader finds "Sealed", not a seal to press.
               accessible={!sealed}
@@ -402,7 +426,8 @@ export function SealZone({
               onAccessibilityAction={() => tap(true)}
               pointerEvents={sealed || busy ? 'none' : 'auto'}
             >
-              {pillBody}
+              {art}
+              {face_}
             </Animated.View>
           </GestureDetector>
         )}
@@ -413,18 +438,6 @@ export function SealZone({
           </Animated.View>
         ) : null}
       </View>
-
-      {!sealed && !canSeal ? <Text style={[styles.note, { color: palette.muted }]}>{floorNote}</Text> : null}
-      {!sealed && cancelled && !error ? (
-        <Text style={[styles.note, { color: palette.muted }]} accessibilityLiveRegion="polite">
-          Released early. Nothing was sealed.
-        </Text>
-      ) : null}
-      {!sealed && error ? (
-        <Text style={[styles.note, { color: palette.ink }]} accessibilityRole="alert" accessibilityLiveRegion="polite">
-          {error}
-        </Text>
-      ) : null}
 
       {/* Two taps: room for Cancel is kept under the face, so the confirmation stays under the finger.
           Idle, it is a plain spacer of the same height: no control, so no touch, speech or keyboard stop. */}
@@ -446,6 +459,18 @@ export function SealZone({
           <View style={styles.cancelSlot} accessible={false} importantForAccessibility="no-hide-descendants" />
         )
       ) : null}
+
+      {/* The feedback line (B01, B08, B09, B11): always mounted, so each change is said once; its room is
+          kept in Hold, so a message never moves the face. A refusal is the session's own words, in mark. */}
+      {sealed ? null : (
+        <Text
+          style={[styles.note, feedback !== '' && styles.notePad, sealGesture !== 'two' && styles.noteRoom, { color: error ? palette.mark : palette.muted }]}
+          accessibilityLiveRegion="polite"
+          accessibilityRole={error ? 'alert' : undefined}
+        >
+          {feedback}
+        </Text>
+      )}
     </View>
   );
 }
@@ -453,36 +478,45 @@ export function SealZone({
 const styles = StyleSheet.create({
   zone: {
     alignItems: 'stretch',
-    marginTop: tokens.space[4],
+    paddingTop: 10,
   },
   row: {
-    height: ROW_H,
-    alignItems: 'center',
+    alignItems: 'stretch',
     justifyContent: 'center',
   },
-  line: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-  },
+  // The face (B02): a filled 196 × 51 at default type, radius 4. It grows with its words.
   pill: {
-    minHeight: 48,
-    paddingHorizontal: tokens.space[6],
-    borderRadius: tokens.radius.pill,
-    borderWidth: 1,
+    minHeight: SEAL_FACE.minHeight,
+    paddingVertical: SEAL_FACE.padV,
+    paddingHorizontal: SEAL_FACE.padH,
+    borderRadius: SEAL_FACE.radius,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  pillPressed: {
-    transform: [{ scale: 0.985 }],
   },
   pillLabel: {
     fontFamily: tokens.font.display,
-    fontWeight: '700',
-    fontSize: 14,
+    fontWeight: '600',
+    fontSize: SEAL_FACE.fontSize,
+    lineHeight: SEAL_FACE.lineHeight,
+    letterSpacing: -0.24,
+    textAlign: 'center',
   },
+  // Before the last verse (B01) the whole target is disabled; its words stay readable below.
   disabled: {
-    opacity: 0.4,
+    opacity: 0.35,
+  },
+  // Saving (B10): the completed thread holds, the face stands back, nothing repeats.
+  busy: {
+    opacity: 0.62,
+  },
+  armedRing: {
+    position: 'absolute',
+    top: -5,
+    left: -5,
+    right: -5,
+    bottom: -5,
+    borderWidth: 2,
+    borderRadius: SEAL_FACE.radius + 4,
   },
   sealedWrap: {
     position: 'absolute',
@@ -499,19 +533,23 @@ const styles = StyleSheet.create({
   note: {
     fontFamily: tokens.font.display,
     fontSize: 13,
+    lineHeight: 18,
     textAlign: 'center',
-    marginTop: 4,
+    marginHorizontal: 12,
   },
-  pillArmed: {
-    borderWidth: 2,
+  notePad: {
+    paddingTop: 8,
+  },
+  noteRoom: {
+    minHeight: SEAL_FEEDBACK_H,
   },
   cancelSlot: {
     minHeight: tokens.control.minTarget,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 6,
   },
   cancel: {
     alignSelf: 'center',
   },
-
 });

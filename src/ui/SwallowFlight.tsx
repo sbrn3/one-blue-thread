@@ -30,6 +30,7 @@ import {
   launchBox,
   placeFlight,
   swallowPaths,
+  type SwallowPaths,
   threadPath,
   track,
 } from './flight';
@@ -187,14 +188,6 @@ export const SwallowFlight = memo(function SwallowFlight({ values, width, still,
 
   const guideProps = useAnimatedProps(() => ({ opacity: frame.value.reveal }));
   const threadProps = useAnimatedProps(() => ({ d: frame.value.th.d, strokeWidth: frame.value.th.width }));
-  const farProps = useAnimatedProps(() => ({ d: frame.value.s.far }));
-  const farCutProps = useAnimatedProps(() => ({ d: frame.value.s.farCuts, fillOpacity: frame.value.s.farCutAlpha }));
-  const bodyProps = useAnimatedProps(() => ({ d: frame.value.s.body }));
-  const bodyCutProps = useAnimatedProps(() => ({ d: frame.value.s.bodyCuts }));
-  const nearProps = useAnimatedProps(() => ({ d: frame.value.s.near }));
-  const nearCutProps = useAnimatedProps(() => ({ d: frame.value.s.nearCuts, fillOpacity: frame.value.s.nearCutAlpha }));
-  const eyeProps = useAnimatedProps(() => ({ cx: frame.value.s.eye.x, cy: frame.value.s.eye.y, r: frame.value.s.eye.r }));
-  const pupilProps = useAnimatedProps(() => ({ cx: frame.value.s.pupil.x, cy: frame.value.s.pupil.y, r: frame.value.s.pupil.r }));
 
   if (!artwork || width <= 0) return null;
   const line = track(small);
@@ -206,14 +199,7 @@ export const SwallowFlight = memo(function SwallowFlight({ values, width, still,
           <StopMark key={i} index={i} frame={frame} colours={colours} />
         ))}
         <AnimatedPath animatedProps={threadProps} stroke={colours.thread} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        <AnimatedPath animatedProps={farProps} fill={colours.ink} />
-        <AnimatedPath animatedProps={farCutProps} fill={colours.ground} />
-        <AnimatedPath animatedProps={bodyProps} fill={colours.ink} />
-        <AnimatedPath animatedProps={bodyCutProps} fill={colours.ground} />
-        <AnimatedCircle animatedProps={eyeProps} fill={colours.ground} />
-        <AnimatedCircle animatedProps={pupilProps} fill={colours.ink} />
-        <AnimatedPath animatedProps={nearProps} fill={colours.ink} />
-        <AnimatedPath animatedProps={nearCutProps} fill={colours.ground} />
+        <SwallowBird frame={frame} ink={colours.ink} ground={colours.ground} />
       </Svg>
   );
   // The chapter drawing fades in from the clock as it appears (ChapterFade). The
@@ -228,6 +214,39 @@ export const SwallowFlight = memo(function SwallowFlight({ values, width, still,
     </View>
   );
 });
+
+/** Anything carrying the bird's paths for this frame (a derived value). */
+export type BirdFrame = { readonly value: { s: SwallowPaths } };
+
+/**
+ * The swallow itself, back to front: far wing and its cuts, body and forked
+ * tail with their cuts, the eye, near wing and its feather cuts. Eight
+ * animated nodes for an <Svg> parent, built from `frame` on the UI thread.
+ * seal-flow S02: shared by the launch and chapter drawings and the seal's
+ * (src/flow/SealFlight.tsx), so there is one bird, never a second asset.
+ */
+export function SwallowBird({ frame, ink, ground }: { frame: BirdFrame; ink: string; ground: string }) {
+  const farProps = useAnimatedProps(() => ({ d: frame.value.s.far }));
+  const farCutProps = useAnimatedProps(() => ({ d: frame.value.s.farCuts, fillOpacity: frame.value.s.farCutAlpha }));
+  const bodyProps = useAnimatedProps(() => ({ d: frame.value.s.body }));
+  const bodyCutProps = useAnimatedProps(() => ({ d: frame.value.s.bodyCuts }));
+  const nearProps = useAnimatedProps(() => ({ d: frame.value.s.near }));
+  const nearCutProps = useAnimatedProps(() => ({ d: frame.value.s.nearCuts, fillOpacity: frame.value.s.nearCutAlpha }));
+  const eyeProps = useAnimatedProps(() => ({ cx: frame.value.s.eye.x, cy: frame.value.s.eye.y, r: frame.value.s.eye.r }));
+  const pupilProps = useAnimatedProps(() => ({ cx: frame.value.s.pupil.x, cy: frame.value.s.pupil.y, r: frame.value.s.pupil.r }));
+  return (
+    <>
+      <AnimatedPath animatedProps={farProps} fill={ink} />
+      <AnimatedPath animatedProps={farCutProps} fill={ground} />
+      <AnimatedPath animatedProps={bodyProps} fill={ink} />
+      <AnimatedPath animatedProps={bodyCutProps} fill={ground} />
+      <AnimatedCircle animatedProps={eyeProps} fill={ground} />
+      <AnimatedCircle animatedProps={pupilProps} fill={ink} />
+      <AnimatedPath animatedProps={nearProps} fill={ink} />
+      <AnimatedPath animatedProps={nearCutProps} fill={ground} />
+    </>
+  );
+}
 
 /** S05: the chapter drawing's fade-in, driven by the flight clock on the UI thread. Only the small drawing mounts it. */
 function ChapterFade({ clock, still, children }: { clock: SharedValue<number>; still: boolean; children: ReactNode }) {

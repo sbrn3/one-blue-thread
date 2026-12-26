@@ -36,22 +36,14 @@ interface DismissalZoneProps {
   book: string;
   chapter: number;
   /**
-   * Today's reading is sealed: the journal. Before the seal (false) the same
-   * zone is the cloth as it stands over the seal (plate screen-open), so the
-   * cloth's Tapestry and its Skia Canvas are one element across the seal
-   * (seal handoff variant A): the picture swaps, no new Canvas is mounted.
+   * Today's reading is sealed: the journal. Before the seal (false) the zone
+   * holds only the seal: seal-flow S02 moved the open cloth off Read (plate B02).
    * Defaults to sealed.
    */
   sealed?: boolean;
-  /** Before the seal: the cloth on the loom as it stands; null (or artwork off) shows none. */
-  openCloth?: OpenClothState | null;
-  /** Before the seal: the reader has reached the seal ("Ready to seal"). */
-  readyToSeal?: boolean;
-  /** Before the seal: the local time and light now, read once with the cloth; null hides the clock. */
-  now?: SealTime | null;
   /**
-   * The seal itself (Flow's SealZone): under the open cloth before the seal,
-   * over the journal after it. The seal moves across the cloth, never the cloth.
+   * The seal itself (Flow's SealZone): alone before the seal, over the journal
+   * after it.
    */
   seal?: ReactNode;
   /** The zone's own layout, so Flow can place the seal line in the scroll content. */
@@ -434,9 +426,6 @@ export function DismissalZone({
   book,
   chapter,
   sealed = true,
-  openCloth = null,
-  readyToSeal = false,
-  now = null,
   seal = null,
   onLayout,
   day,
@@ -471,7 +460,7 @@ export function DismissalZone({
   children,
 }: DismissalZoneProps) {
   const { palette, artwork } = useAppearance(); // the reading light (S11b)
-  // Before the seal there is no journal yet: only the open cloth and the seal.
+  // Before the seal there is no journal yet: only the seal.
   const journal = sealed ? journalProp : null;
   const pickState = sealed ? pickStateProp : null;
   const label = [styles.promoteLabel, { color: palette.muted }];
@@ -520,26 +509,18 @@ export function DismissalZone({
     startReplay('replay');
   }, [startReplay]);
 
-  // fidelity (plate screen-open): before the seal, the cloth on the loom as it
-  // stands (every earlier seal, open warp above, a pause since the last seal
-  // still open warp) and how much of the book is woven.
-  const open = !sealed && artwork && openCloth && hasCloth(openCloth.weave) ? openCloth : null;
-  const openCount = open ? wovenCount(open.chaptersWoven, open.chapterTotal) : null;
   // S08 seal handoff: the open cloth just sealed, while the journal loads and as the reveal's ground.
   const handoff =
     sealed && artwork && sealedFrom && sealedFrom.weave.book === book && hasCloth(sealedFrom.weave)
       ? { snapshot: sealedFrom.weave, details: sealedFrom.details }
       : null;
-  // Seal handoff variant A: one Tapestry, before and after the seal. Until the
-  // journal has loaded, the sealed open cloth is the same snapshot the open
-  // cloth was, so the picture on screen is kept as it is, in the same Canvas.
-  const clothShown = open
-    ? { snapshot: open.weave, details: open.details, label: `${bookName(book)} tapestry, ${openCount}` }
-    : weave
-      ? { snapshot: weave.snapshot, details: pickState?.committedDetails, label: weave.label }
-      : journal === null && handoff
-        ? { snapshot: handoff.snapshot, details: handoff.details, label: `${bookName(book)} tapestry` }
-        : null;
+  // The journal's cloth. Until the journal has loaded, a handed-off cloth (when
+  // a caller supplies one) is kept as it is, in the same Canvas.
+  const clothShown = weave
+    ? { snapshot: weave.snapshot, details: pickState?.committedDetails, label: weave.label }
+    : journal === null && handoff
+      ? { snapshot: handoff.snapshot, details: handoff.details, label: `${bookName(book)} tapestry` }
+      : null;
 
   // fidelity (plate screen-replay): while the cloth is woven again, the sealed
   // row says what is on the loom ("Weaving James 1…"); it is never "Complete"
@@ -548,8 +529,7 @@ export function DismissalZone({
 
   // S06: the sealed time, only for the day's own seal of this passage.
   const sealedAt = journal?.status === 'ready' && journal.summary.book === book ? journal.summary.sealedAt : null;
-  // While the open cloth stands in for the journal, so does its clock: the date line keeps its height.
-  const headingTime = !sealed || (journal === null && handoff) ? now : sealedAt;
+  const headingTime = sealedAt;
 
   // S09: verse choice sheet — filtered through eligibility and placement.ts
   // against the pre-choice scene (without this seal's current choice).
@@ -700,30 +680,27 @@ export function DismissalZone({
   };
 
   return (
-    // Seal handoff variant A (plates e-return0…2, screen-open): one stage before
-    // and after the seal. The cloth keeps its place in the tree (stage › zone ›
-    // completion › cloth › Tapestry) and so its Skia Canvas: sealing swaps the
-    // picture and never mounts a new Canvas, which could not paint until
-    // Skia's first draw had run (the cloth box stood empty ~0.35–0.5 s). The
-    // seal moves across the cloth instead: under it before, over the journal
-    // after (it is plain views and SVG, drawn in the commit that moves it).
+    // One stage before and after the seal. seal-flow S02: before it, only the
+    // seal (the swallow over one action, plate B02; no cloth on Read). After it,
+    // the journal (stage › zone › completion › cloth › Tapestry) with the seal
+    // over it, until S03 moves the journal to its own page.
     <View style={styles.stage} onLayout={onLayout}>
       {sealed ? seal : null}
-      {sealed || open ? (
-        <View style={sealed ? styles.zone : undefined}>
+      {sealed ? (
+        <View style={styles.zone}>
           {/* interface-audit S14: completion first, the moment the seal commits. */}
-          <View style={sealed ? styles.completion : styles.ready}>
+          <View style={styles.completion}>
             <View style={styles.headingBlock}>
               <JournalHeading
                 day={day}
                 title={readingLabel}
                 time={headingTime}
                 timeLabel={(clock) => (sealedAt ? `Sealed at ${clock}` : headingTime ? `${clock}, ${headingTime.light}` : clock)}
-                control={(sealed ? hasTapestry : open !== null) && !reduced ? replayIcon : null}
+                control={hasTapestry && !reduced ? replayIcon : null}
                 controlComing={keepsReplayPlace({ sealed, journalLoaded: journal !== null, artwork, reduced })}
               />
             </View>
-            <View style={sealed ? styles.cloth : styles.readyCloth}>
+            <View style={styles.cloth}>
               {/* S13: the cloth enlarges as its piece in My tapestries. Always this Pressable, in both
                   phases (disabled before the seal), so the cloth's Canvas keeps one element path. */}
               <Pressable
@@ -765,12 +742,6 @@ export function DismissalZone({
                 <Text style={[styles.statusLead, { color: palette.accent }]} accessibilityLiveRegion="polite">
                   {replayLine}
                 </Text>
-              ) : !sealed ? (
-                readyToSeal ? (
-                  <Text style={[styles.statusLead, { color: palette.accent }]}>Ready to seal</Text>
-                ) : (
-                  <View />
-                )
               ) : (
                 <View style={styles.statusLeadRow}>
                   <LineIcon name="check" size={14} color={palette.accent} />
@@ -781,8 +752,6 @@ export function DismissalZone({
               )}
               {replayStatus === 'paused' ? (
                 <ActionButton label="Stop replay" variant="link" onPress={replay.stop} />
-              ) : !sealed ? (
-                <Text style={[styles.statusCount, { color: palette.muted }]}>{openCount}</Text>
               ) : !replayLine && journal?.status === 'ready' ? (
                 <Text style={[styles.statusCount, { color: palette.muted }]}>{chaptersWovenLine(journal.summary)}</Text>
               ) : null}
@@ -983,7 +952,7 @@ const THUMB_H = 74;
 const CLOTH_BLEED = tokens.reading.gutter - 10;
 
 const styles = StyleSheet.create({
-  // The open cloth or the journal, with the seal under or over it (seal handoff variant A).
+  // The seal alone before the seal; the journal with the seal over it after (seal-flow S02).
   stage: { alignSelf: 'stretch' },
   zone: {
     minHeight: 300,
@@ -1071,16 +1040,8 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   pickCaption: { alignSelf: 'center', marginTop: tokens.space[3] },
-  // fidelity (plate screen-open): the cloth before the seal, then its small row.
-  ready: {
-    alignSelf: 'stretch',
-    paddingHorizontal: tokens.reading.gutter,
-    paddingTop: tokens.space[6],
-    gap: tokens.space[3],
-  },
   // The heading's date line over its title, the same gap before and after the seal.
   headingBlock: { gap: tokens.space[1] },
-  readyCloth: { alignSelf: 'stretch', marginHorizontal: -CLOTH_BLEED },
   // The offer: a partial sheet with a gold top edge, title left, Skip/Remove right, ruled rows.
   pickSheet: {
     borderTopWidth: 1.5,

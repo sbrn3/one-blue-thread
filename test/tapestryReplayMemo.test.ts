@@ -573,8 +573,8 @@ describe('tapestry-art S14 re-review — the cold replay runs a placement per st
     expect(library).toMatch(/status === 'error' \|\| failedHere \? \(\s*<TapestryState title="Tapestries unavailable" line="Your readings are safe\." action=\{\{ label: 'Try again', onPress: retry \}\} \/>/);
     expect(library).toMatch(/artwork=\{artwork && !failed\.has\(item\.key\)\}/);
     const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
-    expect(flow).not.toMatch(/\bloadOpenCloth\(/);
-    expect(flow).toMatch(/loadOpenClothSteps\(db, JOURNAL_CANON/);
+    // seal-flow S02: Read no longer reads the open cloth at all (the stepped reader stays for other callers).
+    expect(flow).not.toMatch(/\bloadOpenCloth\(|loadOpenClothSteps\(/);
   });
 });
 
