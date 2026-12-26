@@ -17,8 +17,11 @@ import {
   describe as describeTiming,
   dueOn,
   endFor,
+  hasWeekday,
   isPast,
+  normaliseWeekdays,
   sameTiming,
+  weekdaysLabel,
   type TimedPoint,
   type Timing,
 } from '../src/prayer/timing';
@@ -134,6 +137,80 @@ describe('prayer timing', () => {
   });
 });
 
+// Masks: bit n = getUTCDay() n. 2026-12-20 is a Sunday.
+const SUN = 1;
+const MON_WED_FRI = 2 | 8 | 32;
+const WEEKDAYS = 62;
+const WEEKENDS = 65;
+
+describe('prayer repeats on chosen days (prayer-repeat S01)', () => {
+  it('is due only on its weekdays, read from the string', () => {
+    const sunday = point({ kind: 'daily', weekdays: SUN }, '2026-12-14');
+    expect(dueDays(sunday, '2026-12-14', '2027-01-10')).toEqual(['2026-12-20', '2026-12-27', '2027-01-03', '2027-01-10']);
+    const mwf = point({ kind: 'daily', weekdays: MON_WED_FRI }, '2026-12-20');
+    expect(dueDays(mwf, '2026-12-20', '2026-12-27')).toEqual(['2026-12-21', '2026-12-23', '2026-12-25']);
+    const weekends = point({ kind: 'daily', weekdays: WEEKENDS }, '2026-12-20');
+    expect(dueDays(weekends, '2026-12-20', '2026-12-27')).toEqual(['2026-12-20', '2026-12-26', '2026-12-27']);
+    // Null and absent both mean every day.
+    expect(dueDays(point({ kind: 'daily', weekdays: null }, '2026-12-20'), '2026-12-20', '2026-12-26')).toHaveLength(7);
+    // Never before its start, never once Past.
+    expect(dueOn(point({ kind: 'daily', weekdays: SUN }, '2026-12-21'), '2026-12-20')).toBe(false);
+    expect(dueOn(point({ kind: 'daily', weekdays: SUN }, '2026-12-01', '2026-12-19'), '2026-12-20')).toBe(false);
+    // Every weekday across a leap day and a year end.
+    for (const [day, n] of [['2028-02-29', 2], ['2026-12-31', 4], ['2027-01-01', 5], ['2027-01-02', 6]] as const) {
+      expect(hasWeekday(1 << n, day)).toBe(true);
+      expect(hasWeekday(EVERY_BUT(n), day)).toBe(false);
+    }
+  });
+
+  it('a Sunday point shows from Sunday 4 AM until Monday 4 AM', () => {
+    const at = (iso: string) => logicalDate(Date.parse(iso), 'UTC');
+    const p = point({ kind: 'daily', weekdays: SUN }, '2026-12-14');
+    expect(dueOn(p, at('2026-12-20T03:59:00Z'))).toBe(false); // still Saturday
+    expect(dueOn(p, at('2026-12-20T04:01:00Z'))).toBe(true);
+    expect(dueOn(p, at('2026-12-21T03:30:00Z'))).toBe(true); // still Sunday
+    expect(dueOn(p, at('2026-12-21T04:01:00Z'))).toBe(false);
+  });
+
+  it('says the days in words', () => {
+    expect(weekdaysLabel(null)).toBe('Every morning');
+    expect(weekdaysLabel(undefined)).toBe('Every morning');
+    expect(weekdaysLabel(127)).toBe('Every morning');
+    expect(weekdaysLabel(SUN)).toBe('Every Sunday');
+    expect(weekdaysLabel(2)).toBe('Every Monday');
+    expect(weekdaysLabel(WEEKDAYS)).toBe('Weekdays');
+    expect(weekdaysLabel(WEEKENDS)).toBe('Weekends');
+    expect(weekdaysLabel(MON_WED_FRI)).toBe('Mon, Wed and Fri');
+    expect(weekdaysLabel(SUN | 2)).toBe('Mon and Sun');
+    expect(weekdaysLabel(126)).toBe('Mon, Tue, Wed, Thu, Fri and Sat');
+    expect(describeTiming(point({ kind: 'daily', weekdays: SUN }, '2026-12-20'), '2026-12-20')).toBe('Every Sunday');
+    expect(describeTiming(point({ kind: 'daily', weekdays: WEEKENDS }, '2026-12-20'), '2026-12-20')).toBe('Weekends');
+    expect(describeTiming(point({ kind: 'daily', weekdays: SUN }, '2026-12-01', '2026-12-18'), '2026-12-20')).toBe('Stopped Fri 18 Dec');
+  });
+
+  it('normalises masks: all seven is every day, nothing or out of range is invalid', () => {
+    expect(normaliseWeekdays(127)).toBeNull();
+    expect(normaliseWeekdays(null)).toBeNull();
+    expect(normaliseWeekdays(undefined)).toBeNull();
+    expect(normaliseWeekdays(1)).toBe(1);
+    expect(normaliseWeekdays(126)).toBe(126);
+    for (const bad of [0, 128, -1, 2.5, '1', Number.NaN]) expect(normaliseWeekdays(bad)).toBeUndefined();
+  });
+
+  it('sameTiming compares the days; absent, null and all seven alike', () => {
+    expect(sameTiming({ kind: 'daily' }, { kind: 'daily', weekdays: null })).toBe(true);
+    expect(sameTiming({ kind: 'daily', weekdays: 127 }, { kind: 'daily' })).toBe(true);
+    expect(sameTiming({ kind: 'daily', weekdays: SUN }, { kind: 'daily', weekdays: SUN })).toBe(true);
+    expect(sameTiming({ kind: 'daily', weekdays: SUN }, { kind: 'daily' })).toBe(false);
+    expect(sameTiming({ kind: 'daily' }, { kind: 'daily', weekdays: WEEKDAYS })).toBe(false);
+    expect(sameTiming({ kind: 'daily', weekdays: SUN }, { kind: 'daily', weekdays: WEEKENDS })).toBe(false);
+  });
+});
+
+function EVERY_BUT(n: number): number {
+  return 127 & ~(1 << n);
+}
+
 describe('prayer store', () => {
   let db: SqlDb;
   const NOW = 1_800_000_000_000;
@@ -214,6 +291,37 @@ describe('prayer store', () => {
     expect(edited.timing).toEqual({ kind: 'length', length: 'week' });
   });
 
+  it('writes NULL for all seven days and the mask otherwise', () => {
+    const column = (id: number) => db.get<{ weekdays: number | null }>('SELECT weekdays FROM prayer_points WHERE id = ?', [id])?.weekdays;
+    const plain = savePoint(db, { text: EXAM, timing: { kind: 'daily' } }, '2026-12-20', NOW);
+    const all = savePoint(db, { text: EXAM, timing: { kind: 'daily', weekdays: 127 } }, '2026-12-20', NOW);
+    const sunday = savePoint(db, { text: FAMILY, timing: { kind: 'daily', weekdays: SUN } }, '2026-12-20', NOW);
+    expect(column(plain.id)).toBeNull();
+    expect(column(all.id)).toBeNull();
+    expect(column(sunday.id)).toBe(SUN);
+    expect(plain.timing).toEqual({ kind: 'daily' });
+    expect(all.timing).toEqual({ kind: 'daily' });
+    expect(sunday.timing).toEqual({ kind: 'daily', weekdays: SUN });
+    expect(todayPoints(db, '2026-12-20').map((p) => p.id)).toEqual([plain.id, all.id, sunday.id]);
+    expect(todayPoints(db, '2026-12-21').map((p) => p.id)).toEqual([plain.id, all.id]);
+    expect(currentPoints(db, '2026-12-21').map((p) => p.id)).toEqual([plain.id, all.id, sunday.id]);
+    for (const bad of [0, 128, 2.5]) {
+      expect(refusal(() => savePoint(db, { text: EXAM, timing: { kind: 'daily', weekdays: bad } }, '2026-12-20', NOW))).toBe('invalid');
+    }
+  });
+
+  it('a days change restarts the timing; the same days keep it', () => {
+    const p = savePoint(db, { text: EXAM, timing: { kind: 'daily' } }, '2026-12-14', NOW);
+    const same = savePoint(db, { id: p.id, text: FAMILY, timing: { kind: 'daily', weekdays: 127 } }, '2026-12-16', NOW);
+    expect(same.startDay).toBe('2026-12-14');
+    const weekly = savePoint(db, { id: p.id, text: FAMILY, timing: { kind: 'daily', weekdays: SUN } }, '2026-12-18', NOW);
+    expect(weekly.startDay).toBe('2026-12-18');
+    expect(weekly.timing).toEqual({ kind: 'daily', weekdays: SUN });
+    const monthly = savePoint(db, { id: p.id, text: FAMILY, timing: { kind: 'monthly', day: 3 } }, '2026-12-19', NOW);
+    expect(monthly.timing).toEqual({ kind: 'monthly', day: 3 });
+    expect(db.get<{ weekdays: number | null }>('SELECT weekdays FROM prayer_points WHERE id = ?', [p.id])?.weekdays).toBeNull();
+  });
+
   it('saving again from Past restarts the timing and clears stopped', () => {
     const p = savePoint(db, { text: EXAM, timing: { kind: 'length', length: 'week' } }, '2026-12-01', NOW);
     stopPoint(db, p.id, '2026-12-03');
@@ -267,11 +375,14 @@ import {
   oneLine,
   previewLine,
   sameDraft,
+  toggleWeekday,
   toTiming,
+  weekdayLayout,
+  withKind,
   type Draft,
 } from '../src/prayer/draft';
 
-const BLANK: Draft = { text: '', kind: null, length: null, month: null, day: null, lead: null, monthDay: null };
+const BLANK: Draft = { text: '', kind: null, length: null, month: null, day: null, lead: null, monthDay: null, weekdays: 127 };
 
 function stored(timing: Timing, startDay: string, stoppedDay: string | null = null) {
   return { id: 7, text: EXAM, createdAt: 1, updatedAt: 1, ...point(timing, startDay, stoppedDay) };
@@ -279,6 +390,62 @@ function stored(timing: Timing, startDay: string, stoppedDay: string | null = nu
 
 describe('prayer draft (S04)', () => {
   const TODAY = '2026-12-20';
+
+  it('repeats: days round-trip through the draft and its preview', () => {
+    const d = { ...BLANK, text: EXAM, kind: 'daily' as const };
+    expect(toTiming(d, TODAY)).toEqual({ kind: 'daily' });
+    expect(toTiming({ ...d, weekdays: SUN }, TODAY)).toEqual({ kind: 'daily', weekdays: SUN });
+    expect(toTiming({ ...d, weekdays: 0 }, TODAY)).toHaveProperty('error');
+    expect(previewLine({ ...d, weekdays: SUN }, TODAY)).toBe('Every Sunday, until you move it to Past.');
+    expect(previewLine({ ...d, weekdays: MON_WED_FRI }, TODAY)).toBe('Mon, Wed and Fri, until you move it to Past.');
+    expect(previewLine({ ...d, weekdays: WEEKDAYS }, TODAY)).toBe('Weekdays, until you move it to Past.');
+    const weekly = stored({ kind: 'daily', weekdays: SUN }, TODAY);
+    expect(draftFrom(weekly, TODAY)).toEqual({ ...BLANK, text: EXAM, kind: 'daily', weekdays: SUN });
+    expect(sameDraft(draftFrom(weekly, TODAY), draftFrom(weekly, TODAY))).toBe(true);
+    expect(sameDraft(draftFrom(weekly, TODAY), { ...draftFrom(weekly, TODAY), weekdays: WEEKENDS })).toBe(false);
+    // A Past point chooses its days afresh.
+    expect(draftFrom(stored({ kind: 'daily', weekdays: SUN }, '2026-12-01', '2026-12-10'), TODAY)).toEqual({ ...BLANK, text: EXAM });
+  });
+
+  it('repeats: seven day chips share one row whenever seven fit at 44 points', () => {
+    const fit = (w: number, scale: number) => weekdayLayout(w, scale, 44);
+    expect(fit(0, 1)).toBeNull();
+    for (const [w, scale, perRow] of [[312, 1, 7], [330, 1, 7], [412, 1, 7], [312, 2, 4], [330, 2, 4], [412, 2, 7]] as const) {
+      const l = fit(w, scale)!;
+      expect(l.perRow).toBe(perRow);
+      expect(l.width).toBeGreaterThanOrEqual(44);
+      expect(l.width).toBeGreaterThanOrEqual(21 + 14 * scale);
+      expect(l.gap).toBeGreaterThanOrEqual(0);
+      expect(l.gap).toBeLessThanOrEqual(2);
+      // The row never overflows its width.
+      expect(l.perRow * l.width + (l.perRow - 1) * l.gap).toBeLessThanOrEqual(w + 1e-9);
+    }
+    // 360-dp phone at 100%: the gap shrinks to fit, never below 0.
+    expect(fit(312, 1)!.gap).toBeCloseTo(4 / 6);
+    expect(fit(412, 1)!.gap).toBe(2);
+  });
+
+  it('repeats: the last day stays on', () => {
+    expect(toggleWeekday(127, 1)).toBe(125);
+    expect(toggleWeekday(SUN, 1)).toBe(SUN | 2);
+    expect(toggleWeekday(SUN, 0)).toBeNull();
+    let mask = 127;
+    for (const n of [1, 2, 3, 4, 5, 6]) mask = toggleWeekday(mask, n) as number;
+    expect(mask).toBe(SUN);
+  });
+
+  it('repeats: the opened days survive a switch to Monthly and back', () => {
+    const opened = draftFrom(stored({ kind: 'daily', weekdays: SUN }, TODAY), TODAY);
+    const monthly = withKind(opened, opened, 'monthly');
+    expect(monthly.kind).toBe('monthly');
+    expect(monthly.weekdays).toBe(127);
+    const back = withKind({ ...monthly, monthDay: 4 }, opened, 'daily');
+    expect(back.weekdays).toBe(SUN);
+    expect(sameDraft(back, opened)).toBe(true);
+    expect(withKind(opened, opened, 'daily')).toBe(opened);
+    // A new point starts with all seven days on.
+    expect(withKind(draftFrom(null, TODAY), draftFrom(null, TODAY), 'daily').weekdays).toBe(127);
+  });
 
   it('refuses incomplete drafts', () => {
     expect(toTiming(BLANK, TODAY)).toEqual({ error: 'Choose when.' });

@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, type LayoutChangeEvent, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { SqlDb } from '../log/db';
 import { logicalToday } from '../log/time';
 import { ActionButton, ChoiceChip, LabelledField, RuledRow } from '../ui/controls';
@@ -11,7 +11,6 @@ import {
   dayDisabled,
   daysIn,
   draftFrom,
-  EMPTY_TIMING,
   isComplete,
   isTiming,
   monthChip,
@@ -20,12 +19,15 @@ import {
   oneLine,
   previewLine,
   sameDraft,
+  toggleWeekday,
   toTiming,
+  weekdayLayout,
+  withKind,
   type Draft,
   type DraftKind,
 } from './draft';
 import { deletePoint, getPoint, MAX_PRAYER_POINT, PrayerError, savePoint, stopPoint } from './store';
-import { isPast, type PrayerLead, type PrayerLength, type PrayerPoint } from './timing';
+import { isPast, WEEK_ORDER, WEEKDAY_NAMES, type PrayerLead, type PrayerLength, type PrayerPoint } from './timing';
 
 const readerTone = byPalette((p) => ({
   section: { color: p.ink },
@@ -41,7 +43,7 @@ const readerTone = byPalette((p) => ({
 // No error, announcement or log ever quotes the point's words.
 
 const KINDS: readonly { kind: DraftKind; label: string }[] = [
-  { kind: 'daily', label: 'Every morning' },
+  { kind: 'daily', label: 'Repeats' },
   { kind: 'length', label: 'For a while' },
   { kind: 'date', label: 'Leading up to a date' },
   { kind: 'monthly', label: 'Monthly' },
@@ -61,6 +63,8 @@ const LEAD_CHOICES: readonly { lead: PrayerLead; label: string }[] = [
 ];
 
 const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+
+const LAST_DAY_NOTE = 'At least one day stays on.';
 
 const DELETE_NOTE =
   "Delete this prayer point? It can't be undone. Copies stay in your recovery snapshots and any backups you exported, until those are replaced or deleted.";
@@ -129,6 +133,10 @@ function Form(p: PrayerFormProps & { point: PrayerPoint | null; header: ReactNod
   const [draft, setDraft] = useState<Draft>(initial);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [lastDay, setLastDay] = useState(false);
+  const [dayRowWidth, setDayRowWidth] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const dayLayout = weekdayLayout(dayRowWidth, fontScale, tokens.control.minTarget);
 
   const past = point !== null && isPast(point, day);
   const dirty = !sameDraft(draft, initial);
@@ -140,11 +148,18 @@ function Form(p: PrayerFormProps & { point: PrayerPoint | null; header: ReactNod
 
   const change = (next: Partial<Draft>) => {
     setError(null);
+    setLastDay(false);
     setDraft((d) => ({ ...d, ...next }));
   };
   // Picking a kind starts its choices afresh, or as the point had them.
   const chooseKind = (kind: DraftKind) => {
-    if (kind !== draft.kind) change({ ...EMPTY_TIMING, kind, ...(kind === initial.kind ? pick(initial) : {}) });
+    if (kind !== draft.kind) change(withKind(draft, initial, kind));
+  };
+  // The last day that's on stays on; the press says so instead.
+  const pressWeekday = (n: number) => {
+    const next = toggleWeekday(draft.weekdays, n);
+    if (next === null) setLastDay(true);
+    else change({ weekdays: next });
   };
   const chooseMonth = (month: string) => {
     const d = draft.day;
@@ -247,7 +262,25 @@ function Form(p: PrayerFormProps & { point: PrayerPoint | null; header: ReactNod
         ))}
       </View>
 
-      {draft.kind === 'daily' ? <Text style={[styles.quiet, t?.quiet]}>Until you move it to Past.</Text> : null}
+      {draft.kind === 'daily' ? (
+        <>
+          <View style={[styles.weekdays, dayLayout ? { gap: dayLayout.gap } : null]} onLayout={(e: LayoutChangeEvent) => setDayRowWidth(e.nativeEvent.layout.width)}>
+            {WEEK_ORDER.map((n) => (
+              <ChoiceChip
+                key={n}
+                label={WEEKDAY_NAMES[n].slice(0, 1)}
+                accessibilityLabel={WEEKDAY_NAMES[n]}
+                selected={(draft.weekdays & (1 << n)) !== 0}
+                onPress={() => pressWeekday(n)}
+                style={[styles.weekdayChip, dayLayout ? { width: dayLayout.width, flexGrow: 0, flexBasis: 'auto' } : null]}
+              />
+            ))}
+          </View>
+          <Text style={[styles.note, t?.quiet]} accessibilityLiveRegion="polite">
+            {lastDay ? LAST_DAY_NOTE : ''}
+          </Text>
+        </>
+      ) : null}
 
       {draft.kind === 'length' ? (
         <View style={styles.chips}>
@@ -324,11 +357,6 @@ function Form(p: PrayerFormProps & { point: PrayerPoint | null; header: ReactNod
   );
 }
 
-/** The timing fields of a draft, to restore the opened choice when its kind is picked again. */
-function pick(d: Draft): Partial<Draft> {
-  return { length: d.length, month: d.month, day: d.day, lead: d.lead, monthDay: d.monthDay };
-}
-
 const styles = StyleSheet.create({
   section: {
     fontFamily: tokens.font.display,
@@ -353,6 +381,26 @@ const styles = StyleSheet.create({
   dayChip: {
     width: tokens.control.minTarget,
     paddingHorizontal: 0,
+  },
+  weekdays: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 2,
+  },
+  weekdayChip: {
+    flexGrow: 1,
+    flexBasis: 0,
+    minWidth: tokens.control.minTarget,
+    paddingHorizontal: 0,
+  },
+  note: {
+    fontFamily: tokens.font.display,
+    fontSize: 14,
+    lineHeight: 20,
+    minHeight: 20,
+    marginTop: tokens.space[1],
+    marginBottom: tokens.space[1],
+    color: tokens.color.ink60,
   },
   quiet: {
     fontFamily: tokens.font.scripture,

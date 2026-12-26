@@ -7,10 +7,13 @@ import {
   daysInMonth,
   describe,
   endFor,
+  EVERY_DAY,
   isDay,
   isPast,
+  normaliseWeekdays,
   sameTiming,
   shortDay,
+  weekdaysLabel,
   type PrayerLead,
   type PrayerLength,
   type PrayerPoint,
@@ -30,9 +33,11 @@ export interface Draft {
   lead: PrayerLead | null;
   /** Monthly: the day of each month, 1–31. */
   monthDay: number | null;
+  /** Repeats: the chosen days as a full 7-bit mask (bit n = getUTCDay() n); 127 = every day. */
+  weekdays: number;
 }
 
-export const EMPTY_TIMING = { kind: null, length: null, month: null, day: null, lead: null, monthDay: null } as const;
+export const EMPTY_TIMING = { kind: null, length: null, month: null, day: null, lead: null, monthDay: null, weekdays: EVERY_DAY } as const;
 
 /** One line: any newline the keyboard or a paste brings becomes a space. */
 export function oneLine(text: string): string {
@@ -56,8 +61,31 @@ export function draftFrom(point: PrayerPoint | null, today: string): Draft {
     case 'monthly':
       return { ...draft, monthDay: t.day };
     default:
-      return draft;
+      return { ...draft, weekdays: normaliseWeekdays(t.weekdays) ?? EVERY_DAY };
   }
+}
+
+/** The timing fields of a draft, to restore the opened choice when its kind is picked again. */
+function pick(d: Draft): Partial<Draft> {
+  return { length: d.length, month: d.month, day: d.day, lead: d.lead, monthDay: d.monthDay, weekdays: d.weekdays };
+}
+
+/**
+ * Picking a kind starts its choices afresh, or as the point opened with them
+ * (`initial`), so Monthly and back keeps the chosen days. The same kind is a no-op.
+ */
+export function withKind(draft: Draft, initial: Draft, kind: DraftKind): Draft {
+  if (kind === draft.kind) return draft;
+  return { ...draft, ...EMPTY_TIMING, kind, ...(kind === initial.kind ? pick(initial) : {}) };
+}
+
+/**
+ * Turn one day (getUTCDay() index) on or off. The last day that's on stays on:
+ * null means the press changed nothing.
+ */
+export function toggleWeekday(weekdays: number, n: number): number | null {
+  const next = weekdays ^ (1 << n);
+  return (next & EVERY_DAY) === 0 ? null : next & EVERY_DAY;
 }
 
 export function sameDraft(a: Draft, b: Draft): boolean {
@@ -68,7 +96,8 @@ export function sameDraft(a: Draft, b: Draft): boolean {
     a.month === b.month &&
     a.day === b.day &&
     a.lead === b.lead &&
-    a.monthDay === b.monthDay
+    a.monthDay === b.monthDay &&
+    a.weekdays === b.weekdays
   );
 }
 
@@ -142,8 +171,11 @@ export type TimingResult = Timing | { error: string };
 /** The draft's timing, or what is still missing. */
 export function toTiming(draft: Draft, today: string): TimingResult {
   switch (draft.kind) {
-    case 'daily':
-      return { kind: 'daily' };
+    case 'daily': {
+      const weekdays = normaliseWeekdays(draft.weekdays);
+      if (weekdays === undefined) return { error: 'Choose at least one day.' };
+      return weekdays === null ? { kind: 'daily' } : { kind: 'daily', weekdays };
+    }
     case 'length':
       return draft.length ? { kind: 'length', length: draft.length } : { error: 'Choose how long.' };
     case 'date': {
@@ -184,7 +216,7 @@ export function previewLine(draft: Draft, today: string, point: PrayerPoint | nu
   const end = kept ? point.endDay : endFor(timing, today);
   switch (timing.kind) {
     case 'daily':
-      return 'Every morning, until you move it to Past.';
+      return `${weekdaysLabel(timing.weekdays)}, until you move it to Past.`;
     case 'length':
       return `Every morning until ${shortDay(end ?? start)}.`;
     case 'date': {
@@ -195,4 +227,22 @@ export function previewLine(draft: Draft, today: string, point: PrayerPoint | nu
     case 'monthly':
       return `${describe({ timing, startDay: start, endDay: end, stoppedDay: null }, today)}.`;
   }
+}
+
+/**
+ * How the seven day chips share the row, from its measured width and the OS
+ * text scale. Each chip needs the `minTarget` floor, and room for a 15-point check, a
+ * 4-point gap, a bold letter (~14 points at 100% text) and its 1-point borders.
+ * Seven on one row whenever seven fit at that size: the gap shrinks from 2
+ * points towards 0 first. Only when seven can't fit does it wrap 4 + 3, with
+ * the width fixed so the second row lines up under the first. Null until measured.
+ */
+export function weekdayLayout(rowWidth: number, fontScale: number, minTarget: number): { perRow: number; width: number; gap: number } | null {
+  if (!(rowWidth > 0)) return null;
+  const need = Math.max(minTarget, 15 + 4 + 14 * fontScale + 2);
+  if (7 * need <= rowWidth) {
+    const gap = Math.min(2, (rowWidth - 7 * need) / 6);
+    return { perRow: 7, width: (rowWidth - 6 * gap) / 7, gap };
+  }
+  return { perRow: 4, width: (rowWidth - 3 * 2) / 4, gap: 2 };
 }

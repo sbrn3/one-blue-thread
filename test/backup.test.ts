@@ -1375,12 +1375,12 @@ describe('prayer points in backups', () => {
     expect(points(target)).toEqual([]);
   });
 
-  it('a db at schema 15 refuses a schema-16 file', () => {
+  it('a db at schema 15 refuses a file from a newer schema', () => {
     const v15 = openTestDb();
     for (const stmt of MIGRATIONS.slice(0, 15).flat()) v15.run(stmt);
     v15.run('PRAGMA user_version = 15');
     const dump = sourceDump();
-    expect(dump.schemaVersion).toBe(16);
+    expect(dump.schemaVersion).toBe(MIGRATIONS.length);
     expect(() => restoreDump(v15, dump as unknown as BackupDump, { now: at })).toThrow(/newer version/);
   });
 

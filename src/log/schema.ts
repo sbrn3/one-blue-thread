@@ -417,8 +417,17 @@ const V16: string[] = [
   )`,
 ];
 
+// v17 — prayer-repeat: a daily ("Repeats") prayer point may pray on chosen
+// days of the week. `weekdays` is a 7-bit mask, bit n = getUTCDay() n
+// (0 = Sunday); NULL means every day, and all seven are stored as NULL, never
+// 127, so every existing row already reads as every day. Only daily rows may
+// carry it. Additive; `events` and every other column are untouched.
+const V17: string[] = [
+  `ALTER TABLE prayer_points ADD COLUMN weekdays INTEGER CHECK (weekdays IS NULL OR (timing = 'daily' AND weekdays BETWEEN 1 AND 126))`,
+];
+
 // Index = schema version - 1. New migrations append; nothing is edited.
-export const MIGRATIONS: string[][] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16];
+export const MIGRATIONS: string[][] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17];
 
 export function migrate(db: SqlDb): void {
   const row = db.get<{ user_version: number }>('PRAGMA user_version');
