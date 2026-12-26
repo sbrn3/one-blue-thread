@@ -15,3 +15,17 @@ Plan approved by the owner 2026-12-23 (issue #110). Not started.
 
 - S02 built (uncommitted) | files 5 | backup 132/132 | suite 1279 pass, 1 todo | types pass | gap: device checklist (orchestrator's). dump.ts: daily `weekdays` unset or integer 1–126 ("has bad weekdays"); other kinds add it to `unset`. Tests: round trip with days, schema-16 file → NULL, refusals 0/127/2.5/'1' and on length/date/monthly, each naming only the row.
 - Folded-in S01 device FAIL (frame 4): `src/prayer/Pray.tsx` is outside S01's file list. Today rows now show `describe(point, day)` (which uses `weekdaysLabel` for daily) under the title, in RuledRow's detail type (display 13/18, muted, gap space[1]). Decision: "Every morning" points show their line, and non-daily points show theirs, because frame 4 draws "Every morning" and "Leading up to Fri 8 Jan". Pinned in ui-contracts.
+
+## S02 device checklist (mandatory: migration), recorded by the orchestrator, 2026-12-27
+Emulator `edition`, dev app, synthetic data. Branch 2053b7a, main 7a29e49. Evidence: .device/prayer-repeat/s02-checklist.md.
+1. Upgrade from schema 16 (4 points, export A, branch build): PASS. Opens without error, DB at 17, rows unchanged, weekdays NULL, "Every morning".
+2. Edit to Sunday only: PASS. All seven on at open; "Every Sunday" after Save.
+3. Sunday 10:00 vs Monday 10:00 (auto time off): PASS. Listed on Sunday, not on Monday; All prayer points still "Every Sunday".
+4. Monday 03:30: PASS. Header SUN 27 DEC, listed.
+5. Export B → Reset → restore B: PASS. All four back, "Every Sunday" (the S02 demo).
+6. Restore A: PASS. "Every morning".
+7. Edited file, weekdays 0: PASS. Refused naming only the row, nothing changed; B restores afterwards. Copy slip (no full stop before "Nothing on this phone was changed.") fixed in S03.
+8. The only day on, tapped: PASS. Stays on; TalkBack spoke "At least one day stays on."
+9. 200% text and the largest Display size: PASS. 4 + 3 at 66×56 dp, no clipping.
+- Mockup frame 4: PASS. Today shows each point's line.
+- Outside this plan: a NativeDatabase NullPointerException on activity recreation (font or display size change, TalkBack permission screen), filed as #122.
