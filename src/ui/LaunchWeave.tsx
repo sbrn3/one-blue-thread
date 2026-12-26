@@ -1,109 +1,62 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  Easing,
-  cancelAnimation,
-  useAnimatedProps,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated';
-import Svg, { G, Path } from 'react-native-svg';
-import { OpeningMark } from './art/Binding';
+import { useAppearance } from './Appearance';
 import { ActionButton } from './controls';
-import { clothSize, geometry, pointsToPath, polylineLength, ridesOver, warpPath, weftPoints } from './loom';
+import { amountOf, launchBox, type FlightState } from './flight';
 import { useMotion } from './motion';
+import { SwallowFlight, useFlightColours, useThreadProgress, type FlightValues } from './SwallowFlight';
 import { releaseSplash } from '../startup/splash';
 import { mark } from '../startup/timing';
 import { tokens } from './tokens';
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedG = Animated.createAnimatedComponent(G);
-
-// A fixed synthetic 11-chapter/21-day pattern — never derived from the
-// reader's own history, never looped, never labelled as percent progress
-// (docs/plans/app-quality-foundations/plan.html, active-weft launch).
-const ROWS = 21;
-const CHAPTERS = 11;
-// rowPlan()/warpSett() in ./loom clamp sy/sx to MAX_ROW_PITCH/MAX_SETT (16) on
-// any real screen, so a naive geometry(screenW, screenH, 11, 21-true) always
-// lands on a 180x340 box at pitch 16. Scaling that box (and inverse-scaling
-// stroke width) by 1.625 reproduces the approved mockup's 26px pitch exactly,
-// without touching loom.ts's shared constants.
-const SCALE = 1.625;
-// The slack field's first/last row spans reach this many rows past the
-// visible band so the warp never looks clipped at the top/bottom edge.
-const EXTRA_ROWS = 3;
-
-const START_MS = tokens.motion.weftStartMs;
-const ROW_MS = tokens.motion.weftRowMs;
-const WEFT_MS = tokens.motion.weftPassMs;
-const TENSION_MS = tokens.motion.tensionMs;
 /** The watchdog: past this, still loading, Retry is offered (motion or not). */
 const STALL_MS = 14000;
-/** The book's woven bookmark, laid over the loom, as a share of the cloth's width. */
-const MARK_SHARE = 0.5;
+/** The status line waits this long, so a quick start never flashes words (mockup `drawWait`). */
+const SPEAK_AFTER_MS = 400;
+/** Without the drawing, the words are the only sign, so they come sooner. */
+const SPEAK_PLAIN_MS = 150;
 
-const weftStart = (j: number) => START_MS + j * ROW_MS;
-
-const STROKE_WIDTH = {
-  slack: 2 / SCALE,
-  taut: 2.5 / SCALE,
-  weft: 3.2 / SCALE,
-  over: 2.5 / SCALE,
-};
+/** One line per real step: finding, opening, preparing (mockup `stageLabels`). */
+const STATUS = ['Finding your place…', 'Opening the chapter…', 'Preparing the page…'] as const;
+const STALLED = 'This is taking longer than expected.';
 
 interface LaunchWeaveProps {
+  /** The window: the drawing is centred where the splash's mark was. */
   width: number;
   height: number;
-  /** True once the real session load has resolved: the weave gives way at once. */
+  /** True once the real session load has resolved: the launch gives way at once. */
   done: boolean;
   /** Called as soon as `done` is true, so the caller can unmount this. No minimum duration. */
   onDismissed: () => void;
-  /** Offered only once the sequence has run past STALL_MS while still loading. */
+  /** Offered only once the launch has run past STALL_MS while still loading. */
   onRetry: () => void;
-  /** The book being opened, for its bookmark; omitted before one is known (first run). */
-  book?: string | null;
+  /** The flight clock and the line, owned by Flow so the departing image can carry them on. */
+  flight: FlightValues;
+  /** The latest real loading step of the current attempt (session.load's observer). */
+  stage: FlightState;
 }
 
 /**
- * The launch state: a decorative, full-page relative of Cloth (see
- * src/flow/SealZone.tsx) that inserts weft row by
- * row rather than revealing a pre-painted graphic — every taut-warp/fell-line
- * reveal is caused by that row's own weft pass finishing, not by an
- * independent timer.
- *
- * interface-audit S11 (mockup launch): the book's bookmark lies over the
- * threads while the reading is genuinely pending. Ready releases at once, with
- * no minimum duration; a failed load replaces this with Flow's error state.
- * The splash is released on the first frame, the watchdog offers Retry past
- * STALL_MS whatever the motion setting, and reduced motion draws the woven
- * cloth still (the static fallback).
+ * The launch state (page-transitions S04): the ink swallow lifts from the #94
+ * splash mark and carries its blue thread from one real loading step to the
+ * next. The line moves only when the load does; the wings and the free thread
+ * keep moving while a step holds. Ready releases at once, with no minimum
+ * duration; a failed load is replaced by Flow's error state. The splash is
+ * released on the first frame, the watchdog offers Retry past STALL_MS whatever
+ * the motion setting, reduced motion draws one still pose with discrete marks,
+ * and with artwork hidden the status line alone remains.
  */
-export function LaunchWeave({ width, height, done, onDismissed, onRetry, book }: LaunchWeaveProps) {
+export function LaunchWeave({ width, height, done, onDismissed, onRetry, flight, stage }: LaunchWeaveProps) {
   const { reduced: reducedMotion } = useMotion();
-  const [statusText, setStatusText] = useState(reducedMotion ? 'Preparing today’s reading…' : '');
+  const { artwork } = useAppearance();
+  const colours = useFlightColours();
+  const [speaking, setSpeaking] = useState(reducedMotion);
   const [stalled, setStalled] = useState(false);
 
-  const { slackGeom, tautGeom, nativeSize, size } = useMemo(() => {
-    const slack = geometry(width, height, CHAPTERS, new Array(ROWS).fill(false));
-    const taut = geometry(width, height, CHAPTERS, new Array(ROWS).fill(true));
-    const box = clothSize(taut);
-    return {
-      slackGeom: slack,
-      tautGeom: taut,
-      nativeSize: box,
-      size: { width: box.width * SCALE, height: box.height * SCALE },
-    };
-  }, [width, height]);
-
-  const bandBottomPx = (j: number) => (tautGeom.pad + (j + 0.5) * tautGeom.sy) * SCALE;
-  const fellY = useSharedValue(reducedMotion ? bandBottomPx(ROWS - 1) : 0);
+  useThreadProgress(flight.progress, amountOf(stage), reducedMotion, stage.attempt);
 
   useEffect(() => {
-    // Approximately the weave's first painted frame (startup timing).
+    // Approximately the launch's first painted frame (startup timing).
     const frame = requestAnimationFrame(() => {
       mark('weaveFirstFrame');
       releaseSplash();
@@ -118,216 +71,66 @@ export function LaunchWeave({ width, height, done, onDismissed, onRetry, book }:
   }, []);
 
   useEffect(() => {
-    if (reducedMotion) return;
-    const showStatus = setTimeout(() => setStatusText('Preparing today’s reading…'), START_MS);
-    return () => clearTimeout(showStatus);
-  }, [reducedMotion]);
+    if (reducedMotion) {
+      setSpeaking(true);
+      return;
+    }
+    const speak = setTimeout(() => setSpeaking(true), artwork ? SPEAK_AFTER_MS : SPEAK_PLAIN_MS);
+    return () => clearTimeout(speak);
+  }, [reducedMotion, artwork]);
 
   useEffect(() => {
     if (done) onDismissed();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
 
-  const cols = tautGeom.sett.drawnCols;
-  const rows = useMemo(
-    () =>
-      Array.from({ length: ROWS }, (_, j) => {
-        const slackFrom = j === 0 ? -EXTRA_ROWS : j;
-        const slackTo = j === ROWS - 1 ? ROWS - 1 + EXTRA_ROWS : j;
-        const slackPaths = Array.from({ length: cols }, (_, i) => warpPath(slackGeom, i, slackFrom, slackTo));
-        const tautPaths = Array.from({ length: cols }, (_, i) => warpPath(tautGeom, i, j, j));
-        const overPaths = Array.from({ length: cols }, (_, i) => i)
-          .filter((i) => ridesOver(i, j))
-          .map((i) => warpPath(tautGeom, i, j, j));
-        const points = weftPoints(tautGeom, j);
-        const weftD = pointsToPath(j % 2 === 1 ? [...points].reverse() : points);
-        const weftLength = polylineLength(points);
-        return { j, slackPaths, tautPaths, overPaths, weftD, weftLength, fellTargetPx: bandBottomPx(j) };
-      }),
-    [slackGeom, tautGeom, cols],
-  );
-
-  const fellStyle = useAnimatedStyle(() => ({ height: fellY.value }));
+  // One polite status: the current step only, so a skipped step is never spoken.
+  const status = stalled && !done ? STALLED : speaking ? STATUS[Math.min(stage.stop, STATUS.length - 1)] : '';
+  const box = launchBox(width, height);
+  const words = artwork ? { top: box.status } : { top: Math.max(0, height / 2 - STATUS_LINE) };
 
   return (
-    <View style={styles.wrap}>
-      <View style={[styles.field, { width: size.width, height: size.height }]}>
-        <Svg
-          width={size.width}
-          height={size.height}
-          viewBox={`0 0 ${nativeSize.width} ${nativeSize.height}`}
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-        >
-          {rows.map((row) => (
-            <LaunchRow
-              key={row.j}
-              slackPaths={row.slackPaths}
-              tautPaths={row.tautPaths}
-              overPaths={row.overPaths}
-              weftD={row.weftD}
-              weftLength={row.weftLength}
-              startMs={weftStart(row.j)}
-              fellTargetPx={row.fellTargetPx}
-              fellY={fellY}
-              reducedMotion={reducedMotion}
-            />
-          ))}
-        </Svg>
-        <Animated.View style={[styles.fell, fellStyle]} pointerEvents="none">
-          <View style={styles.fellMark} />
-        </Animated.View>
-        {book ? (
-          <View style={styles.markWrap} pointerEvents="none">
-            <OpeningMark book={book} width={size.width * MARK_SHARE} />
-          </View>
-        ) : null}
-      </View>
-      <Text style={styles.status} accessibilityRole="text" accessibilityLiveRegion="polite">
-        {statusText}
-      </Text>
-      {stalled && !done && (
-        <View style={styles.stalledWrap}>
-          <Text style={styles.stalledText}>This is taking longer than expected.</Text>
-          <ActionButton label="Retry" onPress={onRetry} />
+    <View style={[styles.wrap, { backgroundColor: colours.ground }]}>
+      {artwork ? (
+        <View style={[styles.art, { top: box.top, left: box.left }]} pointerEvents="none">
+          <SwallowFlight values={flight} width={box.width} still={reducedMotion} />
         </View>
-      )}
+      ) : null}
+      <View style={[styles.words, words]}>
+        <Text style={[styles.status, { color: colours.muted }]} accessibilityRole="text" accessibilityLiveRegion="polite">
+          {status}
+        </Text>
+        {stalled && !done ? <ActionButton label="Retry" onPress={onRetry} /> : null}
+      </View>
     </View>
   );
 }
 
-interface LaunchRowProps {
-  slackPaths: string[];
-  tautPaths: string[];
-  overPaths: string[];
-  weftD: string;
-  weftLength: number;
-  startMs: number;
-  fellTargetPx: number;
-  fellY: SharedValue<number>;
-  reducedMotion: boolean;
-}
-
-function LaunchRow({
-  slackPaths,
-  tautPaths,
-  overPaths,
-  weftD,
-  weftLength,
-  startMs,
-  fellTargetPx,
-  fellY,
-  reducedMotion,
-}: LaunchRowProps) {
-  const weftDash = useSharedValue(reducedMotion ? 0 : weftLength);
-  const slackOpacity = useSharedValue(reducedMotion ? 0 : 0.34);
-  const wovenOpacity = useSharedValue(reducedMotion ? 0.95 : 0);
-
-  useEffect(() => {
-    if (reducedMotion) {
-      fellY.value = fellTargetPx; // the last row to run this effect wins, landing on the finished position
-      return;
-    }
-    weftDash.value = withDelay(
-      startMs,
-      withTiming(0, { duration: WEFT_MS, easing: Easing.linear }, (finished) => {
-        if (finished) {
-          slackOpacity.value = withTiming(0, { duration: TENSION_MS });
-          wovenOpacity.value = withTiming(0.95, { duration: TENSION_MS });
-          fellY.value = withTiming(fellTargetPx, { duration: TENSION_MS });
-        }
-      }),
-    );
-    return () => {
-      cancelAnimation(weftDash);
-      cancelAnimation(slackOpacity);
-      cancelAnimation(wovenOpacity);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const weftProps = useAnimatedProps(() => ({ strokeDashoffset: weftDash.value }));
-  const slackProps = useAnimatedProps(() => ({ opacity: slackOpacity.value }));
-  const wovenProps = useAnimatedProps(() => ({ opacity: wovenOpacity.value }));
-
-  return (
-    <>
-      <AnimatedG animatedProps={slackProps}>
-        {slackPaths.map((d, i) => (
-          <Path key={`s${i}`} d={d} stroke={tokens.color.warp} strokeWidth={STROKE_WIDTH.slack} strokeLinecap="round" fill="none" />
-        ))}
-      </AnimatedG>
-      <AnimatedPath
-        d={weftD}
-        stroke={tokens.color.thread}
-        strokeWidth={STROKE_WIDTH.weft}
-        strokeOpacity={0.92}
-        strokeLinecap="round"
-        strokeDasharray={weftLength}
-        animatedProps={weftProps}
-        fill="none"
-      />
-      <AnimatedG animatedProps={wovenProps}>
-        {tautPaths.map((d, i) => (
-          <Path key={`t${i}`} d={d} stroke={tokens.color.warp} strokeWidth={STROKE_WIDTH.taut} strokeLinecap="round" fill="none" />
-        ))}
-        {overPaths.map((d, i) => (
-          <Path key={`o${i}`} d={d} stroke={tokens.color.warp} strokeWidth={STROKE_WIDTH.over} strokeLinecap="round" fill="none" />
-        ))}
-      </AnimatedG>
-    </>
-  );
-}
+/** The status line's height: italic Newsreader Display 21 on 1.5 (mockup `#loadStatus`). */
+const STATUS_LINE = 32;
 
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.color.paper,
-    gap: 12,
   },
-  field: {
-    position: 'relative',
-  },
-  fell: {
+  art: {
     position: 'absolute',
-    top: 0,
+  },
+  words: {
+    position: 'absolute',
     left: 0,
     right: 0,
-    justifyContent: 'flex-end',
-  },
-  fellMark: {
-    height: 2,
-    marginHorizontal: 10,
-    borderRadius: 1,
-    backgroundColor: tokens.color.thread,
-    opacity: 0.55,
+    alignItems: 'center',
+    paddingHorizontal: tokens.space[4],
+    gap: tokens.space[3],
   },
   status: {
-    minHeight: 20,
-    fontFamily: tokens.font.display,
-    fontSize: 15,
-    color: tokens.color.ink60,
-  },
-  stalledWrap: {
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 8,
-  },
-  stalledText: {
-    fontFamily: tokens.font.display,
-    fontSize: 14,
-    color: tokens.color.ink60,
+    minHeight: STATUS_LINE,
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '400',
+    fontStyle: 'italic',
+    fontSize: 21,
+    lineHeight: 31.5,
     textAlign: 'center',
-  },
-  markWrap: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

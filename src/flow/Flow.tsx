@@ -38,7 +38,7 @@ import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
-import { readingLoggable, useSession } from '../state/session';
+import { readingLoggable, useSession, type LoadObserver } from '../state/session';
 import { chapterBookName, verseReference } from '../text/canon';
 import { bundledChapterCount, bundledVerseIds } from '../text';
 import { loadJournal, sealTime, type Canon, type JournalSnapshot, type SealTime } from '../tapestry/history';
@@ -74,6 +74,8 @@ import { releaseSplash } from '../startup/splash';
 import { mark, summary } from '../startup/timing';
 import { ErrorState } from '../ui/FeedbackState';
 import { LaunchWeave } from '../ui/LaunchWeave';
+import { FLIGHT_START, beginAttempt, flightStage, handsOff, type FlightState } from '../ui/flight';
+import { SwallowDeparture, useFlightValues } from '../ui/SwallowFlight';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { clearTapestryPictures } from '../ui/art/Tapestry';
@@ -167,8 +169,31 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const readingStartLogged = useRef(false);
   const scrollEndLogged = useRef(false);
 
+  // page-transitions S04: while the launch shows, each load gets its own
+  // read-only observer, so the swallow's line follows that load's real steps.
+  // A newer load, a retry or unmount retires the old one: a late step from it
+  // changes nothing. After launch, day and translation reloads get none.
+  const launching = useRef(true);
+  const loadAttempt = useRef(0);
+  const [flightState, setFlightState] = useState<FlightState>(FLIGHT_START);
+  const flight = useFlightValues();
+  const startLoad = useCallback(() => {
+    const attempt = ++loadAttempt.current;
+    let observe: LoadObserver | undefined;
+    if (launching.current) {
+      setFlightState(beginAttempt(attempt));
+      observe = (stage) => {
+        if (attempt !== loadAttempt.current || !launching.current) return;
+        setFlightState((prev) => flightStage(prev, attempt, stage));
+      };
+    }
+    void session.load(db, log, text, today, observe);
+  }, [session, db, log, text, today]);
   useEffect(() => {
-    void session.load(db, log, text, today);
+    startLoad();
+    return () => {
+      loadAttempt.current++; // superseded or gone: the old observer goes quiet
+    };
   }, [db, log, text, today]);
 
   const [reminderHour, setReminderHour] = useState<number | null>(() => services.reminder.hour());
@@ -891,8 +916,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // lists due passages.
 
   const handleRetryLoad = useCallback(() => {
-    void session.load(db, log, text, today);
-  }, [session, db, log, text, today]);
+    startLoad();
+  }, [startLoad]);
 
   // The launch weave keeps playing through its own success dissolve even
   // after status flips to 'ready', so it stays mounted one tick longer than
@@ -901,8 +926,30 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // A ref, so dismissLaunch keeps one identity whatever the host passes.
   const onLaunchedRef = useRef(onLaunched);
   onLaunchedRef.current = onLaunched;
+  // The departing swallow (S04), decided as the reading mounts and never waited
+  // for: only after a wait already on screen ≥ 1050 ms, in motion, with
+  // artwork, while Read is visible and the app is in the foreground.
+  const [departure, setDeparture] = useState<{ from: number } | null>(null);
+  const handOff = useRef(() => undefined as void);
+  handOff.current = () => {
+    launching.current = false;
+    const plays = handsOff({
+      visibleMs: flight.clock.value,
+      reduced: reducedMotion,
+      artwork: appearance.artwork,
+      active: activeRef.current,
+      foreground: AppState.currentState === 'active',
+      current: useSession.getState().status === 'ready',
+    });
+    if (plays) setDeparture({ from: flight.progress.value });
+  };
+  const endDeparture = useCallback(() => setDeparture(null), []);
+  useEffect(() => {
+    if (!active || reducedMotion || !appearance.artwork) setDeparture(null);
+  }, [active, reducedMotion, appearance.artwork]);
   const dismissLaunch = useCallback(() => {
     mark('launchDismissed');
+    handOff.current();
     // Release-speed timing: start Metro with EXPO_PUBLIC_DEBUG_STARTUP=1 and
     // read `adb logcat -s ReactNativeJS` (docs/plans/reading-screen-and-motion).
     if (DEBUG_TIMING) console.log('[startup]', JSON.stringify(summary()));
@@ -926,8 +973,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     if (session.status === 'error') releaseSplash(); // the error screen replaces the weave
   }, [session.status]);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  // The book the launch shows its bookmark for: the stored cursor, known before the text loads.
-  const [launchBook] = useState(() => meta.get(db, 'current_book'));
 
   // The selected Read tab pressed again: back to the opening.
   const lastTop = useRef(topSignal);
@@ -963,7 +1008,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         done={session.status === 'ready'}
         onDismissed={dismissLaunch}
         onRetry={handleRetryLoad}
-        book={launchBook}
+        flight={flight}
+        stage={flightState}
       />
     );
   }
@@ -1126,6 +1172,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         }
         palette={palette}
       />
+      {/* S04: the departing swallow, inert over the live reading for one Slide. */}
+      {departure ? (
+        <SwallowDeparture values={flight} from={departure.from} width={windowWidth} height={windowHeight} onDone={endDeparture} />
+      ) : null}
       <HeadnoteSheet
         visible={writing !== null}
         recordKey={writing ? draftKey(writing) : ''}

@@ -1053,7 +1053,9 @@ describe('the reader (interface-audit S11)', () => {
     expect(launch).toMatch(/if \(done\) onDismissed\(\)/);
     expect(launch).toMatch(/releaseSplash\(\)/);
     expect(launch).toMatch(/STALL_MS/);
-    expect(launch).toMatch(/<OpeningMark/);
+    // page-transitions S04: the swallow replaces the loom and the bookmark.
+    expect(launch).not.toMatch(/<OpeningMark|<LaunchRow|from '\.\/loom'/);
+    expect(launch).toMatch(/<SwallowFlight values=\{flight\} width=\{box\.width\} still=\{reducedMotion\} \/>/);
     expect(launch).toMatch(/useMotion\(\)/);
     expect(launch).not.toMatch(RAW_INTERACTIVE);
   });
@@ -2542,4 +2544,75 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(tapestry).toMatch(/weaving=\{animating \? active\.weaving : null\}/);
   });
 
+});
+
+// page-transitions S04 — the swallow follows the real launch steps. The
+// reading always wins: nothing here may hold onLaunched, a tap, focus, the
+// saved place or an error for the art.
+describe('the launch swallow (page-transitions S04)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('session.load takes an optional read-only observer, told only for the current generation and isolated from faults', () => {
+    const session = read('src/state/session.ts');
+    expect(session).toMatch(/load\(db: SqlDb, log: Log, text: TextProvider, today: string, observe\?: LoadObserver\): Promise<void>;/);
+    expect(session).toMatch(/if \(!observe \|\| generation !== loadGeneration\) return;\s*try \{\s*observe\(stage\);\s*\} catch/);
+    expect(session).toMatch(/tell\(observe, generation, 'opening'\);\s*try \{\s*const portion = await loadPortion/);
+    expect(session).toMatch(/if \(generation !== loadGeneration\) return; \/\/ superseded[^\n]*\n\s*if \(verses\.length > 0\) tell\(observe, generation, 'preparing'\);/);
+    expect(session.match(/tell\(observe, generation/g)).toHaveLength(3);
+  });
+
+  it('Flow gives each launch load its own guarded observer and retires it on supersession and cleanup', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/launchBook/);
+    expect(flow).toMatch(/if \(attempt !== loadAttempt\.current \|\| !launching\.current\) return;/);
+    expect(flow).toMatch(/void session\.load\(db, log, text, today, observe\);/);
+    expect(flow).toMatch(/return \(\) => \{\s*loadAttempt\.current\+\+;/);
+    expect(flow).toMatch(/const handleRetryLoad = useCallback\(\(\) => \{\s*startLoad\(\);/);
+    expect(flow.match(/session\.load\(/g)).toHaveLength(1);
+    // The error screen still replaces the launch and releases the splash.
+    expect(flow).toMatch(/if \(session\.status === 'error'\) releaseSplash\(\)/);
+  });
+
+  it('the departing swallow is decided at dismissal and never delays the reading', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/mark\('launchDismissed'\);\s*handOff\.current\(\);/);
+    expect(flow).toMatch(/visibleMs: flight\.clock\.value/);
+    expect(flow).toMatch(/if \(plays\) setDeparture\(\{ from: flight\.progress\.value \}\);/);
+    expect(flow).toMatch(/if \(!active \|\| reducedMotion \|\| !appearance\.artwork\) setDeparture\(null\);/);
+    expect(flow).toMatch(/\{departure \? \(\s*<SwallowDeparture /);
+    const flight = read('src/ui/flight.ts');
+    expect(flight).toMatch(/export const HANDOFF_AFTER_MS = 1050;/);
+    expect(flight).toMatch(/c\.visibleMs >= HANDOFF_AFTER_MS && !c\.reduced && c\.artwork && c\.active && c\.foreground && c\.current/);
+  });
+
+  it('SwallowFlight is decoration only: no words, no touch, hidden from TalkBack, nothing without artwork', () => {
+    const art = read('src/ui/SwallowFlight.tsx');
+    expect(art).not.toMatch(/<Text\b|<Pressable|onPress|accessibilityLabel/);
+    expect(art).toMatch(/if \(!artwork \|\| width <= 0\) return null;/);
+    expect(art.match(/pointerEvents="none"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(art.match(/importantForAccessibility="no-hide-descendants"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(art).toMatch(/viewBox=\{`0 0 \$\{VIEW_W\} \$\{VIEW_H\}`\}/);
+  });
+
+  it('the flight runs on the UI thread: no JS frame loop, clocks cancelled when hidden, reduced, backgrounded or removed', () => {
+    const art = read('src/ui/SwallowFlight.tsx');
+    expect(art).not.toMatch(/requestAnimationFrame|setInterval|setTimeout|Math\.random/);
+    expect(art).toMatch(/useFlightClock\(values\.clock, artwork && !still\);/);
+    expect(art).toMatch(/if \(state === 'active'\) go\(\);\s*else cancelAnimation\(clock\);/);
+    expect(art).toMatch(/return \(\) => \{\s*sub\.remove\(\);\s*cancelAnimation\(clock\);/);
+    expect(art).toMatch(/if \(still\) \{\s*cancelAnimation\(progress\);\s*progress\.value = target;/);
+    expect(art).toMatch(/if \(state !== 'active'\) end\(\);/);
+    expect(art).toMatch(/const frame = useDerivedValue\(/);
+  });
+
+  it('LaunchWeave keeps one polite status per real step, the static alternative and the stall Retry', () => {
+    const launch = read('src/ui/LaunchWeave.tsx');
+    expect(launch).toMatch(/'Finding your place…', 'Opening the chapter…', 'Preparing the page…'/);
+    expect(launch.match(/accessibilityLiveRegion="polite"/g)).toHaveLength(1);
+    expect(launch).toMatch(/STATUS\[Math\.min\(stage\.stop, STATUS\.length - 1\)\]/);
+    expect(launch).toMatch(/\{artwork \? \(/); // hidden artwork keeps the words alone
+    expect(launch).toMatch(/useThreadProgress\(flight\.progress, amountOf\(stage\), reducedMotion, stage\.attempt\);/);
+    expect(launch).toMatch(/\{stalled && !done \? <ActionButton label="Retry" onPress=\{onRetry\} \/> : null\}/);
+    expect(launch).toMatch(/mark\('weaveFirstFrame'\);\s*releaseSplash\(\);/);
+  });
 });

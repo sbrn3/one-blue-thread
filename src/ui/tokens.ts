@@ -168,6 +168,8 @@ export const tokens = {
     stitch: { dash: 2.4, gap: 2, travel: 32 }, // the bronze stitch and how far it travels over one Slide
     ribbon: { stroke: 1.6, dip: 3, alpha: 0.72 }, // the thread along the ribbon's top, at its strongest
     contact: { max: 45, inset: 7, lift: 4, stroke: 1.8, alpha: 0.78 }, // under a pressed target
+    // The swallow's fine guide line and its unreached stops (S04, mockup `guide`).
+    guide: { day: '#B2A993', night: '#7484A8' },
     seam: {
       ground: '#0C1E40', // under the cloth (mockup `deep`)
       gold: '#FFDC98', // the binding line at each edge of the cloth
