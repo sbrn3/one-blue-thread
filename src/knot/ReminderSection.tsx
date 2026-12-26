@@ -42,8 +42,10 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
       setCards(state.cards);
     });
     if (reminder.hour() !== null || reminder.cards()) {
-      void notifier.permissionStatus().then((status) => {
-        if (mounted.current && status === 'denied') setDenied(true);
+      // memory-reminders D24: the Learning break's decision (cardsOffer). Android 13+
+      // reports denied before it has ever asked; only a phone that can't ask again is "off".
+      void notifier.permissionOffer().then((offer) => {
+        if (mounted.current && offer === 'denied') setDenied(true);
       });
     }
     return () => {

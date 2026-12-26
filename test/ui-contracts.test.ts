@@ -2170,6 +2170,9 @@ describe('the first reading (interface-audit S16)', () => {
     // Pause/Resume shows when either switch is on.
     expect(rem).toMatch(/\{\(hour !== null \|\| cards\) && \([\s\S]*label=\{paused \? 'Resume' : 'Pause'\}/);
     expect(rem).toMatch(/setCards\(state\.cards\)/);
+    // D24: on open, "off in your phone's settings" only when the phone can no longer ask (cardsOffer).
+    expect(rem).toMatch(/void notifier\.permissionOffer\(\)\.then\(\(offer\) => \{\s*if \(mounted\.current && offer === 'denied'\) setDenied\(true\);/);
+    expect(rem).not.toMatch(/permissionStatus\(/);
   });
 
   it('memory-reminders S01: the notifier reads live cards, re-plans on every memory epoch and foreground, and clears on restore and erase', () => {
@@ -2201,8 +2204,10 @@ describe('the first reading (interface-audit S16)', () => {
 
   it('memory-reminders S02: a tap routes once, by the default action, held until routed or refused', () => {
     const hook = read('src/ui/useNotificationRoutes.ts');
-    // In the app: only the short wait, while Memory is off screen; banner and list, no sound or badge.
-    expect(hook).toMatch(/setNotificationHandler\(\{[\s\S]*showInApp\(notification\.request\.identifier, visibleRef\.current\(\)\)[\s\S]*shouldShowBanner: show, shouldShowList: show, shouldPlaySound: false, shouldSetBadge: false/);
+    // In the app: only the short wait, while Memory is off screen; banner and list, no badge.
+    // D16 (owner, 2026-12-27): silent by its channel, so shouldPlaySound is true when shown (inAppBehavior, test/notify.test.ts).
+    expect(hook).toMatch(/setNotificationHandler\(\{[\s\S]*handleNotification: async \(notification\) => inAppBehavior\(notification\.request\.identifier, visibleRef\.current\(\)\),/);
+    expect(hook).not.toMatch(/shouldPlaySound: false/);
     // Cold start and a live tap, each handed over once.
     expect(hook).toMatch(/take\(Notifications\.getLastNotificationResponse\(\)\);\s*const sub = Notifications\.addNotificationResponseReceivedListener\(take\);/);
     // Once per tap, by the key kept across JS reloads; recorded before it is handed over.
@@ -2247,6 +2252,44 @@ describe('the first reading (interface-audit S16)', () => {
     expect(knot).toMatch(/wasOpen\.current = true;\s*onShownChange\?\.\(true\);/);
     const closed = knot.slice(knot.indexOf('const closed = useCallback'), knot.indexOf('const dismissed = useCallback'));
     expect(closed).toMatch(/onShownChange\?\.\(false\);/);
+  });
+
+  it('memory-reminders S03: the Learning break offers "Tell me when it\'s ready", confirming only after the sync', () => {
+    const offer = read('src/ui/CardsOffer.tsx');
+    // Shown only while the short wait is on and reminders aren't paused.
+    expect(offer).toMatch(/useState\(\(\) => reminder\.cards\(\) && !reminder\.paused\(\)\)/);
+    expect(offer).toMatch(/reminder\.subscribe\(\(s\) => setShown\(s\.cards && !s\.paused\)\)/);
+    // The button: reversed, and the only place the phone is asked.
+    expect(offer).toMatch(/<ActionButton label="Tell me when it's ready" variant="reversed" busy=\{phase === 'asking'\} onPress=\{\(\) => void ask\(\)\} \/>/);
+    expect(offer.match(/notifier\.permission\(\)/g)).toHaveLength(1);
+    // The automatic check never prompts.
+    expect(offer).toMatch(/await notifier\.permissionOffer\(refused\.current\)/);
+    // Granted: the confirmation waits for the sync; a failed sync shows none.
+    const confirm = offer.slice(offer.indexOf('const confirm = useCallback'), offer.indexOf('const check = useCallback'));
+    expect(confirm).toMatch(/await notifier\.sync\(\);\s*if \(live\.current && seq\.current === n\) setPhase\('on'\);/);
+    expect(confirm).toMatch(/catch \(e\) \{\s*onSyncError\?\.\(e\);/);
+    expect(offer).toMatch(/phase === 'on'[\s\S]*You&apos;ll get a notification\./);
+    // Refused: the plain words, kept for the visit.
+    expect(offer).toMatch(/refused\.current = true;\s*if \(live\.current && seq\.current === n\) setPhase\('denied'\);/);
+    expect(offer).toMatch(/phase === 'denied'[\s\S]*Reminders are off in your phone&apos;s settings\./);
+    // Re-checked on each return to the app, but not by the phone's own dialog.
+    expect(offer).toMatch(/AppState\.addEventListener\('change', \(state\) => \{\s*if \(state === 'active'\) void check\(\);/);
+    expect(offer).toMatch(/const check = useCallback\(async \(\) => \{\s*if \(asking\.current\) return;/);
+
+    // Both Learning breaks show it, and nothing else does.
+    const modal = read('src/knot/MemoryModal.tsx');
+    const brk = modal.slice(modal.indexOf('>Learning break</Text>'), modal.indexOf('>Caught up</Text>'));
+    expect(brk).toMatch(/<CardsOffer \{\.\.\.cardsOffer\} noteStyle=\{styles\.heroNote\} \/>/);
+    expect(modal.match(/<CardsOffer /g)).toHaveLength(1);
+    expect(modal).toMatch(/<RecallZone store=\{store\} text=\{text\} onExit=\{leaveReview\} cardsOffer=\{cardsOffer\} \/>/);
+    const zone = read('src/flow/RecallZone.tsx');
+    expect(zone).toMatch(/title = 'Learning break';[\s\S]*?learningBreak = true;/);
+    expect(zone).toMatch(/\{learningBreak && cardsOffer \? <CardsOffer \{\.\.\.cardsOffer\} noteStyle=\{styles\.idleNote\} \/> : null\}/);
+    expect(zone.match(/<CardsOffer /g)).toHaveLength(1);
+    // Passed down from the root's services.
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/<MemoryTab[\s\S]*?notifier=\{services\.notifier\}\s*reminder=\{services\.reminder\}\s*onNotifyError=\{onNotifyError\}[\s\S]*?\/>/);
+    expect(root).toMatch(/const onNotifyError = useCallback\(\(e: unknown\) => logErrorOncePerLaunch\(db, 'notification sync failed', e\), \[db\]\);/);
   });
 
   it('the opening header gear opens Settings directly (edition-fidelity F7)', () => {

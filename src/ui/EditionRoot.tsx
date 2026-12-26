@@ -4,7 +4,7 @@ import { startTransition, useCallback, useEffect, useMemo, useReducer, useRef, u
 import { AppState, BackHandler, InteractionManager, StyleSheet, Text, View, type ViewProps } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../errors/ErrorBoundary';
-import { logErrorQuietly } from '../errors';
+import { logErrorOncePerLaunch, logErrorQuietly } from '../errors';
 import { Flow } from '../flow/Flow';
 import type { DraftGuard } from '../flow/HeadnoteSheet';
 import { Knot } from '../knot';
@@ -619,6 +619,8 @@ function EditionShell({
   const { db, text } = services;
   // seal-flow S05: stable, so the memoised Flow is not re-rendered by a shell render.
   const openMemory = useCallback(() => select('memory'), [select]);
+  // memory-reminders S03: a sync after the Learning break's grant that failed; the next sync repairs it.
+  const onNotifyError = useCallback((e: unknown) => logErrorOncePerLaunch(db, 'notification sync failed', e), [db]);
   const themedPane = (tab: Tab): ViewProps => {
     const p = pane(tab);
     return { ...p, style: [p.style, { backgroundColor: palette.paper }] };
@@ -674,6 +676,9 @@ function EditionShell({
                   onOpenSafekeeping={openSafekeeping}
                   onOpenSettings={openSettings}
                   settingsAttention={settingsAttention}
+                  notifier={services.notifier}
+                  reminder={services.reminder}
+                  onNotifyError={onNotifyError}
                 />
               </ErrorBoundary>
             </SafeAreaInsetsContext.Provider>

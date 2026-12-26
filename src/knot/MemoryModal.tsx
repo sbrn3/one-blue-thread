@@ -13,6 +13,7 @@ import { dueTotal } from '../state/navigation';
 import { chapterBookName, verseReference } from '../text/canon';
 import type { TextProvider, Verse } from '../text/provider';
 import { useAppearance } from '../ui/Appearance';
+import { CardsOffer, type CardsOfferProps } from '../ui/CardsOffer';
 import { RecallRosette } from '../ui/art/Binding';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
 import { FlowArrow, LineIcon } from '../ui/LineIcon';
@@ -76,6 +77,11 @@ interface MemoryTabProps {
   onOpenSettings?: () => void;
   /** Support needs attention (lights the Settings gear dot). */
   settingsAttention?: boolean;
+  /** memory-reminders S03: the Learning break's "Tell me when it's ready". */
+  notifier: CardsOfferProps['notifier'];
+  reminder: CardsOfferProps['reminder'];
+  /** A failed sync after the Learning break's grant, logged by the host. */
+  onNotifyError?: (e: unknown) => void;
 }
 
 // Screens hold ids only, never passage snapshots: each render re-reads.
@@ -159,6 +165,8 @@ export interface MemoryHomeProps {
   headingRef?: Ref<Text>;
   /** Review now, so leaving the reviewer returns focus to it. */
   reviewRef?: Ref<View>;
+  /** memory-reminders S03: offered on a Learning break (CardsOffer). */
+  cardsOffer?: Omit<CardsOfferProps, 'noteStyle'>;
 }
 
 /** Shown before any early review starts. */
@@ -189,6 +197,7 @@ export function MemoryHome({
   now,
   headingRef,
   reviewRef,
+  cardsOffer,
 }: MemoryHomeProps) {
   const t = readerTone(useReaderPalette());
   const ready = status.kind === 'ready';
@@ -275,6 +284,7 @@ export function MemoryHome({
           The next card returns in {intervalLabel(snapshot.waitingUntil - now)}.
         </Text>
         {onReviewEarly ? <ActionButton label="Review it early" variant="reversed" arrow onPress={onReviewEarly} /> : null}
+        {cardsOffer ? <CardsOffer {...cardsOffer} noteStyle={styles.heroNote} /> : null}
       </>
     );
   } else {
@@ -344,7 +354,7 @@ export function MemoryHome({
  * (test/ui-contracts.test.ts). EditionRoot hands it hardware Back first. Review goes only through the review store:
  * nothing here grades, and every library change is announced once.
  */
-export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal, onOpenSafekeeping, onOpenSettings, settingsAttention }: MemoryTabProps) {
+export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal, onOpenSafekeeping, onOpenSettings, settingsAttention, notifier, reminder, onNotifyError }: MemoryTabProps) {
   const t = readerTone(useReaderPalette());
   const { reviewGround } = useAppearance();
   const insets = useSafeAreaInsets();
@@ -365,6 +375,8 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
   const fromReview = useRef(false);
   const pickerBack = useRef<(() => void) | null>(null);
   const ready = reviews.status.kind === 'ready';
+  // memory-reminders S03: one offer for both Learning breaks (the overview's hero and the reviewer's).
+  const cardsOffer = useMemo(() => ({ notifier, reminder, onSyncError: onNotifyError }), [notifier, reminder, onNotifyError]);
 
   // Re-read on each return to the tab, after every commit and as time passes.
   const snapshot = useMemo(() => store.peek(), [store, active, tick, epoch, reviews.status, now]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -568,7 +580,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
         // The reviewer is a full Page, the one safe-area owner, so it skips the library's padding.
         <View style={[styles.full, { backgroundColor: reviewGround }]} accessibilityViewIsModal>
           {screen.kind === 'review' ? (
-            <RecallZone store={store} text={text} onExit={leaveReview} />
+            <RecallZone store={store} text={text} onExit={leaveReview} cardsOffer={cardsOffer} />
           ) : (
             <EarlyReview store={store} text={text} cardId={screen.cardId} onDone={() => go({ kind: 'home' })} />
           )}
@@ -597,6 +609,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
             now={now}
             headingRef={headingRef}
             reviewRef={reviewRef}
+            cardsOffer={cardsOffer}
           />
         )}
 

@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import type { ReviewCardRow } from '../src/log/types';
-import { CARDS_ID, planCards, routeFor, showInApp, tapDecision, tapKey, type TapResponse } from '../src/notify/cards';
+import { CARDS_ID, cardsOffer, inAppBehavior, planCards, routeFor, showInApp, tapDecision, tapKey, type TapResponse } from '../src/notify/cards';
 import type { NotificationsLike } from '../src/notify/notifier';
-import { CARDS_COPY, identifierFor, Notifier, REMINDER_COPY, triggerFor } from '../src/notify/notifier';
+import { CARDS_CHANNEL, CARDS_CHANNEL_ID, CARDS_COPY, identifierFor, Notifier, REMINDER_COPY, triggerFor } from '../src/notify/notifier';
 import { planSyncWindow } from '../src/notify/schedule';
 import { ReminderService } from '../src/reminder';
 import { openTestDb } from './util/testDb';
@@ -36,10 +36,10 @@ function toAndroidOutputTrigger(trigger: unknown): AndroidOutputTrigger | null {
     return { type: 'date', value: t.value, channelId: typeof t.channelId === 'string' ? t.channelId : null };
   }
   if (t.date instanceof Date) {
-    return { type: 'date', value: t.date.getTime(), channelId: null };
+    return { type: 'date', value: t.date.getTime(), channelId: typeof t.channelId === 'string' ? t.channelId : null };
   }
   if (typeof t.date === 'number') {
-    return { type: 'date', value: t.date, channelId: null };
+    return { type: 'date', value: t.date, channelId: typeof t.channelId === 'string' ? t.channelId : null };
   }
   return null;
 }
@@ -59,6 +59,8 @@ function fakeNotifications(opts?: {
   dismissed: string[];
   /** Android fires a pending request: it leaves the pending list and shows. */
   deliver(identifier: string): void;
+  /** Channels created, by id, in call order (D16). */
+  channels: Array<{ id: string; channel: Record<string, unknown> }>;
 } {
   let perm = opts?.permission ?? { status: 'granted', canAskAgain: true };
   const scheduled = new Map<string, StoredRequest>();
@@ -66,7 +68,13 @@ function fakeNotifications(opts?: {
   const scheduleCalls: Array<{ identifier: string; content: unknown; trigger: unknown }> = [];
   const presented = new Map<string, StoredRequest>();
   const dismissed: string[] = [];
+  const channels: Array<{ id: string; channel: Record<string, unknown> }> = [];
   return {
+    channels,
+    async setNotificationChannelAsync(id, channel) {
+      channels.push({ id, channel: { ...channel } });
+      return null;
+    },
     scheduled,
     cancelled,
     scheduleCalls,
@@ -925,5 +933,134 @@ describe('memory-reminders S02: where a tap lands', () => {
     await Promise.all([sync, done]);
     // syncCards' own dismiss, its schedule, then the queued dismissCards.
     expect(order).toEqual([`dismiss:${CARDS_ID}`, 'schedule', `dismiss:${CARDS_ID}`]);
+  });
+});
+
+describe('memory-reminders S03: the Learning break offer', () => {
+  const start = localMs(2026, 7, 14, 10, 0);
+
+  it('cardsOffer: granted; askable is the button (Android 13 reports denied before asking); else the plain words', () => {
+    expect(cardsOffer({ status: 'granted', canAskAgain: false }, true)).toBe('granted');
+    expect(cardsOffer({ status: 'undetermined', canAskAgain: true }, false)).toBe('ask');
+    expect(cardsOffer({ status: 'denied', canAskAgain: true }, false)).toBe('ask');
+    expect(cardsOffer({ status: 'denied', canAskAgain: false }, false)).toBe('denied');
+    // Refused in this visit: the button asks once.
+    expect(cardsOffer({ status: 'denied', canAskAgain: true }, true)).toBe('denied');
+  });
+
+  it('undetermined, then granted by the ask, then sync() leaves one alarm', async () => {
+    const { fake, state, notifier } = cardsSetup(start, { permission: { status: 'undetermined', canAskAgain: true } });
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    // Before the ask: the offer never prompts, and nothing is planned.
+    const requestSpy = vi.spyOn(fake, 'requestPermissionsAsync');
+    expect(await notifier.permissionOffer()).toBe('ask');
+    await notifier.sync('2026-07-14');
+    expect(requestSpy).not.toHaveBeenCalled();
+    expect(cardsPending(fake)).toEqual([]);
+
+    // The reader allows it.
+    requestSpy.mockImplementationOnce(async () => {
+      fake.setPermission('granted', true);
+      return { status: 'granted' };
+    });
+    expect(await notifier.permission()).toBe('granted');
+    await notifier.sync('2026-07-14');
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(cardsCalls(fake)).toHaveLength(1);
+    expect(await notifier.permissionOffer()).toBe('granted');
+
+    // A second sync (the foreground re-check) adds none.
+    await notifier.sync('2026-07-14');
+    expect(cardsCalls(fake)).toHaveLength(1);
+  });
+
+  it('refused: nothing is planned and the offer turns to the plain words', async () => {
+    const { fake, state, notifier } = cardsSetup(start, { permission: { status: 'denied', canAskAgain: true } });
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    vi.spyOn(fake, 'requestPermissionsAsync').mockImplementationOnce(async () => {
+      fake.setPermission('denied', false);
+      return { status: 'denied' };
+    });
+    expect(await notifier.permission()).toBe('denied');
+    await notifier.sync('2026-07-14');
+    expect(cardsPending(fake)).toEqual([]);
+    expect(await notifier.permissionOffer()).toBe('denied');
+  });
+});
+
+describe('memory-reminders D16: the short wait is a silent heads-up (owner, 2026-12-27)', () => {
+  const start = localMs(2026, 7, 14, 10, 0);
+
+  it('its own channel: HIGH importance (heads-up), no sound, no vibration, a fresh id', () => {
+    expect(CARDS_CHANNEL_ID).toBe('cards-waiting-quiet-v1');
+    expect(CARDS_CHANNEL).toEqual({ name: 'Memory cards', importance: 6, sound: null, enableVibrate: false });
+  });
+
+  it('the channel is created before the first schedule, once per notifier, and the cards use it', async () => {
+    const order: string[] = [];
+    const { fake, state, notifier } = cardsSetup(start);
+    const setChannel = fake.setNotificationChannelAsync.bind(fake);
+    fake.setNotificationChannelAsync = async (id, channel) => {
+      order.push(`channel:${id}`);
+      return setChannel(id, channel);
+    };
+    const schedule = fake.scheduleNotificationAsync.bind(fake);
+    fake.scheduleNotificationAsync = async (request) => {
+      order.push(`schedule:${request.identifier}`);
+      return schedule(request);
+    };
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.syncCards();
+    expect(order).toEqual([`channel:${CARDS_CHANNEL_ID}`, `schedule:${CARDS_ID}`]);
+    expect(fake.channels).toEqual([{ id: CARDS_CHANNEL_ID, channel: { ...CARDS_CHANNEL } }]);
+    expect(fake.scheduled.get(CARDS_ID)!.trigger?.channelId).toBe(CARDS_CHANNEL_ID);
+
+    // Moved later by a new rating: the same channel, not created again.
+    state.rows = [cardRow(1, { due_ms: start + 10 * MIN })];
+    await notifier.syncCards();
+    expect(fake.channels).toHaveLength(1);
+    expect(fake.scheduled.get(CARDS_ID)!.trigger?.channelId).toBe(CARDS_CHANNEL_ID);
+  });
+
+  it('a failed channel schedules nothing (the fallback channel sounds) and the next sync retries', async () => {
+    const { fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    const setChannel = fake.setNotificationChannelAsync.bind(fake);
+    let fail = true;
+    fake.setNotificationChannelAsync = async (id, channel) => {
+      if (fail) {
+        fail = false;
+        throw new Error('channel failed');
+      }
+      return setChannel(id, channel);
+    };
+    await expect(notifier.syncCards()).rejects.toThrow('channel failed');
+    expect(cardsPending(fake)).toEqual([]);
+    await notifier.syncCards();
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(fake.channels).toHaveLength(1);
+  });
+
+  it('the daily reminder keeps the fallback channel: no channel on its trigger, none created for it', async () => {
+    const { reminder, fake, notifier } = cardsSetup(start);
+    reminder.setHour(20);
+    await notifier.sync('2026-07-14');
+    const nudges = [...fake.scheduled.values()].filter((r) => r.identifier.startsWith('nudge-'));
+    expect(nudges.length).toBeGreaterThan(0);
+    for (const n of nudges) expect(n.trigger?.channelId).toBeNull();
+    expect(fake.channels).toEqual([]);
+  });
+
+  it('in the app: the short wait is a banner with shouldPlaySound true (no setSilent); the daily reminder is unchanged', () => {
+    expect(inAppBehavior(CARDS_ID, false)).toEqual({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false });
+    expect(inAppBehavior(CARDS_ID, true)).toEqual({ shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false });
+    for (const memoryVisible of [false, true]) {
+      expect(inAppBehavior('nudge-2026-07-14', memoryVisible)).toEqual({
+        shouldShowBanner: false,
+        shouldShowList: false,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      });
+    }
   });
 });

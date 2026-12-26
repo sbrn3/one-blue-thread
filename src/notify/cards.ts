@@ -55,6 +55,26 @@ export function showInApp(identifier: string, memoryVisible: boolean): boolean {
   return identifier === CARDS_ID && !memoryVisible;
 }
 
+/** The in-app handler's answer (expo's NotificationBehavior fields this app sets). */
+export interface InAppBehavior {
+  shouldShowBanner: boolean;
+  shouldShowList: boolean;
+  shouldPlaySound: boolean;
+  shouldSetBadge: boolean;
+}
+
+/**
+ * memory-reminders D16 (owner, 2026-12-27): the short wait shows as a heads-up
+ * banner and makes no sound, in the app and out of it. Silence comes from its
+ * own channel (CARDS_CHANNEL in notifier.ts), so `shouldPlaySound` is true when
+ * it shows: false would make expo call setSilent(true), which also stops the
+ * heads-up. The daily reminder stays as it was: not shown in the app.
+ */
+export function inAppBehavior(identifier: string, memoryVisible: boolean): InAppBehavior {
+  const show = showInApp(identifier, memoryVisible);
+  return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+}
+
 /** The parts of a notification response a tap decision reads. */
 export interface TapResponse {
   actionIdentifier: string;
@@ -83,4 +103,20 @@ export function tapDecision(response: TapResponse, defaultAction: string, handle
   if (key === handled) return { kind: 'skip' };
   const tab = response.actionIdentifier === defaultAction ? routeFor(response.notification.request.content.data) : null;
   return tab === null ? { kind: 'refuse', key } : { kind: 'route', key, tab };
+}
+
+// memory-reminders S03 — what the Learning break offers.
+
+/** Allowed; can be asked (the button); or refused, so only the phone's settings can change it. */
+export type CardsOfferKind = 'granted' | 'ask' | 'denied';
+
+/**
+ * The Learning break's offer from a non-prompting permission check. Android
+ * 13+ reports `denied` before it has ever asked, so askable decides, not the
+ * status. A refusal in this visit (`refused`) keeps the plain words until the
+ * phone reports a grant: the button asks once.
+ */
+export function cardsOffer(permission: { status: string; canAskAgain: boolean }, refused: boolean): CardsOfferKind {
+  if (permission.status === 'granted') return 'granted';
+  return permission.canAskAgain && !refused ? 'ask' : 'denied';
 }

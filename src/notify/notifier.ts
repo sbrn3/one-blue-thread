@@ -9,7 +9,7 @@ import { meta } from '../log/log';
 import { addDays, DAY_BOUNDARY_HOUR, logicalToday } from '../log/time';
 import type { ReviewCardRow } from '../log/types';
 import type { ReminderService } from '../reminder';
-import { CARDS_ID, planCards } from './cards';
+import { CARDS_ID, cardsOffer, planCards, type CardsOfferKind } from './cards';
 import { planSyncWindow } from './schedule';
 
 export const REMINDER_V2_KEY = 'reminder_v2';
@@ -24,6 +24,22 @@ export const CARDS_COPY = {
   body: 'Your memory cards are ready.',
 } as const;
 
+/**
+ * memory-reminders D16 (owner, 2026-12-27): the short wait's own Android
+ * channel, silent everywhere, still a heads-up. A channel's sound and
+ * vibration can't change once created, so a different setting needs a new id.
+ * The daily reminder keeps expo's fallback channel, unchanged.
+ */
+export const CARDS_CHANNEL_ID = 'cards-waiting-quiet-v1';
+export const CARDS_CHANNEL = {
+  name: 'Memory cards',
+  // Runtime value of ExpoNotifications.AndroidImportance.HIGH (a type-only import here).
+  importance: 6 as ExpoNotifications.AndroidImportance.HIGH,
+  // null means no sound (expo's AndroidXNotificationsChannelManager.createSoundUriFromArguments).
+  sound: null,
+  enableVibrate: false,
+} as const;
+
 // Minimal surface of expo-notifications this module needs — injectable
 // so tests can supply a fake instead of touching the real native module.
 export interface NotificationsLike {
@@ -36,6 +52,11 @@ export interface NotificationsLike {
   dismissNotificationAsync(identifier: string): Promise<void>;
   /** Delivered notifications still showing, so clearAll() dismisses only this app's two kinds. */
   getPresentedNotificationsAsync(): Promise<ExpoNotifications.Notification[]>;
+  /** Creates (or leaves as is) an Android channel; null off Android. */
+  setNotificationChannelAsync(
+    channelId: string,
+    channel: ExpoNotifications.NotificationChannelInput,
+  ): Promise<ExpoNotifications.NotificationChannel | null>;
 }
 
 const isNudge = (identifier: string) => identifier.startsWith('nudge-');
@@ -111,6 +132,18 @@ export class Notifier {
     private readonly cards: () => ReviewCardRow[] = () => [],
   ) {}
 
+  /** D16: the short wait's channel, created once per notifier before its first schedule; retried after a failure. */
+  private cardsChannel: Promise<unknown> | null = null;
+  private ensureCardsChannel(): Promise<unknown> {
+    if (!this.cardsChannel) {
+      this.cardsChannel = this.notifications.setNotificationChannelAsync(CARDS_CHANNEL_ID, { ...CARDS_CHANNEL }).catch((e: unknown) => {
+        this.cardsChannel = null;
+        throw e;
+      });
+    }
+    return this.cardsChannel;
+  }
+
   /** Runs `task` after everything already on this database's chain. */
   private enqueue(task: () => Promise<void>): Promise<void> {
     const shared = chainFor(this.db);
@@ -124,6 +157,11 @@ export class Notifier {
     const current = await this.notifications.getPermissionsAsync();
     if (current.status === 'granted') return 'granted';
     return current.status === 'denied' ? 'denied' : 'undetermined';
+  }
+
+  /** memory-reminders S03: the Learning break's offer. Never prompts. */
+  async permissionOffer(refused = false): Promise<CardsOfferKind> {
+    return cardsOffer(await this.notifications.getPermissionsAsync(), refused);
   }
 
   async permission(): Promise<'granted' | 'denied' | 'undetermined'> {
@@ -239,6 +277,8 @@ export class Notifier {
       // A pending alarm whose time can't be read is left alone rather than
       // rescheduled (and a shown one dismissed) on every sync.
       if (pending && at === null) return;
+      // Without its channel Android would use the fallback one, which sounds: fail instead.
+      await this.ensureCardsChannel();
       // A delivered one is about cards the new rating moved: take it down.
       await this.notifications.dismissNotificationAsync(CARDS_ID);
       // Same identifier replaces the pending one; never cancel first, which
@@ -249,6 +289,7 @@ export class Notifier {
         trigger: {
           type: 'date' as ExpoNotifications.SchedulableTriggerInputTypes.DATE,
           date: new Date(plan.at),
+          channelId: CARDS_CHANNEL_ID,
         },
       });
       return;

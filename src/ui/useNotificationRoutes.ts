@@ -1,13 +1,13 @@
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useRef } from 'react';
-import { showInApp, tapDecision, tapKey } from '../notify/cards';
+import { inAppBehavior, tapDecision, tapKey } from '../notify/cards';
 import type { Tab } from '../state/navigation';
 
 /**
  * memory-reminders S02 — a tapped notification opens its tab.
  *
  * - In the app, only the short wait shows, and only while Memory is not on
- *   screen (`showInApp`): banner and list, no sound or badge.
+ *   screen (`showInApp`): banner and list, no badge; silent by its channel (D16).
  * - A tap that launched the app (`getLastNotificationResponse` on mount) and a
  *   tap while it runs (the listener) are handed to the root once each, by the
  *   notification's identifier and delivery time (`tapDecision`); only the
@@ -45,10 +45,8 @@ export function useNotificationRoutes({
 
   useEffect(() => {
     Notifications.setNotificationHandler({
-      handleNotification: async (notification) => {
-        const show = showInApp(notification.request.identifier, visibleRef.current());
-        return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: false, shouldSetBadge: false };
-      },
+      // D16: a banner with no sound; the short wait's channel keeps it quiet.
+      handleNotification: async (notification) => inAppBehavior(notification.request.identifier, visibleRef.current()),
     });
 
     const take = (response: Notifications.NotificationResponse | null) => {

@@ -118,6 +118,9 @@ function fakeNotifications() {
     async getPresentedNotificationsAsync() {
       return [];
     },
+    async setNotificationChannelAsync() {
+      return null;
+    },
     async scheduleNotificationAsync(request) {
       const id = request.identifier ?? `id-${scheduled.size}`;
       scheduled.add(id);

@@ -40,6 +40,7 @@
   "src/study/VerseContextSheet.tsx": ["scripture", "operation-consent-error", "attributed-human-commentary"],
   "src/ui/Appearance.tsx": ["operation-consent-error"],
   "src/ui/BookPicker.tsx": ["operation-consent-error"],
+  "src/ui/CardsOffer.tsx": ["operation-consent-error"],
   "src/ui/Contents.tsx": ["reader-owned"],
   "src/ui/EditionRoot.tsx": ["operation-consent-error", "reader-owned"],
   "src/ui/FeedbackState.tsx": ["operation-consent-error"],
