@@ -37,17 +37,7 @@ export function warmPrior(
       const imageKey = heldClothKeyOf(cloth.weave, target.chapter, cloth.details, clothWidth);
       const prior: HeldPrior = { weave: cloth.weave, details: cloth.details, imageKey };
       onReady(prior);
-      cancelIdle = onIdle(() => {
-        prewarmTapestryPicture(prior.weave, target.chapter, prior.details);
-        cancelIdle = onIdle(() => {
-          cancelIdle = null;
-          try {
-            holdClothImage(imageKey, () => buildHeldClothImage(prior.weave, target.chapter, prior.details, clothWidth));
-          } catch (e) {
-            onError(e);
-          }
-        });
-      });
+      cancelIdle = holdPriorImage(prior, target.chapter, clothWidth, onError);
     },
     onError,
   );
@@ -55,4 +45,26 @@ export function warmPrior(
     cancel();
     cancelIdle?.();
   };
+}
+
+/**
+ * The warm prior's picture, then its one held image, each in its own idle moment.
+ * seal-flow S05: also run alone when Read comes back to a prior it already read,
+ * whose image was released when Read was left. Returns the cancel.
+ */
+export function holdPriorImage(prior: HeldPrior, chapter: number, clothWidth: number, onError: (e: unknown) => void): () => void {
+  const imageKey = prior.imageKey;
+  if (!imageKey) return () => undefined;
+  let cancelIdle: (() => void) | null = onIdle(() => {
+    prewarmTapestryPicture(prior.weave, chapter, prior.details);
+    cancelIdle = onIdle(() => {
+      cancelIdle = null;
+      try {
+        holdClothImage(imageKey, () => buildHeldClothImage(prior.weave, chapter, prior.details, clothWidth));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  });
+  return () => cancelIdle?.();
 }

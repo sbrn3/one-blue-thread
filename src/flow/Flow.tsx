@@ -99,7 +99,7 @@ import { SwallowDeparture, useFlightValues } from '../ui/SwallowFlight';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { clearTapestryPictures } from '../ui/art/Tapestry';
-import { warmPrior } from './warmPrior';
+import { holdPriorImage, warmPrior } from './warmPrior';
 import { useMotion } from '../ui/motion';
 import { Page, PageHeader, focusOn } from '../ui/Page';
 import { Sheet } from '../ui/Sheet';
@@ -722,7 +722,14 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   }, [today, session.readingId]);
   const warmReady = session.status === 'ready' && !session.sealedToday && session.day === today && !rehearsing && appearance.artwork;
   useEffect(() => {
-    if (!warmReady || !active || warmPriorRef.current?.key === warmFor) return;
+    if (!warmReady || !active) return;
+    // seal-flow S05: the held image is released when Read is left (below); coming back to a
+    // prior already read, only its image is built again, never the log read.
+    const warmed = warmPriorRef.current;
+    if (warmed?.key === warmFor) {
+      if (peekHeldCloth(warmed.prior.imageKey) !== null) return;
+      return holdPriorImage(warmed.prior, session.chapter, clothWidth, (e) => logErrorQuietly(db, 'seal-flow: held image failed', e));
+    }
     // S14 re-review M1: stepped, one placement per idle callback (src/flow/warmPrior.ts).
     return warmPrior(
       db,

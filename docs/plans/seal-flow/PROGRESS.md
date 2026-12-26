@@ -283,3 +283,8 @@ Checker evidence: .device/seal-flow/s03-results.md (release→slide 4.63 s media
 - Tabs and Library sections (no `heldStart`) and Pray's StackSlide start as before. Reduced motion and every settle still land at once (no run, no pair).
 - Expected cost: the incoming journal appears about 2–3 frames into its 570 ms slide, while it is still near the edge.
 - If it still flashes on device, it ships as a phone-check item (orchestrator deadline).
+
+### S05 fix 3 (builder; s05r2-2 warm seal after Library→Read: empty cloth slot ~9.5 s)
+- Cause (confirmed in code): leaving Read releases the one held image (`if (!active) releaseHeldCloth()`), but `warmPriorRef` keeps its key. On return, the warm effect returned early on `warmPriorRef.current?.key === warmFor`, so the image was never rebuilt (`noImage`: paper box, then the slow canvas).
+- Fix: the warm effect reruns on `active`. With the same key and no held image (`peekHeldCloth`), it rebuilds only the image from the prior it already read (`holdPriorImage`, split out of warmPrior.ts: the picture, then the image, each on its own idle callback). No second log read. Memory stays bounded: one image while Read is shown, none while away.
+- Device: a warm seal after Library→Read ×2 plus ≥15 s idle; the cloth shows from the slide's first frame.

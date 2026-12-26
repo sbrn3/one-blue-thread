@@ -2973,7 +2973,11 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     // seal-flow S03: read warm, idle and stepped (src/flow/warmPrior.ts), into a ref the passage never renders.
     expect(flow).not.toMatch(/loadOpenClothSteps\(|runSteps\(/);
     expect(flow.match(/\bwarmPrior\(/g)).toHaveLength(1);
-    expect(flow).toMatch(/if \(!warmReady \|\| !active \|\| warmPriorRef\.current\?\.key === warmFor\) return;\s*\/\/[^\n]*\n\s*return warmPrior\(/);
+    expect(flow).toMatch(/if \(!warmReady \|\| !active\) return;/);
+    // seal-flow S05 (s05r2-2 empty cloth): Read's leave releases the held image but keeps the prior;
+    // coming back with the same key rebuilds only the image (one image, no second log read).
+    expect(flow).toMatch(/const warmed = warmPriorRef\.current;\s*if \(warmed\?\.key === warmFor\) \{\s*if \(peekHeldCloth\(warmed\.prior\.imageKey\) !== null\) return;\s*return holdPriorImage\(warmed\.prior, session\.chapter, clothWidth, /);
+    expect(flow).toMatch(/\}\s*\/\/ S14 re-review M1[^\n]*\n\s*return warmPrior\(/);
     expect(flow).toMatch(/warmPriorRef\.current = \{ key: warmFor, prior \};/);
     const warm = read('src/flow/warmPrior.ts');
     expect(warm.match(/loadOpenClothSteps\(/g)).toHaveLength(1);
@@ -3131,7 +3135,9 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     const tapestry = read('src/ui/art/Tapestry.tsx');
     // C: the warm prior is rasterised once, at the journal cloth's own size, into the one held image.
     const warm = read('src/flow/warmPrior.ts');
-    expect(warm).toMatch(/holdClothImage\(imageKey, \(\) => buildHeldClothImage\(prior\.weave, target\.chapter, prior\.details, clothWidth\)\)/);
+    expect(warm).toMatch(/holdClothImage\(imageKey, \(\) => buildHeldClothImage\(prior\.weave, chapter, prior\.details, clothWidth\)\)/);
+    expect(warm).toMatch(/cancelIdle = holdPriorImage\(prior, target\.chapter, clothWidth, onError\);/);
+    expect(warm.match(/holdClothImage\(/g)).toHaveLength(1);
     expect(tapestry).toMatch(/pictureToDataUri\(S, drawn\.picture, \[0, 0, W, H\], width, height, PixelRatio\.get\(\), null\)/);
     // Released when Read is left, or the warm key changes, or once the canvas has the held frame.
     expect(flow).toMatch(/if \(!active\) releaseHeldCloth\(\);/);
