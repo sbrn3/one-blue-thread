@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { FlowArrow, LineIcon, type LineIconName } from './LineIcon';
+import { PressThread } from './PageSlide';
 import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
@@ -47,6 +48,9 @@ const readerTone = byPalette((p) => ({
   check: p.onAccent,
   iconSelected: { backgroundColor: p.soft, borderColor: p.accent },
   row: { borderBottomColor: p.rule },
+  // page-transitions S03 (mockup `.touch`): a pressed row or icon takes the soft tint, its title the accent.
+  pressed: { backgroundColor: p.soft },
+  accent: { color: p.accent },
   rowIcon: p.accent,
   ink: { color: p.ink },
   mark: { color: p.mark },
@@ -242,13 +246,20 @@ export function IconButton({
       style={({ pressed }) => [
         styles.iconButton,
         selected && [styles.iconSelected, t?.iconSelected],
-        pressed && !disabled && styles.iconButtonPressed,
+        // On the reading light: the soft tint at contact. On a fixed ground (the review page): the old fade.
+        pressed && !disabled && (t ? t.pressed : styles.iconButtonPressed),
         disabled && styles.disabled,
         ring.focused && [styles.focused, t?.focus],
         style,
       ]}
     >
-      {children}
+      {({ pressed }) => (
+        <>
+          {children}
+          {/* page-transitions S03: the contact thread, mounted only while pressed (release or cancel removes it). */}
+          {pressed && !disabled ? <PressThread pressed /> : null}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -293,31 +304,37 @@ export function RuledRow({ title, detail, onPress, icon, tone = 'default', disab
       style={({ pressed }) => [
         styles.row,
         t?.row,
-        pressed && !disabled && styles.rowPressed,
+        pressed && !disabled && [styles.rowPressed, t?.pressed],
         disabled && styles.disabled,
         ring.focused && [styles.focused, t?.focus],
         style,
       ]}
     >
-      {typeof icon === 'string' ? (
-        <LineIcon
-          name={icon}
-          size={21}
-          color={danger ? (t?.mark.color ?? tokens.color.madder) : (t?.rowIcon ?? tokens.color.thread)}
-        />
-      ) : (
-        icon
+      {({ pressed }) => (
+        <>
+          {typeof icon === 'string' ? (
+            <LineIcon
+              name={icon}
+              size={21}
+              color={danger ? (t?.mark.color ?? tokens.color.madder) : (t?.rowIcon ?? tokens.color.thread)}
+            />
+          ) : (
+            icon
+          )}
+          <View style={styles.rowCopy}>
+            <Text style={[styles.rowTitle, t?.ink, danger && [styles.rowDanger, t?.mark], pressed && !disabled && !danger && t?.accent]}>{title}</Text>
+            {detail ? <Text style={[styles.rowDetail, t?.muted]}>{detail}</Text> : null}
+          </View>
+          <LineIcon
+            name="next"
+            size={17}
+            opacity={danger ? undefined : 0.68}
+            color={danger ? (t?.glyphDanger ?? tokens.color.madder) : (t?.glyph ?? tokens.color.ink60)}
+          />
+          {/* page-transitions S03 (mockup `down`): a navigation row draws its contact thread; a danger row never does. */}
+          {pressed && !disabled && !danger ? <PressThread pressed /> : null}
+        </>
       )}
-      <View style={styles.rowCopy}>
-        <Text style={[styles.rowTitle, t?.ink, danger && [styles.rowDanger, t?.mark]]}>{title}</Text>
-        {detail ? <Text style={[styles.rowDetail, t?.muted]}>{detail}</Text> : null}
-      </View>
-      <LineIcon
-        name="next"
-        size={17}
-        opacity={danger ? undefined : 0.68}
-        color={danger ? (t?.glyphDanger ?? tokens.color.madder) : (t?.glyph ?? tokens.color.ink60)}
-      />
     </Pressable>
   );
 }

@@ -18,6 +18,7 @@ import Svg, { G, Line, Path } from 'react-native-svg';
 import { PAPER as SCENE_PAPER, SHADOW as SCENE_SHADOW, W as SCENE_W } from '../tapestry/scene';
 import { useAppearance } from './Appearance';
 import { easing, osMotion, useMotion } from './motion';
+import { useReaderPalette } from './readerPalette';
 import {
   contactLength,
   ease,
@@ -25,6 +26,7 @@ import {
   ghostAt,
   keyboardState,
   NO_PLACES,
+  pageChange,
   placeAt,
   stackChange,
   stackPlaces,
@@ -721,6 +723,205 @@ export function StackSlide<F extends FrameLike>({
   );
 }
 
+// ── S03: one page at a time in a stable window (Settings and Memory) ─────
+//
+// The page now showing is the only live page. A new presentation key mounts a
+// new page (a new serial) at once, live from its first frame; the page it
+// replaces is gone from React in that commit, and only its native image
+// slides out (StackPage's keyed exit, read from the shared run). A page that
+// may not leave as an image (a private Settings page, a draft, a focused
+// field) makes the change land, so its body is never drawn after it is left.
+
+/**
+ * Replaces one page with the next inside one clipped viewport. `pageKey` and
+ * `depth` are the page's presentation (pageMotion `PageAt`; depth null takes
+ * no part and lands). `leaves`: the page showing now may leave as an image.
+ * `back` forces the back direction. `active`: the host is on screen; hidden or
+ * just shown, a change lands.
+ */
+export function PageSwap({
+  pageKey,
+  depth,
+  active,
+  leaves,
+  back = false,
+  style,
+  children,
+}: {
+  pageKey: string;
+  depth: number | null;
+  active: boolean;
+  leaves: boolean;
+  back?: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const { reduced, ms } = useMotion();
+  const { artwork } = useAppearance();
+  const { width: windowWidth } = useWindowDimensions();
+  const outerMoving = useContext(SlideMoving);
+  // The committed page; the serial of the page this render draws is derived from it (pure).
+  const committed = useRef<{ key: string; depth: number | null; serial: number }>({ key: pageKey, depth, serial: 1 });
+  const serial = pageKey === committed.current.key ? committed.current.serial : committed.current.serial + 1;
+  const exit = active && !reduced && leaves;
+  // What the page being replaced allowed at its own last commit (its exit was set then).
+  const lastExit = useRef(exit);
+  const wasActive = useRef(active);
+
+  const width = useSharedValue(windowWidth);
+  const measured = useRef(0);
+  const phase = useSharedValue(0);
+  const run = useSharedValue<RunShape>(rest(serial));
+  const pose = useSharedValue(0);
+  const poseBit = useRef(0);
+  const repose = useCallback(() => {
+    poseBit.current ^= 1;
+    pose.value = poseBit.current;
+  }, [pose]);
+  const flagRef = useRef<MovingFlag | null>(null);
+  flagRef.current ??= movingFlag();
+  const flag = flagRef.current;
+  const current = useRef<number | null>(null);
+  const gen = useRef(0);
+  const motion = useMemo(() => ({ run, phase, width }), [run, phase, width]);
+  const pending = useRef<number | null>(null);
+  const dropPending = useCallback(() => {
+    if (pending.current !== null) cancelAnimationFrame(pending.current);
+    pending.current = null;
+  }, []);
+
+  const finish = useCallback(
+    (g: number) => {
+      if (current.current !== g) return;
+      current.current = null;
+      run.value = rest(committed.current.serial);
+      repose();
+      flag.set(false);
+    },
+    [run, repose, flag],
+  );
+  const settle = useCallback(() => {
+    dropPending();
+    if (current.current !== null) cancelAnimation(phase);
+    current.current = null;
+    gen.current += 1;
+    run.value = rest(committed.current.serial);
+    repose();
+    flag.set(false);
+  }, [phase, run, repose, flag, dropPending]);
+
+  useLayoutEffect(() => {
+    const prev = committed.current;
+    committed.current = { key: pageKey, depth, serial };
+    if (prev.key === pageKey) return;
+    dropPending();
+    const focused = TextInput.State.currentlyFocusedInput() as unknown as { isConnected?: boolean } | null;
+    const typing = typingNow(keyboard.get(), focused);
+    if (typing && focused?.isConnected === true) TextInput.State.blurTextInput(focused as never);
+    const sign = pageChange(
+      { key: prev.key, depth: prev.depth },
+      { key: pageKey, depth },
+      {
+        active,
+        wasActive: wasActive.current,
+        blocked: outerMoving(),
+        reduce: reduced || AppState.currentState === 'background',
+        typing,
+        leaves: lastExit.current,
+        width: measured.current,
+      },
+      back,
+    );
+    cancelAnimation(phase);
+    gen.current += 1;
+    const g = gen.current;
+    if (sign === null) {
+      current.current = null;
+      run.value = rest(serial);
+      repose();
+      flag.set(false);
+      return;
+    }
+    // Any earlier run is settled first: its image ends, the page it brought leaves from rest.
+    current.current = g;
+    run.value = { from: prev.serial, to: serial, sign, settled: serial, gen: g, start: 0 };
+    phase.value = g;
+    const duration = Math.max(1, Math.round(ms('pageSlideMs')));
+    const go = () => {
+      pending.current = null;
+      if (current.current !== g) return;
+      phase.value = withTiming(g + 1, { duration, easing: easing('linear') }, (done) => {
+        if (done) runOnJS(finish)(g);
+      });
+    };
+    // The new page is created natively just after this commit: start two frames later, posed at the start (S02).
+    pending.current = requestAnimationFrame(() => {
+      pending.current = requestAnimationFrame(go);
+    });
+    flag.set(true, `${prev.serial}>${serial}`);
+    // Only a committed page starts a slide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageKey]);
+  // After the effect above, every commit: what the page showing allows, and whether the host was on screen.
+  useLayoutEffect(() => {
+    lastExit.current = exit;
+    wasActive.current = active;
+  });
+
+  useEffect(() => {
+    if (reduced || !active) settle();
+  }, [reduced, active, settle]);
+  useEffect(
+    () =>
+      osMotion.subscribe(() => {
+        if (osMotion.get()) settle();
+      }),
+    [settle],
+  );
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', () => settle());
+    return () => sub.remove();
+  }, [settle]);
+  useEffect(
+    () => () => {
+      dropPending();
+      cancelAnimation(phase);
+      current.current = null;
+    },
+    [phase, dropPending],
+  );
+  useEffect(() => {
+    if (!flag.get()) repose();
+  });
+
+  const [height, setHeight] = useState(0);
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const w = e.nativeEvent.layout.width;
+      if (measured.current > 0 && w !== measured.current) settle();
+      measured.current = w;
+      if (w > 0) width.value = w;
+      setHeight(e.nativeEvent.layout.height);
+    },
+    [settle, width],
+  );
+  const nestedRun = useNestedRun(run);
+  const anyMoving = useNestedMoving(flag.get);
+
+  return (
+    <View style={[styles.stack, style, styles.viewport]} onLayout={onLayout} collapsable={false}>
+      <SlideRun.Provider value={nestedRun}>
+        <SlideMoving.Provider value={anyMoving}>
+          <StackPage key={serial} serial={serial} motion={motion} pose={pose} exit={exit}>
+            {children}
+          </StackPage>
+        </SlideMoving.Provider>
+      </SlideRun.Provider>
+      {artwork ? <SlideEdge run={run} phase={phase} width={width} count={0} ribbon={false} padLeft={0} padRight={0} height={height} /> : null}
+    </View>
+  );
+}
+
 /**
  * The selected section's rule (S02, mockup `frame`): one line that travels
  * from the last selected label to the new one on the section slide's own
@@ -986,7 +1187,10 @@ function SlideEdge({
  */
 export function PressThread({ pressed }: { pressed: boolean }) {
   const { reduced, ms } = useMotion();
-  const { artwork, resolved } = useAppearance();
+  const { artwork } = useAppearance();
+  // The local palette (S03): the reading light's, where the target sits on it.
+  // A fixed ground (the review's dark page resets it to null) draws no thread.
+  const palette = useReaderPalette();
   const drawn = useSharedValue(0);
   // The target's own width decides the length: inside it by 7 pt a side, at most 45 pt.
   const [length, setLength] = useState(0);
@@ -1002,8 +1206,8 @@ export function PressThread({ pressed }: { pressed: boolean }) {
     const u = easeOut(drawn.value);
     return { opacity: CONTACT_ALPHA * u, transform: [{ scaleX: u }] };
   });
-  if (!artwork || reduced) return null;
-  const color = resolved === 'night' ? tokens.passage.thread.night : tokens.passage.thread.day;
+  if (!artwork || reduced || palette === null) return null;
+  const color = palette === tokens.light.palette.night ? tokens.passage.thread.night : tokens.passage.thread.day;
   return (
     <View
       style={styles.contactBox}

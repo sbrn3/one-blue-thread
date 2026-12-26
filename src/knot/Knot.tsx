@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { getSupportSummary, hasSupportAttention } from '../support/diagnostics';
@@ -10,6 +10,8 @@ import { useAppearance } from '../ui/Appearance';
 import { ActionBar, focusOn, Page, PageHeader } from '../ui/Page';
 import { ActionButton } from '../ui/controls';
 import { useMotion } from '../ui/motion';
+import { PageSwap, SlideLayer, SlidePane, usePageSlide } from '../ui/PageSlide';
+import { settingsLeaves, settingsPageAt, windowDeparts } from '../ui/pageMotion';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens, type LightChoice } from '../ui/tokens';
 
@@ -39,6 +41,16 @@ interface KnotProps {
   /** change-book S02: Settings › Change book. Runs once this modal has closed: the host opens the Library's shelf. */
   onChangeBook: () => void;
 }
+
+/**
+ * page-transitions S03: the window's own Slide. 'caller' is the screen it was
+ * opened over, which never moves (it is another window); 'window' is this one,
+ * arriving from the right edge and leaving the same way.
+ */
+const WINDOW_ORDER = ['caller', 'window'] as const;
+
+/** How long the entrance waits for Android's onShow before starting anyway. */
+const SHOW_FALLBACK_MS = 400;
 
 const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
 
@@ -87,7 +99,11 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   useEffect(refreshOpenerAttention, [refreshOpenerAttention]);
 
   // Re-read on every open — a Support-worthy error may have happened since.
-  const supportSummary = useMemo(() => (open ? getSupportSummary(db) : null), [open, db]);
+  // While the window slides away (S03) the index keeps the summary it showed.
+  const openSummary = useMemo(() => (open ? getSupportSummary(db) : null), [open, db]);
+  const lastSummary = useRef(openSummary);
+  if (openSummary) lastSummary.current = openSummary;
+  const supportSummary = openSummary ?? lastSummary.current;
 
   // One knot_open per visit: moving between pages inside it logs nothing.
   const show = useCallback(
@@ -129,125 +145,232 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
     close();
   };
 
-  // Closed: focus back to the gear, the gear's dot re-read, any hand-off run.
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (open) {
-      wasOpen.current = true;
-      return;
-    }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
+  // page-transitions S03: the window slides in from the right edge over its
+  // stationary caller once Android has shown it, and an ordinary close from
+  // the index slides it back out before it goes. The Modal stays up (`mounted`)
+  // only for that departure, drawing the index the closed state already shows.
+  // A close from a page (a discarded draft), reduced motion, the background or
+  // a restore (which unmounts this whole component) goes at once.
+  const [mounted, setMounted] = useState(open);
+  const [windowKey, setWindowKey] = useState<'caller' | 'window'>(open ? 'window' : 'caller');
+  const instant = useRef(false);
+  const windowSlide = usePageSlide(windowKey, WINDOW_ORDER, true, false, () => instant.current);
+  // The last open state: whether the close came from the index decides the departure.
+  const lastOpen = useRef(settings);
+  if (open) lastOpen.current = settings;
+  const restoring = useRef(false);
+  const restored = useCallback(() => {
+    restoring.current = true;
+    onRestored();
+  }, [onRestored]);
+  // A departure in progress: its close bookkeeping runs once, when the window has gone.
+  const departing = useRef(false);
+
+  // Closed: the window gone, the gear's dot re-read, any hand-off run, exactly once.
+  const closed = useCallback(() => {
+    departing.current = false;
+    instant.current = true;
+    setWindowKey('caller');
+    setMounted(false);
+    lastSummary.current = null;
     setScrollEnabled(true);
     refreshOpenerAttention();
     const next = handOff.current;
     handOff.current = null;
     next?.();
-  }, [open, refreshOpenerAttention]);
+  }, [refreshOpenerAttention]);
+
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      if (departing.current) {
+        // Reopened while sliding away: the hand-off is dropped (no stale action after a reopen), the window comes back from where it is.
+        departing.current = false;
+        handOff.current = null;
+        instant.current = false;
+        setWindowKey('window');
+        return;
+      }
+      setMounted(true);
+      if (reduced) {
+        // Reduced motion: in place at once, without waiting for the window's show.
+        instant.current = true;
+        setWindowKey('window');
+        return;
+      }
+      // Normally the entrance waits for Android's show (below). If that never
+      // comes, the window must not sit off screen holding every touch.
+      const late = setTimeout(() => {
+        if (settingsRef.current.open) setWindowKey('window');
+      }, SHOW_FALLBACK_MS);
+      return () => clearTimeout(late);
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const departs = windowDeparts(lastOpen.current, {
+      reduce: reduced,
+      background: AppState.currentState !== 'active',
+      restoring: restoring.current,
+    });
+    if (!departs) {
+      closed();
+      return;
+    }
+    departing.current = true;
+    instant.current = false;
+    setWindowKey('caller');
+    // `closed` is stable for a visit; `reduced` is read at the moment of closing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // The departure ends when the window's run does (finished, or settled by the
+  // background or reduction), or at once when it could not run.
+  useEffect(() => {
+    if (open || !mounted || windowKey !== 'caller' || !departing.current) return;
+    const done = () => {
+      if (departing.current && !windowSlide.moving.get()) closed();
+    };
+    done();
+    return windowSlide.moving.subscribe(done);
+  }, [open, mounted, windowKey, windowSlide, closed]);
+
+  // Shown by Android: the entrance starts a frame later, after the window
+  // exists and its viewport has been measured, so none of it is spent behind
+  // the window's creation (an unmeasured viewport would only land).
+  const shown = useCallback(() => {
+    instant.current = false;
+    requestAnimationFrame(() => {
+      if (settingsRef.current.open) setWindowKey('window');
+    });
+    focusOn(titleRef);
+  }, []);
+
+  // Hardware Back is Settings' Back while open; while the window slides away it is swallowed (src/ui/Sheet.tsx).
+  const requestBack = useCallback(() => {
+    if (settingsRef.current.open) back();
+  }, [back]);
 
   // A new page takes focus on its title; the index returns it to the row (SettingsIndex).
   useEffect(() => {
     if (open && settings.page && settings.focus === 'heading') focusOn(titleRef);
   }, [open, settings.page, settings.focus]);
 
-  // On show, focus goes to the page title (the Back control sits just before it).
-  const focusTitle = useCallback(() => focusOn(titleRef), []);
+  const page = settingsPageAt(settings);
 
   const handleResume = () => {
     services.reminder.setPaused(false);
   };
 
   return (
-    <Modal visible={open} animationType={reduced ? 'none' : 'slide'} transparent onRequestClose={back} onShow={focusTitle}>
+    // One window, no native animation: its Slide is Reanimated's (page-transitions S03).
+    <Modal visible={mounted} animationType="none" transparent onRequestClose={requestBack} onShow={shown}>
       {/* An Android <Modal> is a separate native window, so the app's root
           GestureHandlerRootView does not reach it: without its own here,
           ResetSection's long-press never fires. */}
       <GestureHandlerRootView style={styles.fill}>
         {/* The modal is its own Android window: set its status-bar icons to read on the page's ground. */}
         <StatusBar style={appearance.resolved === 'night' ? 'light' : 'dark'} />
-        {/* edition-fidelity-complete S01: a full-screen page (mockup `preferences`),
-            not a sheet. The Page owns the safe-area insets and follows the reading light. */}
-        <View style={styles.fill} accessibilityViewIsModal>
-          <Page
-            scrollEnabled={scrollEnabled}
-            contentStyle={styles.content}
-            header={
-              <PageHeader
-                title={settings.page ? SETTINGS_TITLE[settings.page] : 'Settings'}
-                onBack={back}
-                backLabel={settings.page ? 'Back' : 'Close settings'}
-                titleRef={titleRef}
-              />
-            }
-            footer={
-              // A dirty page asks here, in this same modal: never a second one.
-              settings.confirm ? (
-                <ActionBar note="Discard your changes on this page?">
-                  <ActionButton label="Keep editing" variant="secondary" onPress={() => dispatch({ type: 'stay' })} />
-                  <ActionButton label="Discard" onPress={() => dispatch({ type: 'discard' })} />
-                </ActionBar>
-              ) : undefined
-            }
+        {/* The window's viewport: the page arrives from the right edge over the
+            stationary caller, the woven seam on its leading edge. While it
+            slides away it takes no touch and says nothing. */}
+        <SlideLayer slide={windowSlide} ribbon={false} style={styles.fill}>
+          <SlidePane
+            slide={windowSlide}
+            id="window"
+            style={StyleSheet.absoluteFill}
+            pointerEvents={open ? 'auto' : 'none'}
+            importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+            accessibilityElementsHidden={!open}
           >
-            {settings.page ? (
-              <SettingsPageBody
-                page={settings.page}
-                services={services}
-                db={db}
-                log={log}
-                supportSummary={supportSummary}
-                onTranslationChanged={translationChanged}
-                onScrollLock={(locked) => setScrollEnabled(!locked)}
-                onDirty={setDirty}
-                onRestored={onRestored}
-              />
-            ) : (
-              <>
-                {paused && (
-                  <View style={[styles.pausedBanner, t?.pausedBanner]}>
-                    <Text style={[styles.pausedText, t?.pausedText]}>Notifications are paused.</Text>
-                    <Pressable onPress={handleResume} style={styles.resume} accessibilityRole="button">
-                      <Text style={[styles.resumeLabel, t?.resumeLabel]}>Resume</Text>
-                    </Pressable>
-                  </View>
-                )}
-
-                <SettingsIndex
-                  services={services}
-                  db={db}
-                  supportSummary={supportSummary}
-                  focus={settings.focus}
-                  go={go}
-                  onAppearance={toAppearance}
-                  onLight={toLight}
-                  light={appearance.light}
-                  lightLabel={LIGHT_LABEL[appearance.light]}
-                  onChangeBook={toChangeBook}
-                />
-
-                {/* Dev builds only: re-watch the seal's hold, animation and art
-                    without sealing anything (src/state/sealRehearsal.ts). */}
-                {__DEV__ && (
-                  <View style={[styles.devRow, t?.devRow]}>
-                    <ActionButton
-                      label={rehearsalPhase === 'off' ? 'Replay the seal (dev)' : 'Stop replaying the seal (dev)'}
-                      variant="quiet"
-                      accessibilityHint="Shows today's seal unsealed so the hold can be watched again. Nothing is saved."
-                      onPress={() => {
-                        if (rehearsalPhase === 'off') {
-                          useSealRehearsal.getState().start();
-                          close();
-                        } else {
-                          useSealRehearsal.getState().stop();
-                        }
-                      }}
+            {/* edition-fidelity-complete S01: a full-screen page (mockup `preferences`),
+                not a sheet. The Page owns the safe-area insets and follows the reading light. */}
+            <View style={styles.fill} accessibilityViewIsModal>
+              {/* S03: index and destination replace each other in this one window, from accepted reduceSettings values only. */}
+              <PageSwap pageKey={page.key} depth={page.depth} active={open} leaves={settingsLeaves(settings)}>
+                <Page
+                  scrollEnabled={scrollEnabled}
+                  contentStyle={styles.content}
+                  header={
+                    <PageHeader
+                      title={settings.page ? SETTINGS_TITLE[settings.page] : 'Settings'}
+                      onBack={back}
+                      backLabel={settings.page ? 'Back' : 'Close settings'}
+                      titleRef={titleRef}
                     />
-                  </View>
-                )}
-              </>
-            )}
-          </Page>
-        </View>
+                  }
+                  footer={
+                    // A dirty page asks here, in this same modal: never a second one.
+                    settings.confirm ? (
+                      <ActionBar note="Discard your changes on this page?">
+                        <ActionButton label="Keep editing" variant="secondary" onPress={() => dispatch({ type: 'stay' })} />
+                        <ActionButton label="Discard" onPress={() => dispatch({ type: 'discard' })} />
+                      </ActionBar>
+                    ) : undefined
+                  }
+                >
+                  {settings.page ? (
+                    <SettingsPageBody
+                      page={settings.page}
+                      services={services}
+                      db={db}
+                      log={log}
+                      supportSummary={supportSummary}
+                      onTranslationChanged={translationChanged}
+                      onScrollLock={(locked) => setScrollEnabled(!locked)}
+                      onDirty={setDirty}
+                      onRestored={restored}
+                    />
+                  ) : (
+                    <>
+                      {paused && (
+                        <View style={[styles.pausedBanner, t?.pausedBanner]}>
+                          <Text style={[styles.pausedText, t?.pausedText]}>Notifications are paused.</Text>
+                          <Pressable onPress={handleResume} style={styles.resume} accessibilityRole="button">
+                            <Text style={[styles.resumeLabel, t?.resumeLabel]}>Resume</Text>
+                          </Pressable>
+                        </View>
+                      )}
+
+                      <SettingsIndex
+                        services={services}
+                        db={db}
+                        supportSummary={supportSummary}
+                        focus={settings.focus}
+                        go={go}
+                        onAppearance={toAppearance}
+                        onLight={toLight}
+                        light={appearance.light}
+                        lightLabel={LIGHT_LABEL[appearance.light]}
+                        onChangeBook={toChangeBook}
+                      />
+
+                      {/* Dev builds only: re-watch the seal's hold, animation and art
+                          without sealing anything (src/state/sealRehearsal.ts). */}
+                      {__DEV__ && (
+                        <View style={[styles.devRow, t?.devRow]}>
+                          <ActionButton
+                            label={rehearsalPhase === 'off' ? 'Replay the seal (dev)' : 'Stop replaying the seal (dev)'}
+                            variant="quiet"
+                            accessibilityHint="Shows today's seal unsealed so the hold can be watched again. Nothing is saved."
+                            onPress={() => {
+                              if (rehearsalPhase === 'off') {
+                                useSealRehearsal.getState().start();
+                                close();
+                              } else {
+                                useSealRehearsal.getState().stop();
+                              }
+                            }}
+                          />
+                        </View>
+                      )}
+                    </>
+                  )}
+                </Page>
+              </PageSwap>
+            </View>
+          </SlidePane>
+        </SlideLayer>
       </GestureHandlerRootView>
     </Modal>
   );

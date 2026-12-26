@@ -2,6 +2,7 @@
 // so the suite can load it. The geometry functions are worklets: the pane and
 // seam styles in ./PageSlide.tsx call them on the UI thread every frame.
 //
+import type { SettingsNav, SettingsPage } from '../state/navigation';
 import { tokens } from './tokens';
 
 // One Slide moves two whole pages together (mockup `geometry(0)`): the outgoing
@@ -545,4 +546,103 @@ export function stackChange<F extends FrameLike>(
     if (c.typing || leaving === undefined || !exitable(leaving)) return null;
   }
   return { from, to, sign: move.sign, kind: move.kind };
+}
+
+// ── S03: pages replaced in one window (Settings and Memory) ─────────────────
+//
+// Settings and the Memory tab show one page at a time. A change of page is a
+// keyed replacement in a stable viewport: the new page is live from the first
+// frame, the old one is gone from React at once and only its image slides out,
+// on the same 570 ms pair as a tab. Direction comes from the page's depth:
+// Settings index 0, a destination 1; Memory home 0, Browse 1, a card 2, its
+// preview 3. Anything inside a page (a filter, a timer, its content, a
+// confirmation) keeps its key and never moves. The picker and the focused or
+// early review are no page here: a change to or from them lands at once.
+
+/** A page for motion: its presentation key and depth, or depth null when it takes no part (lands). */
+export interface PageAt {
+  key: string;
+  depth: number | null;
+}
+
+/**
+ * The direction of a committed change of page: 1 forward, -1 back, or null
+ * when it simply lands (no previous page, the same key, or a page that takes
+ * no part). `back` forces the back direction for a return the depth can't show.
+ */
+export function pageDirection(prev: PageAt | null | undefined, next: PageAt | null | undefined, back = false): 1 | -1 | null {
+  if (!prev || !next || prev.key === next.key) return null;
+  if (prev.depth === null || next.depth === null) return null;
+  if (back) return -1;
+  if (next.depth > prev.depth) return 1;
+  if (next.depth < prev.depth) return -1;
+  return 1;
+}
+
+/** What a page host knows at a committed change. */
+export interface PageConditions {
+  /** The host is on screen now, and was before this change (not just shown). */
+  active: boolean;
+  wasActive: boolean;
+  /** An outer slide (a tab, or the Settings window) is running: one movement at a time. */
+  blocked: boolean;
+  /** Reduced motion, or the app in the background. */
+  reduce: boolean;
+  /** The keyboard is up or a mounted field is focused. */
+  typing: boolean;
+  /** The page being left may leave as an inert image (no private body, no draft). */
+  leaves: boolean;
+  /** The measured viewport width. */
+  width: number;
+}
+
+/** The sign of the slide for a committed change of page, or null when it lands at once. */
+export function pageChange(prev: PageAt | null | undefined, next: PageAt | null | undefined, c: PageConditions, back = false): 1 | -1 | null {
+  const sign = pageDirection(prev, next, back);
+  if (sign === null) return null;
+  if (!c.active || !c.wasActive || c.blocked || c.reduce || c.typing || !c.leaves) return null;
+  if (!Number.isFinite(c.width) || c.width <= 0) return null;
+  return sign;
+}
+
+/** Settings: the index at depth 0, any destination at 1. */
+export function settingsPageAt(nav: Pick<SettingsNav, 'page'>): PageAt {
+  return nav.page ? { key: nav.page, depth: 1 } : { key: 'index', depth: 0 };
+}
+
+/**
+ * Settings pages whose body is private: a key or passphrase field, the erase
+ * hold, the reader's diagnostics. They never leave as an image: Back from one lands at once.
+ */
+export const PRIVATE_SETTINGS: readonly SettingsPage[] = ['translation', 'backup', 'reset', 'support'];
+
+/** Whether the Settings page now showing may leave as an inert image: open, no draft or confirmation, and not private. */
+export function settingsLeaves(nav: SettingsNav): boolean {
+  return nav.open && !nav.dirty && nav.confirm === null && (nav.page === null || !PRIVATE_SETTINGS.includes(nav.page));
+}
+
+/**
+ * Whether the Settings window slides away on close (the reverse of its
+ * entrance): only an ordinary close from the index, the app in front, motion
+ * on. A close from a page (a discarded draft), reduced motion or a restore
+ * goes at once, so no private page is ever drawn after it is left.
+ */
+export function windowDeparts(last: SettingsNav, c: { reduce: boolean; background: boolean; restoring: boolean }): boolean {
+  return last.page === null && !last.dirty && last.confirm === null && !c.reduce && !c.background && !c.restoring;
+}
+
+/** Memory's screens: home 0, Browse 1 (any filter), a card 2, its preview 3; the picker and reviews take no part. */
+export function memoryPageAt(screen: { kind: string; id?: number }): PageAt {
+  switch (screen.kind) {
+    case 'home':
+      return { key: 'home', depth: 0 };
+    case 'browse':
+      return { key: 'browse', depth: 1 };
+    case 'passage':
+      return { key: `passage:${screen.id ?? ''}`, depth: 2 };
+    case 'preview':
+      return { key: `preview:${screen.id ?? ''}`, depth: 3 };
+    default:
+      return { key: screen.kind, depth: null };
+  }
 }

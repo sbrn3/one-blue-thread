@@ -773,3 +773,188 @@ describe('typing: only the keyboard or a mounted focused field counts (S02 devic
     expect(typingNow(true, null)).toBe(true);
   });
 });
+
+// ── S03: Settings and Memory pages, replaced in one window ─────────────────
+import { closedSettings, reduceSettings, type SettingsAction, type SettingsNav } from '../src/state/navigation';
+import {
+  memoryPageAt,
+  pageChange,
+  pageDirection,
+  PRIVATE_SETTINGS,
+  settingsLeaves,
+  settingsPageAt,
+  windowDeparts,
+  type PageAt,
+  type PageConditions,
+} from '../src/ui/pageMotion';
+
+/**
+ * A page host as PageSwap runs one: each committed page is compared with the
+ * last; whether the page being left may leave as an image is what was true at
+ * its own last commit, as its `exiting` was set then.
+ */
+function pageHost(first: PageAt, firstLeaves: boolean, active = true) {
+  let prev = first;
+  let leaves = firstLeaves;
+  let wasActive = active;
+  return {
+    commit(next: PageAt, nextLeaves: boolean, extra: Partial<PageConditions> = {}, back = false) {
+      const c: PageConditions = { active, wasActive, blocked: false, reduce: false, typing: false, leaves, width: W, ...extra };
+      const sign = prev.key === next.key ? undefined : pageChange(prev, next, c, back);
+      prev = next;
+      leaves = nextLeaves;
+      wasActive = c.active;
+      return sign;
+    },
+  };
+}
+
+/** Settings driven by the real reducer, its pages fed to a host exactly as Knot feeds PageSwap. */
+function settingsJourney() {
+  let s: SettingsNav = reduceSettings(closedSettings, { type: 'show' });
+  const host = pageHost(settingsPageAt(s), settingsLeaves(s));
+  return {
+    get state() {
+      return s;
+    },
+    act(a: SettingsAction, extra: Partial<PageConditions> = {}) {
+      s = reduceSettings(s, a);
+      return host.commit(settingsPageAt(s), settingsLeaves(s), { active: s.open, ...extra });
+    },
+  };
+}
+
+describe('pageDirection over presentation keys and depth (S03)', () => {
+  it('deeper goes forward, shallower back, the same key or a non-page lands', () => {
+    expect(pageDirection({ key: 'index', depth: 0 }, { key: 'length', depth: 1 })).toBe(1);
+    expect(pageDirection({ key: 'length', depth: 1 }, { key: 'index', depth: 0 })).toBe(-1);
+    expect(pageDirection({ key: 'browse', depth: 1 }, { key: 'browse', depth: 1 })).toBeNull();
+    expect(pageDirection({ key: 'passage:1', depth: 2 }, { key: 'passage:2', depth: 2 })).toBe(1);
+    expect(pageDirection({ key: 'passage:1', depth: 2 }, { key: 'picker', depth: null })).toBeNull();
+    expect(pageDirection({ key: 'picker', depth: null }, { key: 'passage:1', depth: 2 })).toBeNull();
+    expect(pageDirection(null, { key: 'index', depth: 0 })).toBeNull();
+    // An explicit back sign wins over the depth.
+    expect(pageDirection({ key: 'passage:1', depth: 2 }, { key: 'passage:2', depth: 2 }, true)).toBe(-1);
+  });
+
+  it('Memory keys ignore the Browse filter, the card content and confirmations; picker and reviews take no part', () => {
+    expect(memoryPageAt({ kind: 'home' })).toEqual({ key: 'home', depth: 0 });
+    expect(memoryPageAt({ kind: 'browse' })).toEqual({ key: 'browse', depth: 1 });
+    expect(memoryPageAt({ kind: 'passage', id: 4 })).toEqual({ key: 'passage:4', depth: 2 });
+    expect(memoryPageAt({ kind: 'preview', id: 4 })).toEqual({ key: 'preview:4', depth: 3 });
+    for (const kind of ['picker', 'review', 'early']) expect(memoryPageAt({ kind }).depth, kind).toBeNull();
+    // Browse All → Paused is one page: no slide.
+    const filtered = [{ kind: 'browse', tab: 'all' }, { kind: 'browse', tab: 'paused' }].map(memoryPageAt);
+    expect(pageDirection(filtered[0], filtered[1])).toBeNull();
+  });
+});
+
+describe('Settings pages from accepted reduceSettings values (S03)', () => {
+  it('gear → Sitting length → Back: forward, then back to the index with focus on its row', () => {
+    const j = settingsJourney();
+    expect(settingsPageAt(j.state)).toEqual({ key: 'index', depth: 0 });
+    expect(j.act({ type: 'open', page: 'length' })).toBe(1);
+    expect(j.act({ type: 'back' })).toBe(-1);
+    expect(j.state.focus).toBe('settings:length');
+    // Choosing a length commits it (the chip's own handler) and returns to the row as a translation does.
+    j.act({ type: 'open', page: 'length' });
+    expect(j.act({ type: 'changed' })).toBe(-1);
+    expect(j.state).toMatchObject({ page: null, focus: 'settings:length' });
+  });
+
+  it('a private page never leaves as an image: Back from it lands; going to it still slides', () => {
+    for (const page of PRIVATE_SETTINGS) {
+      const j = settingsJourney();
+      expect(j.act({ type: 'open', page }), page).toBe(1);
+      expect(j.act({ type: 'back' }), page).toBeNull();
+    }
+    // A translation switch returns to its row at once.
+    const j = settingsJourney();
+    j.act({ type: 'open', page: 'translation' });
+    expect(j.act({ type: 'changed' })).toBeNull();
+    expect(j.state.focus).toBe('settings:translation');
+  });
+
+  it('a dirty Back asks in place, Keep editing stays, Discard lands without an image of the draft', () => {
+    const j = settingsJourney();
+    j.act({ type: 'open', page: 'length' }); // a non-private page, to prove the draft alone protects it
+    j.act({ type: 'dirty', dirty: true });
+    expect(j.act({ type: 'back' })).toBeUndefined(); // the confirmation: same page
+    expect(j.state.confirm).toBe('back');
+    expect(j.act({ type: 'stay' })).toBeUndefined();
+    expect(j.state).toMatchObject({ page: 'length', confirm: null, dirty: true });
+    // Back again, then Discard: the page goes, and it held a draft, so nothing of it slides.
+    j.act({ type: 'back' });
+    expect(j.act({ type: 'discard' })).toBeNull();
+    expect(j.state).toMatchObject({ page: null, dirty: false, focus: 'settings:length' });
+    // A page that is no longer dirty leaves as usual.
+    j.act({ type: 'open', page: 'length' });
+    j.act({ type: 'dirty', dirty: true });
+    j.act({ type: 'dirty', dirty: false });
+    expect(j.act({ type: 'back' })).toBe(-1);
+  });
+
+  it('a page opened directly (the backup request) arrives with the window, with no inner slide', () => {
+    const s = reduceSettings(closedSettings, { type: 'show', page: 'backup' });
+    expect(settingsPageAt(s)).toEqual({ key: 'backup', depth: 1 });
+    // The host mounts with the window: there is no previous page to slide from.
+    expect(pageDirection(null, settingsPageAt(s))).toBeNull();
+  });
+
+  it('a change while the window slides, typing, reduction or an unmeasured window lands', () => {
+    for (const extra of [{ blocked: true }, { typing: true }, { reduce: true }, { width: 0 }] as Partial<PageConditions>[]) {
+      const j = settingsJourney();
+      expect(j.act({ type: 'open', page: 'length' }, extra), JSON.stringify(extra)).toBeNull();
+    }
+  });
+
+  it('dismiss and reopen: the window slides away only from the index; reopening starts on the index again', () => {
+    let s = reduceSettings(closedSettings, { type: 'show' });
+    const quiet = { reduce: false, background: false, restoring: false };
+    expect(windowDeparts(s, quiet)).toBe(true);
+    expect(windowDeparts(s, { ...quiet, reduce: true })).toBe(false);
+    expect(windowDeparts(s, { ...quiet, background: true })).toBe(false);
+    expect(windowDeparts(s, { ...quiet, restoring: true })).toBe(false);
+    // A close from a page (a discarded draft) goes at once.
+    s = reduceSettings(s, { type: 'open', page: 'backup' });
+    s = reduceSettings(s, { type: 'dirty', dirty: true });
+    const before = s;
+    s = reduceSettings(s, { type: 'close' });
+    expect(s.confirm).toBe('close');
+    s = reduceSettings(s, { type: 'discard' });
+    expect(s).toEqual(closedSettings);
+    expect(windowDeparts(before, quiet)).toBe(false);
+    // Reopened: the index, nothing of the page kept, focus on the title.
+    s = reduceSettings(s, { type: 'show' });
+    expect(s).toMatchObject({ open: true, page: null, focus: 'heading' });
+    // A closed window's host is not active: a page change then lands.
+    const host = pageHost({ key: 'length', depth: 1 }, true);
+    expect(host.commit({ key: 'index', depth: 0 }, true, { active: false })).toBeNull();
+  });
+});
+
+describe('Memory pages (S03)', () => {
+  const page = (kind: string, id?: number) => memoryPageAt({ kind, id });
+
+  it('home → Browse cards → card details → Back → Back slides each way', () => {
+    const host = pageHost(page('home'), true);
+    expect(host.commit(page('browse'), true)).toBe(1);
+    expect(host.commit(page('browse'), true)).toBeUndefined(); // a filter change
+    expect(host.commit(page('passage', 3), true)).toBe(1);
+    expect(host.commit(page('preview', 3), true)).toBe(1);
+    expect(host.commit(page('passage', 3), true)).toBe(-1);
+    expect(host.commit(page('browse'), true)).toBe(-1);
+    expect(host.commit(page('home'), true)).toBe(-1);
+  });
+
+  it('to and from the picker lands; Memory hidden or just shown lands', () => {
+    const host = pageHost(page('passage', 3), true);
+    expect(host.commit(page('picker'), false)).toBeNull();
+    expect(host.commit(page('passage', 3), true)).toBeNull();
+    const hidden = pageHost(page('home'), true, false);
+    expect(hidden.commit(page('browse'), true)).toBeNull();
+    const shown = pageHost(page('home'), true, false);
+    expect(shown.commit(page('browse'), true, { active: true })).toBeNull(); // first activation
+    expect(shown.commit(page('home'), true, { active: true })).toBe(-1);
+  });
+});

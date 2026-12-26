@@ -752,7 +752,8 @@ describe('stable homes (interface-audit S10)', () => {
     // Release or cancel clears the thread at once; reduction and hidden artwork draw none.
     expect(slide).toMatch(/const on = pressed && artwork && !reduced;/);
     expect(slide).toMatch(/cancelAnimation\(drawn\);\s*drawn\.value = 0;/);
-    expect(slide).toMatch(/if \(!artwork \|\| reduced\) return null;/);
+    // S03: the local palette decides its colour; a fixed ground (palette null) draws none.
+    expect(slide).toMatch(/if \(!artwork \|\| reduced \|\| palette === null\) return null;/);
     expect(slide).toMatch(/ms\('contactMs'\)/);
     expect(slide).toMatch(/setLength\(contactLength\(e\.nativeEvent\.layout\.width\)\)/);
   });
@@ -1308,6 +1309,123 @@ describe('Library and Pray slides (page-transitions S02)', () => {
   });
 });
 
+// page-transitions S03 — Settings and Memory replace one page with the next
+// inside one window; navigation rows, Back and the gear draw a contact thread.
+describe('Settings and Memory pages (page-transitions S03)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+  const knot = () => read('src/knot/Knot.tsx');
+
+  it('one transparent modal with no native animation; its window slides from the right edge over the stationary caller', () => {
+    const k = knot();
+    expect(k.match(/<Modal\s/g)).toHaveLength(1);
+    expect(k).toMatch(/<Modal visible=\{mounted\} animationType="none" transparent onRequestClose=\{requestBack\} onShow=\{shown\}>/);
+    expect(k).not.toMatch(/animationType=\{reduced/);
+    expect(k).toMatch(/const WINDOW_ORDER = \['caller', 'window'\] as const;/);
+    expect(k).toMatch(/usePageSlide\(windowKey, WINDOW_ORDER, true, false, \(\) => instant\.current\)/);
+    // The gesture root, status bar, one safe-area owner (the Page) and the modal flag stay inside the window.
+    const inWindow = k.slice(k.indexOf('<SlideLayer'), k.indexOf('</SlideLayer>'));
+    expect(k.indexOf('<SlideLayer')).toBeGreaterThan(k.indexOf('<GestureHandlerRootView'));
+    expect(inWindow).toMatch(/<SlidePane\s+slide=\{windowSlide\}\s+id="window"/);
+    expect(inWindow).toMatch(/pointerEvents=\{open \? 'auto' : 'none'\}/);
+    expect(inWindow).toMatch(/accessibilityViewIsModal/);
+    expect(inWindow).toMatch(/<Page[\s>]/);
+    expect(k).not.toMatch(/useSafeAreaInsets/);
+    // The entrance waits for Android's show (with a fallback), and reduced motion lands at once.
+    expect(k).toMatch(/const shown = useCallback\(\(\) => \{\s*instant\.current = false;\s*requestAnimationFrame\(\(\) => \{\s*if \(settingsRef\.current\.open\) setWindowKey\('window'\);\s*\}\);\s*focusOn\(titleRef\);/);
+    expect(k).toMatch(/setTimeout\(\(\) => \{\s*if \(settingsRef\.current\.open\) setWindowKey\('window'\);\s*\}, SHOW_FALLBACK_MS\)/);
+  });
+
+  it('closing runs the hand-off, the attention refresh and the scroll unlock exactly once, after the window has gone', () => {
+    const k = knot();
+    const closed = k.slice(k.indexOf('const closed = useCallback('), k.indexOf('const wasOpen = useRef(false);'));
+    expect(closed).toMatch(/setMounted\(false\);/);
+    expect(closed).toMatch(/setScrollEnabled\(true\);/);
+    expect(closed).toMatch(/refreshOpenerAttention\(\);/);
+    expect(closed).toMatch(/const next = handOff\.current;\s*handOff\.current = null;\s*next\?\.\(\);/);
+    expect(k.match(/next\?\.\(\)/g)).toHaveLength(1);
+    // Only an ordinary close from the index departs; the departure ends with its run.
+    expect(k).toMatch(/const departs = windowDeparts\(lastOpen\.current, \{/);
+    expect(k).toMatch(/restoring: restoring\.current/);
+    expect(k).toMatch(/if \(departing\.current && !windowSlide\.moving\.get\(\)\) closed\(\);/);
+    // A reopen during the departure drops the pending hand-off: no stale action after it.
+    expect(k).toMatch(/if \(departing\.current\) \{[\s\S]{0,200}handOff\.current = null;/);
+    // change-book and appearance still hand off through the same once-after-close path.
+    expect(k).toMatch(/const toChangeBook = \(\) => \{\s*handOff\.current = onChangeBook;\s*close\(\);/);
+    expect(k).toMatch(/onRestored=\{restored\}/);
+    // Still one knot_open per visit, logged on show, never by motion.
+    expect(k.match(/type: 'knot_open'/g)).toHaveLength(1);
+  });
+
+  it('index and destination replace each other from accepted reduceSettings values; private pages and drafts leave no image', () => {
+    const k = knot();
+    expect(k).toMatch(/const page = settingsPageAt\(settings\);/);
+    expect(k).toMatch(/<PageSwap pageKey=\{page\.key\} depth=\{page\.depth\} active=\{open\} leaves=\{settingsLeaves\(settings\)\}>/);
+    // Dirty Back, Keep editing and Discard stay in this window, as reducer actions.
+    expect(k).toMatch(/dispatch\(\{ type: 'stay' \}\)/);
+    expect(k).toMatch(/dispatch\(\{ type: 'discard' \}\)/);
+    const motion = read('src/ui/pageMotion.ts');
+    expect(motion).toMatch(/export const PRIVATE_SETTINGS: readonly SettingsPage\[\] = \['translation', 'backup', 'reset', 'support'\];/);
+    expect(motion).toMatch(/return nav\.open && !nav\.dirty && nav\.confirm === null && \(nav\.page === null \|\| !PRIVATE_SETTINGS\.includes\(nav\.page\)\);/);
+    // No settings write in motion code: the page host and window slide only read state.
+    const slide = read('src/ui/PageSlide.tsx');
+    const swap = slide.slice(slide.indexOf('export function PageSwap'), slide.indexOf('export function MovingRule'));
+    expect(swap).toMatch(/^export function PageSwap/);
+    for (const code of [swap, motion]) expect(code).not.toMatch(/meta\.set|log\.write|dispatch\(|setSittingLength/);
+  });
+
+  it('the page host keeps one live page; the page left goes from React at once and only its image leaves', () => {
+    const slide = read('src/ui/PageSlide.tsx');
+    const swap = slide.slice(slide.indexOf('export function PageSwap'), slide.indexOf('export function MovingRule'));
+    expect(swap.match(/<StackPage /g)).toHaveLength(1);
+    expect(swap).toMatch(/<StackPage key=\{serial\} serial=\{serial\} motion=\{motion\} pose=\{pose\} exit=\{exit\}>/);
+    expect(swap).toMatch(/const exit = active && !reduced && leaves;/);
+    // The serial is derived from the committed page (pure), committed in a layout effect.
+    expect(swap).toMatch(/const serial = pageKey === committed\.current\.key \? committed\.current\.serial : committed\.current\.serial \+ 1;/);
+    // Lands on: hidden, just shown, an outer slide, reduction or the background, typing, a page that may not leave, no width.
+    expect(swap).toMatch(/blocked: outerMoving\(\),/);
+    expect(swap).toMatch(/reduce: reduced \|\| AppState\.currentState === 'background',/);
+    expect(swap).toMatch(/leaves: lastExit\.current,/);
+    // New pages start two frames after their commit; settle on reduction, hiding, background and unmount.
+    expect(swap).toMatch(/requestAnimationFrame\(\(\) => \{\s*pending\.current = requestAnimationFrame\(go\);/);
+    expect(swap).toMatch(/if \(reduced \|\| !active\) settle\(\);/);
+    expect(swap).toMatch(/AppState\.addEventListener\('change', \(\) => settle\(\)\)/);
+    expect(swap).toMatch(/<SlideMoving\.Provider value=\{anyMoving\}>/);
+  });
+
+  it('Memory derives its page from the committed screen, keeps one go, its focus, Back and the review isolated', () => {
+    const m = read('src/knot/MemoryModal.tsx');
+    expect(m).toMatch(/const at = memoryPageAt\(/);
+    expect(m.match(/<PageSwap /g)).toHaveLength(1);
+    expect(m).toMatch(/<PageSwap pageKey=\{at\.key\} depth=\{at\.depth\} active=\{active\} leaves=\{at\.depth !== null\}>/);
+    // The reviewers sit inside the same host, so leaving for one leaves no image over it.
+    expect(m.indexOf('<PageSwap ')).toBeLessThan(m.indexOf("{screen.kind === 'review' || screen.kind === 'early' ? ("));
+    expect(m.match(/const go = useCallback\(/g)).toHaveLength(1);
+    expect(m).toMatch(/backRef\.current = back;/);
+    expect(m).toMatch(/AccessibilityInfo\.setAccessibilityFocus\(handle\)/);
+    expect(m).toMatch(/if \(fromReview\.current && screen\.kind === 'home'\)/);
+    const motion = read('src/ui/pageMotion.ts');
+    expect(motion).toMatch(/case 'browse':\s*return \{ key: 'browse', depth: 1 \};/);
+  });
+
+  it('navigation rows, Back and the gear tint at contact and draw the thread; disabled and danger controls draw none', () => {
+    const controls = read('src/ui/controls.tsx');
+    const row = controls.slice(controls.indexOf('export function RuledRow'), controls.indexOf('interface LabelledFieldProps'));
+    const icon = controls.slice(controls.indexOf('export function IconButton'), controls.indexOf('interface RuledRowProps'));
+    expect(row).toMatch(/\{pressed && !disabled && !danger \? <PressThread pressed \/> : null\}/);
+    expect(icon).toMatch(/\{pressed && !disabled \? <PressThread pressed \/> : null\}/);
+    expect(row).toMatch(/pressed && !disabled && \[styles\.rowPressed, t\?\.pressed\]/);
+    expect(icon).toMatch(/pressed && !disabled && \(t \? t\.pressed : styles\.iconButtonPressed\)/);
+    expect(controls).toMatch(/pressed: \{ backgroundColor: p\.soft \}/);
+    // No new handler, delay or responder: the thread follows Pressable's own pressed state.
+    for (const code of [row, icon]) {
+      expect(code).not.toMatch(/onPressIn|onPressOut|delayLongPress|unstable_pressDelay|onLongPress/);
+      expect(code.match(/onPress=\{onPress\}/g)).toHaveLength(1);
+    }
+    // The header Back is an IconButton, so it carries the same contact.
+    expect(read('src/ui/Page.tsx')).toMatch(/<IconButton accessibilityLabel=\{backLabel\} onPress=\{onBack\}>/);
+  });
+});
+
 // interface-audit S14 — finishing a reading. Source-walking approximations (no
 // renderer, AGENTS.md); test/session.test.ts and test/dismissalReadiness.test.ts
 // cover the behaviour itself.
@@ -1535,8 +1653,10 @@ describe('Settings and private actions (interface-audit S15)', () => {
     // The Practice group is retired (match-the-mockup S07).
     expect(m).not.toMatch(/label="Practice"/);
     expect(m).not.toMatch(/AdaptiveSection|PartnerSection|SealModeSection|lab\/profile/);
-    // The modal's hardware Back is the settings Back: a page first, then the index.
-    expect(k).toMatch(/onRequestClose=\{back\}/);
+    // The modal's hardware Back is the settings Back: a page first, then the index
+    // (page-transitions S03: guarded, so Back while the window slides away is swallowed).
+    expect(k).toMatch(/onRequestClose=\{requestBack\}/);
+    expect(k).toMatch(/const requestBack = useCallback\(\(\) => \{\s*if \(settingsRef\.current\.open\) back\(\);/);
   });
 
   it('history, memory and study live in their own destinations: no second modal in Settings', () => {
