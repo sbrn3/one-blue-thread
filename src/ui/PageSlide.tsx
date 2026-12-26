@@ -74,6 +74,17 @@ import { tokens } from './tokens';
 export const SlideMoving = createContext<() => boolean>(() => false);
 
 /**
+ * seal-flow S01 fix (device item 9): whether the PageSwap page this sits in has
+ * settled: its slide finished or was settled, or its landing has had a frame. A
+ * page moves screen-reader focus only then, so the slide and its leaving image
+ * cannot take it back. True outside a PageSwap.
+ */
+const SwapSettled = createContext(true);
+export function useSwapSettled(): boolean {
+  return useContext(SwapSettled);
+}
+
+/**
  * The viewport's run, for gestures on its pages (S01 recheck E). A drag
  * recognizer measures the finger in its own view's coordinates, so a page
  * sliding under a still finger reads as a drag: the shelf's sideways pull
@@ -839,6 +850,9 @@ export function PageSwap({
   const gen = useRef(0);
   const motion = useMemo(() => ({ run, phase, width }), [run, phase, width]);
   const pending = useRef<number | null>(null);
+  // The serial of the page that has settled (see SwapSettled).
+  const [settledSerial, setSettledSerial] = useState(1);
+  const landFrame = useRef<number | null>(null);
   const dropPending = useCallback(() => {
     if (pending.current !== null) cancelAnimationFrame(pending.current);
     pending.current = null;
@@ -851,6 +865,7 @@ export function PageSwap({
       run.value = rest(committed.current.serial);
       repose();
       flag.set(false);
+      setSettledSerial(committed.current.serial);
     },
     [run, repose, flag],
   );
@@ -862,6 +877,7 @@ export function PageSwap({
     run.value = rest(committed.current.serial);
     repose();
     flag.set(false);
+    setSettledSerial(committed.current.serial);
   }, [phase, run, repose, flag, dropPending]);
 
   useLayoutEffect(() => {
@@ -878,6 +894,12 @@ export function PageSwap({
       run.value = rest(serial);
       repose();
       flag.set(false);
+      // A change that lands settles once its page has had a frame on screen.
+      if (landFrame.current !== null) cancelAnimationFrame(landFrame.current);
+      landFrame.current = requestAnimationFrame(() => {
+        landFrame.current = null;
+        setSettledSerial(serial);
+      });
       return;
     }
     // Any earlier run is settled first: its image ends, the page it brought leaves from rest.
@@ -925,6 +947,7 @@ export function PageSwap({
   useEffect(
     () => () => {
       dropPending();
+      if (landFrame.current !== null) cancelAnimationFrame(landFrame.current);
       cancelAnimation(phase);
       current.current = null;
     },
@@ -968,7 +991,7 @@ export function PageSwap({
     >
       {l === lane ? (
         <StackPage key={serial} serial={serial} motion={motion} pose={pose} exit={exit} born={born}>
-          {children}
+          <SwapSettled.Provider value={settledSerial === serial}>{children}</SwapSettled.Provider>
         </StackPage>
       ) : null}
     </View>

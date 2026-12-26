@@ -501,6 +501,7 @@ function EditionShell({
               onOpenSettings={openSettings}
               settingsAttention={settingsAttention}
               draftGuard={draftGuard}
+              overlayOpen={launched && session.status === 'ready' && whatsNew.length > 0}
               onMemory={() => select('memory')}
               onTapestries={openTapestries}
               onLaunched={onLaunched}

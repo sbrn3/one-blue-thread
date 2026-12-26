@@ -15,6 +15,7 @@ import { useAppearance } from '../ui/Appearance';
 import { ActionButton, ChoiceChip, IconButton, RuledRow } from '../ui/controls';
 import { LineIcon, type LineIconName } from '../ui/LineIcon';
 import { focusOn } from '../ui/Page';
+import { useSwapSettled } from '../ui/PageSlide';
 import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
 import { formatReminderHour } from '../reminder';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
@@ -101,6 +102,8 @@ interface SettingsIndexProps {
   onLight: () => void;
   light: LightChoice;
   lightLabel: string;
+  /** seal-flow S01: Hold or Two taps, passed in (as lightLabel) so the memoised index reads no context. */
+  sealGestureLabel: string;
   /** change-book S02: closes Settings and opens the Library's shelf. */
   onChangeBook: () => void;
 }
@@ -112,15 +115,17 @@ interface SettingsIndexProps {
  * backup state never does (the owner does not treat backup as a priority).
  * History, memory and study live in their own destinations, not here.
  */
-export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, light, lightLabel, onChangeBook }: SettingsIndexProps) {
-  // seal-flow S01: the provider's active value, so a saved choice shows on Back at once.
-  const { sealGesture } = useAppearance();
+export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, light, lightLabel, sealGestureLabel, onChangeBook }: SettingsIndexProps) {
   const rows = useRef<Partial<Record<SettingsPage, View | null>>>({});
+  // seal-flow S01 fix (device item 9): Back from a page returns focus to its row
+  // once the page swap has settled, so the slide and its leaving image cannot
+  // take it to the header, the title or a group label afterwards.
+  const settled = useSwapSettled();
   useEffect(() => {
-    if (!focus?.startsWith('settings:')) return;
+    if (!settled || !focus?.startsWith('settings:')) return;
     const page = focus.slice('settings:'.length) as SettingsPage;
     focusOn({ current: rows.current[page] ?? null });
-  }, [focus]);
+  }, [focus, settled]);
   const row = (page: SettingsPage) => (node: View | null) => {
     rows.current[page] = node;
   };
@@ -149,7 +154,7 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
           go={go}
           rowRef={row('length')}
         />
-        <Row page="sealGesture" detail={SEAL_GESTURE_LABEL[sealGesture]} go={go} rowRef={row('sealGesture')} />
+        <Row page="sealGesture" detail={sealGestureLabel} go={go} rowRef={row('sealGesture')} />
         <Row page="reminder" detail={reminderDetail} go={go} rowRef={row('reminder')} />
       </Group>
       <Group label="Memory">
@@ -338,7 +343,10 @@ export function SettingsPageBody({
   }
 }
 
-const SEAL_GESTURE_LABEL: Record<SealGesture, string> = { hold: 'Hold', two: 'Two taps' };
+const SEAL_GESTURE_ERROR = 'Couldn’t save the setting. Try again.';
+/** Long enough for the cleared line to be committed before the message returns. */
+const SEAL_GESTURE_ERROR_GAP_MS = 80;
+export const SEAL_GESTURE_LABEL: Record<SealGesture, string> = { hold: 'Hold', two: 'Two taps' };
 const SEAL_GESTURE_HINT: Record<SealGesture, string> = {
   hold: 'Hold until the thread reaches the end. Lift your finger early to cancel.',
   two: 'Tap once, then tap Confirm seal. You can cancel before the second tap.',
@@ -351,29 +359,42 @@ const SEAL_GESTURE_HINT: Record<SealGesture, string> = {
 function SealGestureSection() {
   const t = readerTone(useReaderPalette());
   const { sealGesture, setSealGesture } = useAppearance();
+  // The error line is always mounted, so its live region exists before it speaks.
+  // A repeated failure clears it, then sets it a moment later, so it is said again.
   const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState('');
+  const say = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (say.current !== null) clearTimeout(say.current);
+  }, []);
   const choose = (next: SealGesture) => {
-    if (next === sealGesture) {
+    if (say.current !== null) clearTimeout(say.current);
+    say.current = null;
+    setMessage('');
+    if (next === sealGesture || setSealGesture(next)) {
       setFailed(false);
       return;
     }
-    setFailed(!setSealGesture(next));
+    setFailed(true);
+    say.current = setTimeout(() => {
+      say.current = null;
+      setMessage(SEAL_GESTURE_ERROR);
+    }, SEAL_GESTURE_ERROR_GAP_MS);
   };
   return (
     <View style={styles.gestureWrap}>
       <Text style={[styles.question, t?.question]}>How would you like to seal a reading?</Text>
-      <View style={styles.gestureChips} accessibilityLabel="Seal gesture">
+      <View style={styles.gestureChips} accessibilityRole="radiogroup">
         {SEAL_GESTURES.map((g) => (
-          <ChoiceChip key={g} label={SEAL_GESTURE_LABEL[g]} selected={g === sealGesture} onPress={() => choose(g)} />
+          <ChoiceChip key={g} role="radio" label={SEAL_GESTURE_LABEL[g]} selected={g === sealGesture} onPress={() => choose(g)} />
         ))}
       </View>
-      {failed ? (
-        <Text style={[styles.hint, styles.hintError, t?.error]} accessibilityRole="alert" accessibilityLiveRegion="polite">
-          Couldn’t save the setting. Try again.
+      <View>
+        {failed ? null : <Text style={[styles.hint, t?.hint]}>{SEAL_GESTURE_HINT[sealGesture]}</Text>}
+        <Text style={[styles.hint, styles.hintError, t?.error, !message && styles.silent]} accessibilityLiveRegion="polite">
+          {message}
         </Text>
-      ) : (
-        <Text style={[styles.hint, t?.hint]}>{SEAL_GESTURE_HINT[sealGesture]}</Text>
-      )}
+      </View>
     </View>
   );
 }
@@ -480,6 +501,8 @@ const styles = StyleSheet.create({
     color: tokens.color.ink60,
   },
   hintError: { color: tokens.color.madder },
+  // Mounted but empty: no line of its own until it has something to say.
+  silent: { height: 0 },
   error: {
     fontFamily: tokens.font.mono,
     fontSize: 11,

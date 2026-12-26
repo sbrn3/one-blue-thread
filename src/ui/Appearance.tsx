@@ -47,6 +47,8 @@ export interface AppearanceValue {
   setReduceMotion: (on: boolean) => void;
   /** Saves first, then publishes. False when the save failed: the active value is unchanged. */
   setSealGesture: (next: SealGesture) => boolean;
+  /** seal-flow S01 fix: the light picker or Aa sheet is over the page. */
+  pickerOpen: boolean;
   /** The light picker (from the date or the sky) or the reading settings (from Aa). */
   openPicker: (kind: PickerKind, reference?: ArtRef) => void;
 }
@@ -85,6 +87,7 @@ const Context = createContext<AppearanceValue>({
   setReduceMotion: noop,
   sealGesture: DEFAULT_SEAL_GESTURE,
   setSealGesture: () => false,
+  pickerOpen: false,
   openPicker: noop,
 });
 
@@ -193,9 +196,10 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
       setReduceMotion,
       sealGesture,
       setSealGesture,
+      pickerOpen: picker !== null,
       openPicker,
     }),
-    [light, preview, hour, scaleIndex, artwork, reduceMotion, sealGesture, setLight, setScale, setArtwork, setReduceMotion, setSealGesture, openPicker],
+    [light, preview, hour, scaleIndex, artwork, reduceMotion, sealGesture, picker, setLight, setScale, setArtwork, setReduceMotion, setSealGesture, openPicker],
   );
 
   return (

@@ -7,6 +7,7 @@ import { meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import { closedSettings, reduceSettings, SETTINGS_PAGES, type SettingsAction, type SettingsNav } from '../src/state/navigation';
 import {
+  CONFIRM_GUARD_MS,
   DEFAULT_SEAL_GESTURE,
   parseSealGesture,
   readSealGesture,
@@ -144,6 +145,36 @@ describe('seal tap route (sealAction / sealFace)', () => {
     }
   });
 
+  it('a confirm landing within the guard after arming is the same touch twice: ignored, still armed', () => {
+    expect(CONFIRM_GUARD_MS).toBe(300);
+    for (const ms of [0, 60, 100, 299]) expect(sealAction('two', false, true, ms), `${ms} ms`).toBe('ignore');
+    for (const ms of [300, 301, 1200]) expect(sealAction('two', false, true, ms), `${ms} ms`).toBe('submit');
+    expect(sealAction('two', true, true, 80)).toBe('ignore');
+    // No arm time (not armed, or unknown) and a clock that went backwards do not block a deliberate confirm.
+    expect(sealAction('two', false, true)).toBe('submit');
+    expect(sealAction('two', false, true, -5)).toBe('submit');
+    // Arming itself and Hold are untouched by the guard.
+    expect(sealAction('two', false, false, 10)).toBe('arm');
+    expect(sealAction('hold', true, false, 10)).toBe('submit');
+  });
+
+  it('three taps 60–100 ms apart (the device double-touch) arm once and never seal', () => {
+    let armed = false;
+    let armedAt = 0;
+    let submits = 0;
+    for (const at of [0, 80, 160]) {
+      const a = sealAction('two', false, armed, armed ? at - armedAt : undefined);
+      if (a === 'arm') {
+        armed = true;
+        armedAt = at;
+      } else if (a === 'submit') {
+        armed = false;
+        submits++;
+      }
+    }
+    expect({ armed, submits }).toEqual({ armed: true, submits: 0 });
+  });
+
   it('a stale armed flag never makes Hold submit from a plain tap', () => {
     expect(sealAction('hold', false, true)).toBe('hold');
     expect(sealFace('hold', false, true)).toBe('hold');
@@ -218,10 +249,19 @@ describe('seal gesture source contracts', () => {
   it('the Settings page saves on choice, keeps the prior choice on failure and triggers no reload', () => {
     const m = read('src/knot/MoreSection.tsx');
     const section = m.slice(m.indexOf('function SealGestureSection'), m.indexOf('function MemoryBatchSection'));
-    expect(section).toMatch(/setFailed\(!setSealGesture\(next\)\)/);
-    expect(section).toMatch(/selected=\{g === sealGesture\}/);
-    expect(section).toMatch(/accessibilityLiveRegion="polite"/);
-    expect(section).toContain('Couldn’t save the setting. Try again.');
+    expect(section).toMatch(/if \(next === sealGesture \|\| setSealGesture\(next\)\) \{\s*setFailed\(false\);\s*return;\s*\}\s*setFailed\(true\);/);
+    expect(section).toMatch(/role="radio" label=\{SEAL_GESTURE_LABEL\[g\]\} selected=\{g === sealGesture\}/);
+    // One radiogroup, with no label of its own to stop on.
+    expect(section).toMatch(/<View style=\{styles\.gestureChips\} accessibilityRole="radiogroup">/);
+    // One always-mounted polite live region; a repeat failure clears it, then says it again.
+    expect(section.match(/accessibilityLiveRegion="polite"/g)).toHaveLength(1);
+    expect(section).toMatch(/\{failed \? null : <Text/);
+    expect(section).toMatch(/setMessage\(''\);[\s\S]*setTimeout\(\(\) => \{\s*say\.current = null;\s*setMessage\(SEAL_GESTURE_ERROR\);/);
+    expect(m).toContain("const SEAL_GESTURE_ERROR = 'Couldn’t save the setting. Try again.';");
+    // ChoiceChip's other callers stay buttons.
+    const c = read('src/ui/controls.tsx');
+    expect(c).toMatch(/role = 'button' \}: ChoiceChipProps\)/);
+    expect(c).toMatch(/accessibilityState=\{role === 'radio' \? \{ checked: selected, disabled \} : \{ selected, disabled \}\}/);
     expect(section).not.toMatch(/onTranslationChanged|onChanged|setSittingLength/);
     expect(m).toMatch(/case 'sealGesture':\s*\/\/[^\n]*\n\s*return <SealGestureSection \/>;/);
   });

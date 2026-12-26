@@ -172,10 +172,12 @@ interface ChoiceChipProps {
   accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
+  /** `radio` inside a radiogroup: said as checked rather than selected. Defaults to a button, as every other caller. */
+  role?: 'button' | 'radio';
 }
 
 /** A single choice in a row of mutually exclusive options — grade/Likert/weekday rows. */
-export function ChoiceChip({ label, onPress, selected = false, disabled = false, accessibilityLabel, accessibilityHint, style }: ChoiceChipProps) {
+export function ChoiceChip({ label, onPress, selected = false, disabled = false, accessibilityLabel, accessibilityHint, style, role = 'button' }: ChoiceChipProps) {
   const ring = useFocusRing();
   const t = readerTone(useReaderPalette());
   return (
@@ -184,10 +186,10 @@ export function ChoiceChip({ label, onPress, selected = false, disabled = false,
       onFocus={ring.onFocus}
       onBlur={ring.onBlur}
       disabled={disabled}
-      accessibilityRole="button"
+      accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={role === 'radio' ? { checked: selected, disabled } : { selected, disabled }}
       style={({ pressed }) => [
         styles.chip,
         t?.chip,

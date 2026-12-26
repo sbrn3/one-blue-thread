@@ -15,6 +15,7 @@ import { ActionButton } from '../ui/controls';
 import { fellLineLength, fellLinePath, lineAmp } from '../ui/fellLine';
 import { afterFirstFrame } from '../ui/frames';
 import { useHoldGesture } from '../ui/holdGesture';
+import { focusOn } from '../ui/Page';
 import { sealAction, sealFace } from '../ui/sealGesture';
 import { tokens } from '../ui/tokens';
 
@@ -106,6 +107,9 @@ export function SealZone({
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   // seal-flow S01: Two taps (Settings → Reading → Seal gesture): the first tap arms, the next submits.
   const [armed, setArmed] = useState(false);
+  // When the face armed, by a plain clock: a confirm inside CONFIRM_GUARD_MS is the same touch twice.
+  const armedAt = useRef(0);
+  const faceRef = useRef<View>(null);
   // S14: the hold says it is running, and an early release says nothing was sealed.
   const [holding, setHolding] = useState(false);
   const [cancelled, setCancelled] = useState(false);
@@ -194,9 +198,13 @@ export function SealZone({
   // reader's choice: Hold needs no timed hold from an assistive route or under reduced
   // motion; Two taps always asks once more. The held gesture is never this route.
   const tap = (assistive: boolean) => {
-    const action = sealAction(sealGesture, direct || assistive, armed);
+    const action = sealAction(sealGesture, direct || assistive, armed, armed ? Date.now() - armedAt.current : undefined);
     if (action === 'arm') {
-      if (canSeal && !busy && !sealed) setArmed(true);
+      if (canSeal && !busy && !sealed) {
+        armedAt.current = Date.now();
+        setArmed(true);
+        AccessibilityInfo.announceForAccessibility('Confirm seal. Cancel is below.');
+      }
     } else if (action === 'submit') {
       triggerSuccess(false);
     }
@@ -358,6 +366,7 @@ export function SealZone({
 
         {pillGone ? null : interactive ? (
           <Pressable
+            ref={faceRef}
             onPress={() => tap(false)}
             disabled={sealed || !canSeal || busy}
             style={({ pressed }) => [!canSeal && !sealed && styles.disabled, pressed && canSeal && styles.pillPressed]}
@@ -418,16 +427,24 @@ export function SealZone({
       ) : null}
 
       {/* Two taps: room for Cancel is kept under the face, so the confirmation stays under the finger.
-          Idle, it is blank, unfocusable and untouchable. */}
+          Idle, it is a plain spacer of the same height: no control, so no touch, speech or keyboard stop. */}
       {!sealed && sealGesture === 'two' ? (
-        <View
-          style={styles.cancelSlot}
-          pointerEvents={armed ? 'auto' : 'none'}
-          accessibilityElementsHidden={!armed}
-          importantForAccessibility={armed ? 'auto' : 'no-hide-descendants'}
-        >
-          <ActionButton label="Cancel" variant="link" onPress={() => setArmed(false)} style={[styles.cancel, !armed && styles.cancelIdle]} />
-        </View>
+        armed ? (
+          <View style={styles.cancelSlot}>
+            <ActionButton
+              label="Cancel"
+              variant="link"
+              onPress={() => {
+                setArmed(false);
+                // Back to the face, which now reads "Tap to seal" again.
+                requestAnimationFrame(() => focusOn(faceRef));
+              }}
+              style={styles.cancel}
+            />
+          </View>
+        ) : (
+          <View style={styles.cancelSlot} accessible={false} importantForAccessibility="no-hide-descendants" />
+        )
       ) : null}
     </View>
   );
@@ -496,7 +513,5 @@ const styles = StyleSheet.create({
   cancel: {
     alignSelf: 'center',
   },
-  cancelIdle: {
-    opacity: 0,
-  },
+
 });

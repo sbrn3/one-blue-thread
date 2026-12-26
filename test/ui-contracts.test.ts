@@ -1559,28 +1559,41 @@ describe('finishing a reading (interface-audit S14)', () => {
     // The preference comes from the provider; the face and the tap route are the pure decisions.
     expect(seal).toMatch(/const \{ palette, sealGesture \} = useAppearance\(\);/);
     expect(seal).toMatch(/const face = sealFace\(sealGesture, direct, armed\);/);
-    expect(seal).toMatch(/const action = sealAction\(sealGesture, direct \|\| assistive, armed\);/);
-    expect(seal).toMatch(/if \(action === 'arm'\) \{\s*if \(canSeal && !busy && !sealed\) setArmed\(true\);\s*\} else if \(action === 'submit'\) \{\s*triggerSuccess\(false\);/);
+    // The confirm guard reads the arm time from a plain clock (no randomness), kept in a ref.
+    expect(seal).toMatch(/const action = sealAction\(sealGesture, direct \|\| assistive, armed, armed \? Date\.now\(\) - armedAt\.current : undefined\);/);
+    expect(seal).toMatch(/if \(canSeal && !busy && !sealed\) \{\s*armedAt\.current = Date\.now\(\);\s*setArmed\(true\);\s*AccessibilityInfo\.announceForAccessibility\('Confirm seal\. Cancel is below\.'\);\s*\}\s*\} else if \(action === 'submit'\) \{\s*triggerSuccess\(false\);/);
     expect(seal).toContain("'Confirm seal'");
     // One labelled target at a time: either the held gesture or a button, never both on one press.
     expect(seal).toMatch(/const interactive = face !== 'hold';/);
     expect(seal.match(/accessibilityLabel=\{face === 'confirm' \? 'Confirm seal' : "Seal today's reading"\}/g)).toHaveLength(1);
     const hold = seal.slice(seal.indexOf('<GestureDetector'), seal.indexOf('</GestureDetector>'));
     expect(hold).not.toMatch(/onPress=/);
-    // Cancel's room is kept under the face; idle it is hidden and unfocusable.
-    expect(seal).toMatch(/sealGesture === 'two' \? \(\s*<View\s+style=\{styles\.cancelSlot\}\s+pointerEvents=\{armed \? 'auto' : 'none'\}\s+accessibilityElementsHidden=\{!armed\}\s+importantForAccessibility=\{armed \? 'auto' : 'no-hide-descendants'\}/);
-    expect(seal).toMatch(/label="Cancel" variant="link" onPress=\{\(\) => setArmed\(false\)\}/);
+    // Cancel's room is kept under the face; idle it is a plain spacer, never a hidden control (no keyboard stop).
+    expect(seal).toMatch(/sealGesture === 'two' \? \(\s*armed \? \(\s*<View style=\{styles\.cancelSlot\}>\s*<ActionButton\s+label="Cancel"/);
+    expect(seal).toMatch(/\) : \(\s*<View style=\{styles\.cancelSlot\} accessible=\{false\} importantForAccessibility="no-hide-descendants" \/>/);
+    expect(seal.match(/label="Cancel"/g)).toHaveLength(1);
+    // After Cancel, focus goes back to the face.
+    expect(seal).toMatch(/setArmed\(false\);\s*\/\/[^\n]*\n\s*requestAnimationFrame\(\(\) => focusOn\(faceRef\)\);/);
+    expect(seal).toMatch(/<Pressable\s+ref=\{faceRef\}/);
     // A pending second tap is dropped on refusal (the submit clears it), identity, tab, preference and background.
     expect(seal).toMatch(/setCancelled\(false\);\s*setArmed\(false\);\s*Promise\.resolve\(onSeal\(held\)\)/);
     expect(seal).toMatch(/useEffect\(\(\) => setArmed\(false\), \[identity, visible, sealGesture\]\);/);
     expect(seal).toMatch(/if \(state !== 'active'\) setArmed\(false\);/);
     expect(flow).toMatch(/const sealIdentity = `\$\{dbId\}\|\$\{today\}\|\$\{session\.readingId\}\|\$\{settingsVisit\}`;/);
-    expect(flow).toMatch(/identity=\{sealIdentity\}\s+visible=\{active\}/);
+    // Any sheet over Read (translation, verse, headnote, Aa/light, What's new) counts as hidden.
+    expect(flow).toMatch(/identity=\{sealIdentity\}[\s\S]{0,160}visible=\{active && !competingSheetOpen && !appearance\.pickerOpen && !overlayOpen\}/);
+    expect(flow).toMatch(/const competingSheetOpen = headnoteOpen \|\| contextVerse !== null \|\| translationOpen;/);
+    expect(read('src/ui/Appearance.tsx')).toMatch(/pickerOpen: picker !== null,/);
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/overlayOpen=\{launched && session\.status === 'ready' && whatsNew\.length > 0\}/);
     expect(flow).toMatch(/onSettings=\{\(\) => openSettingsFromRead\(\)\}/);
     // The choice is a ruled Settings row after Sitting length, showing the current value.
     expect(more.indexOf('page="sealGesture"')).toBeGreaterThan(more.indexOf("rowRef={row('length')}"));
     expect(more.indexOf('page="sealGesture"')).toBeLessThan(more.indexOf('page="reminder"'));
-    expect(more).toMatch(/detail=\{SEAL_GESTURE_LABEL\[sealGesture\]\}/);
+    // The memoised index reads no context: Knot passes the label, as it does lightLabel.
+    expect(more).toMatch(/page="sealGesture" detail=\{sealGestureLabel\}/);
+    const index = more.slice(more.indexOf('export function SettingsIndex('), more.indexOf('function Group('));
+    expect(index).not.toMatch(/useAppearance\(/);
+    expect(read('src/knot/Knot.tsx')).toMatch(/sealGestureLabel=\{SEAL_GESTURE_LABEL\[appearance\.sealGesture\]\}/);
     expect(more).toMatch(/sealGesture: 'Seal gesture'/);
     expect(more).toMatch(/sealGesture: 'check'/);
     // No retired experiment returns with it.
@@ -1769,6 +1782,22 @@ describe('Settings and private actions (interface-audit S15)', () => {
     // (page-transitions S03: guarded, so Back while the window slides away is swallowed).
     expect(k).toMatch(/onRequestClose=\{requestBack\}/);
     expect(k).toMatch(/const requestBack = useCallback\(\(\) => \{\s*if \(settingsRef\.current\.open\) back\(\);/);
+  });
+
+  it('Back from a page returns screen-reader focus to its row only once the page swap has settled (seal-flow S01 fix)', () => {
+    const m = more();
+    const index = m.slice(m.indexOf('export function SettingsIndex('), m.indexOf('function Group('));
+    expect(index).toMatch(/const settled = useSwapSettled\(\);\s*useEffect\(\(\) => \{\s*if \(!settled \|\| !focus\?\.startsWith\('settings:'\)\) return;\s*const page = focus\.slice\('settings:'\.length\) as SettingsPage;\s*focusOn\(\{ current: rows\.current\[page\] \?\? null \}\);\s*\}, \[focus, settled\]\);/);
+    // Each row's ref is its RuledRow, the focusable control itself.
+    expect(m).toMatch(/<RuledRow\s+ref=\{rowRef\}/);
+    // PageSwap says a page settled at the end of its slide, on settle, or a frame after a landing; per page serial.
+    const swap = read('src/ui/PageSlide.tsx');
+    const body = swap.slice(swap.indexOf('export function PageSwap('), swap.indexOf("The selected section's rule"));
+    expect(body.match(/setSettledSerial\(committed\.current\.serial\);/g)).toHaveLength(2);
+    expect(body).toMatch(/landFrame\.current = requestAnimationFrame\(\(\) => \{\s*landFrame\.current = null;\s*setSettledSerial\(serial\);/);
+    expect(body).toMatch(/<SwapSettled\.Provider value=\{settledSerial === serial\}>\{children\}<\/SwapSettled\.Provider>/);
+    // The route is the reducer's own: Back from a page sets `settings:<page>`.
+    expect(read('src/state/navigation.ts')).toMatch(/if \(s\.page\) return \{ \.\.\.s, page: null, focus: `settings:\$\{s\.page\}` \};/);
   });
 
   it('history, memory and study live in their own destinations: no second modal in Settings', () => {

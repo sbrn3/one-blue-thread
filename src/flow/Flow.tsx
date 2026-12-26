@@ -115,6 +115,8 @@ interface FlowProps {
   onTapestries?: (piece?: string) => void;
   /** The launch weave has gone: the host may now show what's new (whats-new-popup S01). */
   onLaunched?: () => void;
+  /** seal-flow S01 fix: a shell overlay (What's new) is over Read. */
+  overlayOpen?: boolean;
 }
 
 /** The canon the journal counts against: the bundled WEB's own verse ids. */
@@ -129,7 +131,7 @@ const onIdle: StepScheduler = (fn) => {
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, onTapestries, onLaunched }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, onTapestries, onLaunched, overlayOpen = false }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -1138,7 +1140,8 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
                 canSeal={rehearsing || canSeal}
                 dayLabel={session.daysInBook}
                 identity={sealIdentity}
-                visible={active}
+                // Any sheet over Read (translation, verse, headnote, Aa/light, What's new) drops a pending second tap.
+                visible={active && !competingSheetOpen && !appearance.pickerOpen && !overlayOpen}
                 onLineLayout={(y) => {
                   // The line's Y in the stage; the stage's own Y makes it the scroll content's.
                   sealLineInStage.current = y;

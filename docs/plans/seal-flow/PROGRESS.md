@@ -84,3 +84,16 @@ Native verification only. The browser renders are the comparison targets. Each n
 - test/ui-contracts.test.ts: done. Replaced the "Use two taps instead" and two-submit-site expectations; added the S01 contract (one labelled target, guarded confirm, reserved Cancel, resets, row order, no sealMode).
 - Decisions: Index row keeps the real Reading group (Change book first, Reminder after Seal gesture); A01's mock shows only the relevant rows. Armed face keeps S01's outlined pill with a 2pt accent edge; the filled 196×51 face is S02's. In Hold, a TalkBack/keyboard `activate` on the hold target seals directly (was: opened two taps). Reduced motion + Hold = "Tap to seal" (A06). node_modules is a local junction to thread-page-transitions-build (gitignored), for the gate only.
 - Results: focused (sealGesture, navigation, ui-contracts, backup) + brand-voice, boundaries, appearancePalette, fonts, workletCallbacks: 505 pass, 1 todo. typecheck clean. Full suite not run (orchestrator). Gap: emulator focus, real restart, A01–A07 unverified.
+
+### S01 fix round (builder, after a77a17a)
+1. Sheets over Read disarm: SealZone `visible = active && !competingSheetOpen && !appearance.pickerOpen && !overlayOpen`. Appearance exposes `pickerOpen`; EditionRoot passes `overlayOpen` (What's new showing) to Flow.
+2. Double-touch: `sealAction(..., sinceArmedMs)` returns `ignore` under CONFIRM_GUARD_MS 300; arm time in a ref from Date.now(). Pure tests incl. 3 taps at 0/80/160 ms → armed, no seal.
+3. On arm, announceForAccessibility("Confirm seal. Cancel is below."); Cancel returns focus to the face (focusOn, next frame).
+4. Idle Cancel slot is a plain 44pt spacer View; Cancel mounts only when armed.
+5. GAP (device/platform): Hold + hardware keyboard has no clean route. RN 0.86 View onKeyDown on Android is gated by ReactNativeFeatureFlags.enableKeyEvents (off; native flag) and untyped in ViewPropTypes.d.ts; a Pressable onPress on the hold target would also take touch taps (same pointer sequence). Keyboard-only readers can choose Two taps; TalkBack+keyboard uses the activate action.
+6. Save error: one always-mounted polite live region (height 0 when empty); each failure clears it, then sets it after 80 ms so a repeat is said again.
+7. Chips: wrapper accessibilityRole="radiogroup", no label; ChoiceChip gains `role` (default button, other callers unchanged), radio → checked state.
+8. SettingsIndex reads no context: Knot passes `sealGestureLabel` like lightLabel.
+9. Back focus: PageSwap provides `useSwapSettled()` per page serial (slide finished, settled, or one frame after a landing); SettingsIndex moves focus to `settings:<page>` row only once settled. Pinned in ui-contracts. Device recheck needed.
+- Skipped by decision (owner final review): an armed face does not expire after scrolling away.
+- Results: 10 focused files (sealGesture, navigation, ui-contracts, backup, brand-voice, boundaries, appearancePalette, workletCallbacks, fonts, pageMotion) 582 pass, 1 todo; typecheck clean.

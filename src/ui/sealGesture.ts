@@ -45,10 +45,23 @@ export function writeSealGesture(db: SqlDb, next: SealGesture): boolean {
  * motion: with the default Hold, those need no timed hold. An explicit Two taps
  * keeps its confirmation everywhere.
  */
-export type SealTap = 'hold' | 'arm' | 'submit';
+export type SealTap = 'hold' | 'arm' | 'submit' | 'ignore';
 
-export function sealAction(preference: SealGesture, direct: boolean, armed: boolean): SealTap {
-  if (preference === 'two') return armed ? 'submit' : 'arm';
+/**
+ * A second tap sooner than this after arming is the same touch landing twice
+ * (S01 device check: taps 60–100 ms apart sealed), not a deliberate confirm.
+ */
+export const CONFIRM_GUARD_MS = 300;
+
+/**
+ * `sinceArmedMs`: how long ago the face armed, by a plain clock; omitted when
+ * not armed. A confirm inside CONFIRM_GUARD_MS is `ignore`: it stays armed.
+ */
+export function sealAction(preference: SealGesture, direct: boolean, armed: boolean, sinceArmedMs = Infinity): SealTap {
+  if (preference === 'two') {
+    if (!armed) return 'arm';
+    return sinceArmedMs >= 0 && sinceArmedMs < CONFIRM_GUARD_MS ? 'ignore' : 'submit';
+  }
   return direct ? 'submit' : 'hold';
 }
 
