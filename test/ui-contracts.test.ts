@@ -2613,10 +2613,17 @@ describe('the launch swallow (page-transitions S04)', () => {
     expect(read('src/ui/LaunchWeave.tsx')).toMatch(/still=\{reducedMotion\} active=\{active\} \/>/);
     expect(read('src/flow/Flow.tsx')).toMatch(/stage=\{flightState\}\s*active=\{active\}/);
     expect(art).toMatch(/if \(state === 'active'\) go\(\);\s*else cancelAnimation\(clock\);/);
-    expect(art).toMatch(/return \(\) => \{\s*sub\.remove\(\);\s*cancelAnimation\(clock\);/);
     expect(art).toMatch(/if \(still\) \{\s*cancelAnimation\(progress\);\s*progress\.value = target;/);
     expect(art).toMatch(/if \(state !== 'active'\) end\(\);/);
     expect(art).toMatch(/const frame = useDerivedValue\(/);
+    // Recheck: every run on the drawing's shared values is cancelled in the commit that
+    // unmounts it (layout-effect cleanups), and nothing can start a run after cleanup.
+    expect(art).not.toMatch(/\buseEffect\(/);
+    expect(art).toMatch(/function useFlightClock[\s\S]*?useLayoutEffect\(\(\) => \{[\s\S]*?const go = \(\) => \{\s*if \(!alive\) return;[\s\S]*?return \(\) => \{\s*alive = false;\s*sub\.remove\(\);\s*cancelAnimation\(clock\);/);
+    expect(art).toMatch(/progress\.value = withTiming\(target[^\n]*\n\s*return \(\) => cancelAnimation\(progress\);/);
+    expect(art).toMatch(/return \(\) => \{\s*ended = true;[^\n]*\n\s*sub\.remove\(\);\s*cancelAnimation\(t\);/);
+    expect(art.match(/withTiming\(/g)).toHaveLength(3); // clock, line, departure: each cancelled above
+    expect(art).not.toMatch(/withRepeat/);
   });
 
   it('LaunchWeave keeps one polite status per real step, the static alternative and the stall Retry', () => {

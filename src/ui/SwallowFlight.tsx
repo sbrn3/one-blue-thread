@@ -3,7 +3,7 @@
 // (wings, glide, loose thread) and one progress value (the line) drive it, both
 // shared values animated by Reanimated on the UI thread. No JS frame updates.
 // The geometry is ./flight.ts, a port of the approved preview.
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useLayoutEffect, useMemo } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -62,14 +62,22 @@ export function useFlightValues(): FlightValues {
 /**
  * Runs the flight clock while `running`, on the UI thread. Stops when hidden,
  * reduced, backgrounded or removed, and resumes from where it stopped.
+ *
+ * Layout effects, so the run is cancelled in the commit that removes the views,
+ * not in a passive cleanup a long first reading mount can delay by frames: a
+ * clock still moving then makes the mappers write to views already gone
+ * ("synchronouslyUpdateUIProps failed", S04 recheck). `alive` stops a late
+ * AppState event from starting another run after cleanup.
  */
 function useFlightClock(clock: SharedValue<number>, running: boolean) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!running) {
       cancelAnimation(clock);
       return;
     }
+    let alive = true;
     const go = () => {
+      if (!alive) return;
       const from = clock.value;
       clock.value = withTiming(CLOCK_SPAN_MS, { duration: Math.max(0, CLOCK_SPAN_MS - from), easing: Easing.linear });
     };
@@ -79,6 +87,7 @@ function useFlightClock(clock: SharedValue<number>, running: boolean) {
       else cancelAnimation(clock);
     });
     return () => {
+      alive = false;
       sub.remove();
       cancelAnimation(clock);
     };
@@ -91,12 +100,13 @@ function useFlightClock(clock: SharedValue<number>, running: boolean) {
  * stop is a discrete mark. A new attempt starts its line where it is told.
  */
 export function useThreadProgress(progress: SharedValue<number>, target: number, still: boolean, attempt: number) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     cancelAnimation(progress);
     progress.value = target; // a new attempt: the line restarts at its own stop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
-  useEffect(() => {
+  // Cancelled in the commit that unmounts the launch (see useFlightClock).
+  useLayoutEffect(() => {
     if (still) {
       cancelAnimation(progress);
       progress.value = target;
@@ -235,7 +245,8 @@ export const SwallowDeparture = memo(function SwallowDeparture({
   const colours = useFlightColours();
   const t = useSharedValue(0);
 
-  useEffect(() => {
+  // A layout effect, cancelled in the commit that removes the panel (see useFlightClock).
+  useLayoutEffect(() => {
     let ended = false;
     const end = () => {
       if (ended) return;
@@ -249,6 +260,7 @@ export const SwallowDeparture = memo(function SwallowDeparture({
       if (state !== 'active') end();
     });
     return () => {
+      ended = true; // a completion arriving after unmount calls nothing
       sub.remove();
       cancelAnimation(t);
     };
