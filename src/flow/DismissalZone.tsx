@@ -36,8 +36,8 @@ import { PARTIAL_MAX, Sheet } from '../ui/Sheet';
 import { tokens, type Light } from '../ui/tokens';
 import { PickRetry } from './PickRetry';
 import { pickFailureAction } from './pickFailure';
-import { keepsReplayPlace, offerDelay, revealOver } from './sealHandoff';
-import type { HeldPrior } from './sealPage';
+import { keepsReplayPlace } from './sealHandoff';
+import { dueLine, journalRows, offerDecision, type HeldPrior, type SealView } from './sealPage';
 
 interface DismissalZoneProps {
   book: string;
@@ -127,6 +127,14 @@ interface DismissalZoneProps {
   pickOfferArmed?: boolean;
   /** tapestry-art S09 — called when the one-shot offer is consumed or suppressed. */
   onPickOfferConsumed?: () => void;
+  /** seal-flow S04: the page model's view, for the offer (sealPage.ts offerDecision). Default: the settled journal. */
+  pageView?: SealView;
+  /** seal-flow S04: Read is the tab on screen (the offer is spent when it is not). */
+  offerActive?: boolean;
+  /** seal-flow S04: another sheet or overlay is over Read: the offer is spent unshown. */
+  offerCompeting?: boolean;
+  /** seal-flow S04 (D11): Memory's due count, the tab badge's own; undefined while unknown. */
+  dueCount?: number;
   /**
    * seal-flow S03 recheck: the held image of a seal still being committed, mounted
    * (unseen) from `begin` so it is decoded before the slide shows it.
@@ -285,6 +293,7 @@ function useClothReplay(
       if (mode === 'seal') setSealRunEnded(false);
       if (reduced) {
         setReplayStatus('complete');
+        if (mode === 'seal') setSealRunEnded(true);
         onReplayComplete?.(mode);
         return;
       }
@@ -318,6 +327,8 @@ function useClothReplay(
   const done = useCallback(
     (mode: 'seal' | 'replay') => {
       setReplayStatus('complete');
+      // seal-flow S04: only the seal's own reveal ends it (a replay's completion never satisfies the offer).
+      if (mode === 'seal') setSealRunEnded(true);
       onReplayComplete?.(mode);
     },
     [onReplayComplete],
@@ -370,7 +381,14 @@ function JournalHeading({
       <View style={styles.eyebrowRow}>
         <Text style={[styles.eyebrow, { color: palette.muted }]}>{journalDate(day)}</Text>
         {clock && time ? (
-          <View style={styles.clock} accessible={paneFocusable} accessibilityLabel={timeLabel(clock)}>
+          <View
+            style={styles.clock}
+            // seal-flow S04 carry-in 2: never flattened, so turning its focus off (journal hidden) and
+            // on again (reopened) keeps the same native view and its "Sealed at …" label.
+            collapsable={false}
+            accessible={paneFocusable}
+            accessibilityLabel={timeLabel(clock)}
+          >
             <LineIcon name={SKY_ICON[time.light]} size={15} color={palette.accent} />
             <Text style={[styles.clockText, { color: palette.accent }]}>{clock}</Text>
           </View>
@@ -416,7 +434,7 @@ function ChoiceRow({ choice: c, selected, thumbnail, onPress }: ChoiceRowProps) 
     <Pressable
       onPress={onPress}
       focusable={paneFocusable}
-      accessible={paneFocusable}
+      collapsable={false} accessible={paneFocusable}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       accessibilityRole="button"
@@ -505,6 +523,10 @@ export function DismissalZone({
   pickGeneration = '',
   pickOfferArmed = false,
   onPickOfferConsumed,
+  pageView = 'journal',
+  offerActive = true,
+  offerCompeting = false,
+  dueCount,
   onSavePick,
   activeTranslation = null,
   children,
@@ -656,24 +678,34 @@ export function DismissalZone({
   // The cloth last on screen whole (Tapestry onClothDrawn), and whether that is this seal's.
   const [clothDrawn, setClothDrawn] = useState<{ cloth: string; drawn: boolean } | null>(null);
   const finishedCloth = useMemo(() => (heldWeave ? clothKey(heldWeave, chapter) : null), [heldWeave, chapter]);
-  const offerIn = offerDelay({
+  // seal-flow S04: the one automatic verse offer (D01), decided by sealPage.ts offerDecision:
+  // the same generation, the settled journal, its facts loaded, artwork, lawful choices, and
+  // this seal's own reveal ended (renderer completion) or, reduced, its finished cloth drawn.
+  const offer = offerDecision({
+    armed: pickOfferArmed,
+    sameGeneration: lastPickGenRef.current === pickGeneration,
+    view: pageView,
+    active: offerActive,
+    competing: offerCompeting,
+    artwork,
+    journal: journal === null ? 'loading' : journal.status === 'ready' ? 'ready' : 'failed',
+    // Flow sets both from one load: a loaded journal without a pick state is a failed pick read.
+    pick: pickState !== null ? 'ready' : journal !== null ? 'failed' : 'loading',
+    choices: choices.length,
     woven: hasTapestry,
     reduced,
-    revealed: revealOver({ status: replayStatus, sealRunEnded }),
+    sealRevealEnded: sealRunEnded,
+    replaying: isAnimating,
     drawn: clothDrawn !== null && clothDrawn.cloth === finishedCloth ? clothDrawn.drawn : null,
   });
-
-  // Auto-open the one-shot picker after reveal completes (under reduced motion,
-  // once the finished cloth has been seen: sealHandoff.ts offerDelay).
-  // Suppresses automatic prompts when artwork is off or when no verses are eligible.
+  const offerKey = offer.kind === 'show' ? `show:${offer.delayMs}` : offer.kind;
   useEffect(() => {
-    if (!pickOfferArmed) return;
-    if (!artwork || choices.length === 0) {
-      if (!artwork || pickState !== null) onPickOfferConsumed?.();
+    if (offer.kind === 'wait') return;
+    if (offer.kind === 'consume') {
+      onPickOfferConsumed?.();
       return;
     }
-    if (offerIn === null) return;
-    const offer = () => {
+    const openOffer = () => {
       // seal-flow S03 (exec: an interruption clears the one-shot offer): away from the app, it goes unshown.
       if (AppState.currentState !== 'active') {
         onPickOfferConsumed?.();
@@ -684,13 +716,14 @@ export function DismissalZone({
       setPickerOpen(true);
       onPickOfferConsumed?.();
     };
-    if (offerIn === 0) {
-      offer();
+    if (offer.delayMs === 0) {
+      openOffer();
       return;
     }
-    const id = setTimeout(offer, offerIn);
+    const id = setTimeout(openOffer, offer.delayMs);
     return () => clearTimeout(id);
-  }, [pickOfferArmed, artwork, choices.length, pickState, offerIn, onPickOfferConsumed]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offerKey, onPickOfferConsumed]);
 
   const openPicker = useCallback(() => {
     setPickError(null);
@@ -800,6 +833,16 @@ export function DismissalZone({
     onPress: control.action === 'pause' ? replay.pause : control.action === 'resume' ? replay.resume : handleReplay,
   };
 
+  const rows = journalRows({
+    bookEnd: justFinishedBook !== null,
+    canWriteHeadnote,
+    tapestries: onTapestries !== undefined,
+    artwork,
+    dueCount,
+    terminalReady,
+    memory: onMemory !== undefined,
+  });
+
   // seal-flow S03: the replay control moves to the page header's right (plates C05, E11).
   const headerControl =
     hasTapestry && !reduced && endState ? (
@@ -843,6 +886,7 @@ export function DismissalZone({
                   phases (disabled before the seal), so the cloth's Canvas keeps one element path. */}
               <Pressable
                 onPress={enlargeable ? enlarge : undefined}
+                collapsable={false}
                 // Only a focus stop when it is the cloth's one target (else Tapestry's own "Enlarge" view is).
                 focusable={paneFocusable && enlargeOwnsFocus}
                 disabled={!enlargeable}
@@ -854,7 +898,7 @@ export function DismissalZone({
                 heldImage ? (
                   <HeldCloth image={heldImage} width={clothWidth} label={`${bookName(book)} tapestry`} />
                 ) : (
-                  <View style={{ width: clothWidth, aspectRatio: CLOTH_W / CLOTH_H }} accessible={paneFocusable} accessibilityRole="image" accessibilityLabel={`${bookName(book)} tapestry`} />
+                  <View style={{ width: clothWidth, aspectRatio: CLOTH_W / CLOTH_H }} collapsable={false} accessible={paneFocusable} accessibilityRole="image" accessibilityLabel={`${bookName(book)} tapestry`} />
                 )
               ) : artwork && clothShown ? (
                 <View
@@ -916,7 +960,7 @@ export function DismissalZone({
               )}
               {replayStatus === 'paused' ? (
                 <ActionButton label="Stop replay" variant="link" onPress={replay.stop} />
-              ) : !replayLine && endState && journal?.status === 'ready' ? (
+              ) : !replayLine && endState && artwork && journal?.status === 'ready' ? (
                 <Text style={[styles.statusCount, { color: palette.muted }]}>{chaptersWovenLine(journal.summary)}</Text>
               ) : null}
             </View>
@@ -938,7 +982,7 @@ export function DismissalZone({
               <Pressable
                 ref={pickerOpenerRef}
                 focusable={paneFocusable}
-                accessible={paneFocusable}
+                collapsable={false} accessible={paneFocusable}
                 onPress={openPicker}
                 accessibilityRole="button"
                 accessibilityLabel={`Woven detail: ${pickerActionLabel}, “${currentPickExcerpt}”. Open to change or remove.`}
@@ -984,25 +1028,31 @@ export function DismissalZone({
                 </>
               ) : null}
 
-              {/* S13 (journal → plate screen-library): every piece, the current book's and earlier ones. */}
-              {onTapestries ? (
-                <RuledRow icon="grid" title="My tapestries" onPress={() => onTapestries()} />
-              ) : null}
-
-              {canWriteHeadnote && !headnote && (
-                <RuledRow icon="pen" title="Write a headnote" detail="A thought to return to" onPress={onWriteHeadnote} />
+              {/* seal-flow S04 (D02, D11, E13): the rows by sealPage.ts journalRows. An ordinary day:
+                  the headnote, My tapestries, a positive due count, then Read again last. A book-ending
+                  day keeps its own close (save-merge): Learn a passage and the terminal Go to Memory. */}
+              {rows.map((row) =>
+                row === 'headnote' ? (
+                  headnote ? (
+                    <View key={row} style={[styles.headnoteBlock, { borderLeftColor: palette.mark }]}>
+                      <Text style={[styles.headnote, { color: palette.ink }]}>{headnote.text}</Text>
+                      <View style={styles.headnoteMeta}>
+                        <Text style={[styles.headnoteRef, { color: palette.muted }]}>{headnoteReference(headnote)}</Text>
+                        <ActionButton label="Edit" variant="link" onPress={onWriteHeadnote} />
+                      </View>
+                    </View>
+                  ) : (
+                    <RuledRow key={row} icon="pen" title="Write a headnote" detail="A thought to return to" onPress={onWriteHeadnote} />
+                  )
+                ) : row === 'tapestries' && onTapestries ? (
+                  // S13 (journal → plate screen-library): every piece, the current book's and earlier ones.
+                  <RuledRow key={row} icon="grid" title="My tapestries" onPress={() => onTapestries()} />
+                ) : row === 'due' && dueCount !== undefined && onMemory ? (
+                  <RuledRow key={row} icon="next" title={dueLine(dueCount)} onPress={onMemory} />
+                ) : row === 'learn' ? (
+                  <RuledRow key={row} icon="memory" title="Learn a passage" detail="Choose the verses to remember" onPress={onLearn} />
+                ) : null,
               )}
-              {canWriteHeadnote && headnote && (
-                <View style={[styles.headnoteBlock, { borderLeftColor: palette.mark }]}>
-                  <Text style={[styles.headnote, { color: palette.ink }]}>{headnote.text}</Text>
-                  <View style={styles.headnoteMeta}>
-                    <Text style={[styles.headnoteRef, { color: palette.muted }]}>{headnoteReference(headnote)}</Text>
-                    <ActionButton label="Edit" variant="link" onPress={onWriteHeadnote} />
-                  </View>
-                </View>
-              )}
-
-              <RuledRow icon="memory" title="Learn a passage" detail="Choose the verses to remember" onPress={onLearn} />
 
               <RuledRow icon="read" title="Read again" detail={readingLabel} onPress={onReadAgain} />
               {justFinishedBook && !finishedContents && onContents ? (
@@ -1028,7 +1078,7 @@ export function DismissalZone({
 
               {children ? <View style={styles.offers}>{children}</View> : null}
 
-              {terminalReady && onMemory ? (
+              {rows.includes('memory') && onMemory ? (
                 <ActionButton label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory} style={styles.memoryLink} />
               ) : null}
 

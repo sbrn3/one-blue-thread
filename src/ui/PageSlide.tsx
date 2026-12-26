@@ -31,6 +31,8 @@ import {
   swapLane,
   swapPlaceAt,
   placeAt,
+  restingPlaceAt,
+  paneDrawn,
   stackChange,
   stackPlaces,
   topSerial,
@@ -119,23 +121,78 @@ interface MovingFlag {
   get(): boolean;
   /** The running pair as `from>to` (keys), or '' at rest. */
   pair(): string;
+  /** seal-flow S04: the running pair once its frames have begun (a fresh slide waits two frames), or ''. */
+  started(): string;
   set(value: boolean, pair?: string): void;
+  /** The pair's frames begin now. */
+  start(pair: string): void;
+  /** seal-flow S04 review 1: a kept pane (SlideSection with restStyle) holds page `id`; returns its release. */
+  hold(id: string): () => void;
+  holds(id: string): boolean;
+  /** The held incoming page of `pair` has committed drawn (its rest style is off). */
+  drawn(pair: string): void;
+  /** Calls `fn` once `pair`'s incoming page has committed drawn (at once if it has); returns its cancel. */
+  onDrawn(pair: string, fn: () => void): () => void;
   subscribe(fn: () => void): () => void;
 }
 
 function movingFlag(): MovingFlag {
   let value = false;
   let named = '';
+  let begun = '';
+  let shown = '';
+  const held = new Map<string, number>();
+  const waits = new Set<{ pair: string; fn: () => void }>();
   const fns = new Set<() => void>();
+  const tell = () => {
+    for (const fn of [...fns]) fn();
+  };
   return {
     get: () => value,
     pair: () => named,
+    started: () => begun,
     set(v, p = '') {
       const next = v ? p : '';
       if (v === value && next === named) return;
       value = v;
       named = next;
-      for (const fn of [...fns]) fn();
+      if (begun !== named) begun = '';
+      if (shown !== named) shown = '';
+      tell();
+    },
+    hold(id) {
+      held.set(id, (held.get(id) ?? 0) + 1);
+      return () => {
+        const n = (held.get(id) ?? 1) - 1;
+        if (n > 0) held.set(id, n);
+        else held.delete(id);
+      };
+    },
+    holds: (id) => held.has(id),
+    drawn(p) {
+      if (p !== named || shown === p) return;
+      shown = p;
+      for (const w of [...waits]) {
+        if (w.pair !== p) continue;
+        waits.delete(w);
+        w.fn();
+      }
+    },
+    onDrawn(p, fn) {
+      if (shown === p) {
+        fn();
+        return () => {};
+      }
+      const w = { pair: p, fn };
+      waits.add(w);
+      return () => {
+        waits.delete(w);
+      };
+    },
+    start(p) {
+      if (p !== named || begun === p) return;
+      begun = p;
+      tell();
     },
     subscribe(fn) {
       fns.add(fn);
@@ -197,9 +254,12 @@ export function usePageSlide(
   const freshRef = useRef(fresh);
   freshRef.current = fresh;
   const pending = useRef<number | null>(null);
+  const drawnWait = useRef<(() => void) | null>(null);
   const dropPending = useCallback(() => {
     if (pending.current !== null) cancelAnimationFrame(pending.current);
     pending.current = null;
+    drawnWait.current?.();
+    drawnWait.current = null;
   }, []);
 
   const finish = useCallback(
@@ -243,19 +303,40 @@ export function usePageSlide(
     run.value = { from: index(next.slide.from), to: index(next.slide.to), sign: next.slide.sign, settled: index(key), gen: g, start: next.start };
     phase.value = g + next.start;
     const duration = Math.max(1, Math.round(ms('pageSlideMs') * (1 - next.start)));
-    const go = () => {
+    const pairName = `${next.slide.from}>${next.slide.to}`;
+    const time = () => {
       pending.current = null;
       if (tracker.run?.gen !== g) return;
       phase.value = withTiming(g + 1, { duration, easing: easing('linear') }, (finished) => {
         if (finished) runOnJS(finish)(g);
       });
     };
+    // seal-flow S04 review 1: a held incoming page (Read's kept pair) is drawn by a JS
+    // commit and a mount. Its pair's timing starts only once that commit has landed
+    // (SlideSection reports it from a layout effect) and a frame has passed, so with JS
+    // stalled the outgoing page never slides out over bare background.
+    const go = () => {
+      pending.current = null;
+      if (tracker.run?.gen !== g) return;
+      flag.start(pairName);
+      if (!flag.holds(next.slide.to)) {
+        time();
+        return;
+      }
+      drawnWait.current = flag.onDrawn(pairName, () => {
+        drawnWait.current = null;
+        pending.current = requestAnimationFrame(time);
+      });
+    };
+    setMoving(true, pairName);
     if (freshRef.current && next.start === 0) {
+      // A first visit's native views are made right after this commit: one frame, then
+      // the incoming page is drawn, then (held, once drawn) one more before the timing.
       pending.current = requestAnimationFrame(() => {
-        pending.current = requestAnimationFrame(go);
+        if (flag.holds(next.slide.to)) go();
+        else pending.current = requestAnimationFrame(go);
       });
     } else go();
-    setMoving(true, `${next.slide.from}>${next.slide.to}`);
     // Only a committed key starts a slide.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -377,13 +458,22 @@ function useNestedMoving(own: () => boolean): () => boolean {
 }
 
 /** One page of the viewport: placed by the shared position; everything else is the caller's. */
-export function SlidePane({ slide, id, style, children, ...rest }: ViewProps & { slide: PageSlide; id: string }) {
+export function SlidePane({
+  slide,
+  id,
+  style,
+  restAtOrigin = false,
+  children,
+  ...rest
+}: ViewProps & { slide: PageSlide; id: string; /** seal-flow S04: every page at rest sits at 0 (pageMotion restingPlaceAt). */ restAtOrigin?: boolean }) {
   const { run, phase, width, pose } = slide;
   const me = slide.order.indexOf(id);
   const placed = useAnimatedStyle(() => {
     const r = run.value;
     const w = width.value;
-    return { transform: [{ translateX: placeAt(me, r, w, progressAt(phase.value, r)) + pose.value * POSE_NUDGE }] };
+    const t = progressAt(phase.value, r);
+    const x = restAtOrigin ? restingPlaceAt(me, r, w, t) : placeAt(me, r, w, t);
+    return { transform: [{ translateX: x + pose.value * POSE_NUDGE }] };
   });
   return (
     <Animated.View {...rest} style={[style, placed]}>
@@ -409,6 +499,7 @@ export function SlideSection({
 }: ViewProps & { slide: PageSlide; id: string; shown: boolean; style?: StyleProp<ViewStyle>; restStyle?: StyleProp<ViewStyle>; children: React.ReactNode }) {
   const { moving, repose } = slide;
   const pair = useSyncExternalStore(moving.subscribe, moving.pair);
+  const started = useSyncExternalStore(moving.subscribe, moving.started);
   const sliding = pair !== '' && pair.split('>').includes(id);
   // The section being left stays laid out in the commit that changes the
   // selection, before its pair exists (review M2): it is never display:none
@@ -424,12 +515,24 @@ export function SlideSection({
   useEffect(() => {
     if (!moving.get()) repose();
   });
-  const laidOut = shown || sliding || wasShown.current;
+  // seal-flow S04 review 1: tell the slide when this held page, arriving, has committed drawn.
+  const keptPane = restStyle !== undefined;
+  useLayoutEffect(() => (keptPane ? moving.hold(id) : undefined), [keptPane, id, moving]);
+  // seal-flow S04 carry-in 1: a kept pair (restStyle given) rests at the origin, and a
+  // page arriving from hidden is drawn only once its pair's frames begin (pageMotion paneDrawn).
+  const kept = restStyle !== undefined;
+  const laidOut = kept
+    ? paneDrawn(id, { key: shown ? id : '', previous: wasShown.current ? id : null, pair, started, holdIncoming: true })
+    : shown || sliding || wasShown.current;
+  const arrivedDrawn = kept && laidOut && pair !== '' && pair.split('>')[1] === id && started === pair;
+  useLayoutEffect(() => {
+    if (arrivedDrawn) moving.drawn(pair);
+  }, [arrivedDrawn, pair, moving]);
   return (
     // seal-flow S03: a caller may keep the hidden pane laid out and mounted, out of
     // view by a plain style (restStyle), so no recommit of its base style during a
     // stalled frame can show it (the transform alone was not enough on the device).
-    <SlidePane {...rest} slide={slide} id={id} style={[style, !laidOut && (restStyle ?? styles.gone)]}>
+    <SlidePane {...rest} slide={slide} id={id} restAtOrigin={kept} style={[style, !laidOut && (restStyle ?? styles.gone)]}>
       {children}
     </SlidePane>
   );

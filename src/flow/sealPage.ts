@@ -210,3 +210,107 @@ export function priorCoverage(events: readonly WeaveEvent[], target: JournalTarg
   if (!book) return { book: target.book, chapterTotal: canon.chapterTotal(target.book), chapters: [] };
   return weaveOf(book, canon, awayFor(book, history, daysAway(before, target.day)));
 }
+
+// ── seal-flow S04: the one verse offer and the daily close ─────────────────
+
+/**
+ * What the fresh seal's one-shot verse offer (D01) does now: wait, consume it
+ * unshown, or show it (after `delayMs`). Pure; DismissalZone feeds it each render.
+ */
+export type OfferDecision =
+  | { readonly kind: 'wait' }
+  | { readonly kind: 'consume'; readonly reason: 'stale' | 'exit' | 'conflict' | 'no-art' | 'failed' | 'no-match' }
+  | { readonly kind: 'show'; readonly delayMs: number };
+
+export interface OfferInputs {
+  /** A fresh seal's offer, armed after its committed result and not consumed yet (page.offerPending). */
+  readonly armed: boolean;
+  /** The offer's generation is the live one (database, day, reading, Read on screen). */
+  readonly sameGeneration: boolean;
+  /** The page model's view; `active`: Read is the tab on screen. */
+  readonly view: SealView;
+  readonly active: boolean;
+  /** Another sheet, What's new or a draft over Read. */
+  readonly competing: boolean;
+  readonly artwork: boolean;
+  /** The journal snapshot and the seal's pick state: loading (null), ready, or failed. */
+  readonly journal: 'loading' | 'ready' | 'failed';
+  readonly pick: 'loading' | 'ready' | 'failed';
+  /** Lawful, eligible choices for this sitting. */
+  readonly choices: number;
+  /** The book has a woven hanging (no reveal runs without one). */
+  readonly woven: boolean;
+  readonly reduced: boolean;
+  /**
+   * This seal's own reveal ended (finished, stopped or cancelled). Only the seal's
+   * reveal sets it: a replay's completion never does.
+   */
+  readonly sealRevealEnded: boolean;
+  /** The cloth is being woven now (the seal's reveal or a replay, running or paused): the offer never covers it. */
+  readonly replaying: boolean;
+  /** Under reduced motion: the finished cloth is on screen (true), can't be (false), not yet (null). */
+  readonly drawn: boolean | null;
+}
+
+/** Under reduced motion, how long the finished cloth shows before the offer covers it (sealHandoff FINISHED_CLOTH_MS). */
+export const OFFER_AFTER_DRAWN_MS = 1000;
+
+export function offerDecision(o: OfferInputs): OfferDecision {
+  if (!o.armed) return { kind: 'wait' };
+  if (!o.sameGeneration) return { kind: 'consume', reason: 'stale' };
+  // Leaving the journal (Back, another tab, the passage again) spends it.
+  if (!o.active || o.view === 'returning' || o.view === 'passage') return { kind: 'consume', reason: 'exit' };
+  if (o.competing) return { kind: 'consume', reason: 'conflict' };
+  if (!o.artwork) return { kind: 'consume', reason: 'no-art' };
+  if (o.journal === 'failed' || o.pick === 'failed') return { kind: 'consume', reason: 'failed' };
+  // Still sliding in, or its facts still loading.
+  if (o.view === 'entering' || o.journal === 'loading' || o.pick === 'loading') return { kind: 'wait' };
+  // A replay (or a paused reveal) on the loom: wait until the cloth is at rest again.
+  if (o.replaying) return { kind: 'wait' };
+  if (o.choices === 0) return { kind: 'consume', reason: 'no-match' };
+  if (!o.woven) return { kind: 'show', delayMs: 0 };
+  if (o.reduced) {
+    if (o.drawn === null) return { kind: 'wait' };
+    return { kind: 'show', delayMs: o.drawn ? OFFER_AFTER_DRAWN_MS : 0 };
+  }
+  return o.sealRevealEnded ? { kind: 'show', delayMs: 0 } : { kind: 'wait' };
+}
+
+export type JournalRow = 'headnote' | 'tapestries' | 'learn' | 'due' | 'readAgain' | 'memory';
+
+/**
+ * The journal's rows under the cloth, in order (D02, D11, E13, E14). An ordinary
+ * day: the headnote when it can be written, My tapestries when artwork is on,
+ * the Memory link only for a positive due count, then Read again, last. A
+ * book-ending day keeps its own close as it was (save-merge): the rows with
+ * Learn a passage and the terminal Go to Memory.
+ */
+export function journalRows(o: {
+  bookEnd: boolean;
+  canWriteHeadnote: boolean;
+  tapestries: boolean;
+  artwork: boolean;
+  dueCount: number | undefined;
+  terminalReady: boolean;
+  memory: boolean;
+}): JournalRow[] {
+  if (o.bookEnd) {
+    const rows: JournalRow[] = [];
+    if (o.tapestries) rows.push('tapestries');
+    if (o.canWriteHeadnote) rows.push('headnote');
+    rows.push('learn', 'readAgain');
+    if (o.terminalReady && o.memory) rows.push('memory');
+    return rows;
+  }
+  const rows: JournalRow[] = [];
+  if (o.canWriteHeadnote) rows.push('headnote');
+  if (o.tapestries && o.artwork) rows.push('tapestries');
+  if (o.memory && o.dueCount !== undefined && Number.isFinite(o.dueCount) && o.dueCount > 0) rows.push('due');
+  rows.push('readAgain');
+  return rows;
+}
+
+/** "1 card due", "3 cards due" (D11). */
+export function dueLine(count: number): string {
+  return `${count} ${count === 1 ? 'card' : 'cards'} due`;
+}

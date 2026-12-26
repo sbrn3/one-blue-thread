@@ -22,7 +22,7 @@ export function StudyHint({ onDismiss }: StudyHintProps) {
       <Pressable
         onPress={onDismiss}
         focusable={paneFocusable}
-        accessible={paneFocusable}
+        collapsable={false} accessible={paneFocusable}
         accessibilityRole="button"
         accessibilityLabel="Dismiss this hint"
         style={({ pressed }) => [styles.dismiss, pressed && styles.dismissPressed]}

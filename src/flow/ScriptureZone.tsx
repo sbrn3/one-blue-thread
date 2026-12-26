@@ -139,7 +139,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
           <Text style={[styles.selectionText, { color: palette.accent }]}>
             Verse {selectionAnchor.chapter}:{selectionAnchor.verse} selected · tap the last verse
           </Text>
-          <Pressable focusable={paneFocusable} accessible={paneFocusable} accessibilityRole="button" style={styles.cancel} onPress={onCancelSelection}>
+          <Pressable focusable={paneFocusable} collapsable={false} accessible={paneFocusable} accessibilityRole="button" style={styles.cancel} onPress={onCancelSelection}>
             <Text style={[styles.cancelText, { color: palette.accent }]}>Cancel</Text>
           </Pressable>
         </View>
@@ -163,7 +163,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
           <Pressable
             key={verseKey(id)}
             focusable={paneFocusable}
-            accessible={paneFocusable}
+            collapsable={false} accessible={paneFocusable}
             ref={(node) => {
               if (node) verseRefs.current.set(refKey, node);
               else verseRefs.current.delete(refKey);

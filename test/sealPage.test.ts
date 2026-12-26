@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Log } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import { readWeaveEvents, type WeaveEvent } from '../src/log/tapestry';
 import {
+  OFFER_AFTER_DRAWN_MS,
   SEAL_PAGES,
   coverageBefore,
+  dueLine,
+  journalRows,
+  offerDecision,
+  type OfferInputs,
   holdsPriorBands,
   initialSealPage,
   journalVisible,
@@ -25,6 +32,13 @@ import { fellRuns, revealOf } from '../src/tapestry/reveal';
 import { bundledChapterCount, bundledVerseIds } from '../src/text';
 import type { TextProvider, Verse } from '../src/text/provider';
 import { openTestDb } from './util/testDb';
+import type { SqlDb } from '../src/log/db';
+import { deriveDayRow, meta } from '../src/log/log';
+import { loadSealPickState, savePick } from '../src/log/tapestry';
+import { eligibleChoices } from '../src/tapestry/choices';
+import { BundledProvider } from '../src/text';
+import type { BundledBible } from '../src/text/provider';
+import { paneDrawn, restingPlaceAt, type RunShape } from '../src/ui/pageMotion';
 
 // seal-flow S03 — the seal's two pages inside Read. The pure page model is fed
 // the real session's results (a test database, an injected clock); the held
@@ -356,5 +370,342 @@ describe('the held bands are the ones the reveal weaves over: no drift of the ol
     const prior = priorCoverage(readWeaveEvents(db), { day: day2, book, chapter }, canon);
     expect(prior?.chapters.length).toBe(1);
     expect(db.all("SELECT * FROM events WHERE type = 'seal'")).toHaveLength(2);
+  });
+});
+
+// ── seal-flow S04 ──────────────────────────────────────────────────────────
+
+describe('S04 carry-in 1: exactly one Read page is drawn at rest, never none (pageMotion paneDrawn)', () => {
+  const W = 390;
+  const at = (key: 'passage' | 'journal'): RunShape => ({ from: -1, to: -1, sign: 1, settled: SEAL_PAGES.indexOf(key), gen: 0, start: 0 });
+  const drawn = (f: { key: string; previous: string | null; pair: string; started: string }) =>
+    SEAL_PAGES.filter((id) => paneDrawn(id, { ...f, holdIncoming: true }));
+
+  /**
+   * The frames SlideSection passes through for one page change: the commit that
+   * changes the key (the old page is still `previous`), then the pair (fresh
+   * slides start two frames later), its frames, and rest.
+   */
+  function framesOf(from: string, to: string, still: boolean, fresh: boolean) {
+    if (from === to) return [{ key: to, previous: null, pair: '', started: '' }];
+    const pair = `${from}>${to}`;
+    if (still) return [{ key: to, previous: from, pair: '', started: '' }, { key: to, previous: null, pair: '', started: '' }];
+    return [
+      { key: to, previous: from, pair: '', started: '' },
+      ...(fresh ? [{ key: to, previous: to, pair, started: '' }] : []),
+      { key: to, previous: to, pair, started: pair },
+      { key: to, previous: null, pair: '', started: '' },
+    ];
+  }
+
+  it('through a seal, Back, the reopen and Read again, in motion and landed', () => {
+    for (const still of [false, true]) {
+      let page = initialSealPage(live('r1', DAY));
+      const states: SealPageState[] = [page];
+      page = run(page, { type: 'begin' });
+      states.push(page);
+      page = run(page, { type: 'result', token: page.attempt!.token, live: page.attempt!.live, outcome: 'ok' });
+      states.push(page);
+      page = run(page, { type: 'settled', token: page.token });
+      states.push(page);
+      page = run(page, { type: 'back' });
+      states.push(page);
+      page = run(page, { type: 'settled', token: page.token });
+      states.push(page);
+      page = run(page, { type: 'open' });
+      states.push(page);
+      page = run(page, { type: 'settled', token: page.token });
+      states.push(page);
+      page = run(page, { type: 'back', to: 'opening' });
+      states.push(page);
+      page = run(page, { type: 'settled', token: page.token });
+      states.push(page);
+      for (let i = 1; i < states.length; i++) {
+        const before = sealPageKey(states[i - 1]);
+        const now = sealPageKey(states[i]);
+        const frames = framesOf(before, now, still, states[i].view === 'entering');
+        for (const f of frames) {
+          const shown = drawn(f);
+          expect(shown.length, `${still ? 'landed' : 'sliding'} ${states[i].view} ${JSON.stringify(f)}`).toBeGreaterThan(0);
+          if (f.pair === '' && f.previous === null) expect(shown).toEqual([now]);
+          // A page arriving from hidden is never drawn before its frames begin.
+          if (f.pair !== '' && f.started !== f.pair) expect(shown).toEqual([before]);
+        }
+      }
+    }
+  });
+
+  it('at rest every page sits at the origin, so a pose re-applied from mount can never move the shown page', () => {
+    for (const key of SEAL_PAGES) {
+      for (const id of SEAL_PAGES) {
+        const me = SEAL_PAGES.indexOf(id);
+        // Live at rest, and as mounted with Read on the passage (the journal pane's mount-time pose).
+        expect(restingPlaceAt(me, at(key), W, 1)).toBe(0);
+        expect(restingPlaceAt(me, at('passage'), W, 0)).toBe(0);
+      }
+    }
+    // A running pair is still placed by the shared position (forward: −Wu and W(1−u)).
+    const sliding: RunShape = { from: 0, to: 1, sign: 1, settled: 1, gen: 1, start: 0 };
+    expect(restingPlaceAt(0, sliding, W, 0.5)).not.toBe(0);
+    expect(restingPlaceAt(1, sliding, W, 0)).toBe(W);
+  });
+
+  it('Read keeps its pair in SlideSection with a rest style, so it rests at the origin and holds the arriving page', () => {
+    const src = readFileSync(join(__dirname, '..', 'src', 'ui', 'PageSlide.tsx'), 'utf8');
+    expect(src).toMatch(/const kept = restStyle !== undefined;/);
+    expect(src).toMatch(/paneDrawn\(id, \{ key: shown \? id : '', previous: wasShown\.current \? id : null, pair, started, holdIncoming: true \}\)/);
+    expect(src).toMatch(/restAtOrigin=\{kept\}/);
+    expect(src).toMatch(/const x = restAtOrigin \? restingPlaceAt\(me, r, w, t\) : placeAt\(me, r, w, t\);/);
+    // The arriving page is drawn from the frame its pair's timing starts.
+    expect(src).toMatch(/const go = \(\) => \{\s*pending\.current = null;\s*if \(tracker\.run\?\.gen !== g\) return;\s*flag\.start\(pairName\);/);
+    const flow = readFileSync(join(__dirname, '..', 'src', 'flow', 'Flow.tsx'), 'utf8');
+    expect(flow.match(/<SlideSection slide=\{pages\} id="(passage|journal)" shown=\{pageKey === '\1'\} restStyle=\{styles\.paneAway\}/g)?.length).toBe(2);
+  });
+});
+
+describe('S04: the one verse offer (offerDecision)', () => {
+  const ready: OfferInputs = {
+    armed: true,
+    sameGeneration: true,
+    view: 'journal',
+    active: true,
+    competing: false,
+    artwork: true,
+    journal: 'ready',
+    pick: 'ready',
+    choices: 4,
+    woven: true,
+    reduced: false,
+    sealRevealEnded: true,
+    replaying: false,
+    drawn: null,
+  };
+
+  it('shows once the settled journal has its facts and this seal\'s reveal has ended', () => {
+    expect(offerDecision(ready)).toEqual({ kind: 'show', delayMs: 0 });
+  });
+
+  it('waits while the journal slides in, loads, or the reveal runs or is paused', () => {
+    expect(offerDecision({ ...ready, view: 'entering' }).kind).toBe('wait');
+    expect(offerDecision({ ...ready, journal: 'loading', pick: 'loading' }).kind).toBe('wait');
+    expect(offerDecision({ ...ready, pick: 'loading' }).kind).toBe('wait');
+    expect(offerDecision({ ...ready, sealRevealEnded: false }).kind).toBe('wait');
+    expect(offerDecision({ ...ready, armed: false }).kind).toBe('wait');
+    // A replay started (or paused) after the reveal: never covered by the offer, even reduced.
+    expect(offerDecision({ ...ready, replaying: true }).kind).toBe('wait');
+    expect(offerDecision({ ...ready, replaying: true, reduced: true, drawn: true }).kind).toBe('wait');
+  });
+
+  it('a replay\'s completion never stands in for the seal\'s own reveal', () => {
+    // DismissalZone: only done('seal') / the seal run ending sets sealRevealEnded.
+    const zone = readFileSync(join(__dirname, '..', 'src', 'flow', 'DismissalZone.tsx'), 'utf8');
+    expect(zone).toMatch(/setReplayStatus\('complete'\);\s*\/\/[^\n]*\n\s*if \(mode === 'seal'\) setSealRunEnded\(true\);/);
+    expect(zone).toMatch(/sealRevealEnded: sealRunEnded,/);
+    expect(zone).not.toMatch(/revealOver\(/);
+  });
+
+  it('is spent unshown on exit, a competing sheet, no art, a failed read, no lawful choice or a stale generation', () => {
+    expect(offerDecision({ ...ready, sameGeneration: false })).toEqual({ kind: 'consume', reason: 'stale' });
+    expect(offerDecision({ ...ready, active: false })).toEqual({ kind: 'consume', reason: 'exit' });
+    expect(offerDecision({ ...ready, view: 'returning' })).toEqual({ kind: 'consume', reason: 'exit' });
+    expect(offerDecision({ ...ready, view: 'passage' })).toEqual({ kind: 'consume', reason: 'exit' });
+    expect(offerDecision({ ...ready, competing: true })).toEqual({ kind: 'consume', reason: 'conflict' });
+    expect(offerDecision({ ...ready, artwork: false })).toEqual({ kind: 'consume', reason: 'no-art' });
+    expect(offerDecision({ ...ready, journal: 'failed' })).toEqual({ kind: 'consume', reason: 'failed' });
+    expect(offerDecision({ ...ready, pick: 'failed' })).toEqual({ kind: 'consume', reason: 'failed' });
+    expect(offerDecision({ ...ready, choices: 0 })).toEqual({ kind: 'consume', reason: 'no-match' });
+    // Artwork off is spent even before the journal loads: no dead invitation.
+    expect(offerDecision({ ...ready, artwork: false, journal: 'loading', view: 'entering' }).kind).toBe('consume');
+  });
+
+  it('under reduced motion waits for the finished cloth, then leaves it a moment', () => {
+    const reduced = { ...ready, reduced: true, sealRevealEnded: false };
+    expect(offerDecision({ ...reduced, drawn: null }).kind).toBe('wait');
+    expect(offerDecision({ ...reduced, drawn: true })).toEqual({ kind: 'show', delayMs: OFFER_AFTER_DRAWN_MS });
+    expect(offerDecision({ ...reduced, drawn: false })).toEqual({ kind: 'show', delayMs: 0 });
+  });
+
+  it('through the page model: one offer per fresh seal, none for a reopen, gone after Back or an interruption', () => {
+    let page = initialSealPage(live('r1', DAY));
+    page = run(page, { type: 'begin' });
+    page = run(page, { type: 'result', token: page.attempt!.token, live: page.attempt!.live, outcome: 'ok' });
+    const at = (p: SealPageState): OfferInputs => ({ ...ready, armed: p.offerPending, view: p.view });
+    expect(offerDecision(at(page)).kind).toBe('wait'); // entering
+    page = run(page, { type: 'settled', token: page.token });
+    expect(offerDecision(at(page)).kind).toBe('show');
+    page = run(page, { type: 'offerConsumed' });
+    expect(offerDecision(at(page)).kind).toBe('wait');
+    // Back and reopen: no second offer.
+    page = run(page, { type: 'back' }, { type: 'settled', token: page.token + 1 }, { type: 'open' });
+    page = run(page, { type: 'settled', token: page.token });
+    expect(page.view).toBe('journal');
+    expect(offerDecision(at(page)).kind).toBe('wait');
+    // A fresh seal interrupted mid-slide (tab loss, a sheet): spent, never shown later.
+    let other = initialSealPage(live('r2', DAY));
+    other = run(other, { type: 'begin' });
+    other = run(other, { type: 'result', token: other.attempt!.token, live: other.attempt!.live, outcome: 'ok' }, { type: 'interrupt' });
+    expect(other.offerPending).toBe(false);
+    expect(offerDecision(at(other)).kind).toBe('wait');
+    // A refused or already-sealed result arms nothing.
+    for (const outcome of ['refused', 'already'] as const) {
+      let p = initialSealPage(live('r3', DAY));
+      p = run(p, { type: 'begin' });
+      p = run(p, { type: 'result', token: p.attempt!.token, live: p.attempt!.live, outcome });
+      expect(p.offerPending).toBe(false);
+    }
+  });
+});
+
+describe('S04: the daily close (journalRows)', () => {
+  const day = { bookEnd: false, canWriteHeadnote: true, tapestries: true, artwork: true, terminalReady: true, memory: true };
+
+  it('an ordinary day: headnote, My tapestries, a positive due count, then Read again last', () => {
+    expect(journalRows({ ...day, dueCount: undefined })).toEqual(['headnote', 'tapestries', 'readAgain']);
+    expect(journalRows({ ...day, dueCount: 0 })).toEqual(['headnote', 'tapestries', 'readAgain']);
+    expect(journalRows({ ...day, dueCount: 1 })).toEqual(['headnote', 'tapestries', 'due', 'readAgain']);
+    expect(journalRows({ ...day, dueCount: 3 })).toEqual(['headnote', 'tapestries', 'due', 'readAgain']);
+    expect(journalRows({ ...day, dueCount: Number.NaN })).not.toContain('due');
+    expect(dueLine(1)).toBe('1 card due');
+    expect(dueLine(3)).toBe('3 cards due');
+    for (const dueCount of [undefined, 0, 1, 3]) {
+      const rows = journalRows({ ...day, dueCount });
+      expect(rows[rows.length - 1]).toBe('readAgain');
+      expect(rows).not.toContain('learn');
+      expect(rows).not.toContain('memory');
+    }
+  });
+
+  it('artwork off (E13) and no headnote leave the text close; no Memory link without a way there', () => {
+    expect(journalRows({ ...day, artwork: false, dueCount: 0 })).toEqual(['headnote', 'readAgain']);
+    expect(journalRows({ ...day, canWriteHeadnote: false, dueCount: 2 })).toEqual(['tapestries', 'due', 'readAgain']);
+    expect(journalRows({ ...day, memory: false, dueCount: 2 })).not.toContain('due');
+  });
+
+  it('a book-ending day keeps its own close: Learn a passage and the terminal Go to Memory', () => {
+    const end = { ...day, bookEnd: true };
+    expect(journalRows({ ...end, dueCount: 0 })).toEqual(['tapestries', 'headnote', 'learn', 'readAgain', 'memory']);
+    expect(journalRows({ ...end, dueCount: 3, terminalReady: false })).toEqual(['tapestries', 'headnote', 'learn', 'readAgain']);
+  });
+});
+
+// The plates' James 3 (pictures.html Picture contract): two earlier chapters at dawn, James 3 at 6:52 am.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const WEB_BIBLE: BundledBible = require('../assets/bible/web.json');
+
+describe('S04: skip, choose, replace, remove and a failed choice never touch the seal', { timeout: 60_000 }, () => {
+  const sealCount = (db: SqlDb) => db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE type = 'seal'`)?.n ?? 0;
+  const pickCount = (db: SqlDb) => db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE type = 'tapestry_pick'`)?.n ?? 0;
+
+  async function james3() {
+    const db = openTestDb();
+    migrate(db);
+    let nowMs = Date.UTC(2026, 11, 13, 6, 40);
+    const log = new Log({ db, buildSha: 'test-sha', now: () => nowMs });
+    meta.set(db, 'current_book', 'james');
+    meta.set(db, 'current_chapter', '3');
+    meta.set(db, 'current_sitting', '0');
+    meta.set(db, 'next_book', '1peter');
+    meta.set(db, 'book_started_local_date', '2026-12-13');
+    for (const [day, ch] of [['2026-12-13', 1], ['2026-12-14', 2]] as const) {
+      const ids = bundledVerseIds('james', ch);
+      nowMs = Date.parse(`${day}T06:40:00Z`);
+      log.write({ type: 'seal', book: 'james', chapter: ch, sitting: 0, before_nudge: 1, verses_count: ids.length, verse_first: ids[0], verse_last: ids[ids.length - 1] });
+      deriveDayRow(db, log, day);
+    }
+    nowMs = Date.parse(`${DAY}T06:52:00Z`);
+    setSessionClock(() => nowMs);
+    const text = new BundledProvider(WEB_BIBLE);
+    await useSession.getState().load(db, log, text, DAY);
+    expect(useSession.getState().chapter).toBe(3);
+    return { db, log, text };
+  }
+
+  it('the real savePick sequence after a real seal: one seal throughout', async () => {
+    const { db, log, text } = await james3();
+    const start = initialSealPage(live());
+    const { page, outcome } = await sealThrough(start, () => useSession.getState().seal(db, log, text, DAY, { readingId: useSession.getState().readingId }));
+    expect(outcome).toBe('ok');
+    expect(page.offerPending).toBe(true);
+    const seals = sealCount(db);
+    expect(seals).toBe(3);
+    const target = { day: DAY, book: 'james', chapter: 3 };
+    const choicesOf = () => {
+      const state = loadSealPickState(db, canon, target)!;
+      const choices = eligibleChoices({
+        book: 'james',
+        chapter: 3,
+        sittingIds: state.sittingIds,
+        range: state.expectedSeal.range,
+        scene: state.preChoiceScene,
+        reservations: state.preChoiceReservations,
+        coveredInPanel: state.coveredInPanel,
+      });
+      return { state, choices };
+    };
+    const first = choicesOf();
+    // The plates' offers (D01): flag here if the eligible set ever differs from James 3:4, 3:5, 3:7, 3:12.
+    expect(first.choices.map((c) => c.verse)).toEqual([4, 5, 7, 12]);
+    // Read in another translation: the same lawful verses, quoted from WEB and labelled so.
+    const translated = eligibleChoices({
+      book: 'james',
+      chapter: 3,
+      sittingIds: first.state.sittingIds,
+      range: first.state.expectedSeal.range,
+      scene: first.state.preChoiceScene,
+      reservations: first.state.preChoiceReservations,
+      coveredInPanel: first.state.coveredInPanel,
+      activeTranslation: 'niv',
+    });
+    expect(translated.map((c) => c.verse)).toEqual([4, 5, 7, 12]);
+    expect(translated.every((c) => c.showSourceLabel && c.excerpt === first.choices.find((f) => f.verse === c.verse)!.excerpt)).toBe(true);
+    const ids = first.choices.map((c) => c.verse);
+    const choice = (v: number) => first.choices.find((c) => c.verse === v)!;
+
+    // Skip: nothing written; the offer is spent.
+    let p = run(page, { type: 'settled', token: page.token }, { type: 'offerConsumed' });
+    expect(p.offerPending).toBe(false);
+    expect(pickCount(db)).toBe(0);
+
+    // Reopen from the caption, add the ship (D03).
+    const ship = savePick(db, log, first.state.expectedSeal, first.state.latestPickId, ids, 4, choice(4).previewKey, { canon });
+    expect(ship.ok && ship.status).toBe('saved');
+    expect(sealCount(db)).toBe(seals);
+
+    // A failed write keeps the seal and the sheet's retry (D10); the retry saves the songbird (D05).
+    const s2 = choicesOf();
+    const flaky: SqlDb = Object.create(db);
+    flaky.tx = () => {
+      throw new Error('disk full');
+    };
+    const bird = s2.choices.find((c) => c.verse === 7)!;
+    const failed = savePick(flaky, log, s2.state.expectedSeal, s2.state.latestPickId, s2.choices.map((c) => c.verse), 7, bird.previewKey, { canon });
+    expect(failed.ok).toBe(false);
+    expect(sealCount(db)).toBe(seals);
+    expect(pickCount(db)).toBe(1);
+    const retried = savePick(db, log, s2.state.expectedSeal, s2.state.latestPickId, s2.choices.map((c) => c.verse), 7, bird.previewKey, { canon });
+    expect(retried.ok && retried.status).toBe('saved');
+    expect(loadSealPickState(db, canon, target)!.currentPick?.verse).toBe(7);
+    expect(sealCount(db)).toBe(seals);
+
+    // Remove (D04's Remove): the plain coast again (D02).
+    const s3 = choicesOf();
+    const removed = savePick(db, log, s3.state.expectedSeal, s3.state.latestPickId, [], null, null, { canon });
+    expect(removed.ok && removed.status).toBe('removed');
+    expect(loadSealPickState(db, canon, target)!.currentPick).toBeNull();
+    expect(sealCount(db)).toBe(seals);
+
+    // Read again and a replay change no page state into a second seal or offer.
+    p = run(p, { type: 'back', to: 'opening' });
+    p = run(p, { type: 'settled', token: p.token });
+    expect(p.view).toBe('passage');
+    expect(p.offerPending).toBe(false);
+    p = run(p, { type: 'open' });
+    p = run(p, { type: 'settled', token: p.token }, { type: 'revealed', seal: live() });
+    expect(p.offerPending).toBe(false);
+    expect(p.revealPending).toBe(false);
+    // A second seal of the same reading is refused as already sealed.
+    const again = await useSession.getState().seal(db, log, text, DAY, { readingId: useSession.getState().readingId });
+    expect(again.ok).toBe(false);
+    expect(sealCount(db)).toBe(seals);
   });
 });

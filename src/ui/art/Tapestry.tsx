@@ -1149,6 +1149,10 @@ export function Tapestry({
     >
       <View
         style={{ width: '100%', height: '100%' }}
+        // seal-flow S04 carry-in 2: a View whose only reason to exist is `accessible` is
+        // flattened away while its page is hidden; brought back on the reopened journal it
+        // came without its label ("Enlarge James tapestry"). Never flattened, it keeps it.
+        collapsable={false}
         accessible={paneFocusable}
         accessibilityRole={onActivate ? 'button' : 'image'}
         accessibilityLabel={onActivate ? `${activateLabel} ${accessibilityLabel}` : accessibilityLabel}
@@ -1200,6 +1204,7 @@ export function Tapestry({
         <Fragment key={`cover/${c.key}`}>
           {/* What a screen reader finds there: the detail, over the linen it covers. Touch passes through it. */}
           <View
+            collapsable={false}
             accessible={paneFocusable}
             accessibilityRole="image"
             accessibilityLabel={c.label}

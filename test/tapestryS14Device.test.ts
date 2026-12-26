@@ -70,11 +70,16 @@ describe('S14 item 1: the verse offer after a reveal that ended early', () => {
   it('nothing at a book end holds the offer back: the journal arms it on any committed seal', () => {
     const flow = readFileSync(join(__dirname, '..', 'src', 'flow', 'Flow.tsx'), 'utf8');
     const zone = readFileSync(join(__dirname, '..', 'src', 'flow', 'DismissalZone.tsx'), 'utf8');
-    const auto = zone.slice(zone.indexOf('if (!pickOfferArmed) return;'));
-    const body = auto.slice(0, auto.indexOf('}, [pickOfferArmed'));
+    // seal-flow S04: the offer is decided by sealPage.ts offerDecision, whose inputs name no book end.
+    const auto = zone.slice(zone.indexOf('const offer = offerDecision({'));
+    const body = auto.slice(0, auto.indexOf('}, [offerKey'));
     expect(body).not.toMatch(/justFinishedBook|needsNextBookPick|bookEndOffer/);
     expect(flow).not.toMatch(/setPickOfferArmed\(false\)[^\n]*justFinishedBook/);
-    expect(zone).toMatch(/revealed: revealOver\(\{ status: replayStatus, sealRunEnded \}\)/);
+    // The old revealOver({ status, sealRunEnded }) guard: only this seal's reveal ending opens it,
+    // and never while the cloth is still being woven (resumed or paused).
+    expect(zone).toMatch(/sealRevealEnded: sealRunEnded,\s*replaying: isAnimating,/);
+    expect(zone).toMatch(/const isAnimating = replayStatus === 'resumed' \|\| replayStatus === 'paused';/);
+    expect(readFileSync(join(__dirname, '..', 'src', 'flow', 'sealPage.ts'), 'utf8')).toMatch(/if \(o\.replaying\) return \{ kind: 'wait' \};/);
   });
 });
 

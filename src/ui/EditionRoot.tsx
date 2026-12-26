@@ -510,6 +510,8 @@ function EditionShell({
               draftGuard={draftGuard}
               overlayOpen={launched && session.status === 'ready' && whatsNew.length > 0}
               onMemory={() => select('memory')}
+              // seal-flow S04 (D11): the journal's quiet Memory link, from the ribbon's own badge.
+              dueCount={badge}
               onTapestries={openTapestries}
               onLaunched={onLaunched}
               backRef={readBack}

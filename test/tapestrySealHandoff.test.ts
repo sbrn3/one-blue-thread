@@ -227,6 +227,7 @@ describe('the verse offer waits for the finished cloth', () => {
     expect(zone).toMatch(/onClothDrawn=\{onClothDrawn\}/);
     expect(zone).toMatch(/const onClothDrawn = useCallback\(\(e: \{ cloth: string; drawn: boolean \}\) => \{[\s\S]{0,240}setClothDrawn\(e\);/);
     expect(zone).toMatch(/drawn: clothDrawn !== null && clothDrawn\.cloth === finishedCloth \? clothDrawn\.drawn : null,/);
-    expect(zone).toMatch(/const id = setTimeout\(offer, offerIn\);\s*return \(\) => clearTimeout\(id\);/);
+    // seal-flow S04: through sealPage.ts offerDecision.
+    expect(zone).toMatch(/const id = setTimeout\(openOffer, offer\.delayMs\);\s*return \(\) => clearTimeout\(id\);/);
   });
 });

@@ -130,8 +130,10 @@ interface FlowProps {
   settingsAttention?: boolean;
   /** The route reducer's hold on an unsaved headnote or note draft (interface-audit S12). */
   draftGuard?: DraftGuard;
-  /** The reading journal's "→ Go to Memory": the Memory tab. */
+  /** The reading journal's Memory link (D11) and a book end's "→ Go to Memory": the Memory tab. */
   onMemory?: () => void;
+  /** seal-flow S04: Memory's due count, the ribbon badge's own (undefined while unknown). */
+  dueCount?: number;
   /** tapestry-art S13: the journal's My tapestries (the Library's section), or one piece enlarged by its detail key. */
   onTapestries?: (piece?: string) => void;
   /** The launch weave has gone: the host may now show what's new (whats-new-popup S01). */
@@ -153,7 +155,7 @@ const JOURNAL_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledC
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, onTapestries, onLaunched, overlayOpen = false, backRef }: FlowProps) {
+export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, dueCount, onTapestries, onLaunched, overlayOpen = false, backRef }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -1442,8 +1444,14 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
                 onRetryJournal={retryJournal}
                 pickState={pickState}
                 pickGeneration={pickGeneration}
-                pickOfferArmed={pickOfferArmed && page.offerPending && journalVisible(page, active) && !rehearsing && !competingSheetOpen}
+                // seal-flow S04: armed only for this fresh seal, unconsumed; DismissalZone's offerDecision
+                // waits for the settled journal and spends it on exit, a competing sheet or a stale generation.
+                pickOfferArmed={pickOfferArmed && page.offerPending && !rehearsing}
                 onPickOfferConsumed={consumeOffer}
+                pageView={page.view}
+                offerActive={active}
+                offerCompeting={competingSheetOpen || overlayOpen}
+                dueCount={dueCount}
                 onSavePick={handleSavePick}
                 activeTranslation={provider}
                 onReadAgain={handleReadAgain}

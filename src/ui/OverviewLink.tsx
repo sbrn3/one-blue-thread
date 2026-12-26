@@ -52,7 +52,7 @@ export function OverviewLink({ book, lead }: OverviewLinkProps) {
           <Pressable
             key={o.url}
             focusable={paneFocusable}
-            accessible={paneFocusable}
+            collapsable={false} accessible={paneFocusable}
             accessibilityRole="link"
             accessibilityLabel={`Open BibleProject's overview of ${o.covers ?? bookName(book)}${o.part ? `, part ${o.part}` : ''}`}
             onPress={() => open(o.url)}

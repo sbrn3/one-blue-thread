@@ -140,7 +140,7 @@ export function ActionButton({
       onPress={onPress}
       onFocus={ring.onFocus}
       focusable={ring.focusable}
-      accessible={ring.focusable}
+      collapsable={false} accessible={ring.focusable}
       onBlur={ring.onBlur}
       disabled={isDisabled}
       hitSlop={hitSlop ? HIT_SLOP : undefined}
@@ -189,7 +189,7 @@ export function ChoiceChip({ label, onPress, selected = false, disabled = false,
       onPress={onPress}
       onFocus={ring.onFocus}
       focusable={ring.focusable}
-      accessible={ring.focusable}
+      collapsable={false} accessible={ring.focusable}
       onBlur={ring.onBlur}
       disabled={disabled}
       accessibilityRole={role}
@@ -245,7 +245,7 @@ export function IconButton({
       onPress={onPress}
       onFocus={ring.onFocus}
       focusable={ring.focusable}
-      accessible={ring.focusable}
+      collapsable={false} accessible={ring.focusable}
       onBlur={ring.onBlur}
       disabled={disabled}
       hitSlop={HIT_SLOP}
@@ -335,7 +335,7 @@ export function RuledRow({ title, detail, onPress, icon, tone = 'default', disab
       onPress={press.onPress}
       onFocus={ring.onFocus}
       focusable={ring.focusable}
-      accessible={ring.focusable}
+      collapsable={false} accessible={ring.focusable}
       onBlur={ring.onBlur}
       disabled={disabled}
       accessibilityRole="button"
