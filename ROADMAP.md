@@ -12,6 +12,7 @@ Status key: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked
   `match-the-mockup` (`v0.14.0`), which removes the experiments, probe and cue
   rather than putting them behind a switch. Branch `docs/experiment-suite-review`
   is kept as history.
+- 📋 **Headnote editor drops unsaved text on Back** *(found by the page-transitions checker, 2026-12-26)*: in a chapter page from Reading history, Back from the headnote editor discards typed text with no Keep editing / Discard prompt, unlike the Pray form. Pre-existing (ChapterViewer).
 - 📋 **Change book follow-ups** *(found by the change-book checker, 2026-12-26)* —
   three small issues outside that plan, seen on the emulator:
   - At 2.0 text the Library sub-tabs run off the right edge ("Tapestr…") and
