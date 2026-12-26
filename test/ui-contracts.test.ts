@@ -681,6 +681,39 @@ describe('stable homes (interface-audit S10)', () => {
     expect(pray).toMatch(/kind="error"[\s\S]*?label: 'Retry'/);
   });
 
+  it('Pray\'s Today list says when each point is prayed, under its words (prayer-repeat S02, mockup frame 4)', () => {
+    const pray = read('src/prayer/Pray.tsx');
+    const today = pray.slice(pray.indexOf('today.map((point)'), pray.indexOf('styles.rows'));
+    expect(today).toMatch(/const when = describe\(point, day\);/);
+    expect(today).toMatch(/<Text style=\{\[styles\.point, t\?\.point\]\}>\{point\.text\}<\/Text>\s*<Text style=\{\[styles\.pointWhen, t\?\.pointWhen\]\}>\{when\}<\/Text>/);
+    expect(today).toMatch(/accessibilityLabel=\{`\$\{point\.text\}, \$\{when\}`\}/);
+    // The same detail type as RuledRow, which All prayer points uses.
+    const detail = /rowDetail: \{\s*fontFamily: tokens\.font\.display,\s*fontSize: 13,\s*lineHeight: 18,/;
+    expect(read('src/ui/controls.tsx')).toMatch(detail);
+    expect(pray).toMatch(/pointWhen: \{\s*fontFamily: tokens\.font\.display,\s*fontSize: 13,\s*lineHeight: 18,/);
+  });
+
+  it('PrayerForm day buttons speak the full day and their state; the last day\'s note is spoken every press (prayer-repeat)', () => {
+    const form = read('src/prayer/PrayerForm.tsx');
+    const row = form.slice(form.indexOf('WEEK_ORDER.map((n)'), form.indexOf('LAST_DAY_NOTE : \'\''));
+    expect(row).toMatch(/label=\{WEEKDAY_NAMES\[n\]\.slice\(0, 1\)\}/);
+    expect(row).toMatch(/accessibilityLabel=\{WEEKDAY_NAMES\[n\]\}/);
+    expect(row).toMatch(/selected=\{\(draft\.weekdays & \(1 << n\)\) !== 0\}/);
+    expect(read('src/ui/controls.tsx')).toMatch(/accessibilityState=\{\{[^}]*selected/);
+    expect(form).toContain("const LAST_DAY_NOTE = 'At least one day stays on.';");
+    const press = form.slice(form.indexOf('const pressWeekday'), form.indexOf('const chooseMonth'));
+    expect(press).toMatch(/if \(next === null\) \{\s*setLastDay\(true\);\s*AccessibilityInfo\.announceForAccessibility\(LAST_DAY_NOTE\);/);
+    // Spoken once, by the announcement: the note itself is no live region.
+    expect(form).toMatch(/<Text style=\{\[styles\.note, t\?\.quiet\]\}>\s*\{lastDay \? LAST_DAY_NOTE : ''\}/);
+  });
+
+  it('a refused restore ends its reason with a full stop before "Nothing on this phone was changed."', () => {
+    const backup = read('src/knot/BackupSection.tsx');
+    expect(backup).toMatch(/function asSentence\(text: string\): string \{\s*const t = text\.trim\(\);\s*return \/\[\.!\?\]\$\/\.test\(t\) \? t : `\$\{t\}\.`;/);
+    expect(backup.match(/\$\{asSentence\(errorMessage\(e\)\)\} Nothing on this phone was changed\./g)).toHaveLength(2);
+    expect(backup).not.toMatch(/\$\{errorMessage\(e\)\} Nothing/);
+  });
+
   it('PrayerForm is built from LabelledField, ChoiceChip and ActionBar, with no raw input or Modal (prayer-list S04)', () => {
     const form = read('src/prayer/PrayerForm.tsx');
     for (const part of ['<LabelledField', '<ChoiceChip', '<ActionBar', '<Page', '<PageHeader']) expect(form, part).toContain(part);

@@ -15,6 +15,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.7',
+    lines: ['Prayer points can now repeat on the days you choose, like Sundays or weekdays.'],
+  },
+  {
     id: 'v0.14.6',
     lines: ['Look for the swallow carrying a blue thread on your home screen.'],
   },
