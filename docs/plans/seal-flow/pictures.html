@@ -1,0 +1,206 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>The seal · Builder’s picture guide</title>
+<style>
+@font-face{font-family:"Schibsted Grotesk";font-weight:400;font-style:normal;src:url(../../../assets/fonts/static/SchibstedGrotesk-Regular.ttf)}
+@font-face{font-family:"Schibsted Grotesk";font-weight:500;font-style:normal;src:url(../../../assets/fonts/static/SchibstedGrotesk-Medium.ttf)}
+@font-face{font-family:"Schibsted Grotesk";font-weight:600;font-style:normal;src:url(../../../assets/fonts/static/SchibstedGrotesk-SemiBold.ttf)}
+@font-face{font-family:"Schibsted Grotesk";font-weight:700;font-style:normal;src:url(../../../assets/fonts/static/SchibstedGrotesk-Bold.ttf)}
+@font-face{font-family:"Newsreader";font-weight:400;font-style:normal;src:url(../../../assets/fonts/static/NewsreaderDisplay-Regular.ttf)}
+@font-face{font-family:"Newsreader";font-weight:500;font-style:normal;src:url(../../../assets/fonts/static/NewsreaderDisplay-Medium.ttf)}
+@font-face{font-family:"Newsreader";font-weight:400;font-style:italic;src:url(../../../assets/fonts/static/NewsreaderDisplay-Italic.ttf)}
+@font-face{font-family:"JetBrains Mono";font-weight:400;font-style:normal;src:url(../../../assets/fonts/static/JetBrainsMono-Regular.ttf)}
+:root{--navy:#101e39;--linen:#faf5e8;--ink:#16254a;--blue:#203989;--line:#cdc5b1;--quiet:#565549;--red:#a03720;--gold:#ffd489;--ser:Newsreader,Georgia,serif;--mono:"JetBrains Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#f8f5ed;font:16px/1.5 "Schibsted Grotesk",sans-serif;color:var(--ink)}
+h1,h2,h3,p,figure{margin:0}a{color:inherit;text-decoration-thickness:1px;text-underline-offset:4px}
+button,.btn{background:transparent;color:inherit;border:1px solid #8591ac;padding:8px 13px;min-height:44px;border-radius:4px;cursor:pointer;font:500 14px/1.3 "Schibsted Grotesk";display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+button:hover,.btn:hover{border-color:currentColor}
+button[aria-pressed=true],.primary{color:var(--navy);background:var(--gold);border-color:transparent}
+:focus-visible{outline:3px solid #d37539;outline-offset:3px}
+[hidden]{display:none!important}
+main,header,footer{max-width:1220px;padding-inline:clamp(16px,4vw,56px);margin:auto}
+header{display:flex;gap:20px;align-items:center;justify-content:space-between;min-height:68px;flex-wrap:wrap;padding-block:12px}
+nav,.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+nav{gap:22px;font-size:14px}
+.kicker,.meter,.flag{font:12px/1.5 var(--mono);letter-spacing:.10em;text-transform:uppercase}
+header .kicker{color:var(--blue)}
+.hero{background:var(--navy);color:var(--linen);border-block:1px solid #34415e}
+.hero main{display:grid;grid-template-columns:1.02fr 1fr;gap:clamp(24px,4vw,72px);align-items:center;padding-block:32px}
+.stage{display:flex;justify-content:center;position:relative}
+#frame{position:relative;width:min(100%, calc(var(--ratio) * 73vh));background:var(--linen);box-shadow:0 0 0 4px var(--navy),0 0 0 5px #a79878;aspect-ratio:var(--ratio)}
+#pic,#layer{width:100%;height:100%;display:block;position:absolute;inset:0}
+#mark{position:absolute;outline:2px dashed #d33e19;outline-offset:-1px;box-shadow:0 0 0 1px #fff9;pointer-events:none}
+#part{color:var(--gold);margin-bottom:16px}
+h1{font:400 clamp(36px,4vw,60px)/1.05 var(--ser);letter-spacing:-.04em}
+#description{color:#e0e5ef;margin:12px 0 18px;max-width:48ch;font-size:clamp(15px,1.4vw,18px)}
+#metrics{padding:13px 0;border-block:1px solid #53617b;display:grid;gap:5px;margin-bottom:18px}
+#dims,#meta,#ordinal{font:12px/1.55 var(--mono);color:#c2cee5}
+#dims{color:var(--gold)}
+#pickplate{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;margin:24px 0 8px}
+input{accent-color:var(--gold);max-width:100%;width:100%;margin:0}
+details{font-size:14px;margin-top:16px;border-top:1px solid #53617b;padding-top:12px;color:#d3daeb}
+summary{cursor:pointer}details p,details label{margin:12px 0;display:block}
+#contact{padding-block:40px}
+h2{font:500 clamp(32px,3vw,44px)/1.15 var(--ser);letter-spacing:-.03em}
+#contact>p{color:var(--quiet);max-width:80ch;margin:12px 0}
+#filters{margin:22px 0 32px;gap:8px}
+#filters button{color:var(--blue);border-color:#999582}#filters button[aria-pressed=true]{color:var(--linen);background:var(--blue)}
+.group{margin:30px 0 48px;break-before:page}
+.group h3{font:500 28px/1.3 var(--ser);border-bottom:1px solid var(--line);padding-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(182px,100%),1fr));gap:22px 16px;margin-top:18px}
+.tile{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;border:0;border-radius:0;padding:0;text-align:left;gap:8px;break-inside:avoid}
+.tile img{width:100%;aspect-ratio:390/810;object-fit:contain;display:block;background:#ebe7dc;outline:1px solid var(--line)}
+.tile[aria-current=true] img,.tile:hover img{outline:3px solid var(--blue)}
+.tile strong{font-size:14px;font-weight:600}.flag{color:var(--red);margin-right:4px}
+.print{display:none}footer{padding-block:20px 48px;color:var(--quiet);font-size:14px}footer p{margin-bottom:12px}
+@media(max-width:750px){.hero main{grid-template-columns:1fr}.hero #frame{width:min(95%, calc(var(--ratio) * 56svh))}header{gap:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero main{padding-block:24px}#part{margin-bottom:10px}nav{gap:14px}}
+@media print{header,.hero,#filters,footer{display:none}#contact{padding:0}.group:first-child{break-before:auto}.grid{grid-template-columns:repeat(3,1fr);gap:10px}.tile img{height:66mm;width:auto;outline:0}.tile strong{font-size:11px}.print{display:block;font-size:10px}.tile{gap:4px}.group{margin:0}.group h3{font-size:18px}#contact>p{font-size:10px}}
+</style></head>
+<body><header><span class="kicker">One Blue Thread · Seal / 50 plates</span><nav><a href="plan.html">Plan</a><a href="mockup.html">Try it</a><a href="motion.mp4">Film</a><a href="#contact">All pictures ↓</a></nav></header>
+<section class="hero"><main>
+<figure class="stage"><div id="frame"><img id="pic" alt=""><img hidden id="layer" alt="Local comparison"><div hidden id="mark"></div></div></figure>
+<div>
+<div aria-live="polite"><div class="kicker" id="part"></div><h1 id="name" tabindex="-1"></h1><p id="description"></p></div>
+<div id="metrics"><span id="meta"></span><strong id="target"></strong><span id="dims"></span></div>
+<div class="row"><button id="guides" aria-pressed="false">Show guide</button><a class="btn" id="raw" target="_blank" rel="noopener">Open PNG ↗</a><a class="btn" href="exec.md">Build notes</a></div>
+<div id="pickplate"><button id="prev" aria-label="Previous picture">←</button><input type="range" min="1" max="50" value="9" id="scrub" aria-label="Select picture"><button id="next" aria-label="Next picture">→</button></div>
+<span id="ordinal"></span>
+<details><summary>Compare a local emulator capture</summary><p>Use a synthetic screenshot cropped to the same content viewport. The overlay fills this frame. Match aspect ratios first. The file stays on this device and clears on a picture change.</p><input type="file" id="upload" accept="image/png,image/jpeg,image/webp" aria-label="Local emulator capture"><p id="notice"></p><label>Emulator opacity<input id="alpha" type="range" min="0" max="100" value="50"></label><button id="clear">Clear overlay</button></details>
+</div></main></section>
+<main id="contact"><h2>Picture index</h2><p>Start with B02. Follow the hold through B07, the page change through C05, then the new band and verse choice. Choose any picture for its measurements. The guide marks the featured element. Coordinates are relative to the upper left of the study viewport, before device insets.</p>
+<div id="filters" class="row"></div><div id="groups"></div></main>
+<footer><p><b>How to compare.</b> These are design targets with sample James 3 data. Mockup frames come from the interactive study. Staged states force content or errors for review. Layout studies adapt the reading column or type scale. Only the named element and described behaviour are in scope. Retain native headers, translations, accessibility focus rules and unrelated rows. Text may wrap differently.</p>
+<p>Use logical points after normalising the capture. Allow 2 pt for fixed geometry and one recorded frame for motion landmarks. Check the silhouette, continuous thread, fixed ribbon, band count, working actions and text contrast separately. Never put a screenshot in the app. <a href="PROGRESS.md">Picture results</a> · <a href="plan.html">Back to the plan</a></p></footer>
+<script>
+const pictures=[{"id":"A01","title":"Where the choice lives","details":"Put Seal gesture after Sitting length in the Reading group. Show the current value. Keep every other settings group and the real translation and length icons.","box":[19,398,352,71],"target":"Settings row","w":390,"h":810,"kind":"Staged state"},
+{"id":"A02","title":"Hold by default","details":"Use the existing single-select chips. Missing or unreadable preferences resolve to Hold. Keep Back, dismissal and return focus in the settings host.","box":[19,127,352,44],"target":"Gesture options","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"A03","title":"Two taps selected","details":"Save on selection. Explain the next action beneath the chips. Done returns to the same reading position.","box":[19,127,352,44],"target":"Gesture options","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"A04","title":"First tap available","details":"Show Tap to seal alone. The blank space below reserves room for Cancel so the confirmation stays under the finger.","box":[97,646,196,51],"target":"Button face","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"A05","title":"Second tap pending","details":"Same centre and width as A04. Confirm seal is the only positive action. Cancel disarms without writing. The outline illustrates keyboard focus.","box":[97,646,196,51],"target":"Button face","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"A06","title":"Direct activation","details":"Reduced motion with the default preference uses Tap to seal. Keep the artwork still. TalkBack also gets a real button and direct activation.","box":[97,657,196,51],"target":"Button face","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"A07","title":"Preference write fails","details":"Keep Hold selected when a switch to Two taps fails. Leave both choices operable and announce the error. Do not change the reading session.","box":[19,127,352,44],"target":"Gesture options","w":390,"h":810,"kind":"Staged state"},
+{"id":"B01","title":"Before the last verse","details":"When the end guard is false, disable the entire target. Keep the explanation readable. The fixture deliberately forces that guard off near the bottom.","box":[12,708,366,28],"target":"Feedback area","w":390,"h":810,"kind":"Staged state"},
+{"id":"B02","title":"Ready to seal","details":"One filled control below the ink swallow. Use the same accessible target for the illustration and label. No alternative link or cloth preview on Read.","box":[97,657,196,51],"target":"Button face","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"B03","title":"Contact · 60 ms","details":"Show Keep holding… on contact. Use a small pressed state immediately. Lock the scroll only for the gesture.","box":[99,657,192,50],"target":"Button face","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"B04","title":"Quarter hold · 300 ms","details":"The line begins at the left dot. Use the same progress clock for the loop, beak and wing poses. Nothing has been written.","box":[0,520,390,137],"target":"Flight drawing","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"B05","title":"Half hold · 600 ms","details":"The bird clears the finger. The navy loop travels on the guide. Keep the credit, label and ribbon fixed.","box":[0,520,390,137],"target":"Flight drawing","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"B06","title":"Three quarters · 900 ms","details":"The thread straightens as it grows. Never change the count or start the new band while a release can cancel.","box":[0,520,390,137],"target":"Flight drawing","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"B07","title":"Last instant · 1,199 ms","details":"This frame is still cancellable. Only the native completion callback at 1,200 ms may request a save.","box":[0,520,390,137],"target":"Flight drawing","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"B08","title":"Release · 110 ms later","details":"Halfway through the 220 ms return. Restore the label and scrolling immediately. Announce once. No success feedback.","box":[12,708,366,28],"target":"Feedback area","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"B09","title":"Ready to retry","details":"Keep the button in place after a short press or excessive movement. The next attempt clears this line.","box":[12,708,366,28],"target":"Feedback area","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"B10","title":"Saving the reading","details":"If the write takes time, hold the completed thread and disable repeat input. This frame has no minimum duration.","box":[97,657,196,51],"target":"Button face","w":390,"h":810,"kind":"Staged state"},
+{"id":"B11","title":"Save refused","details":"Unwind, unlock and show the actual session error in the mark colour. Let the reader retry when the same reading is still eligible.","box":[12,708,366,28],"target":"Feedback area","w":390,"h":810,"kind":"Staged state"},
+{"id":"C01","title":"Commit · 0 ms","details":"Only a fresh successful save starts the transition. Hold the outgoing layout intact and show the committed label.","box":[99,657,192,50],"target":"Button face","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"C02","title":"Slide · 143 ms","details":"The journal enters from the right. Keep the reading still within its moving page. A single seam follows the shared boundary.","box":[326,0,12,751],"target":"Page seam","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"C03","title":"Slide · 285 ms","details":"Both pages meet at the midpoint, with no gap or crossfade. The ribbon stays put and the old page cannot receive touches.","box":[185,0,20,751],"target":"Page seam","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"C04","title":"Slide · 428 ms","details":"The new journal is almost in place. Its cloth still shows the two previous bands even though the saved count is three.","box":[51,0,12,751],"target":"Page seam","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"C05","title":"Slide ends · 570 ms","details":"Focus the journal title and begin the reveal only once the page and the committed snapshot are ready. Show a static result if motion is off.","box":[10,144,370,245],"target":"Cloth area","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"C06","title":"New band · 825 ms","details":"Only the third band grows. Keep the two lower bands registered to the frame. The top of the hanging stays open.","box":[10,144,370,245],"target":"Cloth area","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"C07","title":"New band · 1,649 ms","details":"The third band reaches its edge. Completion comes from the renderer. The illustrated choice follows once if eligible.","box":[19,395,352,34],"target":"Saved status","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"D01","title":"One optional invitation","details":"Use actual placements from the saved sitting. Each row pairs its crop with the excerpt and reference. Skip keeps the seal.","box":[19,331,352,126],"target":"First choice","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"D02","title":"Skipped or removed","details":"The plain coast remains. The quiet prompt allows a later choice when eligible. Keep the headnote and collection above Read again.","box":[19,429,352,73],"target":"Verse action","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"D03","title":"James 3:4 · Sailing ship","details":"After a successful choice, show the boat on the sea and its excerpt below. The caption reopens the sheet.","box":[19,429,352,101],"target":"Verse action","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"D04","title":"Changing a choice","details":"Show a check on the current choice and Remove in the header. Back or outside dismissal keeps the existing detail.","box":[19,371,352,106],"target":"First choice","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"D05","title":"James 3:7 · Songbird","details":"Replace the ship with the bird in its lawful position. Keep the count at three. The verse and cloth change together.","box":[10,144,370,245],"target":"Cloth area","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"D06","title":"Paused replay","details":"The top-right control resumes a historical replay. A replay never submits a seal or triggers another invitation.","box":[335,9,44,44],"target":"Playback control","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"D07","title":"Back to the passage","details":"The former action is a single Reading sealed row. It reopens the journal without rewriting the day or replaying the reveal.","box":[21,661,348,60],"target":"Return row","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"D08","title":"Read again","details":"Return to the opening of the same passage. Preserve the current reading and all saved work. Retain the shipped chapter engraving.","box":[19,65,352,66],"target":"Chapter heading","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"D09","title":"Journal read fails","details":"Keep the committed result and headnote available. Try again refreshes the journal only. Omit invented bands or counts.","box":[19,144,352,34],"target":"Saved status","w":390,"h":810,"kind":"Staged state"},
+{"id":"D10","title":"Choice write fails","details":"Keep the picker open and announce the failure. Retry the choice against current eligibility. There is no second seal.","box":[0,203,390,607],"target":"Choice sheet","w":390,"h":810,"kind":"Staged state"},
+{"id":"D11","title":"Three cards due","details":"An example of the existing due badge feeding one quiet Memory link. Omit the link at zero or when unknown. Read again stays last on an ordinary day.","box":[19,603,352,57],"target":"Due row","w":390,"h":810,"kind":"Staged state"},
+{"id":"E01","title":"Dawn","details":"Warm paper and an ink swallow. Use the reader palette. Keep the progress line visible against the ground.","box":[97,657,196,51],"target":"Button face","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"E02","title":"Dusk","details":"Change the ink with the paper. Keep the track endpoints, bird scale and button geometry identical to Day.","box":[0,520,390,137],"target":"Flight drawing","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"E03","title":"Night","details":"Use the light ink silhouette, pale thread and gold action with dark type. Preserve the unfilled guide and endpoint.","box":[97,657,196,51],"target":"Button face","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"E04","title":"Night · 820 ms","details":"The line remains blue and the active label stays legible as the swallow moves over dark paper.","box":[0,520,390,137],"target":"Flight drawing","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"E05","title":"Night journal","details":"Changing the reading light recolours the surrounding page. Keep the stored dawn light of each woven band.","box":[10,144,370,245],"target":"Cloth area","w":390,"h":810,"kind":"Mockup frame"},
+{"id":"E06","title":"Narrow · large type","details":"360 × 740 at 128% study type with reduced motion. The static action clears the ribbon. Do not shrink the text to fit.","box":[55,597,251,51],"target":"Button face","w":360,"h":740,"kind":"Layout study"},
+{"id":"E07","title":"Narrow · invitation","details":"Keep the header and Skip reachable. Allow wrapped excerpts and scrolling inside the sheet. Use one sheet at a time.","box":[19,147,322,152],"target":"First choice","w":360,"h":740,"kind":"Layout study"},
+{"id":"E08","title":"Narrow · chosen verse","details":"The excerpt grows vertically. Let the journal scroll. Never hide the reference or crop the text to keep all actions above the fold.","box":[19,425,322,150],"target":"Verse action","w":360,"h":740,"kind":"Layout study"},
+{"id":"E09","title":"Tablet · ready","details":"At 768 × 1,024 keep the page centred at a 560 pt maximum measure. This frame uses direct activation with reduced motion.","box":[104,661,560,197],"target":"Flight drawing","w":768,"h":1024,"kind":"Layout study"},
+{"id":"E10","title":"Tablet · invitation","details":"Centre the sheet on the reading column, with the dim layer covering the full viewport. Keep the four study rows together where space permits.","box":[104,390,560,634],"target":"Choice sheet","w":768,"h":1024,"kind":"Layout study"},
+{"id":"E11","title":"Tablet · saved","details":"Preserve the cloth aspect ratio, bounded column and natural row heights. The ribbon still spans the screen.","box":[114,144,540,358],"target":"Cloth area","w":768,"h":1024,"kind":"Layout study"},
+{"id":"E12","title":"Artwork off · Read","details":"Collapse the entire illustration slot. Keep the text button and its feedback. Artwork and motion remain separate preferences.","box":[97,651,196,51],"target":"Button face","w":390,"h":810,"kind":"Staged state"},
+{"id":"E13","title":"Artwork off · journal","details":"Use a text confirmation and the non-art actions. Suppress the illustration, automatic art offer and replay. Keep saved choices intact.","box":[19,144,352,34],"target":"Saved status","w":390,"h":810,"kind":"Staged state"},
+{"id":"E14","title":"Narrow · lower actions","details":"At the end of the scroll all three actions clear the ribbon. Preserve the bottom inset, native font scales and separate tap targets.","box":[19,583,322,81],"target":"Read again","w":360,"h":740,"kind":"Layout study"}];
+
+const categories={A:'Settings & taps',B:'Hold & recovery',C:'Page & weaving',D:'Journal & choices',E:'Light & access'};
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const node=(tag,name='',txt='')=>{const n=document.createElement(tag);n.className=name;n.textContent=txt;return n};
+let current=0,localUrl='';
+function clearLayer(){
+  if(localUrl)URL.revokeObjectURL(localUrl);
+  localUrl='';$('upload').value='';$('layer').hidden=true;$('layer').removeAttribute('src');$('notice').textContent='';
+}
+$('upload').onchange=()=>{
+  const file=$('upload').files[0];
+  if(!file)return;
+  if(localUrl)URL.revokeObjectURL(localUrl);
+  const im=$('layer');localUrl=URL.createObjectURL(file);
+  im.onload=()=>{
+    const p=pictures[current];
+    const ok=Math.abs(im.naturalWidth/im.naturalHeight-p.w/p.h)<.003;
+    $('notice').textContent=ok?'Aspect ratios match.':'Aspect ratios differ. Crop to the same viewport before judging geometry.';
+    im.hidden=false;im.style.opacity=$('alpha').value/100;
+  };
+  im.onerror=()=>{clearLayer();$('notice').textContent='Unable to read this image.'};
+  im.src=localUrl;
+};
+$('clear').onclick=clearLayer;
+$('alpha').oninput=()=>{$('layer').style.opacity=$('alpha').value/100};
+function select(index,update=true){
+  clearLayer();
+  current=(index+pictures.length)%pictures.length;
+  const {id,title,details,box:[x,y,width,height],target,w,h,kind}=pictures[current];
+  if(update)history.replaceState(null,'','#'+id);
+  $('part').textContent=id+'   /   '+categories[id[0]];
+  $('name').textContent=title;$('description').textContent=details;
+  $('meta').textContent=kind+' · '+w+' × '+h+' pt';
+  $('target').textContent=target;
+  $('dims').textContent=`${width} × ${height} pt   ·   x ${x}   /   y ${y}`;
+  $('frame').style.setProperty('--ratio',w/h);
+  $('pic').alt=title+' — '+details;
+  $('pic').src=$('raw').href='plates/'+id+'.png';
+  Object.assign($('mark').style,{left:100*x/w+'%',top:100*y/h+'%',width:100*width/w+'%',height:100*height/h+'%'});
+  $('scrub').value=current+1;
+  $('ordinal').textContent=pad(current+1)+' of '+pictures.length+'  ·  Use ← and → to step through';
+  document.querySelectorAll('.tile').forEach(n=>n.setAttribute('aria-current',String(n.dataset.id===id)));
+}
+$('guides').onclick=()=>{
+  const show=$('mark').hidden;$('mark').hidden=!show;
+  $('guides').textContent=show?'Hide guide':'Show guide';
+  $('guides').setAttribute('aria-pressed',String(show));
+};
+$('prev').onclick=()=>select(current-1);$('next').onclick=()=>select(current+1);
+$('scrub').oninput=()=>select(+$('scrub').value-1);
+document.onkeydown=e=>{
+  if(e.target.closest('input')||e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();select(current+(e.key==='ArrowLeft'?-1:1))}
+};
+for(const [letter,label] of Object.entries({'*':'All 50',...categories})){
+  const filter=node('button','',label);
+  $('filters').append(filter);
+  filter.setAttribute('aria-pressed',letter==='*');
+  filter.onclick=()=>{
+    for(const n of $('filters').children)n.setAttribute('aria-pressed',n===filter);
+    for(const n of $('groups').children)n.hidden=letter!=='*'&&n.dataset.letter!==letter;
+  };
+  if(letter==='*')continue;
+  const group=node('section','group'),grid=node('div','grid');group.dataset.letter=letter;
+  group.append(node('h3','',letter+'  /  '+label),grid);$('groups').append(group);
+  pictures.forEach(({id,title,details},i)=>{
+    if(id[0]!==letter)return;
+    const tile=node('button','tile'),img=node('img'),cap=node('strong');
+    tile.dataset.id=id;img.loading='lazy';img.src='plates/'+id+'.png';img.alt='';
+    cap.append(node('span','flag',id),title);tile.append(img,cap,node('span','print',details));grid.append(tile);
+    tile.onclick=()=>{select(i);window.scrollTo(0,0);$('name').focus({preventScroll:true})};
+  });
+}
+function route(){
+  const idx=pictures.findIndex(p=>p.id===location.hash.slice(1));
+  select(idx>=0?idx:8,false);
+  if(idx>=0)window.scrollTo(0,0);
+}
+route();window.onhashchange=route;
+
+</script></body></html>

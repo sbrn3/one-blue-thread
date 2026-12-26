@@ -102,6 +102,7 @@ Keep this list and `docs/plans/README.md` in sync. The live build order is the p
 
 - **save-merge**: ✅ built, waiting to merge after tapestry-art. Later is now Bookmark (S01–S06, `feat/save-merge`, stacked on `feat/tapestry`); ships in the tapestry release. See `docs/plans/save-merge/OUTCOME.md`.
 - [**page-transitions**](docs/plans/page-transitions/plan.html) — 📋 Approved 2026-12-22 (#104, C3). Slide, tap feedback and swallow loading progress. S01–S05 await their turn in #84.
+- [**seal-flow**](docs/plans/seal-flow/plan.html) — 📋 Approved 2026-12-22 (C3). A single seal button, gesture preference and journal reveal. S01–S05 follow tapestry art and page transitions in #84.
 - **agent-neutral-orchestration**: 🔨 building, first in the queue. The queue and the orchestration rules move out of Claude's memory into issue #84 and AGENTS.md, so Codex or Antigravity can take over. C2, docs and scripts only.
 - **edition-fidelity**: stage A (F1–F5) ✅ shipped in `v0.13.2`. Stage B (F6–F9: Night everywhere, the reader, Memory, Settings) is 📋 queued after match-the-mockup. The gaps are in `docs/plans/edition-fidelity/differences.md`.
 - **edition-fidelity-complete**: ✅ shipped `v0.14.2`. S01–S05, each checked Day and Night on AVD `edition`; see `docs/plans/edition-fidelity-complete/OUTCOME.md`.

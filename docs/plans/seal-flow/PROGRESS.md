@@ -1,0 +1,70 @@
+# The seal in Read
+
+Approved by the owner on 2026-12-22. All five implementation slices await their turn in [the build queue](https://github.com/sbrn3/one-blue-thread/issues/84).
+
+S01 planned | files 8 | focused pending | suite pending | types pending | gap settings and activation unverified
+
+S02 planned | files 8 | focused pending | suite pending | types pending | gap flight and retry unverified
+
+S03 planned | files 8 | focused pending | suite pending | types pending | gap page handoff unverified
+
+S04 planned | files 6 | focused pending | suite pending | types pending | gap journal choices unverified
+
+S05 planned | files 2 | focused pending | suite pending | types pending | gap visual comparison and owner judgement unverified
+
+## Picture results
+
+Native verification only. The browser renders are the comparison targets. Each named checker records PASS, FAIL or CANNOT-REPRODUCE and a local evidence reference. For two slices record both results in order. At S05 check the complete set again for regressions. No personal data or emulator images in Git.
+
+| Picture | Slice | State | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| [A01](pictures.html#A01) | undefined | Where the choice lives | Pending | — |
+| [A02](pictures.html#A02) | undefined | Hold by default | Pending | — |
+| [A03](pictures.html#A03) | undefined | Two taps selected | Pending | — |
+| [A04](pictures.html#A04) | S01 / S02 | First tap available | Pending | — |
+| [A05](pictures.html#A05) | S01 / S02 | Second tap pending | Pending | — |
+| [A06](pictures.html#A06) | S01 / S02 | Direct activation | Pending | — |
+| [A07](pictures.html#A07) | undefined | Preference write fails | Pending | — |
+| [B01](pictures.html#B01) | undefined | Before the last verse | Pending | — |
+| [B02](pictures.html#B02) | undefined | Ready to seal | Pending | — |
+| [B03](pictures.html#B03) | undefined | Contact · 60 ms | Pending | — |
+| [B04](pictures.html#B04) | undefined | Quarter hold · 300 ms | Pending | — |
+| [B05](pictures.html#B05) | undefined | Half hold · 600 ms | Pending | — |
+| [B06](pictures.html#B06) | undefined | Three quarters · 900 ms | Pending | — |
+| [B07](pictures.html#B07) | undefined | Last instant · 1,199 ms | Pending | — |
+| [B08](pictures.html#B08) | undefined | Release · 110 ms later | Pending | — |
+| [B09](pictures.html#B09) | undefined | Ready to retry | Pending | — |
+| [B10](pictures.html#B10) | undefined | Saving the reading | Pending | — |
+| [B11](pictures.html#B11) | undefined | Save refused | Pending | — |
+| [C01](pictures.html#C01) | undefined | Commit · 0 ms | Pending | — |
+| [C02](pictures.html#C02) | undefined | Slide · 143 ms | Pending | — |
+| [C03](pictures.html#C03) | undefined | Slide · 285 ms | Pending | — |
+| [C04](pictures.html#C04) | undefined | Slide · 428 ms | Pending | — |
+| [C05](pictures.html#C05) | undefined | Slide ends · 570 ms | Pending | — |
+| [C06](pictures.html#C06) | undefined | New band · 825 ms | Pending | — |
+| [C07](pictures.html#C07) | undefined | New band · 1,649 ms | Pending | — |
+| [D01](pictures.html#D01) | undefined | One optional invitation | Pending | — |
+| [D02](pictures.html#D02) | undefined | Skipped or removed | Pending | — |
+| [D03](pictures.html#D03) | undefined | James 3:4 · Sailing ship | Pending | — |
+| [D04](pictures.html#D04) | undefined | Changing a choice | Pending | — |
+| [D05](pictures.html#D05) | undefined | James 3:7 · Songbird | Pending | — |
+| [D06](pictures.html#D06) | undefined | Paused replay | Pending | — |
+| [D07](pictures.html#D07) | S03 | Back to the passage | Pending | — |
+| [D08](pictures.html#D08) | S03 | Read again | Pending | — |
+| [D09](pictures.html#D09) | S03 / S04 | Journal read fails | Pending | — |
+| [D10](pictures.html#D10) | undefined | Choice write fails | Pending | — |
+| [D11](pictures.html#D11) | undefined | Three cards due | Pending | — |
+| [E01](pictures.html#E01) | S02 | Dawn | Pending | — |
+| [E02](pictures.html#E02) | S02 | Dusk | Pending | — |
+| [E03](pictures.html#E03) | S02 | Night | Pending | — |
+| [E04](pictures.html#E04) | S02 | Night · 820 ms | Pending | — |
+| [E05](pictures.html#E05) | S04 | Night journal | Pending | — |
+| [E06](pictures.html#E06) | S02 | Narrow · large type | Pending | — |
+| [E07](pictures.html#E07) | S04 | Narrow · invitation | Pending | — |
+| [E08](pictures.html#E08) | S04 | Narrow · chosen verse | Pending | — |
+| [E09](pictures.html#E09) | S02 / S03 | Tablet · ready | Pending | — |
+| [E10](pictures.html#E10) | S04 | Tablet · invitation | Pending | — |
+| [E11](pictures.html#E11) | S03 / S04 | Tablet · saved | Pending | — |
+| [E12](pictures.html#E12) | S02 | Artwork off · Read | Pending | — |
+| [E13](pictures.html#E13) | S04 | Artwork off · journal | Pending | — |
+| [E14](pictures.html#E14) | S04 | Narrow · lower actions | Pending | — |
