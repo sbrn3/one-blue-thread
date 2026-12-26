@@ -27,6 +27,9 @@ import {
   keyboardState,
   NO_PLACES,
   pageChange,
+  paletteName,
+  swapLane,
+  swapPlaceAt,
   placeAt,
   stackChange,
   stackPlaces,
@@ -430,6 +433,7 @@ function StackPage({
   motion,
   pose,
   exit,
+  born,
   style,
   children,
 }: {
@@ -437,13 +441,17 @@ function StackPage({
   motion: SlideValues;
   pose: SharedValue<number>;
   exit: boolean;
+  /** PageSwap only (S03): where this page sits until the run naming it reaches the UI thread (pageMotion swapPlaceAt). */
+  born?: number;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
   const { run, phase, width } = motion;
   const placed = useAnimatedStyle(() => {
     const r = run.value;
-    return { transform: [{ translateX: placeAt(serial, r, width.value, progressAt(phase.value, r)) + pose.value * POSE_NUDGE }] };
+    const t = progressAt(phase.value, r);
+    const x = born === undefined ? placeAt(serial, r, width.value, t) : swapPlaceAt(serial, r, width.value, t, born);
+    return { transform: [{ translateX: x + pose.value * POSE_NUDGE }] };
   });
   // While the keyboard is up no page may leave as an image (review M1): a field
   // may be focused in it. Only this page re-renders for that; its children keep their identity.
@@ -762,14 +770,39 @@ export function PageSwap({
   const outerMoving = useContext(SlideMoving);
   // The committed page; the serial of the page this render draws is derived from it (pure).
   const committed = useRef<{ key: string; depth: number | null; serial: number }>({ key: pageKey, depth, serial: 1 });
+  const measured = useRef(0);
+  // Each page's first placement, kept for its life (only its first commit can be ahead of its run).
+  const bornFor = useRef<{ serial: number; born: number }>({ serial: 1, born: 0 });
   const serial = pageKey === committed.current.key ? committed.current.serial : committed.current.serial + 1;
   const exit = active && !reduced && leaves;
   // What the page being replaced allowed at its own last commit (its exit was set then).
   const lastExit = useRef(exit);
   const wasActive = useRef(active);
+  // The change is decided here, in the render that draws the new page, so the
+  // page can be drawn where the change puts it from its first frame (device
+  // fix 2: a change that lands had one empty frame while the run travelled to
+  // the UI thread). Refs read here hold the last commit's values.
+  const changing = pageKey !== committed.current.key;
+  const focused = changing ? (TextInput.State.currentlyFocusedInput() as unknown as { isConnected?: boolean } | null) : null;
+  const typing = changing && typingNow(keyboard.get(), focused);
+  const sign = changing
+    ? pageChange(
+        { key: committed.current.key, depth: committed.current.depth },
+        { key: pageKey, depth },
+        {
+          active,
+          wasActive: wasActive.current,
+          blocked: outerMoving(),
+          reduce: reduced || AppState.currentState === 'background',
+          typing,
+          leaves: lastExit.current,
+          width: measured.current,
+        },
+        back,
+      )
+    : null;
 
   const width = useSharedValue(windowWidth);
-  const measured = useRef(0);
   const phase = useSharedValue(0);
   const run = useSharedValue<RunShape>(rest(serial));
   const pose = useSharedValue(0);
@@ -815,23 +848,7 @@ export function PageSwap({
     committed.current = { key: pageKey, depth, serial };
     if (prev.key === pageKey) return;
     dropPending();
-    const focused = TextInput.State.currentlyFocusedInput() as unknown as { isConnected?: boolean } | null;
-    const typing = typingNow(keyboard.get(), focused);
     if (typing && focused?.isConnected === true) TextInput.State.blurTextInput(focused as never);
-    const sign = pageChange(
-      { key: prev.key, depth: prev.depth },
-      { key: pageKey, depth },
-      {
-        active,
-        wasActive: wasActive.current,
-        blocked: outerMoving(),
-        reduce: reduced || AppState.currentState === 'background',
-        typing,
-        leaves: lastExit.current,
-        width: measured.current,
-      },
-      back,
-    );
     cancelAnimation(phase);
     gen.current += 1;
     const g = gen.current;
@@ -866,6 +883,7 @@ export function PageSwap({
   useLayoutEffect(() => {
     lastExit.current = exit;
     wasActive.current = active;
+    bornFor.current = { serial, born };
   });
 
   useEffect(() => {
@@ -908,14 +926,34 @@ export function PageSwap({
   const nestedRun = useNestedRun(run);
   const anyMoving = useNestedMoving(flag.get);
 
+  // Where this render's page sits until its run reaches the UI thread: at rest
+  // for a change that lands (or no change), one width out for a slide. Kept
+  // per page: only its first commit can be ahead of the run.
+  const born = bornFor.current.serial === serial ? bornFor.current.born : sign === null ? 0 : sign;
+  const lane = swapLane(serial);
+  // Two lanes, as StackSlide's (review M1): the live page's lane takes touch and
+  // speech; the other holds only a leaving image and, in the commit that
+  // removes its page, takes no touch and says nothing.
+  const lanes = ([0, 1] as const).map((l) => (
+    <View
+      key={l}
+      style={StyleSheet.absoluteFill}
+      collapsable={false}
+      pointerEvents={l === lane ? 'box-none' : 'none'}
+      accessibilityElementsHidden={l !== lane}
+      importantForAccessibility={l === lane ? 'auto' : 'no-hide-descendants'}
+    >
+      {l === lane ? (
+        <StackPage key={serial} serial={serial} motion={motion} pose={pose} exit={exit} born={born}>
+          {children}
+        </StackPage>
+      ) : null}
+    </View>
+  ));
   return (
     <View style={[styles.stack, style, styles.viewport]} onLayout={onLayout} collapsable={false}>
       <SlideRun.Provider value={nestedRun}>
-        <SlideMoving.Provider value={anyMoving}>
-          <StackPage key={serial} serial={serial} motion={motion} pose={pose} exit={exit}>
-            {children}
-          </StackPage>
-        </SlideMoving.Provider>
+        <SlideMoving.Provider value={anyMoving}>{lanes}</SlideMoving.Provider>
       </SlideRun.Provider>
       {artwork ? <SlideEdge run={run} phase={phase} width={width} count={0} ribbon={false} padLeft={0} padRight={0} height={height} /> : null}
     </View>
@@ -1207,7 +1245,7 @@ export function PressThread({ pressed }: { pressed: boolean }) {
     return { opacity: CONTACT_ALPHA * u, transform: [{ scaleX: u }] };
   });
   if (!artwork || reduced || palette === null) return null;
-  const color = palette === tokens.light.palette.night ? tokens.passage.thread.night : tokens.passage.thread.day;
+  const color = paletteName(palette) === 'night' ? tokens.passage.thread.night : tokens.passage.thread.day;
   return (
     <View
       style={styles.contactBox}

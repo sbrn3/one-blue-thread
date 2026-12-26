@@ -958,3 +958,38 @@ describe('Memory pages (S03)', () => {
     expect(shown.commit(page('home'), true, { active: true })).toBe(-1);
   });
 });
+
+// ── S03 device fixes ─────────────────────────────────────────────────────
+import { paletteName, swapLane, swapPlaceAt } from '../src/ui/pageMotion';
+
+describe('PageSwap placement and lanes (S03 device fixes)', () => {
+  const restAt = (settled: number): RunShape => ({ from: -1, to: -1, sign: 1, settled, gen: 0, start: 0 });
+
+  it('a page whose run has not reached the UI thread is drawn at rest when its change lands, so no frame is empty', () => {
+    // The old page's rest run is all the UI thread has: the new page (serial 2) still sits at 0.
+    expect(swapPlaceAt(2, restAt(1), W, 0, 0)).toBe(0);
+    // Once the run arrives, the same place.
+    expect(swapPlaceAt(2, restAt(2), W, 0, 0)).toBe(0);
+  });
+
+  it('a page that slides waits one width out on its side, then follows the run', () => {
+    expect(swapPlaceAt(2, restAt(1), W, 0, 1)).toBe(W);
+    expect(swapPlaceAt(2, restAt(1), W, 0, -1)).toBe(-W);
+    const run: RunShape = { from: 1, to: 2, sign: 1, settled: 2, gen: 3, start: 0 };
+    expect(swapPlaceAt(2, run, W, 0, 1)).toBeCloseTo(W);
+    expect(swapPlaceAt(2, run, W, 0.5, 1)).toBeCloseTo(W / 2);
+    expect(swapPlaceAt(2, run, W, 1, 1)).toBeCloseTo(0);
+  });
+
+  it('consecutive pages take alternate lanes, so the leaving image never shares the live lane', () => {
+    for (let serial = 1; serial < 8; serial++) expect(swapLane(serial)).not.toBe(swapLane(serial + 1));
+  });
+
+  it('a palette is named by its values, a copy included', () => {
+    const night = tokens.light.palette.night;
+    expect(paletteName(night)).toBe('night');
+    expect(paletteName({ ...night })).toBe('night');
+    expect(paletteName({ ...tokens.light.palette.day })).toBe('day');
+    expect(paletteName({ ...night, paper: '#000000' })).toBeNull();
+  });
+});

@@ -3,7 +3,7 @@
 // seam styles in ./PageSlide.tsx call them on the UI thread every frame.
 //
 import type { SettingsNav, SettingsPage } from '../state/navigation';
-import { tokens } from './tokens';
+import { tokens, type LightPalette } from './tokens';
 
 // One Slide moves two whole pages together (mockup `geometry(0)`): the outgoing
 // page leaves by one width while the incoming one arrives beside it, both on the
@@ -603,6 +603,36 @@ export function pageChange(prev: PageAt | null | undefined, next: PageAt | null 
   if (!c.active || !c.wasActive || c.blocked || c.reduce || c.typing || !c.leaves) return null;
   if (!Number.isFinite(c.width) || c.width <= 0) return null;
   return sign;
+}
+
+/**
+ * A swapped page's x (S03 device fix 2). Until the UI thread has the run that
+ * names this page (the layout effect's write can arrive a frame after the
+ * native mount), the page sits where its change puts it: at rest when the
+ * change lands (`born` 0), so the window is never empty for a frame, or one
+ * width out on the side it arrives from (`born` ±1), behind the leaving image.
+ */
+export function swapPlaceAt(me: number, r: RunShape, width: number, t: number, born: number): number {
+  'worklet';
+  const known = r.settled === me || r.to === me || r.from === me;
+  if (!known) return born === 0 ? 0 : born * width;
+  return placeAt(me, r, width, t);
+}
+
+/** The lane a swapped page lives in: alternate lanes, so the leaving image never shares the live page's. */
+export function swapLane(serial: number): 0 | 1 {
+  return (serial % 2) as 0 | 1;
+}
+
+/**
+ * The name of a reading light's palette, by its values (review L6: never by
+ * object identity, so a copied or derived palette still reads as its light).
+ */
+export function paletteName(p: LightPalette): string | null {
+  for (const [name, v] of Object.entries(tokens.light.palette)) {
+    if (v.paper === p.paper && v.ink === p.ink && v.accent === p.accent) return name;
+  }
+  return null;
 }
 
 /** Settings: the index at depth 0, any destination at 1. */

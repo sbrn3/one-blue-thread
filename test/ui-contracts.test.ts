@@ -1279,7 +1279,7 @@ describe('Library and Pray slides (page-transitions S02)', () => {
     // A first visit mounts in the commit that selects it (review L1).
     expect(home).toMatch(/const shows = \(i: TabIndex\) => seen\[i\] \|\| tab === i;/);
     for (const i of ['1', '2', 'TAPESTRIES']) expect(home).toContain(`{shows(${i}) ? (`);
-    expect(home).toMatch(/const still = !p\.active \|\| !top;/);
+    expect(home).toMatch(/const still = !p\.active \|\| !wasActive\.current \|\| !top;/);
     expect(home).toMatch(/<SlideLayer slide=\{sections\} style=\{styles\.fill\} ribbon=\{false\}>/);
     for (const id of ['0', '1', '2', '3']) expect(home).toContain(`<SlideSection slide={sections} id="${id}"`);
     // Selection stays immediate on the Pressable; the static line shows until the labels are measured.
@@ -1341,8 +1341,10 @@ describe('Settings and Memory pages (page-transitions S03)', () => {
     expect(closed).toMatch(/setMounted\(false\);/);
     expect(closed).toMatch(/setScrollEnabled\(true\);/);
     expect(closed).toMatch(/refreshOpenerAttention\(\);/);
-    expect(closed).toMatch(/const next = handOff\.current;\s*handOff\.current = null;\s*next\?\.\(\);/);
-    expect(k.match(/next\?\.\(\)/g)).toHaveLength(1);
+    expect(closed).toMatch(/const next = handOff\.current;\s*handOff\.current = null;[\s\S]*?if \(next\) requestAnimationFrame\(next\);/);
+    expect(k.match(/requestAnimationFrame\(next\)/g)).toHaveLength(1);
+    // Review L1: a restore's flag never outlives the visit.
+    expect(closed).toMatch(/restoring\.current = false;/);
     // Only an ordinary close from the index departs; the departure ends with its run.
     expect(k).toMatch(/const departs = windowDeparts\(lastOpen\.current, \{/);
     expect(k).toMatch(/restoring: restoring\.current/);
@@ -1354,6 +1356,26 @@ describe('Settings and Memory pages (page-transitions S03)', () => {
     expect(k).toMatch(/onRestored=\{restored\}/);
     // Still one knot_open per visit, logged on show, never by motion.
     expect(k.match(/type: 'knot_open'/g)).toHaveLength(1);
+  });
+
+  it('device fixes: Back belongs to the opening window, every entrance slides, the index keeps its place, a tap clears before the page leaves', () => {
+    const k = knot();
+    // Fix 5: until Android shows the window, Back reaches the activity; Settings' listener takes it first.
+    expect(k).toMatch(/if \(!open && !mounted\) return;\s*const sub = BackHandler\.addEventListener\('hardwareBackPress', \(\) => \{\s*requestBack\(\);\s*return true;/);
+    // Fix 3: a fresh entrance resets `instant`, so onShow or the fallback, whichever is first, slides.
+    expect(k).toMatch(/setMounted\(true\);\s*\/\/[^\n]*\n\s*instant\.current = false;/);
+    // Fix 6: the index's scroll is kept across a page and back.
+    expect(k).toMatch(/onScroll=\{settings\.page === null \? onIndexScroll : undefined\}/);
+    expect(k).toMatch(/initialScroll=\{settings\.page === null \? indexScroll\.current : 0\}/);
+    const page = read('src/ui/Page.tsx');
+    expect(page).toMatch(/own\.current\?\.scrollTo\(\{ y: start\.current, animated: false \}\)/);
+    // Fix 7: a row opens its page a frame after its release is drawn.
+    expect(k).toMatch(/requestAnimationFrame\(\(\) => dispatch\(\{ type: 'open', page \}\)\)/);
+    // Review L2: no render-time writes of the last open state or summary.
+    expect(k).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(open\) lastOpen\.current = settings;/);
+    expect(k).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(openSummary\) lastSummary\.current = openSummary;/);
+    // Review L6: the night thread by palette name.
+    expect(read('src/ui/PageSlide.tsx')).toMatch(/paletteName\(palette\) === 'night'/);
   });
 
   it('index and destination replace each other from accepted reduceSettings values; private pages and drafts leave no image', () => {
@@ -1377,7 +1399,16 @@ describe('Settings and Memory pages (page-transitions S03)', () => {
     const slide = read('src/ui/PageSlide.tsx');
     const swap = slide.slice(slide.indexOf('export function PageSwap'), slide.indexOf('export function MovingRule'));
     expect(swap.match(/<StackPage /g)).toHaveLength(1);
-    expect(swap).toMatch(/<StackPage key=\{serial\} serial=\{serial\} motion=\{motion\} pose=\{pose\} exit=\{exit\}>/);
+    expect(swap).toMatch(/<StackPage key=\{serial\} serial=\{serial\} motion=\{motion\} pose=\{pose\} exit=\{exit\} born=\{born\}>/);
+    // Review M1: two lanes; only the live page's takes touch and speech, the other holds only a leaving image.
+    expect(swap).toMatch(/const lane = swapLane\(serial\);/);
+    expect(swap).toMatch(/pointerEvents=\{l === lane \? 'box-none' : 'none'\}/);
+    expect(swap).toMatch(/accessibilityElementsHidden=\{l !== lane\}/);
+    expect(swap).toMatch(/importantForAccessibility=\{l === lane \? 'auto' : 'no-hide-descendants'\}/);
+    expect(swap).toMatch(/\{l === lane \? \(\s*<StackPage /);
+    // Device fix 2: the change is decided in the render that draws the new page, which sits at rest when it lands.
+    expect(swap).toMatch(/const sign = changing\s*\? pageChange\(/);
+    expect(slide).toMatch(/born === undefined \? placeAt\(serial, r, width\.value, t\) : swapPlaceAt\(serial, r, width\.value, t, born\)/);
     expect(swap).toMatch(/const exit = active && !reduced && leaves;/);
     // The serial is derived from the committed page (pure), committed in a layout effect.
     expect(swap).toMatch(/const serial = pageKey === committed\.current\.key \? committed\.current\.serial : committed\.current\.serial \+ 1;/);
@@ -1598,7 +1629,8 @@ describe('finishing a reading (interface-audit S14)', () => {
     // Device check item 6: every shelf request lands on the Books sub-tab, whichever was left open.
     expect(root).toMatch(/const openShelf = useCallback\(\(\) => \{[\s\S]{0,240}setShelfHome\(\(n\) => n \+ 1\);/);
     expect(root).toMatch(/<Library[\s\S]*?onShelf=\{openShelf\}\s*shelfSignal=\{shelfHome\}/);
-    expect(library).toMatch(/if \(shelfSeen\.current === signal\) return;\s*shelfSeen\.current = signal;\s*setTab\(0\);/);
+    // page-transitions S03: applied while rendering, in the same commit as the tab change.
+    expect(library).toMatch(/if \(\(props\.shelfSignal \?\? 0\) !== shelfSeen\) \{\s*setShelfSeen\(props\.shelfSignal \?\? 0\);\s*setTab\(0\);/);
     // TalkBack lands on the confirm's question, deferred so the question is mounted first.
     const action = read('src/knot/MakeReadingAction.tsx');
     expect(action).toMatch(/if \(change\.step !== 'confirm'\) return;\s*const task = InteractionManager\.runAfterInteractions\(\(\) => focusOn\(titleRef\)\);\s*return \(\) => task\.cancel\(\);/);

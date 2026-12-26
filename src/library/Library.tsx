@@ -145,13 +145,15 @@ export function Library(props: LibraryProps) {
   }, [sectionKey, sectionPiece]);
   // change-book: Settings › Change book and "Read another book" both land on the Books shelf,
   // whichever sub-tab was left open. The value at mount is already Books (tab starts at 0).
-  const shelfSeen = useRef(props.shelfSignal ?? 0);
-  useEffect(() => {
-    const signal = props.shelfSignal ?? 0;
-    if (shelfSeen.current === signal) return;
-    shelfSeen.current = signal;
+  // page-transitions S03 device fix 4: applied while rendering, so Books is
+  // chosen in the same commit as the tab change that shows the Library (an
+  // effect made it one commit later: the tab slide carried a blank Library
+  // with the rule still under the old section).
+  const [shelfSeen, setShelfSeen] = useState(props.shelfSignal ?? 0);
+  if ((props.shelfSignal ?? 0) !== shelfSeen) {
+    setShelfSeen(props.shelfSignal ?? 0);
     setTab(0);
-  }, [props.shelfSignal]);
+  }
   // My tapestries is read on each visit and shared by the list and an enlarged piece.
   const wantsTapestries = tab === TAPESTRIES || stack.some((f) => f.key === 'tapestry');
   const tapestries = useTapestries(db, props.active && wantsTapestries);
@@ -318,13 +320,17 @@ function LibraryHome(p: PageProps) {
   // page-transitions S02: a section change slides the lists below the row, in its direction,
   // only while this page is the Library's top and on screen; under an outer slide it lands.
   const blocked = useContext(SlideMoving);
-  const still = !p.active || !top;
+  // Just shown (S03 device fix 4): a section changed in the commit that shows
+  // the Library lands under the tab slide, which starts after this layer's own effects.
+  const wasActive = useRef(p.active);
+  const still = !p.active || !wasActive.current || !top;
   // A section's first visit mounts in the commit that selects it (review L1), and its
   // slide then starts two frames later, after the native mount, as S01's first-visit tabs.
   const mountedSections = useRef<Set<number>>(new Set([tab]));
   const sections = usePageSlide(String(tab), SECTION_KEYS, !still, !mountedSections.current.has(tab), blocked);
   useLayoutEffect(() => {
     mountedSections.current.add(tab);
+    wasActive.current = p.active;
   });
   const shows = (i: TabIndex) => seen[i] || tab === i;
   // The rule travels between the measured labels; the static selected line stays until they are measured.

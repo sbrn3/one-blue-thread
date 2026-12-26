@@ -129,6 +129,10 @@ interface PageProps {
   scrollEnabled?: boolean;
   /** The body's own padding; the column width and gutter are the Page's. */
   contentStyle?: StyleProp<ViewStyle>;
+  /** The body's scroll offset as it moves (page-transitions S03: Settings keeps its index's place). */
+  onScroll?: (y: number) => void;
+  /** Where a newly mounted body starts scrolled to, set once its content is laid out. */
+  initialScroll?: number;
 }
 
 /**
@@ -142,8 +146,17 @@ export function usePageGround(tone: PageTone = 'paper'): string {
 }
 
 /** A full page: the one owner of safe-area insets for whatever it holds. */
-export function Page({ children, header, footer, tone = 'paper', scroll = true, scrollRef, scrollEnabled, contentStyle }: PageProps) {
+export function Page({ children, header, footer, tone = 'paper', scroll = true, scrollRef, scrollEnabled, contentStyle, onScroll, initialScroll = 0 }: PageProps) {
   const insets = useSafeAreaInsets();
+  // The start offset is applied once, on the first content layout (contentOffset alone is unreliable on Android).
+  const own = useRef<ScrollView | null>(null);
+  const placed = useRef(initialScroll <= 0);
+  const start = useRef(initialScroll);
+  const setScroll = (node: ScrollView | null) => {
+    own.current = node;
+    if (typeof scrollRef === 'function') scrollRef(node);
+    else if (scrollRef) (scrollRef as { current: ScrollView | null }).current = node;
+  };
   const ground = usePageGround(tone);
   const sides = { paddingLeft: insets.left, paddingRight: insets.right };
   const body = (
@@ -157,8 +170,16 @@ export function Page({ children, header, footer, tone = 'paper', scroll = true, 
       {header ? <View style={styles.column}>{header}</View> : null}
       {scroll ? (
         <ScrollView
-          ref={scrollRef}
+          ref={setScroll}
           style={styles.fill}
+          contentOffset={start.current > 0 ? { x: 0, y: start.current } : undefined}
+          onContentSizeChange={() => {
+            if (placed.current) return;
+            placed.current = true;
+            own.current?.scrollTo({ y: start.current, animated: false });
+          }}
+          onScroll={onScroll ? (e) => onScroll(e.nativeEvent.contentOffset.y) : undefined}
+          scrollEventThrottle={onScroll ? 32 : undefined}
           contentContainerStyle={[styles.scrollContent, footer ? null : { paddingBottom: insets.bottom }]}
           keyboardShouldPersistTaps="handled"
           scrollEnabled={scrollEnabled}

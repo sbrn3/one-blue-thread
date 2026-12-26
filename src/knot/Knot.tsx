@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { AppState, BackHandler, Modal, Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { getSupportSummary, hasSupportAttention } from '../support/diagnostics';
@@ -101,8 +101,11 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   // Re-read on every open — a Support-worthy error may have happened since.
   // While the window slides away (S03) the index keeps the summary it showed.
   const openSummary = useMemo(() => (open ? getSupportSummary(db) : null), [open, db]);
+  // Written after commit (review L2), so a render that never commits records nothing.
   const lastSummary = useRef(openSummary);
-  if (openSummary) lastSummary.current = openSummary;
+  useLayoutEffect(() => {
+    if (openSummary) lastSummary.current = openSummary;
+  });
   const supportSummary = openSummary ?? lastSummary.current;
 
   // One knot_open per visit: moving between pages inside it logs nothing.
@@ -121,7 +124,11 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
 
   const back = useCallback(() => dispatch({ type: 'back' }), []);
   const close = useCallback(() => dispatch({ type: 'close' }), []);
-  const go = useCallback((page: SettingsPage) => dispatch({ type: 'open', page }), []);
+  // S03 device fix 7: the page opens a frame after the tap, once the row's
+  // release has been drawn, so the index's leaving image shows no pressed tint or thread.
+  const go = useCallback((page: SettingsPage) => {
+    requestAnimationFrame(() => dispatch({ type: 'open', page }));
+  }, []);
   const setDirty = useCallback((dirty: boolean) => dispatch({ type: 'dirty', dirty }), []);
   const translationChanged = useCallback(() => {
     dispatch({ type: 'changed' });
@@ -157,7 +164,9 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   const windowSlide = usePageSlide(windowKey, WINDOW_ORDER, true, false, () => instant.current);
   // The last open state: whether the close came from the index decides the departure.
   const lastOpen = useRef(settings);
-  if (open) lastOpen.current = settings;
+  useLayoutEffect(() => {
+    if (open) lastOpen.current = settings;
+  });
   const restoring = useRef(false);
   const restored = useCallback(() => {
     restoring.current = true;
@@ -170,14 +179,18 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   const closed = useCallback(() => {
     departing.current = false;
     instant.current = true;
+    restoring.current = false; // review L1
     setWindowKey('caller');
     setMounted(false);
     lastSummary.current = null;
+    indexScroll.current = 0;
     setScrollEnabled(true);
     refreshOpenerAttention();
     const next = handOff.current;
     handOff.current = null;
-    next?.();
+    // A frame later (S03 device fix 4): the window's own teardown commits first,
+    // so the shelf's tab slide or the picker's rise doesn't start under it.
+    if (next) requestAnimationFrame(next);
   }, [refreshOpenerAttention]);
 
   const wasOpen = useRef(false);
@@ -193,14 +206,17 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
         return;
       }
       setMounted(true);
+      // A fresh entrance always slides (review L3: `instant` was left true by the last close).
+      instant.current = false;
       if (reduced) {
         // Reduced motion: in place at once, without waiting for the window's show.
         instant.current = true;
         setWindowKey('window');
         return;
       }
-      // Normally the entrance waits for Android's show (below). If that never
-      // comes, the window must not sit off screen holding every touch.
+      // The entrance begins on whichever comes first: Android's show (below) or
+      // this fallback, so the window never sits off screen holding every touch.
+      // Both only ask for the same key; the second is a no-op.
       const late = setTimeout(() => {
         if (settingsRef.current.open) setWindowKey('window');
       }, SHOW_FALLBACK_MS);
@@ -250,6 +266,26 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   const requestBack = useCallback(() => {
     if (settingsRef.current.open) back();
   }, [back]);
+  // S03 device fix 5: until Android has shown the window, hardware Back still
+  // reaches the activity, and went to the tab layer under the opening window.
+  // While Settings is open or leaving, Back belongs to it (this listener is
+  // newer than the routes', so it runs first): it closes Settings, never the layer beneath.
+  useEffect(() => {
+    if (!open && !mounted) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      requestBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, mounted, requestBack]);
+
+  // S03 device fix 6: Back to the index keeps where it was scrolled, so the
+  // row returned to stays where it was (large text put it under the gesture bar).
+  const scrollRef = useRef<ScrollView>(null);
+  const indexScroll = useRef(0);
+  const onIndexScroll = useCallback((y: number) => {
+    if (settingsRef.current.page === null) indexScroll.current = y;
+  }, []);
 
   // A new page takes focus on its title; the index returns it to the row (SettingsIndex).
   useEffect(() => {
@@ -291,6 +327,9 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
                 <Page
                   scrollEnabled={scrollEnabled}
                   contentStyle={styles.content}
+                  scrollRef={scrollRef}
+                  onScroll={settings.page === null ? onIndexScroll : undefined}
+                  initialScroll={settings.page === null ? indexScroll.current : 0}
                   header={
                     <PageHeader
                       title={settings.page ? SETTINGS_TITLE[settings.page] : 'Settings'}
