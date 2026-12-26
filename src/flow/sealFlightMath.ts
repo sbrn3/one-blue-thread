@@ -217,3 +217,14 @@ export function logsHoldCancel(outcome: HoldOutcome): boolean {
 export function holdNote(outcome: HoldOutcome | null): string | null {
   return outcome === 'released' ? 'Released early. Nothing was sealed.' : outcome === 'interrupted' ? 'Nothing was sealed.' : null;
 }
+
+/** onCancel's verdict waits this long, so an app leaving the foreground is seen first (recheck 2). */
+export const HOLD_VERDICT_MS = 400;
+
+/**
+ * The deferred verdict: a hold whose app left the foreground (`left`) between the cancel and
+ * HOLD_VERDICT_MS later is the app's cut-off ("Nothing was sealed.", no hold_cancel); else holdOutcome.
+ */
+export function holdVerdict(elapsedMs: number, interrupted: boolean, left: boolean): HoldOutcome {
+  return holdOutcome(elapsedMs, interrupted || left);
+}

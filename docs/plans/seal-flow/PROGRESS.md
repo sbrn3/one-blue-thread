@@ -149,3 +149,8 @@ Native verification only. The browser renders are the comparison targets. Each n
 - The seal-moment freeze is untouched.
 - Results: focused command 259 pass, 1 todo; brand-voice and boundaries 7 pass; typecheck clean. Device recheck pending for A (2 runs) and B (fast swipes on the line).
 - Seal-moment stall (orchestrator, bisected in thread-main-check/.device/seal-timing.md): release → journal median 1.00 s at 8398df1 (pre-S02) vs 1.15 s at 7a67594; longest static stretch 1.11 s vs 1.43 s. Not caused by the pick weave (skipping it changed nothing). It is session.seal's commit plus the sealed render, pre-existing; S02 adds ~0.3 s within the spread. Deferred to S03, which owns the seal → journal step: time the await vs the render there.
+
+### S02 recheck 2 fix (builder, after f402506; smallest fallback)
+- A1: the AppState listener sets `wentAway` and counts `awayCount` whenever the state leaves active. On every return to active it bumps `paintKey` without checking whether a hold was running, so the face and the drawing remount. The `cutOff` ref is removed.
+- A2: onCancel takes its inputs at once (elapsed time, interrupted, awayCount) and decides HOLD_VERDICT_MS (400 ms) later. If the app left the foreground in that window, or is away when the timer fires, the outcome is 'interrupted': "Nothing was sealed.", no hold_cancel. Otherwise holdOutcome decides as before. The timer is cleared on a new press and on unmount. Consequence: a real early release shows its line and logs hold_cancel 400 ms after the finger lifts. The thread and label still come back at once.
+- Pins and pure test (`holdVerdict`) updated. Focused command 260 pass, 1 todo; brand-voice and boundaries 7 pass; typecheck clean. If A still fails on the device, it ships as a logged gap.

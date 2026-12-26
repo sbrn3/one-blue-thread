@@ -2854,14 +2854,19 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     // Submit only from the native completion, and only for the same live reading in the foreground.
     expect(seal).toMatch(/onCommit: \(\) => \{\s*stopPulses\(\);\s*if \(!holdStillValid\(\)\) \{[\s\S]{0,200}setCancelled\('interrupted'\);\s*unwind\(\);\s*releaseHold\(\);\s*return;\s*\}\s*triggerSuccess\(true\);/);
     // S02 fix 3, 9: a slip at once is silent, an app-cut hold is neutral; only a real release logs hold_cancel.
-    // Recheck A: a cancel reaching JS while the app is away is the background's, never a release.
-    expect(seal).toMatch(/const away = AppState\.currentState !== 'active';\s*if \(away\) cutOff\.current = true;/);
-    expect(seal).toMatch(/const outcome = holdOutcome\(Date\.now\(\) - pressStartedAt\.current, interrupted\.current \|\| away\);\s*if \(outcome !== 'silent'\) setCancelled\(outcome\);\s*if \(logsHoldCancel\(outcome\)\) onHoldCancel\(\);/);
+    // Recheck 2 (A): the cancel's verdict waits HOLD_VERDICT_MS; leaving the foreground in that window makes it the app's.
+    expect(seal).toMatch(/verdict\.current = setTimeout\(\(\) => \{\s*verdict\.current = null;\s*const left = awayCount\.current !== awayAt \|\| AppState\.currentState !== 'active';\s*const outcome = holdVerdict\(elapsed, cut, left\);\s*if \(outcome !== 'silent'\) setCancelled\(outcome\);\s*if \(logsHoldCancel\(outcome\)\) onHoldCancel\(\);[^\n]*\n\s*\}, HOLD_VERDICT_MS\);/);
+    // The timer is cleared on a new press and on unmount.
+    expect(seal).toMatch(/interrupted\.current = false;\s*clearVerdict\(\);/);
+    expect(seal).toMatch(/stopPulses\(\);\s*clearVerdict\(\);\s*if \(holdingRef\.current\) scrollLockRef\.current\(false\);/);
     // S02 fix 7: the face leaving the hold with a finger down unwinds and releases.
     expect(seal).toMatch(/useEffect\(\(\) => \{\s*if \(face === 'hold' \|\| !holdingRef\.current\) return;\s*interrupted\.current = true;\s*unwind\(\);\s*releaseHold\(\);[\s\S]{0,80}\}, \[face\]\);/);
     // Device fix: back from the background, the face drops its pressed look; an unwind does too.
     // Recheck A: every AppState change writes the idle frame directly (no withTiming); a cut-off hold remounts the face and drawing on return.
-    expect(seal).toMatch(/if \(!firing\.current && !sealedRef\.current\) \{\s*cancelAnimation\(ringProgress\);\s*ringProgress\.value = 0;\s*\}\s*pressed\.value = 0;\s*if \(state === 'active' && cutOff\.current\) \{\s*cutOff\.current = false;\s*setPaintKey\(\(n\) => n \+ 1\);/);
+    // Recheck 2 (A): every return to the foreground remounts the face and drawing, unconditionally.
+    expect(seal).toMatch(/if \(state !== 'active'\) \{\s*wentAway\.current = true;\s*awayCount\.current \+= 1;\s*\}/);
+    expect(seal).toMatch(/if \(!firing\.current && !sealedRef\.current\) \{\s*cancelAnimation\(ringProgress\);\s*ringProgress\.value = 0;\s*\}\s*pressed\.value = 0;\s*if \(state === 'active' && wentAway\.current\) \{\s*wentAway\.current = false;\s*setPaintKey\(\(n\) => n \+ 1\);/);
+    expect(seal).not.toMatch(/cutOff/);
     expect(seal).toMatch(/key=\{`art-\$\{paintKey\}`\}/);
     expect(seal).toMatch(/<View key=\{`face-\$\{paintKey\}`\} style=\{faceBox\}>/);
     expect(seal).toMatch(/const unwind = \(\) => \{\s*pressed\.value = 0;/);
@@ -2871,9 +2876,9 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     expect(seal).toMatch(/AppState\.currentState === 'active' && live\.current\.visible && pressIdentity\.current === live\.current\.identity/);
     // Release, background and unmount free the scroll at once and stop the pulses.
     expect(seal).toMatch(/const releaseHold = \(\) => \{\s*stopPulses\(\);\s*pressed\.value = 0;\s*pressIdentity\.current = null;\s*setHolding\(false\);\s*scrollLockRef\.current\(false\);/);
-    expect(seal).toMatch(/if \(state !== 'active' && holdingRef\.current\) \{\s*interrupted\.current = true;\s*cutOff\.current = true;\s*setCancelled\('interrupted'\);\s*releaseHold\(\);/);
-    expect(seal).toMatch(/\(\) => \(\) => \{\s*stopPulses\(\);\s*if \(holdingRef\.current\) scrollLockRef\.current\(false\);/);
-    expect(seal).toMatch(/onPressIn: \(\) => \{\s*pressIdentity\.current = live\.current\.identity;\s*pressStartedAt\.current = Date\.now\(\);\s*interrupted\.current = false;\s*pressed\.value = 1;[\s\S]{0,80}onScrollLock\(true\);/);
+    expect(seal).toMatch(/if \(state !== 'active' && holdingRef\.current\) \{\s*interrupted\.current = true;\s*setCancelled\('interrupted'\);\s*releaseHold\(\);/);
+    expect(seal).toMatch(/\(\) => \(\) => \{\s*stopPulses\(\);\s*clearVerdict\(\);\s*if \(holdingRef\.current\) scrollLockRef\.current\(false\);/);
+    expect(seal).toMatch(/onPressIn: \(\) => \{\s*pressIdentity\.current = live\.current\.identity;\s*pressStartedAt\.current = Date\.now\(\);\s*interrupted\.current = false;\s*clearVerdict\(\);\s*pressed\.value = 1;[\s\S]{0,80}onScrollLock\(true\);/);
     // The recogniser itself is unchanged (shared with the reset hold).
     const gesture = read('src/ui/holdGesture.ts');
     expect(gesture).toMatch(/\.onStart\(\(\) => \{\s*committed\.value = true;/);

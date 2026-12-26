@@ -219,3 +219,17 @@ describe('fix round: a hold that did not seal', () => {
     expect(holdNote(null)).toBeNull();
   });
 });
+
+import { HOLD_VERDICT_MS, holdVerdict } from '../src/flow/sealFlightMath';
+
+describe('recheck 2: the cancel verdict waits for the app to say whether it left', () => {
+  it('leaving the foreground within 400 ms makes any hold the app’s cut-off; staying keeps the hold’s own outcome', () => {
+    expect(HOLD_VERDICT_MS).toBe(400);
+    expect(holdVerdict(900, false, true)).toBe('interrupted');
+    expect(holdVerdict(100, false, true)).toBe('interrupted');
+    expect(logsHoldCancel(holdVerdict(900, false, true))).toBe(false);
+    expect(holdVerdict(900, false, false)).toBe('released');
+    expect(holdVerdict(100, false, false)).toBe('silent');
+    expect(holdVerdict(900, true, false)).toBe('interrupted');
+  });
+});
