@@ -33,6 +33,24 @@ export function planCards(rows: readonly ReviewCardRow[], clock: ReviewClock): C
   return learningReady ? { kind: 'keep' } : { kind: 'none' };
 }
 
+/**
+ * memory-reminders D27: how soon before the daily reminder a short-wait
+ * alarm counts as having just told the reader. Ten minutes is the longest short wait.
+ */
+export const DAILY_COVERS_MS = 10 * 60_000;
+
+/**
+ * Whether the short-wait alarm pending at `cardsAt` (null: none, or its time
+ * unreadable) fires 0–10 minutes before a daily reminder due at `dailyAt`.
+ * The short wait always fires (it is the only kind that shows in the app), so
+ * that daily reminder is planned as if no cards were ready: it says "You
+ * haven't read today yet." or nothing, and never repeats the cards minutes later.
+ * Compared by instant, so the 4 AM boundary needs no day arithmetic.
+ */
+export function cardsJustAnnounced(cardsAt: number | null, dailyAt: number): boolean {
+  return cardsAt !== null && cardsAt <= dailyAt && dailyAt - cardsAt <= DAILY_COVERS_MS;
+}
+
 // memory-reminders S02 — where a tap lands, and whether the app shows one.
 
 /**

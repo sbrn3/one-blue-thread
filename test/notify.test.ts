@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import type { ReviewCardRow } from '../src/log/types';
-import { CARDS_ID, cardsOffer, inAppBehavior, planCards, remindersOff, routeFor, showInApp, tapDecision, tapKey, type TapResponse } from '../src/notify/cards';
+import { CARDS_ID, cardsOffer, DAILY_COVERS_MS, inAppBehavior, planCards, remindersOff, routeFor, showInApp, tapDecision, tapKey, cardsJustAnnounced, type TapResponse } from '../src/notify/cards';
+import { addDays } from '../src/log/time';
 import type { NotificationsLike } from '../src/notify/notifier';
 import { CARDS_CHANNEL, CARDS_CHANNEL_ID, CARDS_COPY, CARDS_QUIET, PERMISSION_ASKED_KEY, identifierFor, Notifier, REMINDER_COPY, triggerFor } from '../src/notify/notifier';
-import { planSyncWindow } from '../src/notify/schedule';
+import { NUDGE_BODY, nudgeCopy, planSyncWindow, type PendingNudge, type SyncDay } from '../src/notify/schedule';
 import { ReminderService } from '../src/reminder';
 import { openTestDb } from './util/testDb';
 
@@ -153,29 +154,84 @@ function localMs(year: number, month1: number, day: number, hour: number, minute
   return new Date(year, month1 - 1, day, hour, minute, 0).getTime();
 }
 
+describe('nudgeCopy (pure, story 7)', () => {
+  it('has four outcomes, in the plan\'s words, with their tap targets', () => {
+    expect(nudgeCopy(false, false)).toEqual({ body: "You haven't read today yet.", open: 'read' });
+    expect(nudgeCopy(false, true)).toEqual({ body: "You haven't read today yet, and memory cards are ready.", open: 'read' });
+    expect(nudgeCopy(true, true)).toEqual({ body: 'Your memory cards are ready.', open: 'memory' });
+    expect(nudgeCopy(true, false)).toBeNull();
+    expect(REMINDER_COPY.body).toBe(NUDGE_BODY.unread);
+    // Lock-screen privacy: no passage, reference or count in any of them.
+    for (const body of Object.values(NUDGE_BODY)) expect(body).not.toMatch(/\d/);
+  });
+});
+
 describe('planSyncWindow (pure)', () => {
-  const days = ['2026-07-14', '2026-07-15', '2026-07-16', '2026-07-17'];
+  const at = (d: number) => localMs(2026, 7, d, 20);
+  const day = (d: number, over: Partial<SyncDay> = {}): SyncDay => ({
+    date: `2026-07-${d}`,
+    sealed: false,
+    cardsReady: false,
+    at: at(d),
+    past: false,
+    ...over,
+  });
+  const said = (body: string | null, open: string | null, when: number | null): PendingNudge => ({ body, open, at: when });
+  const days = [day(14), day(15), day(16), day(17)];
 
-  it('plans every day with no schedule and no seal', () => {
-    expect(planSyncWindow({ days, alreadyScheduled: new Set(), sealedDays: new Set() }).map((p) => p.date)).toEqual(
-      days,
-    );
+  it('plans every unread day with nothing pending', () => {
+    const plan = planSyncWindow({ days, pending: new Map() });
+    expect(plan.cancel).toEqual([]);
+    expect(plan.schedule.map((p) => p.date)).toEqual(days.map((d) => d.date));
+    expect(plan.schedule[0]).toEqual({ date: '2026-07-14', copy: nudgeCopy(false, false), at: at(14) });
   });
 
-  it('skips days already scheduled', () => {
-    expect(
-      planSyncWindow({ days, alreadyScheduled: new Set(['2026-07-15']), sealedDays: new Set() }).map((p) => p.date),
-    ).toEqual(['2026-07-14', '2026-07-16', '2026-07-17']);
+  it('leaves a matching pending request alone and replaces a different body, route or time', () => {
+    const pending = new Map<string, PendingNudge>([
+      ['2026-07-14', said(NUDGE_BODY.unread, 'read', at(14))], // matches
+      ['2026-07-15', said(NUDGE_BODY.unread, 'read', at(15))], // body wrong: cards are ready
+      ['2026-07-16', said(NUDGE_BODY.unread, null, at(16))], // an older version: no route
+      ['2026-07-17', said(NUDGE_BODY.unread, 'read', at(17) - 3_600_000)], // wrong time
+    ]);
+    const plan = planSyncWindow({ days: [day(14), day(15, { cardsReady: true }), day(16), day(17)], pending });
+    expect(plan.cancel).toEqual([]);
+    expect(plan.schedule.map((p) => [p.date, p.copy.body])).toEqual([
+      ['2026-07-15', NUDGE_BODY.unreadCards],
+      ['2026-07-16', NUDGE_BODY.unread],
+      ['2026-07-17', NUDGE_BODY.unread],
+    ]);
   });
 
-  it('skips days already sealed', () => {
-    expect(
-      planSyncWindow({
-        days,
-        alreadyScheduled: new Set(),
-        sealedDays: new Set(['2026-07-14', '2026-07-17']),
-      }).map((p) => p.date),
-    ).toEqual(['2026-07-15', '2026-07-16']);
+  it('an unreadable pending time is judged on its words and route alone', () => {
+    const pending = new Map([['2026-07-14', said(NUDGE_BODY.unread, 'read', null)]]);
+    expect(planSyncWindow({ days: [day(14)], pending })).toEqual({ cancel: [], schedule: [] });
+  });
+
+  it('a read day: cards-only when cards are ready, else nothing and any pending one cancelled', () => {
+    const pending = new Map([
+      ['2026-07-14', said(NUDGE_BODY.unread, 'read', at(14))],
+      ['2026-07-15', said(NUDGE_BODY.unread, 'read', at(15))],
+    ]);
+    const plan = planSyncWindow({ days: [day(14, { sealed: true }), day(15, { sealed: true, cardsReady: true })], pending });
+    expect(plan.cancel).toEqual(['2026-07-14']);
+    expect(plan.schedule).toEqual([{ date: '2026-07-15', copy: { body: NUDGE_BODY.cards, open: 'memory' }, at: at(15) }]);
+  });
+
+  it('today past its hour: never scheduled; cancelled only when none or the seal makes its words false', () => {
+    const past = (over: Partial<SyncDay>) => day(14, { past: true, ...over });
+    const one = (body: string) => new Map([['2026-07-14', said(body, body === NUDGE_BODY.cards ? 'memory' : 'read', at(14))]]);
+    // Nothing pending: nothing scheduled, whatever the day.
+    for (const over of [{}, { cardsReady: true }, { sealed: true, cardsReady: true }]) {
+      expect(planSyncWindow({ days: [past(over)], pending: new Map() })).toEqual({ cancel: [], schedule: [] });
+    }
+    // Unread: a late one is left to arrive, even with older words.
+    expect(planSyncWindow({ days: [past({ cardsReady: true })], pending: one(NUDGE_BODY.unread) }).cancel).toEqual([]);
+    // Read: "You haven't read" goes; the cards-only one stays while cards are ready.
+    expect(planSyncWindow({ days: [past({ sealed: true, cardsReady: true })], pending: one(NUDGE_BODY.unread) }).cancel).toEqual(['2026-07-14']);
+    expect(planSyncWindow({ days: [past({ sealed: true, cardsReady: true })], pending: one(NUDGE_BODY.unreadCards) }).cancel).toEqual(['2026-07-14']);
+    expect(planSyncWindow({ days: [past({ sealed: true, cardsReady: true })], pending: one(NUDGE_BODY.cards) })).toEqual({ cancel: [], schedule: [] });
+    // Read, no cards: none, so anything pending goes.
+    expect(planSyncWindow({ days: [past({ sealed: true })], pending: one(NUDGE_BODY.cards) }).cancel).toEqual(['2026-07-14']);
   });
 });
 
@@ -286,7 +342,7 @@ describe('Notifier', () => {
     expect(fake.scheduled.size).toBe(29);
   });
 
-  it('cancelToday cancels only nudge-<today> and never touches decisions', async () => {
+  it('cancelToday (after a seal) cancels only nudge-<today> and never touches decisions', async () => {
     const today = '2026-07-14';
     const { db, reminder, fake, notifier } = setup(localMs(2026, 7, 14, 10, 0));
     reminder.setHour(20);
@@ -295,9 +351,13 @@ describe('Notifier', () => {
     expect(fake.scheduled.has(identifierFor('2026-07-15'))).toBe(true);
 
     fake.cancelled.length = 0;
+    const calls = fake.scheduleCalls.length;
+    db.run(`INSERT INTO days (local_date, sealed, dose) VALUES (?, 1, 'full_chapter')`, [today]);
     await notifier.cancelToday(today);
 
-    expect(fake.cancelled).toEqual([identifierFor(today)]);
+    // S04: at once, then again on the chain; the re-plan schedules nothing (no cards).
+    expect(fake.cancelled).toEqual([identifierFor(today), identifierFor(today)]);
+    expect(fake.scheduleCalls).toHaveLength(calls);
     expect(fake.scheduled.has(identifierFor(today))).toBe(false);
     expect(fake.scheduled.has(identifierFor('2026-07-15'))).toBe(true);
     expect(db.all('SELECT * FROM decisions')).toHaveLength(0);
@@ -1115,5 +1175,335 @@ describe('memory-reminders D26: quiet before Android O, where the channel is ign
     const nudge = fake.scheduleCalls.find((c) => c.identifier.startsWith('nudge-'))!.content as Record<string, unknown>;
     expect('sound' in nudge).toBe(false);
     expect('vibrate' in nudge).toBe(false);
+  });
+});
+
+// memory-reminders S04 — the daily reminder covers cards. Synthetic cards only.
+describe('memory-reminders S04: the daily reminder covers cards', () => {
+  const TODAY = '2026-07-14';
+  const start = localMs(2026, 7, 14, 10, 0);
+  const review = (id: number, due_day: string) => cardRow(id, { state: 2, due_day });
+  const seal = (db: ReturnType<typeof cardsSetup>['db'], date: string) =>
+    db.run(`INSERT INTO days (local_date, sealed, dose) VALUES (?, 1, 'full_chapter')`, [date]);
+  const nudge = (fake: ReturnType<typeof fakeNotifications>, date: string) => fake.scheduled.get(identifierFor(date));
+  const nudgeCalls = (fake: ReturnType<typeof fakeNotifications>) => fake.scheduleCalls.filter((c) => c.identifier.startsWith('nudge-'));
+  const window = Array.from({ length: 31 }, (_, i) => addDays(TODAY, i));
+
+  it('all four outcomes, each with its tap target', async () => {
+    const { db, reminder, fake, state, notifier } = cardsSetup(start);
+    reminder.setHour(20);
+    await notifier.sync(TODAY);
+    expect(nudge(fake, TODAY)?.content).toMatchObject({ body: "You haven't read today yet.", data: { open: 'read' } });
+
+    state.rows = [review(1, TODAY)];
+    await notifier.sync(TODAY);
+    expect(nudge(fake, TODAY)?.content).toMatchObject({ body: "You haven't read today yet, and memory cards are ready.", data: { open: 'read' } });
+    expect(routeFor(nudge(fake, TODAY)?.content.data)).toBe('read');
+
+    seal(db, TODAY);
+    await notifier.sync(TODAY);
+    expect(nudge(fake, TODAY)?.content).toMatchObject({ body: 'Your memory cards are ready.', data: { open: 'memory' } });
+    expect(routeFor(nudge(fake, TODAY)?.content.data)).toBe('memory');
+
+    state.rows = [];
+    await notifier.sync(TODAY);
+    expect(nudge(fake, TODAY)).toBeUndefined();
+    expect(fake.scheduled.size).toBe(30);
+    expect(db.all('SELECT * FROM decisions')).toHaveLength(0);
+  });
+
+  it('a card due on day 5 changes days 5–30 only, and reviewing it changes them back', async () => {
+    const { reminder, fake, state, notifier } = cardsSetup(start);
+    reminder.setHour(20);
+    await notifier.sync(TODAY);
+    const before = fake.scheduleCalls.length;
+
+    state.rows = [review(1, window[4])];
+    await notifier.sync(TODAY);
+    const changed = fake.scheduleCalls.slice(before).map((c) => c.identifier);
+    expect(changed).toEqual(window.slice(4).map(identifierFor));
+    for (const [i, date] of window.entries()) {
+      expect(nudge(fake, date)?.content.body).toBe(i < 4 ? NUDGE_BODY.unread : NUDGE_BODY.unreadCards);
+    }
+    expect(fake.cancelled).toEqual([]);
+
+    // Reviewed: next due beyond the window.
+    const mid = fake.scheduleCalls.length;
+    state.rows = [review(1, '2026-09-01')];
+    await notifier.sync(TODAY);
+    expect(fake.scheduleCalls.slice(mid).map((c) => c.identifier)).toEqual(window.slice(4).map(identifierFor));
+    for (const date of window) expect(nudge(fake, date)?.content.body).toBe(NUDGE_BODY.unread);
+    expect(fake.scheduled.size).toBe(31);
+  });
+
+  it('seal with cards ready: today becomes cards-only; without: today goes and nothing replaces it', async () => {
+    const withCards = cardsSetup(start);
+    withCards.reminder.setHour(20);
+    withCards.state.rows = [review(1, TODAY)];
+    await withCards.notifier.sync(TODAY);
+    expect(nudge(withCards.fake, TODAY)?.content.body).toBe(NUDGE_BODY.unreadCards);
+    seal(withCards.db, TODAY);
+    await withCards.notifier.cancelToday(TODAY);
+    expect(nudge(withCards.fake, TODAY)?.content).toMatchObject({ body: NUDGE_BODY.cards, data: { open: 'memory' } });
+    expect(nudge(withCards.fake, TODAY)?.trigger?.value).toBe(localMs(2026, 7, 14, 20));
+    expect(nudge(withCards.fake, '2026-07-15')?.content.body).toBe(NUDGE_BODY.unreadCards);
+
+    const without = cardsSetup(start);
+    without.reminder.setHour(20);
+    await without.notifier.sync(TODAY);
+    seal(without.db, TODAY);
+    const calls = without.fake.scheduleCalls.length;
+    await without.notifier.cancelToday(TODAY);
+    expect(nudge(without.fake, TODAY)).toBeUndefined();
+    expect(without.fake.scheduleCalls).toHaveLength(calls);
+    expect(without.fake.scheduled.size).toBe(30);
+  });
+
+  it('seal during a running sync: the cancel is immediate, and the chain undoes what the sync then added', async () => {
+    let reached!: () => void;
+    const blocked = new Promise<void>((r) => (reached = r));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let first = true;
+    const { db, reminder, fake, state, notifier } = cardsSetup(start, {
+      onSchedule: async () => {
+        if (!first) return;
+        first = false;
+        reached();
+        await gate;
+      },
+    });
+    reminder.setHour(20);
+    state.rows = [review(1, TODAY)];
+    const running = notifier.sync(TODAY);
+    await blocked; // mid-schedule of today's "You haven't read…, and memory cards are ready."
+
+    seal(db, TODAY);
+    const sealing = notifier.cancelToday(TODAY);
+    await Promise.resolve();
+    // The first cancel ran at once, not behind the running sync.
+    expect(fake.cancelled).toEqual([identifierFor(TODAY)]);
+
+    release();
+    await Promise.all([running, sealing]);
+    expect(fake.cancelled).toEqual([identifierFor(TODAY), identifierFor(TODAY)]);
+    expect(nudge(fake, TODAY)?.content.body).toBe(NUDGE_BODY.cards);
+    expect(fake.scheduled.size).toBe(31);
+  });
+
+  it('a failure while sealing leaves silence, never a false "You haven\'t read"', async () => {
+    let failGetAll = false;
+    const { db, reminder, fake, state, notifier } = cardsSetup(start, {
+      onGetAll: async () => {
+        if (failGetAll) throw new Error('pending read failed');
+      },
+    });
+    reminder.setHour(20);
+    state.rows = [review(1, TODAY)];
+    await notifier.sync(TODAY);
+    seal(db, TODAY);
+    failGetAll = true;
+    await expect(notifier.cancelToday(TODAY)).rejects.toThrow('pending read failed');
+    expect(nudge(fake, TODAY)).toBeUndefined();
+
+    // The immediate cancel failing still leaves the chain's cancel and re-plan.
+    failGetAll = false;
+    await notifier.sync(TODAY);
+    const second = cardsSetup(start);
+    second.reminder.setHour(20);
+    await second.notifier.sync(TODAY);
+    seal(second.db, TODAY);
+    const cancel = second.fake.cancelScheduledNotificationAsync.bind(second.fake);
+    let failOnce = true;
+    second.fake.cancelScheduledNotificationAsync = async (id: string) => {
+      if (failOnce) {
+        failOnce = false;
+        throw new Error('cancel failed');
+      }
+      return cancel(id);
+    };
+    await expect(second.notifier.cancelToday(TODAY)).rejects.toThrow('cancel failed');
+    expect(nudge(second.fake, TODAY)).toBeUndefined();
+  });
+
+  it('a late reminder still pending after its hour: left while unread, cancelled once the seal makes it false', async () => {
+    const { db, reminder, fake, state, notifier } = cardsSetup(start);
+    reminder.setHour(20);
+    state.rows = [review(1, TODAY)];
+    await notifier.sync(TODAY);
+    // 20:30 and Android hasn't delivered it yet.
+    state.now = localMs(2026, 7, 14, 20, 30);
+    const calls = fake.scheduleCalls.length;
+    await notifier.sync(TODAY);
+    expect(nudge(fake, TODAY)?.content.body).toBe(NUDGE_BODY.unreadCards);
+    expect(fake.scheduleCalls).toHaveLength(calls);
+
+    seal(db, TODAY);
+    await notifier.sync(TODAY); // a sync alone (the seal's own cancel aside) takes it down
+    expect(nudge(fake, TODAY)).toBeUndefined();
+    expect(fake.scheduleCalls).toHaveLength(calls); // never scheduled past its hour
+    await notifier.cancelToday(TODAY);
+    expect(nudge(fake, TODAY)).toBeUndefined();
+    expect(fake.scheduleCalls).toHaveLength(calls);
+  });
+
+  it('same hour key but a wrong pending time is corrected by replacing, not cancelling', async () => {
+    const { db, reminder, fake, notifier } = cardsSetup(start);
+    reminder.setHour(20);
+    await notifier.sync(TODAY);
+    expect(meta.get(db, 'reminder_scheduled_hour')).toBe('20');
+    const id = identifierFor('2026-07-20');
+    fake.scheduled.get(id)!.trigger!.value = localMs(2026, 7, 20, 21);
+    const calls = fake.scheduleCalls.length;
+    await notifier.sync(TODAY);
+    expect(fake.scheduleCalls.slice(calls).map((c) => c.identifier)).toEqual([id]);
+    expect(fake.scheduled.get(id)?.trigger?.value).toBe(localMs(2026, 7, 20, 20));
+    expect(fake.cancelled).toEqual([]);
+  });
+
+  it('hour 2: cards are counted at 2 AM the next calendar day, still on the day before', async () => {
+    const now = localMs(2026, 7, 14, 23, 0);
+    const { reminder, fake, state, notifier } = cardsSetup(now);
+    reminder.setHour(2);
+    // Due the 15th by calendar: at 2 AM on the 15th the logical day is still the 14th.
+    state.rows = [review(1, '2026-07-15')];
+    await notifier.sync(TODAY);
+    expect(nudge(fake, TODAY)?.trigger?.value).toBe(localMs(2026, 7, 15, 2));
+    expect(nudge(fake, TODAY)?.content.body).toBe(NUDGE_BODY.unread);
+    expect(nudge(fake, '2026-07-15')?.content.body).toBe(NUDGE_BODY.unreadCards);
+
+    // A learning step ready by 1 AM is ready at today's 2 AM reminder.
+    state.rows = [cardRow(2, { due_ms: localMs(2026, 7, 15, 1) })];
+    await notifier.sync(TODAY);
+    expect(nudge(fake, TODAY)?.content.body).toBe(NUDGE_BODY.unreadCards);
+  });
+
+  it('requests pending from an older version (no route) are replaced once, at the same hour', async () => {
+    const { db, reminder, fake, notifier } = cardsSetup(start);
+    meta.set(db, 'reminder_scheduled_hour', '20');
+    reminder.setHour(20);
+    for (const date of window) {
+      fake.scheduled.set(identifierFor(date), {
+        identifier: identifierFor(date),
+        content: { title: 'One Blue Thread', body: NUDGE_BODY.unread, subtitle: null, categoryIdentifier: null, sound: null, data: null },
+        trigger: { type: 'date', value: triggerFor(date, 20).getTime(), channelId: null },
+      });
+    }
+    await notifier.sync(TODAY);
+    expect(nudgeCalls(fake)).toHaveLength(31);
+    expect(fake.cancelled).toEqual([]);
+    for (const date of window) expect(nudge(fake, date)?.content.data).toEqual({ open: 'read' });
+    await notifier.sync(TODAY);
+    expect(nudgeCalls(fake)).toHaveLength(31);
+    expect(meta.get(db, 'reminder_scheduled_hour')).toBe('20');
+  });
+
+  it('31 at most and no duplicates across changes; pending read once per run; decisions stay empty', async () => {
+    let reads = 0;
+    const { db, reminder, fake, state, notifier } = cardsSetup(start, {
+      onGetAll: async () => {
+        reads++;
+      },
+    });
+    reminder.setHour(20);
+    await notifier.sync(TODAY);
+    // One read for the short wait, one for the daily run: not one per day.
+    expect(reads).toBe(2);
+    for (const step of [
+      () => (state.rows = [review(1, window[3])]),
+      () => seal(db, TODAY),
+      () => reminder.setHour(19),
+      () => (state.rows = []),
+    ]) {
+      step();
+      reads = 0;
+      await notifier.sync(TODAY);
+      expect(reads).toBe(2);
+      const nudges = [...fake.scheduled.keys()].filter((k) => k.startsWith('nudge-'));
+      expect(nudges.length).toBeLessThanOrEqual(31);
+      expect(new Set(nudges).size).toBe(nudges.length);
+    }
+    reads = 0;
+    seal(db, '2026-07-15');
+    await notifier.cancelToday('2026-07-15');
+    expect(reads).toBe(1);
+    expect(db.all('SELECT * FROM decisions')).toHaveLength(0);
+  });
+});
+
+describe('memory-reminders D27: the short wait always fires; a daily reminder minutes later leaves the cards out', () => {
+  const TODAY = '2026-07-14';
+  const daily = (fake: ReturnType<typeof fakeNotifications>, date: string) => fake.scheduled.get(identifierFor(date))?.content.body;
+
+  it('cardsJustAnnounced (pure)', () => {
+    const at = localMs(2026, 7, 14, 20);
+    expect(cardsJustAnnounced(at, at)).toBe(true);
+    expect(cardsJustAnnounced(at - DAILY_COVERS_MS, at)).toBe(true);
+    expect(cardsJustAnnounced(at - DAILY_COVERS_MS - 1, at)).toBe(false);
+    expect(cardsJustAnnounced(at + 1, at)).toBe(false);
+    expect(cardsJustAnnounced(null, at)).toBe(false);
+  });
+
+  it('cards ready five minutes before the hour: the short wait fires (the in-app banner) and the daily one leaves cards out', async () => {
+    const { db, reminder, fake, state, notifier } = cardsSetup(localMs(2026, 7, 14, 19, 50));
+    reminder.setHour(20);
+    state.rows = [cardRow(1, { due_ms: localMs(2026, 7, 14, 19, 55) })];
+    await notifier.sync(TODAY);
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(fake.scheduled.get(CARDS_ID)?.trigger?.value).toBe(localMs(2026, 7, 14, 19, 55));
+    expect(daily(fake, TODAY)).toBe(NUDGE_BODY.unread);
+    // Later days still count the card.
+    expect(daily(fake, '2026-07-15')).toBe(NUDGE_BODY.unreadCards);
+    // Read: nothing at the hour, rather than a second "Your memory cards are ready."
+    db.run(`INSERT INTO days (local_date, sealed, dose) VALUES (?, 1, 'full_chapter')`, [TODAY]);
+    await notifier.cancelToday(TODAY);
+    expect(daily(fake, TODAY)).toBeUndefined();
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    // Fifteen minutes before is not "just announced".
+    const far = cardsSetup(localMs(2026, 7, 14, 19, 40));
+    far.reminder.setHour(20);
+    far.state.rows = [cardRow(1, { due_ms: localMs(2026, 7, 14, 19, 45) })];
+    await far.notifier.sync(TODAY);
+    expect(cardsPending(far.fake)).toEqual([CARDS_ID]);
+    expect(daily(far.fake, TODAY)).toBe(NUDGE_BODY.unreadCards);
+  });
+
+  it('hour 4: a card at 3:55 AM is matched to that morning\'s 4 AM reminder, a new logical day', async () => {
+    // 3:40 AM on the 15th is still logical 2026-07-14; its own 4 AM reminder has passed.
+    const { reminder, fake, state, notifier } = cardsSetup(localMs(2026, 7, 15, 3, 40));
+    reminder.setHour(4);
+    state.rows = [cardRow(1, { due_ms: localMs(2026, 7, 15, 3, 55) })];
+    await notifier.sync(TODAY);
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(fake.scheduled.get(identifierFor('2026-07-15'))?.trigger?.value).toBe(localMs(2026, 7, 15, 4));
+    expect(daily(fake, '2026-07-15')).toBe(NUDGE_BODY.unread);
+    expect(daily(fake, '2026-07-16')).toBe(NUDGE_BODY.unreadCards);
+  });
+
+  it('a review that cancels the short wait gives the daily reminder its cards wording back', async () => {
+    const { reminder, fake, state, notifier } = cardsSetup(localMs(2026, 7, 14, 19, 50));
+    reminder.setHour(20);
+    const due = cardRow(2, { state: 2, due_day: TODAY }); // a review card due today
+    state.rows = [cardRow(1, { due_ms: localMs(2026, 7, 14, 19, 55) }), due];
+    await notifier.sync(TODAY);
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(daily(fake, TODAY)).toBe(NUDGE_BODY.unread);
+    // Card 1 rated Good: it graduates, due in days. Nothing waits now.
+    state.rows = [cardRow(1, { state: 2, due_day: '2026-07-20' }), due];
+    await notifier.sync(TODAY);
+    expect(cardsPending(fake)).toEqual([]);
+    expect(daily(fake, TODAY)).toBe(NUDGE_BODY.unreadCards);
+  });
+
+  it('the short wait failing to schedule: the daily reminder keeps the cards', async () => {
+    const { reminder, fake, state, notifier } = cardsSetup(localMs(2026, 7, 14, 19, 50));
+    fake.setNotificationChannelAsync = async () => {
+      throw new Error('channel failed');
+    };
+    reminder.setHour(20);
+    state.rows = [cardRow(1, { due_ms: localMs(2026, 7, 14, 19, 55) })];
+    await expect(notifier.sync(TODAY)).rejects.toThrow('channel failed');
+    expect(cardsPending(fake)).toEqual([]);
+    expect(daily(fake, TODAY)).toBe(NUDGE_BODY.unreadCards);
   });
 });

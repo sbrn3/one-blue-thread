@@ -691,7 +691,8 @@ describe('tapestry-art S14 — the whole hanging', { timeout: 240_000 }, () => {
       expect(count(db, `SELECT COUNT(*) AS n FROM days WHERE local_date = ? AND sealed = 1`, [day]), day).toBe(1);
     }
     expect(count(db, `SELECT COUNT(*) AS n FROM events WHERE type = 'seal'`)).toBe(LEGACY_RUTH.length + journey.days.length);
-    expect(journey.notes.cancelled).toEqual(journey.days.map((d) => `nudge-${d}`));
+    // memory-reminders S04: each seal's one nudge, cancelled at once and again on the notifier's chain.
+    expect(journey.notes.cancelled).toEqual(journey.days.flatMap((d) => [`nudge-${d}`, `nudge-${d}`]));
     expect(journey.notes.scheduled.size).toBe(0);
     const ends = db.all<{ type: string; book: string }>(`SELECT type, book FROM events WHERE type IN ('book_finish', 'book_start') ORDER BY id`);
     expect(ends).toEqual([

@@ -292,7 +292,8 @@ describe('the edition journey (interface-audit S17)', () => {
     const sealed = await useSession.getState().seal(db, s.log, s.text, TODAY, { readingId: useSession.getState().readingId });
     expect(sealed).toEqual({ ok: true, finishedBook: null });
     await s.notifier.cancelToday(TODAY);
-    expect(note.cancelled).toEqual([`nudge-${TODAY}`]);
+    // memory-reminders S04: the same nudge, cancelled at once and again on the notifier's chain.
+    expect(note.cancelled).toEqual([`nudge-${TODAY}`, `nudge-${TODAY}`]);
     expect(rows(db, 'review_cards')).toBe(queueBefore);
     // A second seal (a double tap) is refused without a second row.
     expect(await useSession.getState().seal(db, s.log, s.text, TODAY)).toMatchObject({ ok: false, reason: 'already-sealed' });

@@ -73,3 +73,22 @@ S03 review round 1 (orchestrator, after 39f611b):
 - D26 Before Android O the channel is ignored, so the cards content adds `sound: false, vibrate: [0, 0]` (`CARDS_QUIET`); the daily reminder's content is unchanged. `sound: false` alone isn't enough: with no vibration as well, expo calls setSilent(true) on every version, and that stops the heads-up on O+ too. Sources, expo-notifications 57.0.17: `ArgumentsNotificationContentBuilder.java` 50-60 (sound false → `setSound(getSound())` = null; vibrate list → `setVibrationPattern`), 78-85, 105-122; `MapArguments.java` 35-41, 62-68 (getBoolean/getString of other types → default); `NotificationContent.java` 333-349; `ExpoNotificationBuilder.kt` 159-166 (setSilent only when neither sound nor vibration), 167-190 (pre-O only: no setSound/defaults; `setVibrate([0,0])`), 231-256 (sound needs content sound → false; vibration needs a pattern → true). On O+ the content sound/vibrate calls are skipped (167) and the channel decides. Pinned in notify.
 - LOWs left: CardsOffer's `refused` ref is per instance (a remount offers the button again; Android still allows a second ask); a dev-only `cards-waiting` pending from before the channel keeps the fallback channel until it is next rescheduled.
 - S05 adds: API 24/25 image if available (heads-up in the app, no sound, no vibration); Android 13+ deny once → leave → reopen Settings: "Reminders are off…" shows.
+
+## S04
+
+Drift: copy in schedule.ts would escape the voice test (Smart Review #12), so the test and inventory now cover it; Flow's seal call was a bare `void`, and S04's re-plan can reject.
+Decisions (for review):
+- D27 (inverted in review round 1) Short wait vs daily: the plan is silent. The short wait always fires. A daily reminder due 0–10 min (`DAILY_COVERS_MS`) after the pending `cards-waiting` alarm is planned with cardsReady = false, so it says "You haven't read today yet." or nothing. Pure `cardsJustAnnounced(cardsAt, dailyAt)`. runSync takes `cardsAt` from its one pending read, after sync() has just planned the short wait: none if it failed to schedule, and the cards wording returns once it is cancelled. Compared by instant, so hour 4 matches a 3:55 AM card to that morning's reminder. Why inverted: the first rule had the short wait stand aside, but it is the only kind that shows a banner in the app (story 5), so a reader in the app got nothing.
+- D28 Tap targets as plan.html: cards-only → `open: 'memory'`; both unread rows → `'read'`. No route change needed (S02's routeFor).
+- D29 Flow's one `cancelToday(today)` gains `.catch(logErrorOncePerLaunch …'notification seal cancel failed')`; ui-contracts pins it.
+- D30 A pending nudge whose time can't be read is judged on words and route only (as R4).
+- D31 cancelToday runs the chain's re-plan even if a cancel failed (the re-plan replaces or cancels a wrong one), then rethrows.
+- D32 MoreSection: Off (both off) · Paused (either on, paused) · Cards only · hour.
+- D33 Past-hour today keeps a late "You haven't read…" while unread, even with older words.
+Device-only for S05: item 9 rows with tap targets; seal with a ready card at the hour → "Your memory cards are ready." → Memory; upgrade replaces each pending nudge once (item 1); D27: card ready 5 min before the hour → the short wait (banner in the app) and, at the hour, "You haven't read today yet." or nothing; Settings sentence wraps at largest text; "Cards only" row.
+Risk: new (unintroduced) cards are always `ready`, so a reader with unlearned passages gets the combined/cards-only text daily.
+S04 built | files 13 | focused 302 pass | suite 2090 pass (round 1: notify 73, suite 2093) | types pass | gap device S05
+S04 review round 1: D27 inverted (above). LOWs left as notes:
+- Old `nudge-*` pending for dates outside today+30 (say, after a clock change) are not swept unless the hour changes.
+- cancelToday's chain step calls runSync directly, not sync(today): it skips the short wait and the coalescing. The short wait is unchanged by a seal.
+- A short wait already delivered (no longer pending) no longer counts: a sync between delivery and the hour gives the daily reminder its cards wording back, so two can arrive minutes apart. The daily reminder stays silent while the app is open.

@@ -8,9 +8,10 @@ import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
 import { addDays, DAY_BOUNDARY_HOUR, logicalToday } from '../log/time';
 import type { ReviewCardRow } from '../log/types';
+import { eligibility } from '../memory/queue';
 import type { ReminderService } from '../reminder';
-import { CARDS_ID, cardsOffer, planCards, remindersOff, type CardsOfferKind } from './cards';
-import { planSyncWindow } from './schedule';
+import { CARDS_ID, cardsOffer, planCards, remindersOff, cardsJustAnnounced, routeFor, type CardsOfferKind } from './cards';
+import { NUDGE_BODY, planSyncWindow, type PendingNudge, type SyncDay } from './schedule';
 
 export const REMINDER_V2_KEY = 'reminder_v2';
 export const REMINDER_SCHEDULED_HOUR_KEY = 'reminder_scheduled_hour';
@@ -18,7 +19,8 @@ export const REMINDER_SCHEDULED_HOUR_KEY = 'reminder_scheduled_hour';
 export const PERMISSION_ASKED_KEY = 'notification_permission_asked';
 export const REMINDER_COPY = {
   title: DISPLAY_NAME,
-  body: "You haven't read today yet.",
+  // memory-reminders S04: story 7's other words sit beside it in schedule.ts (nudgeCopy).
+  body: NUDGE_BODY.unread,
 } as const;
 /** memory-reminders S01: the short-wait notification. No passage, reference or count. */
 export const CARDS_COPY = {
@@ -352,96 +354,118 @@ export class Notifier {
     });
   }
 
+  /** memory-reminders S04: any card ready at `date`'s hour (`at`), counted on that day. */
+  private static cardsReadyAt(rows: readonly ReviewCardRow[], date: string, at: number): boolean {
+    return rows.some((row) => eligibility(row, { now: at, day: date }) === 'ready');
+  }
+
   private async runSync(today: string): Promise<void> {
-    // 1. Display-name migration for older builds.
+    // 1. Display-name migration for older builds (reads pending only until its marker is set).
     await this.refreshDisplayName();
 
     // 2. Read current hour and paused state now.
     const hour = this.reminder.hour();
     const paused = this.reminder.paused();
 
+    // Pending requests are read once per run; cancels below keep this map current.
+    const pending = new Map<string, ExpoNotifications.NotificationRequest>();
+    // D27: the short wait as it actually stands (sync() has just planned it): none if it failed to schedule.
+    let cardsAt: number | null = null;
+    for (const request of await this.notifications.getAllScheduledNotificationsAsync()) {
+      if (isNudge(request.identifier)) pending.set(request.identifier.slice('nudge-'.length), request);
+      else if (request.identifier === CARDS_ID) cardsAt = pendingTime(request);
+    }
+    const cancelAllNudges = async () => {
+      for (const date of [...pending.keys()]) {
+        await this.notifications.cancelScheduledNotificationAsync(identifierFor(date));
+        pending.delete(date);
+      }
+    };
+
     // 3. One-time sweep clearing legacy schedules so reminder_scheduled_hour
     //    matches what is actually pending in the OS.
     if (meta.get(this.db, REMINDER_V2_KEY) !== '1') {
-      await this.cancelAllNudges();
+      await cancelAllNudges();
       meta.set(this.db, REMINDER_SCHEDULED_HOUR_KEY, '');
       meta.set(this.db, REMINDER_V2_KEY, '1');
     }
 
     // 4. Off, paused, or no permission: cancel everything and stop.
     if (hour === null || paused || (await this.permissionStatus()) !== 'granted') {
-      await this.cancelAllNudges();
+      await cancelAllNudges();
       meta.set(this.db, REMINDER_SCHEDULED_HOUR_KEY, '');
       return;
     }
 
     // 5. Hour changed: cancel all old-hour reminders before rescheduling.
     if (meta.get(this.db, REMINDER_SCHEDULED_HOUR_KEY) !== String(hour)) {
-      await this.cancelAllNudges();
+      await cancelAllNudges();
       meta.set(this.db, REMINDER_SCHEDULED_HOUR_KEY, String(hour));
     }
 
-    // 6. Plan today (if unsealed and ahead) plus the next 30 days.
+    // 6. Today plus the next 30 days: read or not, and cards ready at each day's hour.
     const sealedDays = new Set(
       this.db
         .all<{ local_date: string }>('SELECT local_date FROM days WHERE sealed = 1')
         .map((r) => r.local_date),
     );
-    const pending = await this.notifications.getAllScheduledNotificationsAsync();
-    const alreadyScheduled = new Set(
-      pending
-        .filter((r) => r.identifier.startsWith('nudge-'))
-        .map((r) => r.identifier.slice('nudge-'.length)),
-    );
-
-    const days: string[] = [];
-    if (!sealedDays.has(today) && triggerFor(today, hour).getTime() > this.now()) {
-      days.push(today);
+    const rows = this.cards();
+    const now = this.now();
+    const days: SyncDay[] = [];
+    for (let i = 0; i <= 30; i++) {
+      const date = addDays(today, i);
+      const at = triggerFor(date, hour).getTime();
+      // D27: cards the short wait announces minutes before this hour are not repeated.
+      const cardsReady = !cardsJustAnnounced(cardsAt, at) && Notifier.cardsReadyAt(rows, date, at);
+      days.push({ date, sealed: sealedDays.has(date), cardsReady, at, past: at <= now });
     }
-    for (let i = 1; i <= 30; i++) {
-      days.push(addDays(today, i));
+    const said = new Map<string, PendingNudge>();
+    for (const [date, request] of pending) {
+      said.set(date, { body: request.content.body ?? null, open: routeFor(request.content.data), at: pendingTime(request) });
     }
+    const plan = planSyncWindow({ days, pending: said });
 
-    const plan = planSyncWindow({ days, alreadyScheduled, sealedDays });
-
-    // 7. Schedule each planned day with REMINDER_COPY.
-    for (const { date } of plan) {
-      await this.scheduleNudgeOnce(date, {
+    // 7. Cancel what is now wrong; schedule the rest. Scheduling under a pending
+    //    identifier replaces it, so nothing is cancelled first.
+    for (const date of plan.cancel) {
+      await this.notifications.cancelScheduledNotificationAsync(identifierFor(date));
+    }
+    for (const { date, copy } of plan.schedule) {
+      await this.notifications.scheduleNotificationAsync({
         identifier: identifierFor(date),
-        content: { title: REMINDER_COPY.title, body: REMINDER_COPY.body },
+        content: { title: REMINDER_COPY.title, body: copy.body, data: { open: copy.open } },
         trigger: dateTrigger(date, hour),
       });
     }
   }
 
-  private async cancelAllNudges(): Promise<void> {
-    const pending = await this.notifications.getAllScheduledNotificationsAsync();
-    for (const request of pending) {
-      if (isNudge(request.identifier)) {
-        await this.notifications.cancelScheduledNotificationAsync(request.identifier);
-      }
-    }
-  }
-
   /**
-   * At most once per day: checks live OS pending identifiers before calling
-   * scheduleNotificationAsync.
-   */
-  private async scheduleNudgeOnce(
-    date: string,
-    request: ExpoNotifications.NotificationRequestInput,
-  ): Promise<boolean> {
-    const id = identifierFor(date);
-    const pending = await this.notifications.getAllScheduledNotificationsAsync();
-    if (pending.some((r) => r.identifier === id)) return false;
-    await this.notifications.scheduleNotificationAsync(request);
-    return true;
-  }
-
-  /**
-   * On seal: cancel only today's notification.
+   * On seal. Today's reminder goes at once, off the chain, so other queued
+   * work never delays the silence (Smart Review #4). Then, on the chain, it
+   * goes again (a sync running as the seal landed may have just scheduled it)
+   * and today is planned afresh: the cards-only reminder if cards will be
+   * ready, else nothing. A failure anywhere leaves silence, never a false
+   * "You haven't read". Errors are rethrown after both steps have run.
    */
   async cancelToday(today: string = logicalToday(this.now)): Promise<void> {
-    await this.notifications.cancelScheduledNotificationAsync(identifierFor(today));
+    const id = identifierFor(today);
+    let immediate: unknown = null;
+    try {
+      await this.notifications.cancelScheduledNotificationAsync(id);
+    } catch (e) {
+      immediate = e;
+    }
+    await this.enqueue(async () => {
+      let again: unknown = null;
+      try {
+        await this.notifications.cancelScheduledNotificationAsync(id);
+      } catch (e) {
+        again = e;
+      }
+      // Even after a failed cancel: this run replaces or cancels a wrong one.
+      await this.runSync(today);
+      if (again !== null) throw again;
+    });
+    if (immediate !== null) throw immediate;
   }
 }

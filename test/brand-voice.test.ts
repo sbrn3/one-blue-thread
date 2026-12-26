@@ -31,7 +31,7 @@ describe('Scripture-first voice inventory', () => {
       .flatMap((dir) => sourceFiles(join(ROOT, dir)))
       .filter((path) => COPY_MARKERS.test(readFileSync(path, 'utf8')))
       .map(repoPath)
-      .concat(['src/notify/notifier.ts', 'docs/index.html'])
+      .concat(['src/notify/notifier.ts', 'src/notify/schedule.ts', 'docs/index.html'])
       .sort();
     const inventory = JSON.parse(
       readFileSync(join(ROOT, 'docs', 'brand-voice-inventory.json'), 'utf8'),
@@ -49,7 +49,7 @@ describe('Scripture-first voice inventory', () => {
   it('rejects common generated-spiritual-prose patterns in product source', () => {
     const paths = COPY_ROOTS
       .flatMap((dir) => sourceFiles(join(ROOT, dir)))
-      .concat([join(ROOT, 'src/notify/notifier.ts')])
+      .concat([join(ROOT, 'src/notify/notifier.ts'), join(ROOT, 'src/notify/schedule.ts')])
       .concat(
         readdirSync(join(ROOT, 'src/prayer'))
           .filter((name) => name.endsWith('.ts'))

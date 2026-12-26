@@ -30,6 +30,7 @@
   "src/library/Library.tsx": ["scripture", "reader-owned", "operation-consent-error"],
   "src/library/ReadingHistory.tsx": ["operation-consent-error", "behavioural-fact"],
   "src/notify/notifier.ts": ["reader-owned", "operation-consent-error"],
+  "src/notify/schedule.ts": ["reader-owned"],
   "src/onboarding/OnboardingScreen.tsx": ["operation-consent-error"],
   "src/onboarding/screens/BooksScreen.tsx": ["reader-owned", "operation-consent-error"],
   "src/onboarding/screens/PremiseScreen.tsx": ["marketing"],

@@ -11,4 +11,4 @@
 
 export { CARDS_ID, planCards, type CardsPlan } from './cards';
 export { CARDS_COPY, Notifier, type NotificationsLike } from './notifier';
-export { planSyncWindow, type PlannedNudge, type SyncPlanInput } from './schedule';
+export { nudgeCopy, planSyncWindow, type NudgeCopy, type PlannedNudge, type SyncPlan, type SyncPlanInput } from './schedule';

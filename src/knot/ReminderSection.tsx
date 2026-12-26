@@ -89,11 +89,11 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
   return (
     <View style={styles.wrap}>
       <View style={styles.switchRow}>
-        <Text style={[styles.label, t?.label]}>Remind me if I haven&apos;t read</Text>
+        <Text style={[styles.label, t?.label]}>Daily reminder</Text>
         <Switch
           value={hour !== null}
           onValueChange={(next) => void toggle(next)}
-          accessibilityLabel="Remind me if I haven't read"
+          accessibilityLabel="Daily reminder"
           trackColor={{
             false: t?.trackOff ?? tokens.color.ink15,
             true: t?.trackOn ?? tokens.color.thread,
@@ -110,8 +110,9 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
 
       {hour !== null && (
         <>
+          {/* memory-reminders S04: the daily reminder covers ready cards too. */}
           <Text style={[styles.sentence, t?.sentence]}>
-            If I haven&apos;t read by <Text style={[styles.hour, t?.hour]}>{formatReminderHour(hour)}</Text>, remind me.
+            At <Text style={[styles.hour, t?.hour]}>{formatReminderHour(hour)}</Text>, remind me if I haven&apos;t read or cards are ready.
           </Text>
           <View style={styles.controls}>
             <ActionButton

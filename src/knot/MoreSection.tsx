@@ -146,8 +146,15 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
   const unread = unseenReleases(RELEASES, meta.get(db, WHATS_NEW_SEEN_KEY)).length;
   const supportAttention = supportSummary ? needsAttention(supportSummary) : false;
   const reminderHour = services.reminder.hour();
-  const reminderDetail =
-    reminderHour === null ? 'Off' : services.reminder.paused() ? 'Paused' : formatReminderHour(reminderHour);
+  // memory-reminders S04: with no hour, the short-wait switch alone is "Cards only".
+  const reminderOn = reminderHour !== null || services.reminder.cards();
+  const reminderDetail = !reminderOn
+    ? 'Off'
+    : services.reminder.paused()
+      ? 'Paused'
+      : reminderHour === null
+        ? 'Cards only'
+        : formatReminderHour(reminderHour);
   // change-book S02 (mockup frame 4): where the reader is, e.g. "James 4"; no detail before a first reading.
   const currentBook = meta.get(db, 'current_book');
   const currentChapter = Number(meta.get(db, 'current_chapter'));

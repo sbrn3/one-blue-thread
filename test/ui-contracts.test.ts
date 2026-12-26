@@ -2038,7 +2038,11 @@ describe('Settings and private actions (interface-audit S15)', () => {
 
   it('the reminder page toggles on/off, adjusts by +/-1h, pauses and reports denial plainly', () => {
     const rem = read('src/knot/ReminderSection.tsx');
-    expect(rem).toMatch(/Remind me if I haven/);
+    // memory-reminders S04: the daily reminder covers ready cards too.
+    expect(rem).toMatch(/>Daily reminder<\/Text>/);
+    expect(rem).toMatch(/accessibilityLabel="Daily reminder"/);
+    expect(rem).toMatch(/At <Text style=\{\[styles\.hour, t\?\.hour\]\}>\{formatReminderHour\(hour\)\}<\/Text>, remind me if I haven&apos;t read or cards are ready\./);
+    expect(rem).not.toMatch(/If I haven&apos;t read by/);
     expect(rem).toMatch(/notifier\.permission\(\)/);
     expect(rem).toMatch(/Reminders are off in your phone/);
     expect(rem).toMatch(/setPaused\(/);
@@ -2198,8 +2202,13 @@ describe('the first reading (interface-audit S16)', () => {
     expect(effect).toMatch(/logErrorOncePerLaunch\(db, 'notification sync failed', e\)/);
     const erase = read('src/reset/nativeEnv.ts');
     expect(erase).toMatch(/cancelAllScheduledNotificationsAsync\(\);\s*\/\/[^\n]*\n\s*await ExpoNotifications\.dismissAllNotificationsAsync\(\);/);
-    // The seal's one immediate cancel is untouched.
+    // The seal's one immediate cancel is untouched; S04's re-plan behind it can fail, so it is logged.
     expect(read('src/flow/Flow.tsx').match(/notifier\.cancelToday\(/g)).toHaveLength(1);
+    expect(read('src/flow/Flow.tsx')).toMatch(/notifier\.cancelToday\(today\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(db, 'notification seal cancel failed', e\)\)/);
+    // memory-reminders S04: Settings' Reminder row says "Cards only" with no hour but the cards switch on.
+    const moreSrc = read('src/knot/MoreSection.tsx');
+    expect(moreSrc).toMatch(/const reminderOn = reminderHour !== null \|\| services\.reminder\.cards\(\);/);
+    expect(moreSrc).toMatch(/!reminderOn\s*\?\s*'Off'\s*:\s*services\.reminder\.paused\(\)\s*\?\s*'Paused'\s*:\s*reminderHour === null\s*\?\s*'Cards only'\s*:\s*formatReminderHour\(reminderHour\)/);
   });
 
   it('memory-reminders S02: a tap routes once, by the default action, held until routed or refused', () => {
@@ -2344,7 +2353,7 @@ describe('the edition is the only app (interface-audit S17)', () => {
     { gone: 'src/knot/DisclosureSection.tsx', name: 'DisclosureSection', home: 'src/knot/MoreSection.tsx', proof: /case 'backup':/ },
     { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
     { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
-    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/ReminderSection.tsx', proof: /Remind me if I haven/ },
+    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/ReminderSection.tsx', proof: /remind me if I haven&apos;t read or cards are ready/ },
     { gone: 'src/onboarding/screens/TranslationScreen.tsx', name: 'TranslationScreen', home: 'src/knot/MoreSection.tsx', proof: /<TranslationSection/ },
     { gone: 'src/onboarding/screens/SafekeepingScreen.tsx', name: 'SafekeepingScreen', home: 'src/knot/MoreSection.tsx', proof: /<BackupSection/ },
     { gone: 'src/onboarding/screens/DoneScreen.tsx', name: 'DoneScreen', home: 'src/onboarding/OnboardingFlow.tsx', proof: /initialiseReading\(/ },
