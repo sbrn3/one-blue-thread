@@ -649,9 +649,20 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).not.toMatch(/translateX: shown \? 0 : width/);
     expect(root).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, /);
     expect(root).toMatch(/<SlideLayer slide=\{slide\} style=\{styles\.panes\}/);
-    for (const tab of ['read', 'memory', 'pray', 'library']) {
-      expect(root).toContain(`<SlidePane slide={slide} id="${tab}" {...themedPane('${tab}')}>`);
+    expect(root).toContain(`<SlidePane slide={slide} id="read" {...themedPane('read')}>`);
+    // seal-flow S04 recheck §3: D-pad focus left Read's journal for the off-screen Library
+    // and scrolled its book list. Android's focus search skips only an INVISIBLE subtree,
+    // which on Fabric is `display: 'none'` (views and scroll kept), so Memory, Pray and the
+    // Library rest as SlideSections: laid out only while shown or named by the running pair.
+    for (const tab of ['memory', 'pray', 'library']) {
+      expect(root).toContain(`<SlideSection slide={slide} id="${tab}" shown={laidOut('${tab}')} {...themedPane('${tab}')}>`);
+      expect(root).not.toContain(`<SlidePane slide={slide} id="${tab}"`);
     }
+    expect(root).toMatch(/const laidOut = \(tab: Tab\) => nav\.tab === tab \|\| \(tab === 'library' && warm && !primed\);/);
+    // The warm Library is laid out for two frames before it rests display:none.
+    expect(root).toMatch(/requestAnimationFrame\(\(\) => startTransition\(\(\) => setPrimed\(true\)\)\)/);
+    // SlideSection without a restStyle is the display:none section (ShownSection), not Read's kept pair.
+    expect(root).not.toMatch(/<SlideSection slide=\{slide\}[^>]*restStyle/);
     expect(root).not.toMatch(/<View \{\.\.\.themedPane\(/);
     // The Library is mounted offscreen once the reading is up and the JS thread idle, so its first tap only slides.
     expect(root).toMatch(/InteractionManager\.runAfterInteractions\(/);

@@ -23,7 +23,7 @@ import { Appearance, ReaderTone, useAppearance } from './Appearance';
 import { ActionButton } from './controls';
 import { focusOn, Page } from './Page';
 import { TAB_ORDER, warmWait } from './pageMotion';
-import { SlideLayer, SlidePane, usePageSlide } from './PageSlide';
+import { SlideLayer, SlidePane, SlideSection, usePageSlide } from './PageSlide';
 import { SheetHost } from './Sheet';
 import { ThreadTabs } from './ThreadTabs';
 import { WhatsNewPopup } from './WhatsNewPopup';
@@ -43,8 +43,9 @@ interface EditionRootProps {
  * The edition's shell (interface-audit S10; mockup `nav`, `changeTab`, `back`).
  * Read, Memory, Pray and Library each keep a stable home along one ribbon. Read
  * is always mounted; Memory, Pray and Library mount on their first visit. A hidden pane
- * stays mounted and laid out, so it keeps its place, but it sits offscreen,
- * takes no touch and is hidden from screen readers. Over the panes sits the
+ * stays mounted, so it keeps its place, but it sits offscreen, takes no touch
+ * and is hidden from screen readers; Memory, Pray and Library at rest are also
+ * `display: 'none'`, out of keyboard and D-pad focus. Over the panes sits the
  * focused review (no ribbon). The Library's pages, a recorded chapter
  * included, are frames in its own stack (S13), never a sheet over the routes.
  * Hardware Back goes to Memory's own pages, or the top Library page's inner
@@ -125,6 +126,23 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   useEffect(() => {
     if (warm) seen.current.library = true;
   }, [warm]);
+  // seal-flow S04 recheck §3: a tab at rest off screen is `display: 'none'` (SlideSection),
+  // the one block Android's Tab / D-pad focus search honours for a whole subtree (Fabric
+  // keeps its native views and scroll; the pane turns INVISIBLE). The warm Library is laid
+  // out for two frames first, so its first slide in finds its layout already measured.
+  const [primed, setPrimed] = useState(false);
+  useEffect(() => {
+    if (!warm || primed) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => startTransition(() => setPrimed(true)));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [warm, primed]);
+  const laidOut = (tab: Tab) => nav.tab === tab || (tab === 'library' && warm && !primed);
   const fresh = firstVisit.current === nav.tab;
 
   const ribbon = nav.review === null;
@@ -331,6 +349,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             insets={insets}
             paneInsets={paneInsets}
             pane={pane}
+            laidOut={laidOut}
             ribbon={ribbon}
             visited={visited}
             fresh={fresh}
@@ -390,6 +409,7 @@ function EditionShell({
   insets,
   paneInsets,
   pane,
+  laidOut,
   ribbon,
   visited,
   fresh,
@@ -439,6 +459,8 @@ function EditionShell({
   insets: ReturnType<typeof useSafeAreaInsets>;
   paneInsets: ReturnType<typeof useSafeAreaInsets>;
   pane: (tab: Tab) => ViewProps;
+  /** Whether a tab other than Read is laid out at rest (else `display: 'none'`, out of focus search). */
+  laidOut: (tab: Tab) => boolean;
   ribbon: boolean;
   visited: Record<Tab, boolean>;
   fresh: boolean;
@@ -520,7 +542,7 @@ function EditionShell({
         </SlidePane>
 
         {visited.memory && (
-          <SlidePane slide={slide} id="memory" {...themedPane('memory')}>
+          <SlideSection slide={slide} id="memory" shown={laidOut('memory')} {...themedPane('memory')}>
             <SafeAreaInsetsContext.Provider value={ribbon ? paneInsets : insets}>
               {/* A Memory fault stays in Memory: reading keeps working. */}
               <ErrorBoundary>
@@ -540,11 +562,11 @@ function EditionShell({
                 />
               </ErrorBoundary>
             </SafeAreaInsetsContext.Provider>
-          </SlidePane>
+          </SlideSection>
         )}
 
         {visited.pray && (
-          <SlidePane slide={slide} id="pray" {...themedPane('pray')}>
+          <SlideSection slide={slide} id="pray" shown={laidOut('pray')} {...themedPane('pray')}>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
               {/* A Pray fault stays in Pray: reading keeps working. */}
               <ErrorBoundary>
@@ -568,11 +590,11 @@ function EditionShell({
                 />
               </ErrorBoundary>
             </SafeAreaInsetsContext.Provider>
-          </SlidePane>
+          </SlideSection>
         )}
 
         {visited.library && (
-          <SlidePane slide={slide} id="library" {...themedPane('library')}>
+          <SlideSection slide={slide} id="library" shown={laidOut('library')} {...themedPane('library')}>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
               <Library
                 db={db}
@@ -596,7 +618,7 @@ function EditionShell({
                 backRef={libraryBack}
               />
             </SafeAreaInsetsContext.Provider>
-          </SlidePane>
+          </SlideSection>
         )}
       </SlideLayer>
 

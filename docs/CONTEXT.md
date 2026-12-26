@@ -84,10 +84,15 @@ own entries (bookmarks, verse notes and headnotes) and the study library.
 
 ## Actions
 
-**The seal** — the press-and-hold that commits a day's reading. Drawn as the fell
-line itself: a thread run across the page under an outlined "Hold to seal" pill;
-holding pulls the weft taut along it. The rail's fell locks onto this line, so
-the rail cannot weave past the seal until the day is sealed.
+**The seal** — the action that commits a day's reading, at the end of the
+passage. A filled "Hold to seal" button: holding draws the swallow carrying the
+thread along its progress line, and releasing early keeps the line and says
+"Nothing was sealed." Settings › Reading › Seal gesture swaps the hold for two
+taps (Seal, then Confirm seal). A committed seal slides Read to the reading
+journal, where only the day's new part of the cloth grows. A verse can be
+woven in, changed or removed later, and never seals again. Back returns to the
+passage, which keeps a "✓ Reading sealed" link to the journal. The rail's fell
+locks onto the seal, so the rail cannot weave past it until the day is sealed.
 
 **The unravel** — the press-and-hold that erases the account and returns the app
 to first run. The deliberate inverse of the seal: the cloth comes apart while
