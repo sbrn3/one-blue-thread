@@ -48,7 +48,7 @@ interface Props {
   status?: { text: string; undo?: () => void } | null;
   onClose: () => void;
   onSelectPassage: () => void;
-  /** Add to Memory, after the sheet's own preview. */
+  /** Add to Memory in one tap; the status line reports it, with Undo. */
   onAddToMemory: () => void;
   onToggleBookmark: () => void;
   /** Write a new note (null) or open one by id. */
@@ -65,10 +65,9 @@ const labels: Record<StudyResource['type'], string> = {
 
 // interface-audit S12: one local drill-down stack. The verse is the root;
 // the study notes, a theme or profile, the book's introduction, the
-// dictionary search, an article and the Add to Memory preview each push a
-// page. Back pops one; Close leaves.
+// dictionary search and an article each push a page. Back pops one; Close leaves.
 //
-// edition-fidelity F4: the verse and the Add to Memory preview stand as a
+// edition-fidelity F4: the verse stands as a
 // bottom sheet over the reader; every other page fills the window, as the
 // mockup's Study notes and Bible dictionary pages do, inside the same Modal and
 // the same stack, so Back from any of them walks back to this verse.
@@ -78,8 +77,7 @@ type StudyPage =
   | { kind: 'resource'; id: string }
   | { kind: 'book' }
   | { kind: 'search' }
-  | { kind: 'article'; id: string }
-  | { kind: 'memory' };
+  | { kind: 'article'; id: string };
 
 /** The sheet's colours in the reading light (S11b): it rises over the reader, so it stands on the same page. */
 function toneFor(p: LightPalette) {
@@ -128,7 +126,6 @@ export function VerseContextSheet(props: Props) {
   const titleOf = (p: StudyPage): string => {
     switch (p.kind) {
       case 'verse':
-      case 'memory':
         return reference;
       case 'study':
         return 'Study notes';
@@ -175,7 +172,7 @@ export function VerseContextSheet(props: Props) {
           label="Add to Memory"
           accessibilityLabel={`Add ${what} to Memory`}
           icon="memory"
-          onPress={() => push({ kind: 'memory' })}
+          onPress={props.onAddToMemory}
         />
       )}
       <View>
@@ -205,24 +202,6 @@ export function VerseContextSheet(props: Props) {
           <Text style={[styles.muted, t.ink]}>{note.text}</Text>
         </Pressable>
       ))}
-    </>
-  );
-
-  // ── Add to Memory: its preview, still on the sheet ────────────────────────
-  const memoryPage = () => (
-    <>
-      <Text style={[styles.section, t.muted]}>Add to Memory</Text>
-      <Text style={[styles.muted, t.muted]}>It becomes a card to review, starting today. You can remove it in Memory.</Text>
-      <ActionButton
-        label="Add to Memory"
-        accessibilityLabel={`Add ${reference} to Memory`}
-        icon="memory"
-        onPress={() => {
-          props.onAddToMemory();
-          pop();
-        }}
-      />
-      <ActionButton label="Cancel" accessibilityLabel="Cancel adding to Memory" variant="quiet" onPress={pop} />
     </>
   );
 
@@ -312,7 +291,7 @@ export function VerseContextSheet(props: Props) {
     );
   };
 
-  const onSheet = page.kind === 'verse' || page.kind === 'memory';
+  const onSheet = page.kind === 'verse';
   const previous = stack.length > 1 ? stack[stack.length - 2] : null;
   const header = (
     <PageHeader
@@ -342,17 +321,12 @@ export function VerseContextSheet(props: Props) {
               <Text accessibilityRole="header" style={[styles.title, t.ink, styles.grow]}>
                 {reference}
               </Text>
-              {page.kind === 'memory' ? (
-                <IconButton accessibilityLabel={`Back to ${reference}`} onPress={pop}>
-                  <LineIcon name="back" color={palette.ink} />
-                </IconButton>
-              ) : null}
               <IconButton ref={closeRef} accessibilityLabel="Close study context" onPress={props.onClose}>
                 <LineIcon name="close" color={palette.ink} />
               </IconButton>
             </View>
             <ScrollView key={stack.length} contentContainerStyle={styles.content}>
-              {page.kind === 'memory' ? memoryPage() : versePage()}
+              {versePage()}
             </ScrollView>
           </View>
         </View>

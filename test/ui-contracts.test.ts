@@ -965,9 +965,18 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(flow).toMatch(/bookmarksForChapter\(db, session\.book, ch\)/);
     expect(flow).toMatch(/remembered=\{portionBookmarks\}/);
     expect(flow).not.toMatch(/candidatesForChapter|markCandidate|unmarkCandidateById|handleLater/);
-    // Add to Memory previews before it saves; a removed bookmark offers Undo.
-    expect(sheet).toMatch(/push\(\{ kind: 'memory' \}\)/);
+    // Add to Memory saves in one tap; the status line offers Undo (memory-one-tap).
+    expect(sheet).not.toMatch(/push\(\{ kind: 'memory' \}\)/);
     expect(sheet).toMatch(/accessibilityLabel="Undo"/);
+  });
+
+  it('Add to Memory is one tap: no preview page, and the status offers Undo only for a new passage (memory-one-tap)', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).not.toMatch(/memoryPage|kind: 'memory'|page\.kind === 'memory'/);
+    expect(sheet).toMatch(/label="Add to Memory"[\s\S]{0,200}onPress=\{props\.onAddToMemory\}/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/text: 'Added to Memory\.'[\s\S]{0,80}undo: result\.created/);
+    expect(flow).toMatch(/memory\.remove\(id\)[\s\S]{0,120}text: 'Removed from Memory\.'/);
   });
 
   it('the study sheet drills down in one local stack, and Back pops it before closing', () => {
@@ -986,9 +995,9 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(sheet).not.toMatch(/title="Later"/);
     expect(sheet).toMatch(/label="Look up a word"/);
     expect(sheet).toMatch(/push\(\{ kind: 'search' \}\)/);
-    // Every page but the verse and its Add to Memory preview fills the window, in the same Modal.
+    // Every page but the verse fills the window, in the same Modal.
     expect(sheet.match(/<Modal[\s>]/g)).toHaveLength(1);
-    expect(sheet).toMatch(/const onSheet = page\.kind === 'verse' \|\| page\.kind === 'memory';/);
+    expect(sheet).toMatch(/const onSheet = page\.kind === 'verse';/);
     expect(sheet).toMatch(/<Page\b[^>]*tone="reader"/);
     // "Psalm 23:2" comes from the canon helper, not from bookName.
     expect(sheet).toMatch(/const reference = verse \? verseReference\(/);

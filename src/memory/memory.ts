@@ -20,7 +20,8 @@ import {
 
 /** The outcome of anything that makes or changes a learned passage; refusals are shown, never thrown. */
 export type PassageResult =
-  | { ok: true; id: number }
+  /** `created` (from `add` only): true for a new row, false when it learned an existing one. */
+  | { ok: true; id: number; created?: boolean }
   | { ok: false; reason: 'duplicate' | 'invalid' | 'missing' };
 
 /** One learned passage as Browse shows it: its card, and where that card stands now. */
@@ -120,7 +121,11 @@ export class Memory {
           ORDER BY id LIMIT 1`,
         [r.book, r.chapter, r.verseStart, r.verseEnd],
       );
-      if (later) return this.promoteIn(later.id, clock);
+      if (later) {
+        // Learning a row that was already there: Undo must not delete it.
+        const promoted = this.promoteIn(later.id, clock);
+        return promoted.ok ? { ...promoted, created: false } : promoted;
+      }
       this.db.run(
         `INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, promoted_at, box, due_date, source)
          VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'added')`,
@@ -132,7 +137,7 @@ export class Memory {
         this.ensureCardIn(id, clock, true);
         syncReviewSession(this.db, clock);
       }
-      return { ok: true, id };
+      return { ok: true, id, created: true };
     });
   }
 
