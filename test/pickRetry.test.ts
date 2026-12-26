@@ -16,19 +16,21 @@ import type { SavePickFailure } from '../src/log/tapestry';
 type El = ReactElement<Record<string, unknown>>;
 const parts = (message: string, onRetry: (() => void) | null) => {
   const box = PickRetry({ message, onRetry }) as El;
-  const [text, button] = box.props.children as [El, El | null];
+  const [text, button] = box.props.children as [El, El | null, El];
   return { box, text, button };
 };
 const flat = (style: unknown) => Object.assign({}, ...[style].flat()) as Record<string, unknown>;
 
 describe('a verse that could not be saved (plate proposal-retry)', () => {
-  it('says so in a quiet panel, announces it, and retries the same save', () => {
+  it('says so in the error ink on the paper (D10), announces it, retries the same save, and rules it off', () => {
     const retry = vi.fn();
-    const { box, text, button } = parts('Your reading is sealed. We couldn’t save the verse.', retry);
-    expect(flat(box.props.style)).toMatchObject({ backgroundColor: 'soft' });
+    const { box, text, button } = parts('Couldn’t save your choice. Your reading is still sealed.', retry);
+    expect(flat(box.props.style)).not.toHaveProperty('backgroundColor');
     expect(flat(box.props.style)).not.toHaveProperty('borderLeftWidth');
-    expect(text.props.children).toBe('Your reading is sealed. We couldn’t save the verse.');
-    expect(flat(text.props.style).color).toBe('ink');
+    expect(text.props.children).toBe('Couldn’t save your choice. Your reading is still sealed.');
+    expect(flat(text.props.style).color).toBe('mark');
+    const rule = (box.props.children as El[])[2];
+    expect(flat(rule.props.style)).toMatchObject({ backgroundColor: 'mark' });
     expect(text.props).toMatchObject({ accessibilityRole: 'alert', accessibilityLiveRegion: 'polite' });
     expect(button?.type).toBe('ActionButton');
     expect(button?.props).toMatchObject({ label: 'Try again', variant: 'link' });

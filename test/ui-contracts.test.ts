@@ -1299,7 +1299,7 @@ describe('Library and Pray slides (page-transitions S02)', () => {
     const slide = read('src/ui/PageSlide.tsx');
     // A section is laid out only while shown or named by the running pair.
     // The section being left stays laid out in the change commit (review M2).
-    expect(slide).toMatch(/: shown \|\| sliding \|\| wasShown\.current;/);
+    expect(slide).toMatch(/const laidOut = shown \|\| sliding \|\| wasShown\.current;/);
     expect(slide).toMatch(/style=\{\[style, !laidOut && \(restStyle \?\? styles\.gone\)\]\}/);
     // The rule rides the section slide's own progress, between the latest measures (device item 1).
     expect(slide).toMatch(/r\.from >= 0 \? ruleAt\(at\(r\.from\), at\(r\.to\), progressAt\(phase\.value, r\)\) : at\(r\.settled\)/);
@@ -2298,7 +2298,8 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     const row = z.slice(z.indexOf('function ChoiceRow('), z.indexOf('export function DismissalZone('));
     expect(row).toMatch(/<Pressable\s+onPress=\{onPress\}/);
     expect(row).toMatch(/accessibilityState=\{\{ selected \}\}/);
-    const order = ['{thumbnail}', 'styles.choiceLabel', '“{c.excerpt}”', 'styles.caps, styles.choiceRef', 'name="check"'];
+    // seal-flow S04 (D04): the tick beside the title.
+    const order = ['{thumbnail}', 'styles.choiceLabel', 'name="check"', '“{c.excerpt}”', 'styles.caps, styles.choiceRef'];
     let at = -1;
     for (const part of order) {
       const next = row.indexOf(part, at + 1);
@@ -3130,7 +3131,9 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(zone).toMatch(/const preloadImage = artwork && !reduced \? peekHeldCloth\(preloadImageKey\) : null;/);
     expect(zone).toMatch(/preload: \{ position: 'absolute', top: 0, left: 0, opacity: 0 \},/);
     // Recheck (C05–C07): the end state only once the reveal has begun, or at once when none runs.
-    expect(zone).toMatch(/const endState = !holdBefore;/);
+    // seal-flow S04: under reduced motion it also waits for the finished cloth (sealPage.ts sealEndState).
+    expect(zone).toMatch(/const revealBegun = !holdBefore;/);
+    expect(zone).toMatch(/const endState = sealEndState\(\{\s*revealBegun,\s*reduced,\s*fresh: animateCloth,\s*woven: hasTapestry,\s*clothDrawn: clothDrawn !== null && clothDrawn\.cloth === finishedCloth,\s*\}\);/);
     // seal-flow S04 (E13): the woven count is art-specific.
     expect(zone).toMatch(/!replayLine && endState && artwork && journal\?\.status === 'ready' \?/);
     expect(zone).toMatch(/\) : canOpenPicker && endState \? \(/);
@@ -3229,19 +3232,66 @@ describe('seal-flow S04: leave the reading sealed, with or without a verse', () 
     expect(zone).toMatch(/collapsable=\{false\}\s*accessible=\{paneFocusable\}\s*accessibilityLabel=\{timeLabel\(clock\)\}/);
   });
 
-  it('review 1: a held page\'s slide is timed only once that page has committed drawn, plus a frame', () => {
+  it('review: Read\'s placing view never re-renders; only its gate follows the pair, and the slide keeps two frames', () => {
     const slide = read('src/ui/PageSlide.tsx');
-    // go(): the pair begins (the incoming page is drawn), then, when held, the timing waits for its report.
-    expect(slide).toMatch(/flag\.start\(pairName\);\s*if \(!flag\.holds\(next\.slide\.to\)\) \{\s*time\(\);\s*return;\s*\}\s*drawnWait\.current = flag\.onDrawn\(pairName, \(\) => \{\s*drawnWait\.current = null;\s*pending\.current = requestAnimationFrame\(time\);/);
-    // Only time() starts withTiming in usePageSlide.
+    const kept = slide.slice(slide.indexOf('function KeptSection('), slide.indexOf('const PaneGate = memo('));
+    const gate = slide.slice(slide.indexOf('const PaneGate = memo('), slide.indexOf('// ── S02: a stack of pages'));
+    const pane = slide.slice(slide.indexOf('export function SlidePane('), slide.indexOf('export function SlideSection('));
+    // Only the gate subscribes to the slide's pair (no subscription in the section, the pane or the placing view).
+    expect(gate).toMatch(/useSyncExternalStore\(moving\.subscribe, moving\.pair\)/);
+    expect(gate).toMatch(/useSyncExternalStore\(moving\.subscribe, moving\.started\)/);
+    for (const part of [kept, pane]) expect(part).not.toMatch(/moving\.subscribe|useSyncExternalStore\(moving/);
+    // The placing view's props never change: memoised pane, constant style, the slot passed through.
+    expect(kept).toMatch(/const KeptPane = memo\(function KeptPane\(\{ slide, id, slot \}/);
+    expect(kept).toMatch(/return <KeptPane slide=\{slide\} id=\{id\} slot=\{box\} \/>;/);
+    expect(pane).toMatch(/const merged = useMemo\(\(\) => \[style, placed\], \[style, placed\]\);/);
+    // The gate carries what changes (style, rest style, touch and a11y props, children).
+    expect(gate).toMatch(/<View \{\.\.\.rest\} collapsable=\{false\} style=\{\[styles\.keptPane, style, !drawn && restStyle\]\}>/);
+    // Turning drawn, it sends the pose again after its commit.
+    expect(gate).toMatch(/if \(drawn && !before\) repose\(\);/);
+    // Two frames on a first visit: the pair begins in the first, the timing in the second.
     const hook = slide.slice(slide.indexOf('export function usePageSlide('), slide.indexOf('export function SlideLayer('));
+    expect(hook).toMatch(/pending\.current = requestAnimationFrame\(\(\) => \{\s*pending\.current = null;\s*if \(tracker\.run\?\.gen !== g\) return;\s*flag\.start\(pairName\);\s*pending\.current = requestAnimationFrame\(time\);/);
+    expect(hook).toMatch(/\} else \{\s*flag\.start\(pairName\);\s*time\(\);\s*\}/);
     expect(hook.match(/phase\.value = withTiming\(/g)).toHaveLength(1);
-    expect(hook).toMatch(/const time = \(\) => \{\s*pending\.current = null;\s*if \(tracker\.run\?\.gen !== g\) return;\s*phase\.value = withTiming\(/);
-    // The kept pane registers and reports from layout effects (after its drawn commit).
-    expect(slide).toMatch(/useLayoutEffect\(\(\) => \(keptPane \? moving\.hold\(id\) : undefined\), \[keptPane, id, moving\]\);/);
-    expect(slide).toMatch(/const arrivedDrawn = kept && laidOut && pair !== '' && pair\.split\('>'\)\[1\] === id && started === pair;\s*useLayoutEffect\(\(\) => \{\s*if \(arrivedDrawn\) moving\.drawn\(pair\);/);
-    // A settle (reduced motion, background, resize) drops the wait: the pages land at once.
-    expect(hook).toMatch(/drawnWait\.current\?\.\(\);\s*drawnWait\.current = null;/);
+    expect(hook).not.toMatch(/onDrawn|drawnWait|holds\(/);
+    // Reduced motion and every other settle still land at once.
     expect(hook).toMatch(/if \(reduced \|\| !enabled\) settle\(\);/);
+  });
+});
+
+describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('D04: the current choice\'s tick sits beside its title', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const row = zone.slice(zone.indexOf('function ChoiceRow('), zone.indexOf('// §04 zone 5'));
+    expect(row).toMatch(/<View style=\{styles\.choiceTitleRow\}>\s*<Text style=\{\[styles\.choiceLabel, \{ color: palette\.accent \}\]\}>\{c\.label\}<\/Text>\s*\{selected \? <LineIcon name="check" size=\{16\} color=\{palette\.accent\} \/> : null\}\s*<\/View>/);
+    expect(row.match(/name="check"/g)).toHaveLength(1);
+  });
+
+  it('D10: the failure in the error ink on the paper, Try again, then a rule in that ink', () => {
+    const retry = read('src/flow/PickRetry.tsx');
+    expect(retry).toMatch(/<View style=\{styles\.box\}>/);
+    expect(retry).not.toMatch(/palette\.soft/);
+    expect(retry).toMatch(/color: palette\.mark \}\]\} accessibilityRole="alert"/);
+    expect(retry).toMatch(/label="Try again"[\s\S]*<View style=\{\[styles\.rule, \{ backgroundColor: palette\.mark \}\]\} \/>/);
+    expect(read('src/log/tapestry.ts')).toMatch(/failed: 'Couldn’t save your choice\. Your reading is still sealed\.'/);
+  });
+
+  it('E08/E14: "Reading sealed" and the count share one row; the count wraps inside its own space, never cropped', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const row = zone.slice(zone.indexOf('  statusRow: {'), zone.indexOf('  journal: {'));
+    expect(row).not.toMatch(/flexWrap/);
+    expect(row).toMatch(/statusLeadRow: \{[^}]*flexShrink: 0/);
+    expect(row).toMatch(/statusCount: \{ flexShrink: 1, textAlign: 'right'/);
+    expect(zone.slice(zone.indexOf("{chaptersWovenLine(journal.summary)}") - 200, zone.indexOf("{chaptersWovenLine(journal.summary)}"))).not.toMatch(/numberOfLines/);
+  });
+
+  it('E10: the offer sheet is centred on the journal column, its thumbnails grown with it', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/\{ width: sheetWidth, alignSelf: 'center' \},/);
+    expect(zone).toMatch(/const sheetWidth = offerSheetWidth\(windowWidth\);\s*const thumb = offerThumbSize\(sheetWidth\);/);
+    expect(zone).toMatch(/width=\{thumb\.width\}\s*height=\{thumb\.height\}/);
   });
 });

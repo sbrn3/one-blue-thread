@@ -314,3 +314,15 @@ export function journalRows(o: {
 export function dueLine(count: number): string {
   return `${count} ${count === 1 ? 'card' : 'cards'} due`;
 }
+
+/**
+ * Whether the journal shows its end state (the replay control, "3 of 5 chapters
+ * woven", the verse invitation): once this seal's reveal has begun (C05–C07), and
+ * at once when none will run. Under reduced motion a fresh seal has no reveal, so
+ * it waits until its finished cloth has been drawn (artwork off or no hanging: at once).
+ */
+export function sealEndState(o: { revealBegun: boolean; reduced: boolean; fresh: boolean; woven: boolean; clothDrawn: boolean }): boolean {
+  if (!o.revealBegun) return false;
+  if (o.reduced && o.fresh && o.woven) return o.clothDrawn;
+  return true;
+}

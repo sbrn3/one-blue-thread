@@ -19,7 +19,7 @@ import { Tapestry, TapestryThumbnail } from '../ui/art/Tapestry';
 import { peekHeldCloth, releaseHeldCloth, type HeldClothImage } from '../ui/art/heldCloth';
 import { H as CLOTH_H, W as CLOTH_W } from '../tapestry/scene';
 import { DEBUG_SEAL_TIMING, sinceSeal } from './sealTiming';
-import { CLOTH_BLEED, ZONE_GUTTER, journalClothWidth } from './journalLayout';
+import { CLOTH_BLEED, ZONE_GUTTER, journalClothWidth, offerSheetWidth, offerThumbSize } from './journalLayout';
 import { hasCloth, panelProgress } from '../tapestry/valley';
 import { PANEL_CHAPTERS, clothKey, holdDetails, panelOf, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { pieceKey } from '../tapestry/collection';
@@ -37,7 +37,7 @@ import { tokens, type Light } from '../ui/tokens';
 import { PickRetry } from './PickRetry';
 import { pickFailureAction } from './pickFailure';
 import { keepsReplayPlace } from './sealHandoff';
-import { dueLine, journalRows, offerDecision, type HeldPrior, type SealView } from './sealPage';
+import { dueLine, journalRows, offerDecision, sealEndState, type HeldPrior, type SealView } from './sealPage';
 
 interface DismissalZoneProps {
   book: string;
@@ -450,11 +450,14 @@ function ChoiceRow({ choice: c, selected, thumbnail, onPress }: ChoiceRowProps) 
     >
       <View style={[styles.choiceThumb, { borderColor: selected ? palette.accent : 'transparent' }]}>{thumbnail}</View>
       <View style={styles.choiceCopy}>
-        <Text style={[styles.choiceLabel, { color: palette.accent }]}>{c.label}</Text>
+        {/* seal-flow S04 (D04): the current choice's tick sits beside its title. */}
+        <View style={styles.choiceTitleRow}>
+          <Text style={[styles.choiceLabel, { color: palette.accent }]}>{c.label}</Text>
+          {selected ? <LineIcon name="check" size={16} color={palette.accent} /> : null}
+        </View>
         <Text style={[styles.choiceExcerpt, { color: palette.ink }]}>“{c.excerpt}”</Text>
         <Text style={[styles.caps, styles.choiceRef, { color: palette.muted }]}>{ref}</Text>
       </View>
-      {selected ? <LineIcon name="check" size={16} color={palette.accent} /> : null}
     </Pressable>
   );
 }
@@ -592,7 +595,7 @@ export function DismissalZone({
   const holdBefore = animateCloth && revealedFor !== sealKey;
   // seal-flow S03 recheck (C05–C07): the end state (replay control, "3 of 5 chapters
   // woven", the verse invitation) only once this seal's reveal has begun; at once when none will run.
-  const endState = !holdBefore;
+  const revealBegun = !holdBefore;
 
   const handleReplay = useCallback(() => {
     setInspected(null);
@@ -678,6 +681,16 @@ export function DismissalZone({
   // The cloth last on screen whole (Tapestry onClothDrawn), and whether that is this seal's.
   const [clothDrawn, setClothDrawn] = useState<{ cloth: string; drawn: boolean } | null>(null);
   const finishedCloth = useMemo(() => (heldWeave ? clothKey(heldWeave, chapter) : null), [heldWeave, chapter]);
+  // seal-flow S04 (reduced motion): no reveal runs, so the end state waits for the finished
+  // cloth itself to be on screen (Tapestry onClothDrawn), the same rule as a reveal's start:
+  // never "3 of 5" or the invitation beside an empty cloth slot.
+  const endState = sealEndState({
+    revealBegun,
+    reduced,
+    fresh: animateCloth,
+    woven: hasTapestry,
+    clothDrawn: clothDrawn !== null && clothDrawn.cloth === finishedCloth,
+  });
   // seal-flow S04: the one automatic verse offer (D01), decided by sealPage.ts offerDecision:
   // the same generation, the settled journal, its facts loaded, artwork, lawful choices, and
   // this seal's own reveal ended (renderer completion) or, reduced, its finished cloth drawn.
@@ -791,6 +804,8 @@ export function DismissalZone({
   // capped on a wide window), so its height is always width × H/W: the whole
   // hanging, never cropped (E11). The held image is built at this same size.
   const clothWidth = journalClothWidth(windowWidth, insets.right);
+  const sheetWidth = offerSheetWidth(windowWidth);
+  const thumb = offerThumbSize(sheetWidth);
   // While a fresh seal holds its prior bands, the slide shows them as one image
   // (or, cold, a paper box of the cloth's size): no canvas until the page is at
   // rest and the journal has loaded; then the canvas draws the same bands under
@@ -1098,6 +1113,8 @@ export function DismissalZone({
                   style={[
                     styles.pickSheet,
                     { backgroundColor: palette.paper, borderTopColor: palette.accent, paddingBottom: insets.bottom, maxHeight: windowHeight * PARTIAL_MAX },
+                    // seal-flow S04 (E10): centred on the journal column on a wide window.
+                    { width: sheetWidth, alignSelf: 'center' },
                   ]}
                 >
                   <View style={styles.pickHeader}>
@@ -1133,8 +1150,8 @@ export function DismissalZone({
                               chapter={chapter}
                               details={[...pickState.priorDetails, c.placement]}
                               crop={c.crop}
-                              width={THUMB_W}
-                              height={THUMB_H}
+                              width={thumb.width}
+                              height={thumb.height}
                               accessibilityLabel={c.accessibilityLabel}
                               // S14 memory: a JPEG on the sheet's own paper. An offer's crop lies inside the
                               // opaque woven field (detailCrop), so the fill never shows, even on a pressed row.
@@ -1156,8 +1173,6 @@ export function DismissalZone({
 }
 
 /** The offer's thumbnails, as the plate's (about 104 × 74 at phone width). */
-const THUMB_W = 104;
-const THUMB_H = 74;
 
 /**
  * The cloth runs past the text on both sides (plates screen-open, screen-journal;
@@ -1211,18 +1226,18 @@ const styles = StyleSheet.create({
   // As large as the IconButton it stands in for (controls.tsx iconButton).
   replayPlace: { flexShrink: 0, minWidth: tokens.control.minTarget, minHeight: tokens.control.minTarget },
   // The plates' small sealed row: "✓ Reading sealed" left, the woven count right.
+  // seal-flow S04 (E08, E14): one row at narrow width and large type, as the plates: the
+  // lead keeps its words, the count takes what is left and wraps inside it (never cropped).
   statusRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    columnGap: tokens.space[3],
-    rowGap: tokens.space[1],
+    columnGap: tokens.space[2],
     minHeight: 24,
   },
-  statusLeadRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] + 2 },
-  statusLead: { fontFamily: tokens.font.display, fontWeight: '600', fontSize: 13, lineHeight: 18 },
-  statusCount: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
+  statusLeadRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] + 2, flexShrink: 0 },
+  statusLead: { flexShrink: 1, fontFamily: tokens.font.display, fontWeight: '600', fontSize: 13, lineHeight: 18 },
+  statusCount: { flexShrink: 1, textAlign: 'right', fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
   journal: { alignSelf: 'stretch', gap: tokens.space[1] },
   journalLine: { fontFamily: tokens.font.display, fontSize: 12, lineHeight: 17 },
   // The caption under the row: a verse's words or a pause's dates, centred over short rules.
@@ -1284,6 +1299,7 @@ const styles = StyleSheet.create({
   },
   choiceThumb: { borderWidth: 1.5, borderRadius: 5, padding: 1 },
   choiceCopy: { flex: 1, minWidth: 0, gap: 3 },
+  choiceTitleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: tokens.space[2] },
   choiceLabel: { fontFamily: tokens.font.display, fontWeight: '700', fontSize: 14, lineHeight: 19 },
   choiceExcerpt: { fontFamily: tokens.font.scriptureDisplay, fontStyle: 'italic', fontSize: 16, lineHeight: 21 },
   choiceRef: { marginTop: 2 },

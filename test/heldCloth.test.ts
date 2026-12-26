@@ -63,7 +63,7 @@ describe('the journal cloth width is the column’s own (E11: whole hanging, nev
 
   it('the journal lays out with these very constants and gives the cloth this width', () => {
     const zone = readFileSync(join(__dirname, '..', 'src/flow/DismissalZone.tsx'), 'utf8');
-    expect(zone).toMatch(/import \{ CLOTH_BLEED, ZONE_GUTTER, journalClothWidth \} from '\.\/journalLayout';/);
+    expect(zone).toMatch(/import \{ CLOTH_BLEED, ZONE_GUTTER, journalClothWidth, offerSheetWidth, offerThumbSize \} from '\.\/journalLayout';/);
     expect(zone).toMatch(/zone: \{[^}]*paddingHorizontal: ZONE_GUTTER,/);
     expect(zone).toMatch(/cloth: \{[^}]*marginHorizontal: -CLOTH_BLEED,/);
     expect(zone).toMatch(/const clothWidth = journalClothWidth\(windowWidth, insets\.right\);/);

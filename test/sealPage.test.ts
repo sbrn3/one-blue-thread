@@ -11,6 +11,7 @@ import {
   dueLine,
   journalRows,
   offerDecision,
+  sealEndState,
   type OfferInputs,
   holdsPriorBands,
   initialSealPage,
@@ -39,6 +40,7 @@ import { eligibleChoices } from '../src/tapestry/choices';
 import { BundledProvider } from '../src/text';
 import type { BundledBible } from '../src/text/provider';
 import { paneDrawn, restingPlaceAt, type RunShape } from '../src/ui/pageMotion';
+import { CLOTH_MAX_WIDTH, offerSheetWidth, offerThumbSize } from '../src/flow/journalLayout';
 
 // seal-flow S03 — the seal's two pages inside Read. The pure page model is fed
 // the real session's results (a test database, an injected clock); the held
@@ -452,12 +454,10 @@ describe('S04 carry-in 1: exactly one Read page is drawn at rest, never none (pa
 
   it('Read keeps its pair in SlideSection with a rest style, so it rests at the origin and holds the arriving page', () => {
     const src = readFileSync(join(__dirname, '..', 'src', 'ui', 'PageSlide.tsx'), 'utf8');
-    expect(src).toMatch(/const kept = restStyle !== undefined;/);
-    expect(src).toMatch(/paneDrawn\(id, \{ key: shown \? id : '', previous: wasShown\.current \? id : null, pair, started, holdIncoming: true \}\)/);
-    expect(src).toMatch(/restAtOrigin=\{kept\}/);
+    expect(src).toMatch(/return props\.restStyle !== undefined \? <KeptSection \{\.\.\.props\} \/> : <ShownSection \{\.\.\.props\} \/>;/);
+    expect(src).toMatch(/const drawn = paneDrawn\(id, \{ key: shown \? id : '', previous: wasShown\.current \? id : null, pair, started, holdIncoming: true \}\);/);
+    expect(src).toMatch(/<SlidePane slide=\{slide\} id=\{id\} restAtOrigin style=\{styles\.keptPane\} pointerEvents="box-none" collapsable=\{false\}>/);
     expect(src).toMatch(/const x = restAtOrigin \? restingPlaceAt\(me, r, w, t\) : placeAt\(me, r, w, t\);/);
-    // The arriving page is drawn from the frame its pair's timing starts.
-    expect(src).toMatch(/const go = \(\) => \{\s*pending\.current = null;\s*if \(tracker\.run\?\.gen !== g\) return;\s*flag\.start\(pairName\);/);
     const flow = readFileSync(join(__dirname, '..', 'src', 'flow', 'Flow.tsx'), 'utf8');
     expect(flow.match(/<SlideSection slide=\{pages\} id="(passage|journal)" shown=\{pageKey === '\1'\} restStyle=\{styles\.paneAway\}/g)?.length).toBe(2);
   });
@@ -707,5 +707,30 @@ describe('S04: skip, choose, replace, remove and a failed choice never touch the
     const again = await useSession.getState().seal(db, log, text, DAY, { readingId: useSession.getState().readingId });
     expect(again.ok).toBe(false);
     expect(sealCount(db)).toBe(seals);
+  });
+});
+
+describe('S04 device round: the end state under reduced motion, and the offer sheet on a tablet', () => {
+  it('the end state waits for the reveal to begin, and under reduced motion for the finished cloth', () => {
+    const base = { revealBegun: true, reduced: false, fresh: true, woven: true, clothDrawn: false };
+    expect(sealEndState({ ...base, revealBegun: false })).toBe(false);
+    expect(sealEndState(base)).toBe(true);
+    expect(sealEndState({ ...base, reduced: true })).toBe(false);
+    expect(sealEndState({ ...base, reduced: true, clothDrawn: true })).toBe(true);
+    // A reopen, artwork off or no hanging: at once.
+    expect(sealEndState({ ...base, reduced: true, fresh: false })).toBe(true);
+    expect(sealEndState({ ...base, reduced: true, woven: false })).toBe(true);
+  });
+
+  it('E10: a 560 pt sheet on a 768 pt tablet (the 540 pt cloth plus its margins); the whole window on a phone', () => {
+    expect(offerSheetWidth(390)).toBe(390);
+    expect(offerSheetWidth(360)).toBe(360);
+    expect(offerSheetWidth(768)).toBe(CLOTH_MAX_WIDTH + 20);
+    expect(offerThumbSize(390)).toEqual({ width: 104, height: 74 });
+    expect(offerThumbSize(360)).toEqual({ width: 104, height: 74 });
+    const tablet = offerThumbSize(offerSheetWidth(768));
+    expect(tablet.width).toBeGreaterThan(140);
+    expect(tablet.width).toBeLessThanOrEqual(156);
+    expect(tablet.height / tablet.width).toBeCloseTo(74 / 104, 2);
   });
 });

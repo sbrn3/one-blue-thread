@@ -21,3 +21,19 @@ export function journalClothWidth(windowWidth: number, rightInset: number): numb
   const column = windowWidth - rightInset - 2 * ZONE_GUTTER + 2 * CLOTH_BLEED;
   return Math.max(0, Math.min(CLOTH_MAX_WIDTH, column));
 }
+
+/**
+ * seal-flow S04 (plate E10) — the verse offer's sheet width: the whole window on a
+ * phone; on a wide window centred on the journal column, the cloth's 540 pt plus its
+ * 10 pt margin each side (560 pt), the dim layer still covering the whole viewport.
+ */
+export function offerSheetWidth(windowWidth: number): number {
+  return Math.max(0, Math.min(windowWidth, CLOTH_MAX_WIDTH + 2 * (ZONE_GUTTER - CLOTH_BLEED)));
+}
+
+/** The offer's thumbnail (104 × 74 at a 390 pt phone), grown with the sheet up to 156 pt wide (E10). */
+export const OFFER_THUMB = { width: 104, height: 74, phone: 390, max: 156 } as const;
+export function offerThumbSize(sheetWidth: number): { width: number; height: number } {
+  const width = Math.round(Math.min(OFFER_THUMB.max, Math.max(OFFER_THUMB.width, (OFFER_THUMB.width * sheetWidth) / OFFER_THUMB.phone)));
+  return { width, height: Math.round((width * OFFER_THUMB.height) / OFFER_THUMB.width) };
+}
