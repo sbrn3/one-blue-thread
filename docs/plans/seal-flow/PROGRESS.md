@@ -259,3 +259,14 @@ Checker evidence: .device/seal-flow/s03-results.md (release→slide 4.63 s media
 - Accepted departures (orchestrator, no change): the "Stop replay" link while paused (exec requires stop controls); the thread flourish under the title with artwork off (E13); muted cloth colours under swiftshader (phone check). Phone-check list: the 17×9 px "Sailing ship" detail image focus box.
 - Results: Verify command 318 pass, 1 todo; heldCloth, tapestryReplayMemo, workletCallbacks, brand-voice, boundaries, pageMotion + pickRetry, tapestryJourney, tapestryS14Device, tapestrySealHandoff, tapestryThumbnail, appearancePalette 281 pass, 1 todo; typecheck clean.
 - Device recheck: warm seals ×4 (no origin flash, release→slide back to ~1.0 s), cold first seal (no blank), D04, D10, E08, E14, E10, reduced motion (labels with the cloth), Library section slides (unchanged path), TalkBack/TAB on both panes (props moved to the gate).
+
+### S04 closed (orchestrator, 2026-12-27) — at 5959af2, 2 device rounds
+- PASS on emulator: D01 (one offer per seal, 5/5), D02, D03, D04, D05, D06, D10 (forced via BEGIN IMMEDIATE), D11 (0/1/3 due), E05, E07, E10, E13, book-ending day (James 5), Library and tab slides, TAB/D-pad/uiautomator on both panes, seal count unchanged across picks (sqlite). Carry-ins: blank page 0/10 runs, journal-at-origin flash 0/5, passage over journal 0/10.
+- Timing: release→slide 1.05–1.38 s warm, 1.15 s cold (S02 1.15 s).
+- Accepted (owner phone check):
+  - Warm seal 1/4: held cloth image arrives ~1.3 s after the slide starts (the late held image accepted at S03).
+  - Reduced motion: "3 of 5" and the Weave row stand ~4.7 s over an empty slot before the cloth draws. The label hold failed on device in 2 rounds; per the two-rounds rule, shipped as is (cosmetic, text and actions work).
+  - Animated runs: "3 of 5 · Weave a verse in?" show for 1–2 frames before "Weaving James 3…".
+  - E08/E14: the count wraps to 2 right-aligned lines at narrow width plus font scale 1.28 (the plate shows one line).
+  - Translation switch untested (NIV and ESV need the owner's key); muted cloth colours under swiftshader.
+- Carried into S05 (integration): D-pad down past "Read again" on the journal moves focus into the off-screen Library tab's book list (likely pre-existing; check the tab pane's focusability when hidden).
