@@ -1318,60 +1318,53 @@ describe('Settings and Memory pages (page-transitions S03)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
   const knot = () => read('src/knot/Knot.tsx');
 
-  it('one transparent modal with no native animation; its window slides from the right edge over the stationary caller', () => {
+  it('one transparent modal moved by Android\'s own animation; the window rests in place (the single native route)', () => {
     const k = knot();
     expect(k.match(/<Modal\s/g)).toHaveLength(1);
-    expect(k).toMatch(/<Modal\s+visible=\{mounted\}\s+animationType=\{NATIVE && !reduced \? 'slide' : 'none'\}\s+transparent\s+onRequestClose=\{requestBack\}\s+onShow=\{shown\}\s+onDismiss=\{NATIVE \? dismissed : undefined\}\s*>/);
-    // The timing variant: one module constant picks the route; the shipped default is the worklet slide.
-    expect(k).toMatch(/export const WINDOW_SLIDE: 'worklet' \| 'native' = 'worklet';/);
-    expect(k).not.toMatch(/animationType=\{reduced/);
-    expect(k).toMatch(/const WINDOW_ORDER: readonly \[string, string\] = \['caller', 'window'\];/);
-    // Latency fix: the Modal mounts in the opening commit (no effect step); the slide is driven by shared values.
-    expect(k).toMatch(/const \[mounted, setMounted\] = useState\(open\);\s*if \(open && !mounted\) setMounted\(true\);\s*const windowSlide = useWindowSlide\(WINDOW_ORDER\);/);
+    expect(k).toMatch(/<Modal\s+visible=\{mounted\}\s+animationType=\{reduced \? 'none' : 'slide'\}\s+transparent\s+onRequestClose=\{requestBack\}\s+onShow=\{shown\}\s+onDismiss=\{dismissed\}\s*>/);
+    // One route, no switch: the worklet window slide and its driver are gone.
+    expect(k).not.toMatch(/WINDOW_SLIDE|NATIVE|WINDOW_ORDER|SHOW_FALLBACK_MS|windowSlide|useWindowSlide|SlideLayer|SlidePane/);
+    expect(read('src/ui/PageSlide.tsx')).not.toMatch(/useWindowSlide|WindowSlide\b|knownHeight/);
+    // Latency fix: the Modal mounts in the opening commit (no effect step).
+    expect(k).toMatch(/const \[mounted, setMounted\] = useState\(open\);\s*if \(open && !mounted\) setMounted\(true\);/);
     expect(k).not.toMatch(/setWindowKey|usePageSlide\(/);
     expect(k).toMatch(/const MemoIndex = memo\(SettingsIndex\);/);
     expect(k).toMatch(/<MemoIndex\s/);
-    expect(k).toMatch(/<SlideLayer slide=\{windowSlide\} ribbon=\{false\} style=\{styles\.fill\} height=\{windowHeight\}>/);
     // The gesture root, status bar, one safe-area owner (the Page) and the modal flag stay inside the window.
-    const inWindow = k.slice(k.indexOf('<SlideLayer'), k.indexOf('</SlideLayer>'));
-    expect(k.indexOf('<SlideLayer')).toBeGreaterThan(k.indexOf('<GestureHandlerRootView'));
-    expect(inWindow).toMatch(/<SlidePane\s+slide=\{windowSlide\}\s+id="window"/);
+    const inWindow = k.slice(k.indexOf('<GestureHandlerRootView'), k.indexOf('</GestureHandlerRootView>'));
+    expect(inWindow).toMatch(/<StatusBar /);
     expect(inWindow).toMatch(/pointerEvents=\{open \? 'auto' : 'none'\}/);
+    expect(inWindow).toMatch(/importantForAccessibility=\{open \? 'auto' : 'no-hide-descendants'\}/);
     expect(inWindow).toMatch(/\{windowBody\}/);
     const body = k.slice(k.indexOf('const windowBody = ('), k.indexOf('return (\n    // One window'.replace('\n', k.includes('\r\n') ? '\r\n' : '\n')));
     expect(body).toMatch(/accessibilityViewIsModal/);
     expect(body).toMatch(/<Page[\s>]/);
     expect(body).toMatch(/<PageSwap /);
-    // Native route: the same body in a still View (no window pose or run), with the same touch and speech flags.
-    const native = k.slice(k.indexOf('{NATIVE ? ('), k.indexOf('<SlideLayer'));
-    expect(native).toMatch(/pointerEvents=\{open \? 'auto' : 'none'\}/);
-    expect(native).toMatch(/\{windowBody\}/);
-    expect(native).not.toMatch(/SlidePane|windowSlide/);
     expect(k).not.toMatch(/useSafeAreaInsets/);
-    // The entrance waits for Android's show (with a fallback), and reduced motion lands at once.
-    expect(k).toMatch(/const shown = useCallback\(\(\) => \{\s*if \(!NATIVE && settingsRef\.current\.open && !reducedRef\.current\) windowSlide\.enter\(\);\s*focusOn\(titleRef\);/);
-    expect(k).toMatch(/setTimeout\(\(\) => \{\s*if \(settingsRef\.current\.open\) windowSlide\.enter\(\);\s*\}, SHOW_FALLBACK_MS\)/);
-    expect(k).toMatch(/if \(NATIVE \|\| reduced\) \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*windowSlide\.land\(1\);/);
-    // The driver starts a run with shared-value writes only: no React state.
-    const slide = read('src/ui/PageSlide.tsx');
-    const driver = slide.slice(slide.indexOf('export function useWindowSlide'), slide.indexOf('export function SlideLayer'));
-    expect(driver).toMatch(/run\.value = \{ from: to === 1 \? 0 : 1, to, sign: to === 1 \? 1 : -1, settled: to, gen: g, start \};/);
-    expect(driver).not.toMatch(/useState|setState/);
+    // onShow starts nothing: it only moves focus to the title.
+    expect(k).toMatch(/const shown = useCallback\(\(\) => \{\s*focusOn\(titleRef\);\s*\}, \[\]\);/);
   });
 
-  it('native route: the window rests in place, Android slides it, and the close bookkeeping runs once on dismiss or its fallback', () => {
+  it('the close from the index hides the Modal at once; its bookkeeping runs once on dismiss or its fallback', () => {
     const k = knot();
-    expect(k).toMatch(/const NATIVE = \(WINDOW_SLIDE as string\) === 'native';/);
-    // Entrance: no Reanimated run; the window lands in place and onShow starts nothing.
-    expect(k).toMatch(/if \(NATIVE \|\| reduced\) \{[\s\S]{0,260}windowSlide\.land\(1\);/);
-    expect(k).toMatch(/if \(!NATIVE && settingsRef\.current\.open && !reducedRef\.current\) windowSlide\.enter\(\);/);
-    // Close from the index: the Modal hides at once (Android's slide), closed() on onDismiss or the fallback.
-    expect(k).toMatch(/if \(NATIVE\) \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*setMounted\(false\);\s*const late = setTimeout\(dismissed, DISMISS_FALLBACK_MS\);\s*return \(\) => clearTimeout\(late\);/);
+    expect(k).toMatch(/const DISMISS_FALLBACK_MS = 400;/);
+    expect(k).toMatch(/departing\.current = true;\s*exitBack\.hold\(\);\s*setMounted\(false\);\s*const late = setTimeout\(dismissed, DISMISS_FALLBACK_MS\);\s*return \(\) => clearTimeout\(late\);/);
     expect(k).toMatch(/const dismissed = useCallback\(\(\) => \{\s*if \(departing\.current && !settingsRef\.current\.open\) closed\(\);/);
-    // A reopen during the native exit drops the hand-off and rests the window in place.
-    expect(k).toMatch(/handOff\.current = null;\s*if \(NATIVE\) windowSlide\.land\(1\);\s*else windowSlide\.enter\(\);/);
+    // A reopen during the exit drops the hand-off and gives Back back to Settings.
+    expect(k).toMatch(/if \(departing\.current\) \{\s*\/\/[^\n]*\n\s*departing\.current = false;\s*handOff\.current = null;\s*exitBack\.release\(\);/);
     // closed() still runs the hand-off once (departing is cleared first).
-    expect(k).toMatch(/const closed = useCallback\(\(\) => \{\s*departing\.current = false;/);
+    expect(k).toMatch(/const closed = useCallback\(\(\) => \{\s*departing\.current = false;\s*exitBack\.release\(\);/);
+  });
+
+  it('device FAIL B4: hardware Back during the exit is swallowed, by a listener held only for the exit', () => {
+    const k = knot();
+    expect(k).toMatch(/exitBackRef\.current \?\?= exitBackGuard\(BackHandler\);/);
+    // Held at the departure only; released by closed(), a reopen and unmount.
+    expect(k.match(/exitBack\.hold\(\)/g)).toHaveLength(1);
+    expect(k.match(/exitBack\.release\(\)/g)).toHaveLength(3);
+    expect(k).toMatch(/useEffect\(\(\) => \(\) => exitBack\.release\(\), \[exitBack\]\);/);
+    const motion = read('src/ui/pageMotion.ts');
+    expect(motion).toMatch(/sub = source\.addEventListener\('hardwareBackPress', \(\) => true\);/);
   });
 
   it('closing runs the hand-off, the attention refresh and the scroll unlock exactly once, after the window has gone', () => {
@@ -1384,10 +1377,9 @@ describe('Settings and Memory pages (page-transitions S03)', () => {
     expect(k.match(/requestAnimationFrame\(next\)/g)).toHaveLength(1);
     // Review L1: a restore's flag never outlives the visit.
     expect(closed).toMatch(/restoring\.current = false;/);
-    // Only an ordinary close from the index departs; the departure ends with its run.
+    // Only an ordinary close from the index departs; the departure ends on dismiss (or its fallback).
     expect(k).toMatch(/const departs = windowDeparts\(lastOpen\.current, \{/);
     expect(k).toMatch(/restoring: restoring\.current/);
-    expect(k).toMatch(/windowSlide\.leave\(\(\) => \{\s*if \(departing\.current\) closed\(\);/);
     // A reopen during the departure drops the pending hand-off: no stale action after it.
     expect(k).toMatch(/if \(departing\.current\) \{[\s\S]{0,200}handOff\.current = null;/);
     // change-book and appearance still hand off through the same once-after-close path.

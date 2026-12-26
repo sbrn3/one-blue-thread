@@ -661,6 +661,42 @@ export function windowDeparts(last: SettingsNav, c: { reduce: boolean; backgroun
   return last.page === null && !last.dirty && last.confirm === null && !c.reduce && !c.background && !c.restoring;
 }
 
+/** The part of React Native's BackHandler the exit guard uses (injected, so this stays pure). */
+export interface BackSource {
+  addEventListener(type: 'hardwareBackPress', handler: () => boolean): { remove(): void };
+}
+
+export interface ExitBackGuard {
+  /** Swallow hardware Back from now on (one listener at most, re-added so it is the newest and runs first). */
+  hold(): void;
+  /** Stop swallowing. Safe to call when not held. */
+  release(): void;
+  readonly held: boolean;
+}
+
+/**
+ * S03 device FAIL B4: while the Settings window leaves (Android's exit, from
+ * the close until its bookkeeping runs), hardware Back does nothing; it must
+ * not reach the screen beneath. Held only for that departure.
+ */
+export function exitBackGuard(source: BackSource): ExitBackGuard {
+  let sub: { remove(): void } | null = null;
+  const release = () => {
+    sub?.remove();
+    sub = null;
+  };
+  return {
+    hold() {
+      release();
+      sub = source.addEventListener('hardwareBackPress', () => true);
+    },
+    release,
+    get held() {
+      return sub !== null;
+    },
+  };
+}
+
 /** Memory's screens: home 0, Browse 1 (any filter), a card 2, its preview 3; the picker and reviews take no part. */
 export function memoryPageAt(screen: { kind: string; id?: number }): PageAt {
   switch (screen.kind) {

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { AppState, BackHandler, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollView } from 'react-native';
+import { AppState, BackHandler, Modal, Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { getSupportSummary, hasSupportAttention } from '../support/diagnostics';
@@ -10,8 +10,8 @@ import { useAppearance } from '../ui/Appearance';
 import { ActionBar, focusOn, Page, PageHeader } from '../ui/Page';
 import { ActionButton } from '../ui/controls';
 import { useMotion } from '../ui/motion';
-import { PageSwap, SlideLayer, SlidePane, useWindowSlide } from '../ui/PageSlide';
-import { settingsLeaves, settingsPageAt, windowDeparts } from '../ui/pageMotion';
+import { PageSwap } from '../ui/PageSlide';
+import { exitBackGuard, settingsLeaves, settingsPageAt, windowDeparts, type ExitBackGuard } from '../ui/pageMotion';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens, type LightChoice } from '../ui/tokens';
 
@@ -42,31 +42,17 @@ interface KnotProps {
   onChangeBook: () => void;
 }
 
-/**
- * page-transitions S03: the window's own Slide. 'caller' is the screen it was
- * opened over, which never moves (it is another window); 'window' is this one,
- * arriving from the right edge and leaving the same way.
- */
-/** The index, memoised: an open, a close or a window move re-renders none of its rows or reads (S03 latency fix). */
+/** The index, memoised: an open, a close or a page swap re-renders none of its rows or reads (S03 latency fix). */
 const MemoIndex = memo(SettingsIndex);
 
-const WINDOW_ORDER: readonly [string, string] = ['caller', 'window'];
-
-/** How long the entrance waits for Android's onShow before starting anyway. */
-const SHOW_FALLBACK_MS = 400;
-
 /**
- * page-transitions S03 latency check: which route moves the Settings window.
- * 'worklet': the Reanimated slide from the right edge (useWindowSlide).
- * 'native': Android's own Modal slide (animationType="slide"; "none" under
- * reduced motion) for its entrance and exit, as before S03; the window then
- * rests in place and only the page swaps inside it move. Flipped by the
- * checker between timing runs.
+ * page-transitions S03: the Settings window moves by Android's own Modal
+ * animation (animationType="slide"; "none" under reduced motion), as before
+ * S03, and rests in place; only the page swaps inside it move. The plan's
+ * slide from the right edge was dropped for latency (S03 device timing:
+ * gear → first moving frame 1167 ms that way, 833 ms this way).
+ * The close's bookkeeping runs on onDismiss, or after this if Android never sends it.
  */
-export const WINDOW_SLIDE: 'worklet' | 'native' = 'worklet';
-const NATIVE = (WINDOW_SLIDE as string) === 'native';
-
-/** Native route: the close's bookkeeping runs on onDismiss, or after this if Android never sends it. */
 const DISMISS_FALLBACK_MS = 400;
 
 const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
@@ -168,20 +154,14 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
     close();
   }, [onChangeBook, close]);
 
-  // page-transitions S03: the window slides in from the right edge over its
-  // stationary caller once Android has shown it, and an ordinary close from
-  // the index slides it back out before it goes. The Modal stays up (`mounted`)
-  // only for that departure, drawing the index the closed state already shows.
+  // page-transitions S03: the Modal mounts in the very commit that opens
+  // Settings (state adjusted while rendering, no effect step), and Android
+  // slides it up. An ordinary close from the index hides it at once; Android
+  // slides it away and its bookkeeping runs on onDismiss (or the fallback).
   // A close from a page (a discarded draft), reduced motion, the background or
-  // a restore (which unmounts this whole component) goes at once.
-  // S03 latency fix: the Modal mounts in the very commit that opens it (state
-  // adjusted while rendering, no effect step), its window posed one width out
-  // from the first frame. The slide is started from Android's onShow by
-  // writing shared values (useWindowSlide), so no React render stands between
-  // the show and the first moving frame.
+  // a restore (which unmounts this whole component) closes at once.
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
-  const windowSlide = useWindowSlide(WINDOW_ORDER);
   // The last open state: whether the close came from the index decides the departure.
   const lastOpen = useRef(settings);
   useLayoutEffect(() => {
@@ -195,11 +175,20 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   // A departure in progress: its close bookkeeping runs once, when the window has gone.
   const departing = useRef(false);
 
+  // S03 device FAIL B4: while the window leaves (the close until closed()),
+  // hardware Back does nothing. Without this it reached the screen beneath
+  // (Read exited the app, Library popped to Read). Registered only for the
+  // departure, newest so it runs first; released by closed(), a reopen and unmount.
+  const exitBackRef = useRef<ExitBackGuard | null>(null);
+  exitBackRef.current ??= exitBackGuard(BackHandler);
+  const exitBack = exitBackRef.current;
+  useEffect(() => () => exitBack.release(), [exitBack]);
+
   // Closed: the window gone, the gear's dot re-read, any hand-off run, exactly once.
   const closed = useCallback(() => {
     departing.current = false;
+    exitBack.release();
     restoring.current = false; // review L1
-    windowSlide.land(0);
     setMounted(false);
     lastSummary.current = null;
     indexScroll.current = 0;
@@ -210,33 +199,24 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
     // A frame later (S03 device fix 4): the window's own teardown commits first,
     // so the shelf's tab slide or the picker's rise doesn't start under it.
     if (next) requestAnimationFrame(next);
-  }, [refreshOpenerAttention, windowSlide]);
+  }, [refreshOpenerAttention, exitBack]);
+
+  // The window has gone (onDismiss, or the fallback).
+  const dismissed = useCallback(() => {
+    if (departing.current && !settingsRef.current.open) closed();
+  }, [closed]);
 
   const wasOpen = useRef(false);
   useEffect(() => {
     if (open) {
       wasOpen.current = true;
       if (departing.current) {
-        // Reopened while sliding away: the hand-off is dropped (no stale action after a reopen), the window comes back from where it is.
+        // Reopened while leaving: the hand-off is dropped (no stale action after a reopen), and Back is Settings' again.
         departing.current = false;
         handOff.current = null;
-        if (NATIVE) windowSlide.land(1);
-        else windowSlide.enter();
-        return;
+        exitBack.release();
       }
-      if (NATIVE || reduced) {
-        // Native route: the Modal's own animation moves the window; it rests in place.
-        // Reduced motion: in place at once, without waiting for the window's show.
-        windowSlide.land(1);
-        return;
-      }
-      // The entrance begins on whichever comes first: Android's show (below) or
-      // this fallback, so the window never sits off screen holding every touch.
-      // A second start toward the same page is a no-op.
-      const late = setTimeout(() => {
-        if (settingsRef.current.open) windowSlide.enter();
-      }, SHOW_FALLBACK_MS);
-      return () => clearTimeout(late);
+      return;
     }
     if (!wasOpen.current) return;
     wasOpen.current = false;
@@ -249,45 +229,30 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
       closed();
       return;
     }
+    // The Modal hides now and Android slides it out; its bookkeeping runs once,
+    // on onDismiss or the fallback, whichever is first (closed() runs once: `departing`).
     departing.current = true;
-    if (NATIVE) {
-      // The Modal hides now and Android slides it out; its bookkeeping runs once,
-      // on onDismiss or the fallback, whichever is first (closed() runs once: `departing`).
-      setMounted(false);
-      const late = setTimeout(dismissed, DISMISS_FALLBACK_MS);
-      return () => clearTimeout(late);
-    }
-    // The departure ends when its run does (finished, or settled by the
-    // background or reduction); a reopen's entrance drops it.
-    windowSlide.leave(() => {
-      if (departing.current) closed();
-    });
+    exitBack.hold();
+    setMounted(false);
+    const late = setTimeout(dismissed, DISMISS_FALLBACK_MS);
+    return () => clearTimeout(late);
     // `closed` is stable for a visit; `reduced` is read at the moment of closing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Native route: the window has gone (onDismiss, or the fallback).
-  const dismissed = useCallback(() => {
-    if (departing.current && !settingsRef.current.open) closed();
-  }, [closed]);
-
-  const reducedRef = useRef(reduced);
-  reducedRef.current = reduced;
-  // Shown by Android: the entrance starts now, from this handler, with no
-  // render: the window's content is already mounted and posed off screen.
+  // Shown by Android: focus goes to the title.
   const shown = useCallback(() => {
-    if (!NATIVE && settingsRef.current.open && !reducedRef.current) windowSlide.enter();
     focusOn(titleRef);
-  }, [windowSlide]);
+  }, []);
 
-  // Hardware Back is Settings' Back while open; while the window slides away it is swallowed (src/ui/Sheet.tsx).
+  // Hardware Back is Settings' Back while open; while the window leaves it is swallowed (exitBack, above).
   const requestBack = useCallback(() => {
     if (settingsRef.current.open) back();
   }, [back]);
   // S03 device fix 5: until Android has shown the window, hardware Back still
   // reaches the activity, and went to the tab layer under the opening window.
-  // While Settings is open or leaving, Back belongs to it (this listener is
-  // newer than the routes', so it runs first): it closes Settings, never the layer beneath.
+  // While Settings is open, Back belongs to it (this listener is newer than
+  // the routes', so it runs first): it closes Settings, never the layer beneath.
   useEffect(() => {
     if (!open && !mounted) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -311,14 +276,11 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   }, [open, settings.page, settings.focus]);
 
   const page = settingsPageAt(settings);
-  // The window's full height, known up front, so its seam mounts with the window (no layout pass first).
-  const { height: windowHeight } = useWindowDimensions();
 
   const handleResume = () => {
     services.reminder.setPaused(false);
   };
 
-  // The window's content, the same on both routes.
   // edition-fidelity-complete S01: a full-screen page (mockup `preferences`),
   // not a sheet. The Page owns the safe-area insets and follows the reading light.
   const windowBody = (
@@ -412,14 +374,14 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   );
 
   return (
-    // One window, no native animation: its Slide is Reanimated's (page-transitions S03).
+    // One window, moved by Android's own animation (none under reduced motion).
     <Modal
       visible={mounted}
-      animationType={NATIVE && !reduced ? 'slide' : 'none'}
+      animationType={reduced ? 'none' : 'slide'}
       transparent
       onRequestClose={requestBack}
       onShow={shown}
-      onDismiss={NATIVE ? dismissed : undefined}
+      onDismiss={dismissed}
     >
       {/* An Android <Modal> is a separate native window, so the app's root
           GestureHandlerRootView does not reach it: without its own here,
@@ -427,33 +389,15 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
       <GestureHandlerRootView style={styles.fill}>
         {/* The modal is its own Android window: set its status-bar icons to read on the page's ground. */}
         <StatusBar style={appearance.resolved === 'night' ? 'light' : 'dark'} />
-        {/* The window's viewport: the page arrives from the right edge over the
-            stationary caller, the woven seam on its leading edge. While it
-            slides away it takes no touch and says nothing. */}
-        {NATIVE ? (
-          // Native route: the Modal's own animation moves the window, which rests in place.
-          <View
-            style={styles.fill}
-            pointerEvents={open ? 'auto' : 'none'}
-            importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
-            accessibilityElementsHidden={!open}
-          >
-            {windowBody}
-          </View>
-        ) : (
-          <SlideLayer slide={windowSlide} ribbon={false} style={styles.fill} height={windowHeight}>
-            <SlidePane
-              slide={windowSlide}
-              id="window"
-              style={StyleSheet.absoluteFill}
-              pointerEvents={open ? 'auto' : 'none'}
-              importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
-              accessibilityElementsHidden={!open}
-            >
-              {windowBody}
-            </SlidePane>
-          </SlideLayer>
-        )}
+        {/* The window rests in place. While it leaves it takes no touch and says nothing. */}
+        <View
+          style={styles.fill}
+          pointerEvents={open ? 'auto' : 'none'}
+          importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+          accessibilityElementsHidden={!open}
+        >
+          {windowBody}
+        </View>
       </GestureHandlerRootView>
     </Modal>
   );

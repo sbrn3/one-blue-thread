@@ -783,7 +783,9 @@ import {
   PRIVATE_SETTINGS,
   settingsLeaves,
   settingsPageAt,
+  exitBackGuard,
   windowDeparts,
+  type BackSource,
   type PageAt,
   type PageConditions,
 } from '../src/ui/pageMotion';
@@ -1029,5 +1031,82 @@ describe('a landed stack pop draws the page beneath in the same commit (S03 rech
     expect(swapPlaceAt(shelf, restAt(bookSerial), W, 0, change!.sign)).toBe(-W);
     const run: RunShape = { from: bookSerial, to: shelf, sign: -1, settled: shelf, gen: 2, start: 0 };
     expect(swapPlaceAt(shelf, run, W, 0, -1)).toBeCloseTo(-W);
+  });
+});
+
+/** BackHandler as Android runs it: newest listener first, stopping at the first that returns true. */
+function backStack() {
+  const handlers: (() => boolean)[] = [];
+  const source: BackSource = {
+    addEventListener(_type, handler) {
+      handlers.push(handler);
+      return {
+        remove() {
+          const i = handlers.indexOf(handler);
+          if (i >= 0) handlers.splice(i, 1);
+        },
+      };
+    },
+  };
+  return {
+    source,
+    handlers,
+    /** True when a listener took the press; false when it would reach the activity (the app exits / the tab pops). */
+    press: () => [...handlers].reverse().some((h) => h()),
+  };
+}
+
+describe('hardware Back during the Settings exit (S03 device FAIL B4)', () => {
+  it('is swallowed from the close until closed(), then reaches the screen beneath again', () => {
+    const back = backStack();
+    let beneath = 0;
+    back.source.addEventListener('hardwareBackPress', () => {
+      beneath += 1;
+      return true;
+    });
+    const guard = exitBackGuard(back.source);
+    // Settings closes from the index (windowDeparts): the guard is held for Android's exit.
+    const s = reduceSettings(closedSettings, { type: 'show' });
+    expect(windowDeparts(s, { reduce: false, background: false, restoring: false })).toBe(true);
+    guard.hold();
+    expect(back.press()).toBe(true);
+    expect(back.press()).toBe(true);
+    expect(beneath).toBe(0);
+    // closed(): released, and Back belongs to the screen beneath again.
+    guard.release();
+    expect(guard.held).toBe(false);
+    back.press();
+    expect(beneath).toBe(1);
+  });
+
+  it('never leaks: one listener at most, released by a reopen or unmount, and a second release is harmless', () => {
+    const back = backStack();
+    const guard = exitBackGuard(back.source);
+    guard.hold();
+    guard.hold();
+    expect(back.handlers).toHaveLength(1);
+    // Reopened mid-exit: released (Settings' own Back listener takes over).
+    guard.release();
+    expect(back.handlers).toHaveLength(0);
+    // Closed again, then unmounted (a restore): released, and again is a no-op.
+    guard.hold();
+    guard.release();
+    guard.release();
+    expect(back.handlers).toHaveLength(0);
+    expect(back.press()).toBe(false);
+  });
+
+  it('a re-hold is the newest listener, so it runs before any added since', () => {
+    const back = backStack();
+    const guard = exitBackGuard(back.source);
+    guard.hold();
+    let later = 0;
+    back.source.addEventListener('hardwareBackPress', () => {
+      later += 1;
+      return false;
+    });
+    guard.hold();
+    expect(back.press()).toBe(true);
+    expect(later).toBe(0);
   });
 });
