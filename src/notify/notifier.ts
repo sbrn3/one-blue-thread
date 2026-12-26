@@ -9,11 +9,13 @@ import { meta } from '../log/log';
 import { addDays, DAY_BOUNDARY_HOUR, logicalToday } from '../log/time';
 import type { ReviewCardRow } from '../log/types';
 import type { ReminderService } from '../reminder';
-import { CARDS_ID, cardsOffer, planCards, type CardsOfferKind } from './cards';
+import { CARDS_ID, cardsOffer, planCards, remindersOff, type CardsOfferKind } from './cards';
 import { planSyncWindow } from './schedule';
 
 export const REMINDER_V2_KEY = 'reminder_v2';
 export const REMINDER_SCHEDULED_HOUR_KEY = 'reminder_scheduled_hour';
+/** memory-reminders D25: '1' once permission() has shown the phone's dialog. */
+export const PERMISSION_ASKED_KEY = 'notification_permission_asked';
 export const REMINDER_COPY = {
   title: DISPLAY_NAME,
   body: "You haven't read today yet.",
@@ -31,6 +33,8 @@ export const CARDS_COPY = {
  * The daily reminder keeps expo's fallback channel, unchanged.
  */
 export const CARDS_CHANNEL_ID = 'cards-waiting-quiet-v1';
+/** D26: the short wait's content fields for Android before O, where the channel doesn't apply. */
+export const CARDS_QUIET: { sound: false; vibrate: number[] } = { sound: false, vibrate: [0, 0] };
 export const CARDS_CHANNEL = {
   name: 'Memory cards',
   // Runtime value of ExpoNotifications.AndroidImportance.HIGH (a type-only import here).
@@ -164,10 +168,17 @@ export class Notifier {
     return cardsOffer(await this.notifications.getPermissionsAsync(), refused);
   }
 
+  /** memory-reminders D25: Settings' "Reminders are off…" note. Never prompts. */
+  async remindersOff(): Promise<boolean> {
+    return remindersOff(await this.notifications.getPermissionsAsync(), meta.get(this.db, PERMISSION_ASKED_KEY) === '1');
+  }
+
   async permission(): Promise<'granted' | 'denied' | 'undetermined'> {
     const current = await this.notifications.getPermissionsAsync();
     if (current.status === 'granted') return 'granted';
     if (!current.canAskAgain) return current.status === 'denied' ? 'denied' : 'undetermined';
+    // D25: recorded before the dialog, so a refusal is never mistaken for "never asked".
+    meta.set(this.db, PERMISSION_ASKED_KEY, '1');
     const requested = await this.notifications.requestPermissionsAsync();
     return requested.status as 'granted' | 'denied' | 'undetermined';
   }
@@ -285,7 +296,10 @@ export class Notifier {
       // would lose it if scheduling then failed.
       await this.notifications.scheduleNotificationAsync({
         identifier: CARDS_ID,
-        content: { title: CARDS_COPY.title, body: CARDS_COPY.body, data: { open: 'memory' } },
+        // D26: before Android O the channel is ignored. `sound: false` stops the
+        // default sound; a zero vibration keeps expo from setSilent(true) (which
+        // would stop the heads-up on every version). Both are ignored on O+.
+        content: { title: CARDS_COPY.title, body: CARDS_COPY.body, data: { open: 'memory' }, sound: CARDS_QUIET.sound, vibrate: [...CARDS_QUIET.vibrate] },
         trigger: {
           type: 'date' as ExpoNotifications.SchedulableTriggerInputTypes.DATE,
           date: new Date(plan.at),

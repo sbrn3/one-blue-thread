@@ -2170,8 +2170,8 @@ describe('the first reading (interface-audit S16)', () => {
     // Pause/Resume shows when either switch is on.
     expect(rem).toMatch(/\{\(hour !== null \|\| cards\) && \([\s\S]*label=\{paused \? 'Resume' : 'Pause'\}/);
     expect(rem).toMatch(/setCards\(state\.cards\)/);
-    // D24: on open, "off in your phone's settings" only when the phone can no longer ask (cardsOffer).
-    expect(rem).toMatch(/void notifier\.permissionOffer\(\)\.then\(\(offer\) => \{\s*if \(mounted\.current && offer === 'denied'\) setDenied\(true\);/);
+    // D24/D25: on open, "off in your phone's settings" unless never asked and still askable (remindersOff).
+    expect(rem).toMatch(/void notifier\.remindersOff\(\)\.then\(\(off\) => \{\s*if \(mounted\.current && off\) setDenied\(true\);/);
     expect(rem).not.toMatch(/permissionStatus\(/);
   });
 

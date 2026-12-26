@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import type { ReviewCardRow } from '../src/log/types';
-import { CARDS_ID, cardsOffer, inAppBehavior, planCards, routeFor, showInApp, tapDecision, tapKey, type TapResponse } from '../src/notify/cards';
+import { CARDS_ID, cardsOffer, inAppBehavior, planCards, remindersOff, routeFor, showInApp, tapDecision, tapKey, type TapResponse } from '../src/notify/cards';
 import type { NotificationsLike } from '../src/notify/notifier';
-import { CARDS_CHANNEL, CARDS_CHANNEL_ID, CARDS_COPY, identifierFor, Notifier, REMINDER_COPY, triggerFor } from '../src/notify/notifier';
+import { CARDS_CHANNEL, CARDS_CHANNEL_ID, CARDS_COPY, CARDS_QUIET, PERMISSION_ASKED_KEY, identifierFor, Notifier, REMINDER_COPY, triggerFor } from '../src/notify/notifier';
 import { planSyncWindow } from '../src/notify/schedule';
 import { ReminderService } from '../src/reminder';
 import { openTestDb } from './util/testDb';
@@ -554,7 +554,7 @@ describe('Notifier short wait (cards-waiting)', () => {
     expect(req.content.body).toBe('Your memory cards are ready.');
     expect(req.content.data).toEqual({ open: 'memory' });
     const call = cardsCalls(fake)[0].content as Record<string, unknown>;
-    expect(Object.keys(call).sort()).toEqual(['body', 'data', 'title']);
+    expect(Object.keys(call).sort()).toEqual(['body', 'data', 'sound', 'title', 'vibrate']);
     expect(JSON.stringify(call)).not.toMatch(/passage|card_id|"1"|\d+ card/);
 
     // A repeat sync with nothing changed schedules nothing more.
@@ -1062,5 +1062,58 @@ describe('memory-reminders D16: the short wait is a silent heads-up (owner, 2026
         shouldSetBadge: false,
       });
     }
+  });
+});
+
+describe('memory-reminders D25: Settings says "off" once the app has asked', () => {
+  const start = localMs(2026, 7, 14, 10, 0);
+
+  it('remindersOff (pure): never asked and askable is not off; asked, anything but granted is', () => {
+    expect(remindersOff({ status: 'denied', canAskAgain: true }, false)).toBe(false);
+    expect(remindersOff({ status: 'undetermined', canAskAgain: true }, false)).toBe(false);
+    expect(remindersOff({ status: 'denied', canAskAgain: false }, false)).toBe(true);
+    expect(remindersOff({ status: 'denied', canAskAgain: true }, true)).toBe(true);
+    expect(remindersOff({ status: 'granted', canAskAgain: true }, true)).toBe(false);
+  });
+
+  it('never asked (Android 13 fresh install): not off; asked then denied, still askable: off', async () => {
+    const { db, fake, notifier } = cardsSetup(start, { permission: { status: 'denied', canAskAgain: true } });
+    expect(await notifier.remindersOff()).toBe(false);
+    expect(meta.get(db, PERMISSION_ASKED_KEY)).toBeNull();
+
+    // The dialog shows and the reader refuses; Android 13 still lets the app ask again.
+    expect(await notifier.permission()).toBe('denied');
+    expect(meta.get(db, PERMISSION_ASKED_KEY)).toBe('1');
+    expect(await notifier.permissionOffer()).toBe('ask');
+    expect(await notifier.remindersOff()).toBe(true);
+    // A later grant clears it.
+    fake.setPermission('granted', true);
+    expect(await notifier.remindersOff()).toBe(false);
+  });
+
+  it('no dialog shown (already granted, or no longer askable): not recorded as asked', async () => {
+    const { db, fake, notifier } = cardsSetup(start);
+    await notifier.permission();
+    fake.setPermission('denied', false);
+    await notifier.permission();
+    expect(meta.get(db, PERMISSION_ASKED_KEY)).toBeNull();
+  });
+});
+
+describe('memory-reminders D26: quiet before Android O, where the channel is ignored', () => {
+  const start = localMs(2026, 7, 14, 10, 0);
+
+  it('the cards content carries sound false and a zero vibration; the daily reminder carries neither', async () => {
+    const { reminder, fake, state, notifier } = cardsSetup(start);
+    expect(CARDS_QUIET).toEqual({ sound: false, vibrate: [0, 0] });
+    reminder.setHour(20);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.sync('2026-07-14');
+    const cards = cardsCalls(fake)[0].content as Record<string, unknown>;
+    expect(cards.sound).toBe(false);
+    expect(cards.vibrate).toEqual([0, 0]);
+    const nudge = fake.scheduleCalls.find((c) => c.identifier.startsWith('nudge-'))!.content as Record<string, unknown>;
+    expect('sound' in nudge).toBe(false);
+    expect('vibrate' in nudge).toBe(false);
   });
 });

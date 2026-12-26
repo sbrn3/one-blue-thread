@@ -120,3 +120,14 @@ export function cardsOffer(permission: { status: string; canAskAgain: boolean },
   if (permission.status === 'granted') return 'granted';
   return permission.canAskAgain && !refused ? 'ask' : 'denied';
 }
+
+/**
+ * memory-reminders D25: whether Settings says "Reminders are off in your
+ * phone's settings." Android 13+ reports denied, still askable, both before
+ * the first ask and after one refusal, so `asked` (the app has shown the
+ * dialog) tells them apart: never asked and askable is not "off".
+ */
+export function remindersOff(permission: { status: string; canAskAgain: boolean }, asked: boolean): boolean {
+  if (permission.status === 'granted') return false;
+  return asked || !permission.canAskAgain;
+}
