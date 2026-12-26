@@ -1,6 +1,6 @@
 import type React from 'react';
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState, StyleSheet, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import { AppState, Keyboard, StyleSheet, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   defineAnimation,
@@ -23,6 +23,7 @@ import {
   ease,
   easeOut,
   ghostAt,
+  keyboardState,
   NO_PLACES,
   placeAt,
   stackChange,
@@ -34,6 +35,9 @@ import {
   progressAt,
   ribbonCurve,
   ruleAt,
+  ruleTarget,
+  sameRun,
+  typingNow,
   ribbonThread,
   SEAM_PEAK,
   seamAt,
@@ -382,11 +386,23 @@ export function SlideSection({ slide, id, shown, style, children }: { slide: Pag
   const { moving, repose } = slide;
   const pair = useSyncExternalStore(moving.subscribe, moving.pair);
   const sliding = pair !== '' && pair.split('>').includes(id);
+  // The section being left stays laid out in the commit that changes the
+  // selection, before its pair exists (review M2): it is never display:none
+  // for a frame, nor remounted, so it keeps its scroll. After that commit's
+  // effects (the slide is written by then) it is shown only while sliding.
+  const wasShown = useRef(shown);
+  const [, recheck] = useState(0);
+  useLayoutEffect(() => {
+    const was = wasShown.current;
+    wasShown.current = shown;
+    if (was && !shown) recheck((n) => n + 1);
+  });
   useEffect(() => {
     if (!moving.get()) repose();
   });
+  const laidOut = shown || sliding || wasShown.current;
   return (
-    <SlidePane slide={slide} id={id} style={[style, !shown && !sliding && styles.gone]}>
+    <SlidePane slide={slide} id={id} style={[style, !laidOut && styles.gone]}>
       {children}
     </SlidePane>
   );
@@ -427,7 +443,11 @@ function StackPage({
     const r = run.value;
     return { transform: [{ translateX: placeAt(serial, r, width.value, progressAt(phase.value, r)) + pose.value * POSE_NUDGE }] };
   });
-  const exiting = useMemo(() => (exit ? leaveWithRun(serial, run, phase, width) : undefined), [exit, serial, run, phase, width]);
+  // While the keyboard is up no page may leave as an image (review M1): a field
+  // may be focused in it. Only this page re-renders for that; its children keep their identity.
+  const keyboardUp = useSyncExternalStore(keyboard.subscribe, keyboard.get);
+  const leaves = exit && !keyboardUp;
+  const exiting = useMemo(() => (leaves ? leaveWithRun(serial, run, phase, width) : undefined), [leaves, serial, run, phase, width]);
   return (
     <Animated.View style={[styles.page, style, placed]} exiting={exiting}>
       {children}
@@ -440,7 +460,7 @@ function leaveWithRun(me: number, run: SharedValue<RunShape>, phase: SharedValue
   return (_values: ExitAnimationsValues): LayoutAnimation => {
     'worklet';
     const r = run.value;
-    const x = ghostAt(me, r, width.value, progressAt(phase.value, r), false, 0).x;
+    const x = ghostAt(me, r, width.value, progressAt(phase.value, r), false, 0, true).x;
     return { initialValues: { transform: [{ translateX: x }] }, animations: { transform: [{ translateX: followRun(me, run, phase, width) }] } };
   };
 }
@@ -455,11 +475,13 @@ function followRun(me: number, run: SharedValue<RunShape>, phase: SharedValue<nu
       a.current = value;
       a.seen = false;
       a.waited = 0;
+      // The run this image began under: it waits only until that run is rewritten (review L2).
+      a.began = { ...run.value };
     };
     const onFrame = (a: AnimationObject<number>) => {
       'worklet';
       const r = run.value;
-      const g = ghostAt(me, r, width.value, progressAt(phase.value, r), a.seen as boolean, a.waited as number);
+      const g = ghostAt(me, r, width.value, progressAt(phase.value, r), a.seen as boolean, a.waited as number, sameRun(r, a.began as RunShape));
       a.seen = g.seen;
       a.waited = (a.waited as number) + 1;
       a.current = g.x;
@@ -468,6 +490,9 @@ function followRun(me: number, run: SharedValue<RunShape>, phase: SharedValue<nu
     return { onStart, onFrame, current: 0 } as AnimationObject<number>;
   }) as unknown as number;
 }
+
+/** The keyboard's shown state, from its show and hide events (one listener pair for the app). */
+const keyboard = keyboardState({ listen: (event, fn) => Keyboard.addListener(event, fn) });
 
 const rest = (serial: number): RunShape => ({ from: -1, to: -1, sign: 1, settled: serial, gen: 0, start: 0 });
 
@@ -499,8 +524,10 @@ export function StackSlide<F extends FrameLike>({
   const wasActive = useRef(active);
   const places = stackPlaces(committed.current, frames);
   const top = topSerial(places, frames.length);
-  // A focused field at the change: its page never leaves as an image.
-  const typing = TextInput.State.currentlyFocusedInput() != null;
+  // Typing at the change (keyboard up, or a still-mounted focused field): the
+  // change lands and the field is let go. A field whose page has closed never counts (device X1).
+  const focused = TextInput.State.currentlyFocusedInput() as unknown as { isConnected?: boolean } | null;
+  const typing = typingNow(keyboard.get(), focused);
   const canExit = useCallback((f: F) => (exitable ? exitable(f) : true), [exitable]);
 
   const width = useSharedValue(windowWidth);
@@ -532,14 +559,20 @@ export function StackSlide<F extends FrameLike>({
     [run, repose, flag],
   );
   // Lands on the committed top; any image still leaving ends with its run.
+  const pending = useRef<number | null>(null);
+  const dropPending = useCallback(() => {
+    if (pending.current !== null) cancelAnimationFrame(pending.current);
+    pending.current = null;
+  }, []);
   const settle = useCallback(() => {
+    dropPending();
     if (current.current) cancelAnimation(phase);
     current.current = null;
     gen.current += 1;
     run.value = rest(settled.current);
     repose();
     flag.set(false);
-  }, [phase, run, repose, flag]);
+  }, [phase, run, repose, flag, dropPending]);
 
   useLayoutEffect(() => {
     const prevPlaces = committed.current;
@@ -550,6 +583,8 @@ export function StackSlide<F extends FrameLike>({
     const prevTop = topSerial(prevPlaces, prevFrames.length);
     settled.current = top;
     if (prevTop === top) return;
+    dropPending();
+    if (typing && focused?.isConnected === true) TextInput.State.blurTextInput(focused as never);
     const change = stackChange(
       prevPlaces,
       prevFrames,
@@ -582,9 +617,23 @@ export function StackSlide<F extends FrameLike>({
     current.current = { from: prevTop, to: top, gen: g };
     run.value = { from: prevTop, to: top, sign: change.sign, settled: top, gen: g, start };
     phase.value = g + start;
-    phase.value = withTiming(g + 1, { duration: Math.max(1, Math.round(ms('pageSlideMs') * (1 - start))), easing: easing('linear') }, (done) => {
-      if (done) runOnJS(finish)(g);
-    });
+    const duration = Math.max(1, Math.round(ms('pageSlideMs') * (1 - start)));
+    const go = () => {
+      pending.current = null;
+      if (current.current?.gen !== g) return;
+      phase.value = withTiming(g + 1, { duration, easing: easing('linear') }, (done) => {
+        if (done) runOnJS(finish)(g);
+      });
+    };
+    // A page this change mounted (a push or a replacement) is created natively
+    // just after this commit; a slide timed from now would spend its first
+    // frames behind that work (device: ~200 ms skipped on book → chapter). It
+    // starts two frames later, its pair already posed at the start, as S01's first visit.
+    if (change.kind !== 'pop' && start === 0) {
+      pending.current = requestAnimationFrame(() => {
+        pending.current = requestAnimationFrame(go);
+      });
+    } else go();
     flag.set(true, `${prevTop}>${top}`);
     // Only a committed stack starts a slide.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -611,10 +660,11 @@ export function StackSlide<F extends FrameLike>({
   }, [settle]);
   useEffect(
     () => () => {
+      dropPending();
       cancelAnimation(phase);
       current.current = null;
     },
-    [phase],
+    [phase, dropPending],
   );
   // After every commit at rest, send the poses again (S01 device fix 1).
   useEffect(() => {
@@ -673,44 +723,29 @@ export function StackSlide<F extends FrameLike>({
 
 /**
  * The selected section's rule (S02, mockup `frame`): one line that travels
- * from the last selected target to the new one over the page's 570 ms ease,
- * drawn over the row's foot so nothing reflows. Null until the target is
- * measured: the caller keeps its static selected line until then. A change of
- * size alone (larger text) moves it at once, as does `still` (reduced motion,
- * the Library hidden or covered).
+ * from the last selected label to the new one on the section slide's own
+ * progress (device item 1), drawn over the row's foot so nothing reflows. It
+ * reads the latest measure of both labels every frame, so a label re-measured
+ * mid-slide (bold on selection) moves the end it belongs to, never snaps the
+ * rule. At rest, or when the change lands (reduced motion, the Library hidden
+ * or covered), it sits under the selected label. Null until that label is
+ * measured: the caller keeps its static selected line until then.
  */
-export function MovingRule({ target, index, still, color }: { target: Span | null; index: number; still: boolean; color: string }) {
-  const { reduced, ms } = useMotion();
-  const from = useSharedValue<Span>(target ?? { x: 0, width: 0 });
-  const to = useSharedValue<Span>(target ?? { x: 0, width: 0 });
-  const t = useSharedValue(1);
-  const shownIndex = useRef<number | null>(null);
-  const tx = target?.x ?? null;
-  const tw = target?.width ?? null;
+export function MovingRule({ slide, spans, selected, color }: { slide: PageSlide; spans: readonly (Span | undefined)[]; selected: number; color: string }) {
+  const { run, phase, pose } = slide;
+  const measured = useSharedValue<Span[]>([]);
   useEffect(() => {
-    if (tx === null || tw === null) return;
-    const next = { x: tx, width: tw };
-    const moved = shownIndex.current !== null && shownIndex.current !== index;
-    shownIndex.current = index;
-    cancelAnimation(t);
-    if (!moved || still || reduced) {
-      from.value = next;
-      to.value = next;
-      t.value = 1;
-      return;
-    }
-    from.value = ruleAt(from.value, to.value, t.value);
-    to.value = next;
-    t.value = 0;
-    t.value = withTiming(1, { duration: ms('pageSlideMs'), easing: easing('linear') });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tx, tw, index]);
-  useEffect(() => () => cancelAnimation(t), [t]);
+    measured.value = spans.map((s) => s ?? { x: 0, width: 0 });
+  }, [spans, measured]);
   const line = useAnimatedStyle(() => {
-    const s = ruleAt(from.value, to.value, t.value);
-    return { transform: [{ translateX: s.x + s.width / 2 - RULE_BASE / 2 }, { scaleX: s.width / RULE_BASE }] };
+    const r = run.value;
+    const all = measured.value;
+    const at = (i: number) => all[i] ?? { x: 0, width: 0 };
+    const s = r.from >= 0 ? ruleAt(at(r.from), at(r.to), progressAt(phase.value, r)) : at(r.settled);
+    // The pose bit makes the at-rest position be written again after a commit (S01 device fix 1).
+    return { transform: [{ translateX: s.x + s.width / 2 - RULE_BASE / 2 + pose.value * POSE_NUDGE }, { scaleX: s.width / RULE_BASE }] };
   });
-  if (target === null) return null;
+  if (ruleTarget(spans, selected) === null) return null;
   return (
     <Animated.View
       style={[styles.rule, { backgroundColor: color }, line]}

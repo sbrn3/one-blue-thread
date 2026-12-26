@@ -404,15 +404,25 @@ export function topSerial(places: StackPlaces, depth: number): number {
   return slot && slot.identity !== null ? slot.serial : -1;
 }
 
-/** Frames a leaving page's image may wait for its run before it goes (the run is written just after the commit). */
-export const GHOST_WAIT = 4;
+/**
+ * Frames a leaving page's image may wait for its run to be written, at most
+ * (S02 review L2: a busy JS thread on a replace). It waits only while the run
+ * is exactly as it was when the image began; any write decides at once.
+ */
+export const GHOST_WAIT = 30;
+
+/** Whether two runs are the same write (the image's wait ends on any other). */
+export function sameRun(a: RunShape, b: RunShape): boolean {
+  'worklet';
+  return a.gen === b.gen && a.from === b.from && a.to === b.to && a.settled === b.settled && a.start === b.start;
+}
 
 /**
  * One frame of a leaving page's image (the inert exit layer). While the run
  * names it as the outgoing page it slides out on the shared position. Until
- * the run catches up it holds where it was drawn, for a few frames at most.
- * Any other run, a settle or a cancel ends it at once, so no residual image
- * stays over the live page.
+ * the run is written (`unchanged`: still the run it began under) it holds
+ * where it was drawn, up to GHOST_WAIT frames. Any other run, a settle or a
+ * cancel ends it at once, so no residual image stays over the live page.
  */
 export function ghostAt(
   me: number,
@@ -421,11 +431,57 @@ export function ghostAt(
   t: number,
   seen: boolean,
   waited: number,
+  unchanged = false,
 ): { x: number; done: boolean; seen: boolean } {
   'worklet';
   if (r.from === me) return { x: offset('out', r.sign, width, t), done: t >= 1, seen: true };
-  if (!seen && waited < GHOST_WAIT && (r.settled === me || r.to === me)) return { x: placeAt(me, r, width, t), done: false, seen };
+  if (!seen && unchanged && waited < GHOST_WAIT && (r.settled === me || r.to === me)) return { x: placeAt(me, r, width, t), done: false, seen };
   return { x: 2 * width, done: true, seen };
+}
+
+/**
+ * Whether the reader is typing (S02 device X1 / review M1): the keyboard is
+ * up, or a text field that is still mounted holds focus. A field that has
+ * gone (its page closed) never counts, whatever RN's focus record still says.
+ */
+export function typingNow(keyboardUp: boolean, focused: { isConnected?: boolean } | null | undefined): boolean {
+  return keyboardUp || (focused != null && focused.isConnected === true);
+}
+
+/** The keyboard's shown state from show/hide events, shared by every subscriber. */
+export interface KeyboardSource {
+  listen(event: 'keyboardDidShow' | 'keyboardDidHide', fn: () => void): { remove(): void };
+}
+
+export interface KeyboardState {
+  get(): boolean;
+  subscribe(fn: () => void): () => void;
+}
+
+export function keyboardState(source: KeyboardSource): KeyboardState {
+  let up = false;
+  const fns = new Set<() => void>();
+  let subs: { remove(): void }[] = [];
+  const set = (v: boolean) => {
+    if (v === up) return;
+    up = v;
+    for (const fn of [...fns]) fn();
+  };
+  return {
+    get: () => up,
+    subscribe(fn) {
+      fns.add(fn);
+      if (subs.length === 0) subs = [source.listen('keyboardDidShow', () => set(true)), source.listen('keyboardDidHide', () => set(false))];
+      return () => {
+        fns.delete(fn);
+        if (fns.size === 0) {
+          for (const s of subs) s.remove();
+          subs = [];
+          up = false; // unknown until the next event; a mounted focused field still counts (typingNow)
+        }
+      };
+    },
+  };
 }
 
 // ── S02: the section rule ────────────────────────────────────────────────

@@ -450,6 +450,9 @@ import {
   stackChange,
   stackPlaces,
   stackTop,
+  sameRun,
+  keyboardState,
+  typingNow,
   topSerial,
   type StackConditions,
 
@@ -678,12 +681,24 @@ describe('ghostAt: the leaving image follows its run and never outlives it (S02 
     expect(ghostAt(5, r, W, 1, true, 9).done).toBe(true);
   });
 
-  it('holds where it was drawn until the run is written, for a few frames at most', () => {
-    expect(ghostAt(5, rest(5), W, 0, false, 0)).toEqual({ x: 0, done: false, seen: false });
-    expect(ghostAt(5, rest(5), W, 0, false, GHOST_WAIT).done).toBe(true);
+  it('holds where it was drawn only while the run is unwritten, up to GHOST_WAIT frames (review L2)', () => {
+    expect(ghostAt(5, rest(5), W, 0, false, 0, true)).toEqual({ x: 0, done: false, seen: false });
+    // A busy JS thread on a replace: still waiting well past the old 4 frames.
+    expect(ghostAt(5, rest(5), W, 0, false, 12, true).done).toBe(false);
+    expect(GHOST_WAIT).toBeGreaterThanOrEqual(30);
+    expect(ghostAt(5, rest(5), W, 0, false, GHOST_WAIT, true).done).toBe(true);
+    // Once the run is rewritten (a landing names another page), it ends at once, however early.
+    expect(ghostAt(5, rest(5), W, 0, false, 0, false).done).toBe(true);
     // Reversed mid-push: it was arriving, and holds its pose there until the reverse run names it.
     const arriving = run(3, 5, 1);
-    expect(ghostAt(5, arriving, W, 0.4, false, 1).x).toBeCloseTo(placeAt(5, arriving, W, 0.4), 6);
+    expect(ghostAt(5, arriving, W, 0.4, false, 1, true).x).toBeCloseTo(placeAt(5, arriving, W, 0.4), 6);
+  });
+
+  it('sameRun tells a rewrite from the run the image began under', () => {
+    const a = run(5, 3, -1, 4);
+    expect(sameRun(a, { ...a })).toBe(true);
+    expect(sameRun(a, { ...a, gen: 5 })).toBe(false);
+    expect(sameRun(rest(5), rest(3))).toBe(false);
   });
 
   it('ends at once on a settle, another run or a cancel after it was seen', () => {
@@ -714,3 +729,47 @@ describe('the section rule follows measured labels (S02 MovingRule)', () => {
 });
 
 
+
+describe('typing: only the keyboard or a mounted focused field counts (S02 device X1, review M1)', () => {
+  function fakeKeyboard() {
+    const fns: Record<string, Set<() => void>> = { keyboardDidShow: new Set(), keyboardDidHide: new Set() };
+    return {
+      emit: (e: 'keyboardDidShow' | 'keyboardDidHide') => fns[e].forEach((f) => f()),
+      listeners: () => fns.keyboardDidShow.size + fns.keyboardDidHide.size,
+      source: { listen: (e: 'keyboardDidShow' | 'keyboardDidHide', fn: () => void) => (fns[e].add(fn), { remove: () => fns[e].delete(fn) }) },
+    };
+  }
+
+  it('a closed form no longer blocks later Back slides, even with a stale focus record', () => {
+    const kb = fakeKeyboard();
+    const state = keyboardState(kb.source);
+    const off = state.subscribe(() => undefined);
+    // Pray › Add a prayer point › the field focused: the keyboard comes up.
+    const field = { isConnected: true };
+    kb.emit('keyboardDidShow');
+    expect(typingNow(state.get(), field)).toBe(true);
+    // Back: the form closes, the keyboard goes; RN's focus record may still point at the gone field.
+    field.isConnected = false;
+    kb.emit('keyboardDidHide');
+    expect(typingNow(state.get(), field)).toBe(false);
+    // All prayer points → Back then slides, as on a fresh start.
+    let s = reduceRoute(initialNav(DAY), { type: 'tab', tab: 'pray' });
+    s = push(s, { key: 'prayer', id: 'new' });
+    const host = stackHost('pray', s, (f) => f.key !== 'prayer');
+    s = onBack(s).state;
+    host.commit(s, { typing: typingNow(state.get(), field) });
+    s = push(s, { key: 'prayers', id: 'all' });
+    host.commit(s, { typing: typingNow(state.get(), field) });
+    s = onBack(s).state;
+    expect(host.commit(s, { typing: typingNow(state.get(), field) })).toMatchObject({ sign: -1, kind: 'pop' });
+    off();
+    expect(kb.listeners()).toBe(0);
+  });
+
+  it('a field still mounted and focused counts with the keyboard down; none, or an unknown node, does not', () => {
+    expect(typingNow(false, { isConnected: true })).toBe(true);
+    expect(typingNow(false, null)).toBe(false);
+    expect(typingNow(false, {})).toBe(false);
+    expect(typingNow(true, null)).toBe(true);
+  });
+});

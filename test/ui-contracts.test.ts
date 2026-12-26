@@ -1226,13 +1226,21 @@ describe('Library and Pray slides (page-transitions S02)', () => {
     // The image is a keyed Reanimated exit that reads the shared run, never a timer, snapshot or second copy.
     expect(host).toMatch(/<StackPage key=\{slot\.serial\}/);
     expect(slide).toMatch(/exiting=\{exiting\}/);
-    expect(slide).toMatch(/exit \? leaveWithRun\(serial, run, phase, width\) : undefined/);
+    expect(slide).toMatch(/leaves \? leaveWithRun\(serial, run, phase, width\) : undefined/);
+    // While the keyboard is up no page keeps an exit (review M1); a typing change blurs the field.
+    expect(slide).toMatch(/const leaves = exit && !keyboardUp;/);
+    expect(host).toMatch(/const typing = typingNow\(keyboard\.get\(\), focused\);/);
+    expect(host).toMatch(/if \(typing && focused\?\.isConnected === true\) TextInput\.State\.blurTextInput/);
+    // The image waits only until its run is rewritten (review L2); a mounted page's slide starts after its native mount.
+    expect(slide).toMatch(/sameRun\(r, a\.began as RunShape\)/);
+    expect(host).toMatch(/if \(change\.kind !== 'pop' && start === 0\) \{/);
+    expect(host).toMatch(/if \(current\.current\?\.gen !== g\) return;\s*phase\.value = withTiming/);
     expect(slide).toMatch(/defineAnimation<AnimationObject<number>>/);
     expect(slide).not.toMatch(/captureRef|makeImageFromView|snapshot\(/);
     // Only the top page, on screen, with motion and an editor-free page, may leave as an image.
     expect(host).toMatch(/exit=\{top && active && !reduced && canExit\(here\)\}/);
     // A focused field, reduction, background, an outer slide, a hidden or just-shown stack: the change lands.
-    expect(host).toMatch(/const typing = TextInput\.State\.currentlyFocusedInput\(\) != null;/);
+    expect(host).toMatch(/TextInput\.State\.currentlyFocusedInput\(\)/);
     expect(host).toMatch(/blocked: outerMoving\(\),/);
     expect(host).toMatch(/reduce: reduced \|\| AppState\.currentState === 'background',/);
     expect(host).toMatch(/if \(reduced \|\| !active\) settle\(\);/);
@@ -1266,7 +1274,10 @@ describe('Library and Pray slides (page-transitions S02)', () => {
   it('the sections slide under a fixed header and row; the rule travels between measured labels', () => {
     const library = read('src/library/Library.tsx');
     const home = library.slice(library.indexOf('function LibraryHome'), library.indexOf('/** A headnote opens the sealed day'));
-    expect(home).toMatch(/const sections = usePageSlide\(String\(tab\), SECTION_KEYS, !still, false, blocked\);/);
+    expect(home).toMatch(/const sections = usePageSlide\(String\(tab\), SECTION_KEYS, !still, !mountedSections\.current\.has\(tab\), blocked\);/);
+    // A first visit mounts in the commit that selects it (review L1).
+    expect(home).toMatch(/const shows = \(i: TabIndex\) => seen\[i\] \|\| tab === i;/);
+    for (const i of ['1', '2', 'TAPESTRIES']) expect(home).toContain(`{shows(${i}) ? (`);
     expect(home).toMatch(/const still = !p\.active \|\| !top;/);
     expect(home).toMatch(/<SlideLayer slide=\{sections\} style=\{styles\.fill\} ribbon=\{false\}>/);
     for (const id of ['0', '1', '2', '3']) expect(home).toContain(`<SlideSection slide={sections} id="${id}"`);
@@ -1274,14 +1285,16 @@ describe('Library and Pray slides (page-transitions S02)', () => {
     expect(home).toMatch(/onPress=\{\(\) => select\(i as TabIndex\)\}/);
     expect(home).toMatch(/accessibilityState=\{\{ selected \}\}/);
     expect(home).toMatch(/selected && !rule && \[styles\.underlineSelected/);
-    expect(home).toMatch(/<MovingRule target=\{rule\} index=\{tab\} still=\{still \|\| reduced\}/);
+    expect(home).toMatch(/<MovingRule slide=\{sections\} spans=\{spans\} selected=\{tab\}/);
     expect(library).toMatch(/tab: \{ minHeight: tokens\.control\.minTarget/);
     expect(library).toMatch(/tabSelected: \{ fontFamily: tokens\.font\.display, color: tokens\.color\.thread, fontWeight: '700' \}/);
     const slide = read('src/ui/PageSlide.tsx');
     // A section is laid out only while shown or named by the running pair.
-    expect(slide).toMatch(/style=\{\[style, !shown && !sliding && styles\.gone\]\}/);
-    // The rule moves only on a change of section; a resize or `still` puts it in place at once.
-    expect(slide).toMatch(/if \(!moved \|\| still \|\| reduced\) \{/);
+    // The section being left stays laid out in the change commit (review M2).
+    expect(slide).toMatch(/const laidOut = shown \|\| sliding \|\| wasShown\.current;/);
+    expect(slide).toMatch(/style=\{\[style, !laidOut && styles\.gone\]\}/);
+    // The rule rides the section slide's own progress, between the latest measures (device item 1).
+    expect(slide).toMatch(/r\.from >= 0 \? ruleAt\(at\(r\.from\), at\(r\.to\), progressAt\(phase\.value, r\)\) : at\(r\.settled\)/);
     expect(slide).toMatch(/pointerEvents="none"\s*accessibilityElementsHidden\s*importantForAccessibility="no-hide-descendants"\s*\/>/);
   });
 

@@ -1,4 +1,4 @@
-import { memo, type MutableRefObject, type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type MutableRefObject, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, FlatList, InteractionManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
@@ -319,8 +319,14 @@ function LibraryHome(p: PageProps) {
   // only while this page is the Library's top and on screen; under an outer slide it lands.
   const blocked = useContext(SlideMoving);
   const still = !p.active || !top;
-  const sections = usePageSlide(String(tab), SECTION_KEYS, !still, false, blocked);
-  const { reduced } = useMotion();
+  // A section's first visit mounts in the commit that selects it (review L1), and its
+  // slide then starts two frames later, after the native mount, as S01's first-visit tabs.
+  const mountedSections = useRef<Set<number>>(new Set([tab]));
+  const sections = usePageSlide(String(tab), SECTION_KEYS, !still, !mountedSections.current.has(tab), blocked);
+  useLayoutEffect(() => {
+    mountedSections.current.add(tab);
+  });
+  const shows = (i: TabIndex) => seen[i] || tab === i;
   // The rule travels between the measured labels; the static selected line stays until they are measured.
   const [spans, setSpans] = useState<(Span | undefined)[]>([]);
   const measureTab = (i: number, span: Span) =>
@@ -374,13 +380,13 @@ function LibraryHome(p: PageProps) {
             </Pressable>
           );
         })}
-        <MovingRule target={rule} index={tab} still={still || reduced} color={t?.underlineSelected.backgroundColor ?? tokens.color.thread} />
+        <MovingRule slide={sections} spans={spans} selected={tab} color={t?.underlineSelected.backgroundColor ?? tokens.color.thread} />
       </View>
       <SlideLayer slide={sections} style={styles.fill} ribbon={false}>
         <SlideSection slide={sections} id="0" shown={tab === 0} style={styles.sectionPane}>
           <Shelf {...p} />
         </SlideSection>
-        {seen[1] ? (
+        {shows(1) ? (
           <SlideSection slide={sections} id="1" shown={tab === 1} style={styles.sectionPane}>
             <EntryList
               db={db}
@@ -391,7 +397,7 @@ function LibraryHome(p: PageProps) {
             />
           </SlideSection>
         ) : null}
-        {seen[2] ? (
+        {shows(2) ? (
           <SlideSection slide={sections} id="2" shown={tab === 2} style={styles.sectionPane}>
             <EntryList
               db={db}
@@ -402,7 +408,7 @@ function LibraryHome(p: PageProps) {
             />
           </SlideSection>
         ) : null}
-        {seen[TAPESTRIES] ? (
+        {shows(TAPESTRIES) ? (
           <SlideSection slide={sections} id="3" shown={tab === TAPESTRIES} style={styles.sectionPane}>
             <TapestryList {...p} />
           </SlideSection>
