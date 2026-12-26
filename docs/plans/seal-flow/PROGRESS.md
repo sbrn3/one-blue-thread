@@ -219,3 +219,11 @@ Checker evidence: .device/seal-flow/s03-results.md (release→slide 4.63 s media
 - Left for the phone check (orchestrator): reveal-time frame skips under swiftshader; cold-boot first-seal timing.
 - Results: S03 Verify + tapestryReplayMemo + heldCloth + tapestrySealHandoff + workletCallbacks + boundaries: 443 pass, 1 todo; typecheck clean.
 - Phone-check items: no passage frame over the journal during load/reveal; prior bands from the slide's first frame (C03/C04); no ↻ / count / invitation before the reveal; TAB order with no unlabelled stop; passage scroll kept after Back; D08 at top.
+
+### S03 closed (orchestrator, 2026-12-27) — at 6071e46, after 3 device rounds (the two-rounds rule applied)
+- PASS on emulator: C01–C07 (prior bands from the first frames of the slide in warm runs; end-state labels only after the reveal), D07, D08, E11 (the whole hanging at 540 pt), reduced motion, the hidden pane (uiautomator, D-pad), no passage frame over the journal (4 runs, every frame scanned), background mid-reveal, S02 regressions.
+- Timing, warm: release→slide 0.99–1.03 s, settled 1.74–2.16 s (S02 1.15 s; first S03 build 4.63 s). First seal after boot: 2.18 / 2.55 s.
+- Carried into S04 as fix-ins (not new S03 rounds):
+  1. First seal after boot: a fully blank Read page for ~4.0 s between the settled journal and the reveal (s03r2-1-t1-blank-journal.png). Check the pane restStyle/visibility logic for a journal-pane opacity-0 window; also, in that run the prior bands appeared 1.5 s into the slide.
+  2. Journal reopened through the link: TAB stops on an unlabelled ViewGroup at the cloth bounds, "Enlarge James tapestry" is missing, and the clock stop loses its "Sealed at …" label.
+- Phone-check list (owner): reveal-time frame skips (swiftshader exaggerates; Davey up to 4.5 s); cold seal straight after launch; D09 load failure (can't be forced without src edits); part sitting (no James chapter is long enough); "3 of 5" visible for 2 frames before "Weaving…"; cloth width 392 vs derived 391 (1 pt).
