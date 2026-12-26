@@ -3,7 +3,7 @@
 // (wings, glide, loose thread) and one progress value (the line) drive it, both
 // shared values animated by Reanimated on the UI thread. No JS frame updates.
 // The geometry is ./flight.ts, a port of the approved preview.
-import { memo, useLayoutEffect, useMemo } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -19,9 +19,11 @@ import Animated, {
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useAppearance } from './Appearance';
 import {
+  CHAPTER_VIEW_H,
   STOPS,
   VIEW_H,
   VIEW_W,
+  chapterReveal,
   departureAt,
   type GuideStop,
   guideStops,
@@ -69,7 +71,17 @@ export function useFlightValues(): FlightValues {
  * ("synchronouslyUpdateUIProps failed", S04 recheck). `alive` stops a late
  * AppState event from starting another run after cleanup.
  */
-function useFlightClock(clock: SharedValue<number>, running: boolean) {
+function useFlightClock(clock: SharedValue<number>, running: boolean, startAt?: number) {
+  // S05: a chapter's drawing starts its own flight when it appears (the clock
+  // is the page's, kept across attempts). Declared first, so it lands before the run below.
+  const started = useRef(false);
+  useLayoutEffect(() => {
+    if (startAt === undefined || started.current) return;
+    started.current = true;
+    cancelAnimation(clock);
+    clock.value = startAt;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useLayoutEffect(() => {
     if (!running) {
       cancelAnimation(clock);
@@ -117,13 +129,17 @@ export function useThreadProgress(progress: SharedValue<number>, target: number,
   }, [progress, target, still]);
 }
 
-/** Colours for the drawing under the current light: linen and ink by day, night paper and pale feathers at night. */
-export function useFlightColours() {
+/**
+ * Colours for the drawing under the current light: linen and ink by day, night
+ * paper and pale feathers at night. `compact` (S05, a chapter page) draws on the
+ * reading light's own paper and ink, so it holds in dawn, day, dusk and night.
+ */
+export function useFlightColours(compact = false) {
   const { resolved, palette } = useAppearance();
   const night = resolved === 'night';
   return {
-    ground: night ? palette.paper : tokens.color.paper,
-    ink: night ? palette.ink : tokens.light.palette.day.ink,
+    ground: night || compact ? palette.paper : tokens.color.paper,
+    ink: night || compact ? palette.ink : tokens.light.palette.day.ink,
     thread: night ? tokens.passage.thread.night : tokens.passage.thread.day,
     guide: night ? tokens.passage.guide.night : tokens.passage.guide.day,
     muted: night ? palette.muted : tokens.light.palette.day.muted,
@@ -139,6 +155,13 @@ interface DrawingProps {
   still: boolean;
   /** For the departing image: the Slide's progress 0..1 and the amount the line had reached. */
   departure?: { t: SharedValue<number>; from: number };
+  /**
+   * S05: the smaller chapter drawing, the top 760 × 458 of the view box
+   * (mockup Chapter load), on the reading light's paper, fading in as it appears.
+   */
+  small?: boolean;
+  /** S05: where the flight clock starts when this drawing mounts (a chapter's attempt). */
+  startAt?: number;
 }
 
 /**
@@ -147,10 +170,10 @@ interface DrawingProps {
  */
 // Memoised, with stable props from its callers: a parent's re-render must not
 // re-send this view's mount-time animated props over the live frame (S01 fix 1).
-export const SwallowFlight = memo(function SwallowFlight({ values, width, still, departure, active = true }: DrawingProps) {
+export const SwallowFlight = memo(function SwallowFlight({ values, width, still, departure, active = true, small = false, startAt }: DrawingProps) {
   const { artwork } = useAppearance();
-  const colours = useFlightColours();
-  useFlightClock(values.clock, artwork && !still && active);
+  const colours = useFlightColours(small);
+  useFlightClock(values.clock, artwork && !still && active, startAt);
   const { clock, progress } = values;
   const dt = departure?.t;
   const from = departure?.from ?? 0;
@@ -158,9 +181,11 @@ export const SwallowFlight = memo(function SwallowFlight({ values, width, still,
   const frame = useDerivedValue(() => {
     const d = dt ? departureAt(dt.value, from) : null;
     const amount = d ? d.amount : progress.value;
-    const p = placeFlight(clock.value, amount, false, still, d ? d.exit : 0);
-    return { s: swallowPaths(p), th: threadPath(p, false, amount), stops: guideStops(false, amount), reveal: p.reveal };
+    const p = placeFlight(clock.value, amount, small, still, d ? d.exit : 0);
+    return { s: swallowPaths(p), th: threadPath(p, small, amount), stops: guideStops(small, amount), reveal: p.reveal };
   });
+  // The chapter drawing fades in from the clock, as it appears; the launch's is there from the splash.
+  const fade = useAnimatedStyle(() => ({ opacity: small ? chapterReveal(clock.value, still) : 1 }));
 
   const guideProps = useAnimatedProps(() => ({ opacity: frame.value.reveal }));
   const threadProps = useAnimatedProps(() => ({ d: frame.value.th.d, strokeWidth: frame.value.th.width }));
@@ -174,11 +199,12 @@ export const SwallowFlight = memo(function SwallowFlight({ values, width, still,
   const pupilProps = useAnimatedProps(() => ({ cx: frame.value.s.pupil.x, cy: frame.value.s.pupil.y, r: frame.value.s.pupil.r }));
 
   if (!artwork || width <= 0) return null;
-  const line = track(false);
+  const line = track(small);
+  const viewH = small ? CHAPTER_VIEW_H : VIEW_H;
   return (
-    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <Svg width={width} height={(width * VIEW_H) / VIEW_W} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}>
-        <AnimatedPath animatedProps={guideProps} d={`M${line.left} ${line.y}H${line.right}`} stroke={colours.guide} strokeWidth={2} fill="none" />
+    <Animated.View style={fade} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <Svg width={width} height={(width * viewH) / VIEW_W} viewBox={`0 0 ${VIEW_W} ${viewH}`}>
+        <AnimatedPath animatedProps={guideProps} d={`M${line.left} ${line.y}H${line.right}`} stroke={colours.guide} strokeWidth={small ? 1.7 : 2} fill="none" />
         {STOPS.map((_, i) => (
           <StopMark key={i} index={i} frame={frame} colours={colours} />
         ))}
@@ -192,7 +218,7 @@ export const SwallowFlight = memo(function SwallowFlight({ values, width, still,
         <AnimatedPath animatedProps={nearProps} fill={colours.ink} />
         <AnimatedPath animatedProps={nearCutProps} fill={colours.ground} />
       </Svg>
-    </View>
+    </Animated.View>
   );
 });
 

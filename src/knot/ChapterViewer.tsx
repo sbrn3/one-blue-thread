@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Sheet } from '../ui/Sheet';
-import { AccessibilityInfo, ActivityIndicator, findNodeHandle, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScriptureZone, type ChapterTermCue } from '../flow/ScriptureZone';
 import { getHeadnote, headnoteRange, removeHeadnote, saveHeadnote, sealById, type Headnote, type SealRef } from '../headnote';
@@ -17,6 +17,21 @@ import { MakeReadingAction } from './MakeReadingAction';
 import { PassagePicker } from './PassagePicker';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+import { useAppearance } from '../ui/Appearance';
+import { useMotion } from '../ui/motion';
+import {
+  CHAPTER_SHOW_MS,
+  CHAPTER_SPEAK_MS,
+  FLIGHT_START,
+  amountOf,
+  chapterArt,
+  chapterStatus,
+  flightStage,
+  loadChapterAttempt,
+  type FlightEvent,
+  type FlightState,
+} from '../ui/flight';
+import { SwallowFlight, useFlightValues, useThreadProgress } from '../ui/SwallowFlight';
 
 const readerTone = byPalette((p) => ({
   wrap: { backgroundColor: p.paper },
@@ -24,8 +39,7 @@ const readerTone = byPalette((p) => ({
   headnote: { borderLeftColor: p.mark },
   headnoteText: { color: p.muted },
   title: { color: p.ink },
-  spinner: p.accent,
-  errorText: { color: p.muted },
+  status: { color: p.muted },
 }));
 
 /**
@@ -52,6 +66,12 @@ interface ChapterPageProps {
   onNext?: (place: Place) => void;
   /** Set to a step out of the editor or picker; it returns false when there is nothing inside to leave. */
   backRef?: MutableRefObject<(() => boolean) | null>;
+  /**
+   * page-transitions S05: the page is seen (its tab active and it the top of
+   * its stack). A covered page neither animates nor announces its loading.
+   * Hosts with no stack (the sheet) keep the default.
+   */
+  visible?: boolean;
 }
 
 type LoadState = { status: 'loading' } | { status: 'ready'; result: ChapterResult } | { status: 'error'; message: string };
@@ -66,7 +86,7 @@ function placeOf(r: ChapterReference): Place {
  * next chapter. A host owns its frame: the Library's page stack, reading
  * history's own stack, or the sheet below.
  */
-export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext, backRef }: ChapterPageProps) {
+export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext, backRef, visible = true }: ChapterPageProps) {
   const t = readerTone(useReaderPalette());
   const { book, chapter } = placeOf(reference);
   const day = reference.mode === 'history' ? reference.entry.local_date : null;
@@ -147,21 +167,60 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
     setEditing(false);
   };
 
+  // page-transitions S05: the swallow follows this page's real request. Its
+  // loop is the current attempt's only (flightStage drops a step for an older
+  // attempt or another reference), the drawing is hidden for its first 150 ms
+  // so a quick answer never shows it, and a covered page draws and says nothing.
+  // No departing image (orchestrator, S05): the drawing leaves in the ready
+  // commit and the verses appear in one cut, never covered by motion.
+  const { reduced } = useMotion();
+  const { artwork } = useAppearance();
+  const flightValues = useFlightValues();
+  const [flight, setFlight] = useState<FlightState>(FLIGHT_START);
+  const [shownFor, setShownFor] = useState(0);
+  const [speakingFor, setSpeakingFor] = useState(0);
+  const [pageWidth, setPageWidth] = useState(0);
+
   // Each request keeps its own verses and notice; a late answer for an
   // earlier chapter is dropped.
   const request = useRef(0);
   const load = useCallback(() => {
     const mine = ++request.current;
     setState({ status: 'loading' });
-    resolveChapter(text, book, chapter)
-      .then((result) => {
-        if (mine === request.current) setState({ status: 'ready', result });
-      })
-      .catch((e: unknown) => {
-        if (mine === request.current) setState({ status: 'error', message: e instanceof Error ? e.message : String(e) });
-      });
-  }, [text, book, chapter]);
-  useEffect(load, [load]);
+    const step = (attempt: number, ref: string, event: FlightEvent) => setFlight((s) => flightStage(s, attempt, event, ref));
+    void loadChapterAttempt({
+      attempt: mine,
+      ref: `${book}:${chapter}`,
+      current: () => mine === request.current,
+      resolve: () => resolveChapter(text, book, chapter),
+      valid: (r) => r.book === book && r.chapter === chapter && r.verses.length > 0 && r.verses.every((v) => v.book === book && v.chapter === chapter),
+      step,
+      ready: (result) => setState({ status: 'ready', result }),
+      failed: (e) => setState({ status: 'error', message: e instanceof Error ? e.message : String(e) }),
+    });
+  }, [text, book, chapter, flightValues]);
+  useEffect(() => {
+    load();
+    // A request superseded by the next chapter, or by leaving, says and commits nothing.
+    return () => {
+      request.current++;
+    };
+  }, [load]);
+
+  const loading = state.status === 'loading';
+  // Nothing for the first 150 ms; then the drawing, and the words a little later
+  // (at once with it when the drawing is off or still). Per attempt.
+  useEffect(() => {
+    if (!loading) return;
+    const attempt = flight.attempt;
+    const show = setTimeout(() => setShownFor(attempt), CHAPTER_SHOW_MS);
+    const speak = setTimeout(() => setSpeakingFor(attempt), artwork && !reduced ? CHAPTER_SPEAK_MS : CHAPTER_SHOW_MS);
+    return () => {
+      clearTimeout(show);
+      clearTimeout(speak);
+    };
+  }, [loading, flight.attempt, artwork, reduced]);
+  useThreadProgress(flightValues.progress, amountOf(flight), reduced || !visible || !loading, flight.attempt);
 
   const terms = useMemo<ChapterTermCue[] | undefined>(() => {
     if (!study || !onOpenArticle || state.status !== 'ready') return undefined;
@@ -218,8 +277,16 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
       </KeyboardAvoidingView>
     );
   }
+  const shown = loading && shownFor === flight.attempt;
+  const speaking = loading && speakingFor === flight.attempt;
+  const art = chapterArt(pageWidth);
+  const drawn = shown && artwork && art.width > 0;
   return (
-    <ScrollView style={styles.fill} contentContainerStyle={styles.page}>
+    <ScrollView
+      style={styles.fill}
+      contentContainerStyle={[styles.page, state.status !== 'ready' && styles.waitingPage]}
+      onLayout={(e) => setPageWidth(e.nativeEvent.layout.width)}
+    >
       {headnote && (
         <View style={[styles.headnote, t?.headnote]}>
           <Text style={[styles.headnoteText, t?.headnoteText]}>{headnote.text}</Text>
@@ -229,17 +296,41 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
       <Text style={[styles.title, t?.title]} accessibilityRole="header">
         {referenceLabel({ book, chapter })}
       </Text>
-      {state.status === 'loading' && (
-        <View style={styles.center}>
-          <ActivityIndicator color={t?.spinner ?? tokens.color.thread} accessibilityLabel="Loading the chapter" />
+      {loading && (
+        // S05 (mockup Chapter load): the smaller swallow carries the line beneath
+        // the reference, centred in the page, with one polite status under it.
+        <View style={styles.waiting}>
+          <View style={styles.waitingColumn}>
+            {drawn ? (
+              <SwallowFlight
+                key={flight.attempt}
+                values={flightValues}
+                width={art.width}
+                still={reduced}
+                active={visible}
+                small
+                startAt={CHAPTER_SHOW_MS}
+              />
+            ) : null}
+            <Text
+              style={[styles.status, t?.status, drawn ? { marginTop: -art.statusLift } : null]}
+              accessibilityRole="text"
+              accessibilityLiveRegion={visible ? 'polite' : 'none'}
+            >
+              {speaking && visible ? chapterStatus(flight) : ''}
+            </Text>
+          </View>
         </View>
       )}
       {state.status === 'error' && (
-        <View style={styles.center}>
-          <Text style={[styles.errorText, t?.errorText]} accessibilityLiveRegion="polite">
-            Couldn&apos;t load this chapter.
-          </Text>
-          <ActionButton label="Retry" onPress={load} />
+        // The error and Retry replace the flight; the line never claims success (plate retry).
+        <View style={styles.waiting}>
+          <View style={styles.waitingColumn}>
+            <Text style={[styles.status, t?.status]} accessibilityLiveRegion={visible ? 'polite' : 'none'}>
+              Couldn&apos;t load this chapter.
+            </Text>
+            <ActionButton label="Retry" onPress={load} style={styles.retry} />
+          </View>
         </View>
       )}
       {state.status === 'ready' && (
@@ -346,14 +437,27 @@ const styles = StyleSheet.create({
     color: tokens.color.ink,
     paddingHorizontal: 32,
   },
-  center: {
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 40,
+  // S05: while waiting, the content fills the page so the flight sits in the
+  // middle of what is left under the reference (mockup `.chapter .waitingContent`).
+  waitingPage: { flexGrow: 1 },
+  waiting: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingTop: tokens.space[4],
+    paddingBottom: 100,
   },
-  errorText: {
-    fontFamily: tokens.font.display,
-    fontSize: 14,
+  waitingColumn: { alignItems: 'center' },
+  retry: { marginTop: tokens.space[3] },
+  // Italic Newsreader Display 21 on 1.5, as the launch status (mockup `#loadStatus`); wraps at large sizes.
+  status: {
+    minHeight: 32,
+    fontFamily: tokens.font.scriptureDisplay,
+    fontWeight: '400',
+    fontStyle: 'italic',
+    fontSize: 21,
+    lineHeight: 31.5,
+    textAlign: 'center',
+    paddingHorizontal: tokens.space[4],
     color: tokens.color.ink60,
   },
   next: { alignSelf: 'center', marginTop: tokens.space[6] },

@@ -691,6 +691,8 @@ function ChapterFramePage(
   p: PageProps & { id: string; openChapter: (target: Place, replace?: boolean) => void; openArticle: (id: string) => void },
 ) {
   const { id, db, refreshKey } = p;
+  // page-transitions S05: the chapter's loading is seen only while the Library is
+  // on screen and this page is its top.
   const frame = parseChapterFrame(id);
   const reference = useMemo<ChapterReference | null>(() => {
     if (!frame) return null;
@@ -719,6 +721,7 @@ function ChapterFramePage(
       onOpenArticle={p.openArticle}
       onNext={(next) => p.openChapter(next, true)}
       backRef={p.top ? p.backRef : undefined}
+      visible={p.active && p.top}
     />
   );
 }

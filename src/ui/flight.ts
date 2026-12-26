@@ -433,13 +433,18 @@ export interface FlightState {
   stop: number;
   /** This attempt failed; its line never completes. */
   failed: boolean;
+  /**
+   * S05: the reference the attempt loads (a chapter page's book and chapter).
+   * Absent at launch, where the session itself guards supersession.
+   */
+  ref?: string;
 }
 
 export const FLIGHT_START: FlightState = { attempt: 0, stop: 0, failed: false };
 
 /** A new attempt: the line starts again at its first stop. */
-export function beginAttempt(attempt: number): FlightState {
-  return { attempt, stop: 0, failed: false };
+export function beginAttempt(attempt: number, ref?: string): FlightState {
+  return ref === undefined ? { attempt, stop: 0, failed: false } : { attempt, stop: 0, failed: false, ref };
 }
 
 /**
@@ -447,10 +452,16 @@ export function beginAttempt(attempt: number): FlightState {
  * changes nothing; a newer attempt starts its line afresh. Within an attempt the
  * stop only moves forward (fast steps coalesce on the latest), and a failed
  * attempt holds where it stopped. Never driven by a clock.
+ *
+ * S05: a step names the reference it loads. A step for the current attempt but
+ * another reference is stale and changes nothing, so a late answer for an
+ * earlier chapter can never move a new chapter's loop. Launch and chapter share
+ * these skip, interrupt and ready rules.
  */
-export function flightStage(prev: FlightState, attempt: number, event: FlightEvent): FlightState {
+export function flightStage(prev: FlightState, attempt: number, event: FlightEvent, ref?: string): FlightState {
   if (attempt < prev.attempt) return prev;
-  const base = attempt > prev.attempt ? beginAttempt(attempt) : prev;
+  if (attempt === prev.attempt && (ref ?? '') !== (prev.ref ?? '')) return prev;
+  const base = attempt > prev.attempt ? beginAttempt(attempt, ref) : prev;
   if (base.failed) return base;
   if (event === 'error') return { ...base, failed: true };
   const stop = Math.max(base.stop, stopOf(event));
@@ -538,4 +549,85 @@ export function launchBox(pageWidth: number, pageHeight: number): LaunchBox {
   const height = (width * VIEW_H) / VIEW_W;
   const top = Math.max(0, (ph - height) / 2);
   return { width, height, top, left: (pw - width) / 2, status: top + height * STATUS_AT };
+}
+
+// ── A chapter load (S05, mockup Chapter load) ──────────────────────────────
+
+/** The chapter drawing is the top 760 × 458 of the view box (mockup `.chapter #loadingArt`). */
+export const CHAPTER_VIEW_H = 458;
+/** Nothing is drawn or said for this long, so a quick answer bypasses the art (mockup `drawWait`). */
+export const CHAPTER_SHOW_MS = 150;
+/** With the drawing, the words wait this long; without it, or under reduced motion, CHAPTER_SHOW_MS. */
+export const CHAPTER_SPEAK_MS = 400;
+/** The chapter's own lines (mockup `stageLabels[1]`): finding, opening, preparing. */
+export const CHAPTER_STATUS: readonly string[] = ['Finding the chapter…', 'Opening the text…', 'Preparing the page…'];
+
+/** The chapter line for a state: the current stop only, so a skipped step is never shown or spoken. */
+export function chapterStatus(state: FlightState): string {
+  return CHAPTER_STATUS[Math.min(state.stop, CHAPTER_STATUS.length - 1)];
+}
+
+/**
+ * The chapter drawing fades in over 310 ms once shown (mockup `loadDrawing`
+ * `globalAlpha`); the clock starts at CHAPTER_SHOW_MS when it appears. Still: at once.
+ */
+export function chapterReveal(clockMs: number, still: boolean): number {
+  'worklet';
+  return still ? 1 : ease((clockMs - CHAPTER_SHOW_MS) / 310);
+}
+
+/** The chapter drawing's widest size in points, as the launch's (mockup `min(100%, 370px)`). */
+export function chapterArt(pageWidth: number): { width: number; height: number; statusLift: number } {
+  const pw = Number.isFinite(pageWidth) && pageWidth > 0 ? pageWidth : 0;
+  const width = Math.min(pw, LAUNCH_MAX_W);
+  // The status line tucks 14 px under the crop at 370 wide (mockup `.chapter #loadStatus`).
+  return { width, height: (width * CHAPTER_VIEW_H) / VIEW_W, statusLift: (14 * width) / LAUNCH_MAX_W };
+}
+
+export interface ChapterAttempt<R> {
+  /** This attempt's number (the page's request counter) and the reference it loads. */
+  attempt: number;
+  ref: string;
+  /** Whether this attempt is still the page's current one (not superseded, not unmounted). */
+  current: () => boolean;
+  /** The page's existing request: resolveChapter for this book and chapter. */
+  resolve: () => Promise<R>;
+  /** The result really answers this reference (its chapter, with verses). */
+  valid: (result: R) => boolean;
+  /** One real step for the loop. Callers fold it with flightStage. */
+  step: (attempt: number, ref: string, event: FlightEvent) => void;
+  /** The page's existing commits. Called only while current. */
+  ready: (result: R) => void;
+  failed: (error: unknown) => void;
+}
+
+/**
+ * One chapter request and its real steps: finding as the reference changes,
+ * opening as the request is made, preparing for a current validated result,
+ * then ready at the page's own commit. A superseded or unmounted attempt says
+ * and commits nothing. No timer, no extra await and no wait: the result is
+ * committed in the same turn it arrives.
+ */
+export function loadChapterAttempt<R>(a: ChapterAttempt<R>): Promise<void> {
+  a.step(a.attempt, a.ref, 'finding');
+  let pending: Promise<R>;
+  try {
+    a.step(a.attempt, a.ref, 'opening');
+    pending = a.resolve();
+  } catch (e) {
+    pending = Promise.reject(e);
+  }
+  return pending.then(
+    (result) => {
+      if (!a.current()) return;
+      if (a.valid(result)) a.step(a.attempt, a.ref, 'preparing');
+      a.step(a.attempt, a.ref, 'ready');
+      a.ready(result);
+    },
+    (e: unknown) => {
+      if (!a.current()) return;
+      a.step(a.attempt, a.ref, 'error');
+      a.failed(e);
+    },
+  );
 }
