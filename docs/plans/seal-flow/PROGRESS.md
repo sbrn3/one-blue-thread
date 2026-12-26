@@ -68,3 +68,6 @@ Native verification only. The browser renders are the comparison targets. Each n
 | [E12](pictures.html#E12) | S02 | Artwork off · Read | Pending | — |
 | [E13](pictures.html#E13) | S04 | Artwork off · journal | Pending | — |
 | [E14](pictures.html#E14) | S04 | Narrow · lower actions | Pending | — |
+
+## Build log
+- 2026-12-26 (orchestrator): started in worktree `thread-seal-flow-build`, branch `feat/seal-flow`, stacked on `feat/page-transitions` a7c592a (which carries tapestry, save-merge and change-book), not on main: both predecessors are built but wait on the owner's tapestry review before merging. The plan docs were merged in at b851e8e. Seal-flow's PR merges after page-transitions. The Settings window now uses Android's own slide (page-transitions S03 decision); the swallow poses and seam are in src/ui/flight.ts, SwallowFlight.tsx and PageSlide.tsx (SeamCloth).
