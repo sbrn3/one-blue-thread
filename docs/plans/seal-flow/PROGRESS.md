@@ -277,3 +277,9 @@ Checker evidence: .device/seal-flow/s03-results.md (release→slide 4.63 s media
 - Origin flash: `Flow` is `memo` and EditionShell passes it a stable `openMemory`, so a shell render doesn't reach Read's PaneGate. Flow's `busyRef` is true from the seal hold (scroll lock) through the attempt, entering/returning, the reveal and the page slide. The Library's offscreen mount and its priming wait while it is set.
 - Not done (orchestrator call): starting `flag.start` from the UI thread in PageSlide; the device check decides whether it is needed.
 - Device: fresh-process first seal at 390×810 several times (no journal at the origin); D-pad and TAB from Library, Memory and Pray don't reach Read; `reading_place` unchanged while away, and Read's place survives a Library round trip; tab-switch speed, returning to Read especially.
+
+### S05 fix 2 (builder; .device/seal-flow/s05-recheck.md: the origin flash in 2 of 4 fresh first seals; last round on this symptom)
+- `usePageSlide(…, heldStart)`: in a held pair (Read only, Flow passes `true`), `flag.start` now comes from the UI thread. `runOnUI` waits two UI frames after the run is written there, then `runOnJS(beginHeld)`, so PaneGate draws the incoming page only once its +W pose is on screen. `beginHeld` ignores a run that has been settled, reversed or replaced. The slide timing is unchanged: on a fresh visit it still starts on the second JS frame.
+- Tabs and Library sections (no `heldStart`) and Pray's StackSlide start as before. Reduced motion and every settle still land at once (no run, no pair).
+- Expected cost: the incoming journal appears about 2–3 frames into its 570 ms slide, while it is still near the edge.
+- If it still flashes on device, it ships as a phone-check item (orchestrator deadline).

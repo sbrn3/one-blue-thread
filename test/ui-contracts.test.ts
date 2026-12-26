@@ -704,7 +704,7 @@ describe('stable homes (interface-audit S10)', () => {
   it('the Slide moves two whole panes from one shared value in one clipped viewport, and its decoration is inert (page-transitions S01)', () => {
     const slide = read('src/ui/PageSlide.tsx');
     // S02: a nested viewport also lands while an outer one slides (`blocked`).
-    expect(slide).toMatch(/export function usePageSlide\(\s*key: string,\s*order: readonly string\[\],\s*enabled: boolean,\s*fresh = false,\s*blocked: \(\) => boolean = NEVER,\s*\)/);
+    expect(slide).toMatch(/export function usePageSlide\(\s*key: string,\s*order: readonly string\[\],\s*enabled: boolean,\s*fresh = false,\s*blocked: \(\) => boolean = NEVER,\s*\/\*\*[^*]*\*\/\s*heldStart = false,\s*\)/);
     expect(slide).toMatch(/still\.current \|\| blocked\(\) \|\| AppState\.currentState === 'background'/);
     // Both panes read the same phase; the outgoing and incoming offsets come from pageMotion.
     // seal-flow S04 carry-in 1: a kept pair (Read) rests at the origin; every other pane as before.
@@ -2998,7 +2998,7 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
 
   it('one retained Read tree: the passage and the journal are two panes of the shipped paired slide', () => {
     const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/const pages = usePageSlide\(pageKey, SEAL_PAGES, active, page\.view === 'entering', outerMoving\);/);
+    expect(flow).toMatch(/const pages = usePageSlide\(pageKey, SEAL_PAGES, active, page\.view === 'entering', outerMoving, true\);/);
     expect(flow).toMatch(/<SlideLayer slide=\{pages\} style=\{styles\.pages\} ribbon=\{false\}>/);
     expect(flow.match(/<SlideSection slide=\{pages\} id="(passage|journal)"/g)).toEqual(['<SlideSection slide={pages} id="passage"', '<SlideSection slide={pages} id="journal"']);
     // seal-flow S03 recheck: at rest the page not shown is out of view by a plain style (kept mounted), restored for the next slide.
@@ -3280,8 +3280,17 @@ describe('seal-flow S04: leave the reading sealed, with or without a verse', () 
     expect(gate).toMatch(/if \(drawn && !before\) repose\(\);/);
     // Two frames on a first visit: the pair begins in the first, the timing in the second.
     const hook = slide.slice(slide.indexOf('export function usePageSlide('), slide.indexOf('export function SlideLayer('));
-    expect(hook).toMatch(/pending\.current = requestAnimationFrame\(\(\) => \{\s*pending\.current = null;\s*if \(tracker\.run\?\.gen !== g\) return;\s*flag\.start\(pairName\);\s*pending\.current = requestAnimationFrame\(time\);/);
-    expect(hook).toMatch(/\} else \{\s*flag\.start\(pairName\);\s*time\(\);\s*\}/);
+    expect(hook).toMatch(/pending\.current = requestAnimationFrame\(\(\) => \{\s*pending\.current = null;\s*if \(tracker\.run\?\.gen !== g\) return;\s*begin\(\);\s*pending\.current = requestAnimationFrame\(time\);/);
+    expect(hook).toMatch(/\} else \{\s*begin\(\);\s*time\(\);\s*\}/);
+    // seal-flow S05: only a held pair (Read, heldStart) waits for the UI thread: two of its
+    // frames after the run was written there, so the incoming pose is on screen before
+    // PaneGate draws the page. Every other slide (tabs, Library, Pray) starts at once, as before.
+    expect(hook).toMatch(/if \(!heldStartRef\.current\) \{\s*flag\.start\(pairName\);\s*return;\s*\}/);
+    expect(hook).toMatch(/runOnUI\(\(\) => \{\s*'worklet';\s*requestAnimationFrame\(\(\) => \{\s*requestAnimationFrame\(\(\) => \{\s*runOnJS\(beginHeld\)\(pairName, g\);/);
+    expect(hook).toMatch(/const beginHeld = useCallback\(\s*\(pair: string, gen: number\) => \{\s*if \(tracker\.run\?\.gen !== gen\) return;[^\n]*\n\s*flag\.start\(pair\);/);
+    expect(hook.match(/flag\.start\(/g)).toHaveLength(2);
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, true, fresh\);/);
+    expect(read('src/library/Library.tsx')).toMatch(/usePageSlide\(String\(tab\), SECTION_KEYS, !still, !mountedSections\.current\.has\(tab\), blocked\);/);
     expect(hook.match(/phase\.value = withTiming\(/g)).toHaveLength(1);
     expect(hook).not.toMatch(/onDrawn|drawnWait|holds\(/);
     // Reduced motion and every other settle still land at once.

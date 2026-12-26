@@ -5,6 +5,7 @@ import Animated, {
   cancelAnimation,
   defineAnimation,
   runOnJS,
+  runOnUI,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -174,6 +175,8 @@ export function usePageSlide(
   enabled: boolean,
   fresh = false,
   blocked: () => boolean = NEVER,
+  /** seal-flow S05: a held incoming page (Read's KeptSection) is drawn only once the UI thread has applied the run's start pose. */
+  heldStart = false,
 ): PageSlide {
   const { reduced, ms } = useMotion();
   const { width: windowWidth } = useWindowDimensions();
@@ -213,12 +216,22 @@ export function usePageSlide(
   // its pair already posed at the start, so the whole 570 ms is seen.
   const freshRef = useRef(fresh);
   freshRef.current = fresh;
+  const heldStartRef = useRef(heldStart);
+  heldStartRef.current = heldStart;
   const pending = useRef<number | null>(null);
   const dropPending = useCallback(() => {
     if (pending.current !== null) cancelAnimationFrame(pending.current);
     pending.current = null;
   }, []);
 
+  // seal-flow S05: the UI thread's word that a held pair's start pose is on screen.
+  const beginHeld = useCallback(
+    (pair: string, gen: number) => {
+      if (tracker.run?.gen !== gen) return; // settled, reversed or replaced meanwhile
+      flag.start(pair);
+    },
+    [tracker, flag],
+  );
   const finish = useCallback(
     (gen: number) => {
       if (!tracker.done(gen)) return;
@@ -269,6 +282,23 @@ export function usePageSlide(
       });
     };
     setMoving(true, pairName);
+    // seal-flow S05 (fh1 / s05r origin flash): a held pair's `started` comes from the UI
+    // thread, two of its frames after this run was written there, so the incoming page's
+    // pose (+W) is on screen before PaneGate draws it. Other slides start as before.
+    const begin = () => {
+      if (!heldStartRef.current) {
+        flag.start(pairName);
+        return;
+      }
+      runOnUI(() => {
+        'worklet';
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            runOnJS(beginHeld)(pairName, g);
+          });
+        });
+      })();
+    };
     if (freshRef.current && next.start === 0) {
       // A first visit's native views are made right after this commit (S01 recheck D). Two
       // frames, as before S04: the pair begins in the first (a held incoming page is drawn,
@@ -276,11 +306,11 @@ export function usePageSlide(
       pending.current = requestAnimationFrame(() => {
         pending.current = null;
         if (tracker.run?.gen !== g) return;
-        flag.start(pairName);
+        begin();
         pending.current = requestAnimationFrame(time);
       });
     } else {
-      flag.start(pairName);
+      begin();
       time();
     }
     // Only a committed key starts a slide.

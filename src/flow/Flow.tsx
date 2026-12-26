@@ -1157,7 +1157,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   // the tabs' own (an outer slide makes it land). The journal page mounts with
   // the change that first shows it, so its slide starts two frames later.
   const outerMoving = useContext(SlideMoving);
-  const pages = usePageSlide(pageKey, SEAL_PAGES, active, page.view === 'entering', outerMoving);
+  const pages = usePageSlide(pageKey, SEAL_PAGES, active, page.view === 'entering', outerMoving, true);
   // Once the pair is at rest (its slide ended, or it landed at once: reduced
   // motion, Read hidden, an outer slide), this visit's page is settled.
   useEffect(() => {
