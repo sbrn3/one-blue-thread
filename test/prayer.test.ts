@@ -172,6 +172,30 @@ describe('prayer repeats on chosen days (prayer-repeat S01)', () => {
     expect(dueOn(p, at('2026-12-21T04:01:00Z'))).toBe(false);
   });
 
+  it('a Sunday point follows the local 4 AM, away from UTC and across a DST change', () => {
+    // Brisbane (UTC+10, no DST): Sunday 4 AM local is Saturday 18:00 UTC.
+    const bne = (iso: string) => logicalDate(Date.parse(iso), 'Australia/Brisbane');
+    const p = point({ kind: 'daily', weekdays: SUN }, '2026-12-14');
+    expect(dueOn(p, bne('2026-12-19T17:59:00Z'))).toBe(false); // Sun 03:59 local, still Saturday
+    expect(dueOn(p, bne('2026-12-19T18:01:00Z'))).toBe(true);
+    expect(dueOn(p, bne('2026-12-20T17:30:00Z'))).toBe(true); // Mon 03:30 local, still Sunday
+    expect(dueOn(p, bne('2026-12-20T18:01:00Z'))).toBe(false);
+    // London across DST. logicalDate (src/log/time.ts) moves the instant back four
+    // hours and reads the zone's calendar there, so on a change day the boundary
+    // follows elapsed time, not the wall clock: Sunday 28 March 2027 (GMT → BST at
+    // 01:00 UTC) starts at 05:00 BST; Sunday 31 October 2027 (back to GMT) at 03:00 GMT.
+    const lon = (iso: string) => logicalDate(Date.parse(iso), 'Europe/London');
+    const q = point({ kind: 'daily', weekdays: SUN }, '2027-03-01');
+    expect(dueOn(q, lon('2027-03-28T03:59:00Z'))).toBe(false); // 04:59 BST, still Saturday
+    expect(dueOn(q, lon('2027-03-28T04:01:00Z'))).toBe(true); // 05:01 BST
+    expect(dueOn(q, lon('2027-03-29T02:30:00Z'))).toBe(true); // Mon 03:30 BST, still Sunday
+    expect(dueOn(q, lon('2027-03-29T03:01:00Z'))).toBe(false); // Mon 04:01 BST
+    expect(dueOn(q, lon('2027-10-31T02:59:00Z'))).toBe(false); // 02:59 GMT, still Saturday
+    expect(dueOn(q, lon('2027-10-31T03:01:00Z'))).toBe(true); // 03:01 GMT
+    expect(dueOn(q, lon('2027-11-01T03:59:00Z'))).toBe(true); // Mon 03:59 GMT, still Sunday
+    expect(dueOn(q, lon('2027-11-01T04:01:00Z'))).toBe(false);
+  });
+
   it('says the days in words', () => {
     expect(weekdaysLabel(null)).toBe('Every morning');
     expect(weekdaysLabel(undefined)).toBe('Every morning');
@@ -417,12 +441,22 @@ describe('prayer draft (S04)', () => {
       expect(l.width).toBeGreaterThanOrEqual(21 + 14 * scale);
       expect(l.gap).toBeGreaterThanOrEqual(0);
       expect(l.gap).toBeLessThanOrEqual(2);
-      // The row never overflows its width.
-      expect(l.perRow * l.width + (l.perRow - 1) * l.gap).toBeLessThanOrEqual(w + 1e-9);
+      // The row never fills its width exactly: float32 layout would wrap the last chip.
+      expect(l.perRow * l.width + (l.perRow - 1) * l.gap).toBeLessThanOrEqual(w - 0.25);
     }
     // 360-dp phone at 100%: the gap shrinks to fit, never below 0.
-    expect(fit(312, 1)!.gap).toBeCloseTo(4 / 6);
+    expect(fit(312, 1)!.gap).toBeCloseTo(3.5 / 6);
     expect(fit(412, 1)!.gap).toBe(2);
+    // The wrapped branch never gives a chip less than its need; a row too narrow
+    // for four at that need takes fewer.
+    for (const [w, scale] of [[312, 2], [200, 2], [150, 2], [140, 3], [120, 1]] as const) {
+      const l = fit(w, scale)!;
+      const need = Math.max(44, 21 + 14 * scale);
+      if (l.perRow < 7) expect(l.width, `${w} @ ${scale}`).toBeGreaterThanOrEqual(need);
+      expect(l.perRow * l.width + (l.perRow - 1) * l.gap).toBeLessThanOrEqual(w - 0.25);
+    }
+    expect(fit(150, 2)!.perRow).toBe(2);
+    expect(fit(200, 2)!.perRow).toBe(3);
   });
 
   it('repeats: the last day stays on', () => {

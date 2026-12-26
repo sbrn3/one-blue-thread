@@ -155,11 +155,14 @@ function Form(p: PrayerFormProps & { point: PrayerPoint | null; header: ReactNod
   const chooseKind = (kind: DraftKind) => {
     if (kind !== draft.kind) change(withKind(draft, initial, kind));
   };
-  // The last day that's on stays on; the press says so instead.
+  // The last day that's on stays on; the press says so instead, spoken on
+  // every press (a live region repeats nothing when its text hasn't changed).
   const pressWeekday = (n: number) => {
     const next = toggleWeekday(draft.weekdays, n);
-    if (next === null) setLastDay(true);
-    else change({ weekdays: next });
+    if (next === null) {
+      setLastDay(true);
+      AccessibilityInfo.announceForAccessibility(LAST_DAY_NOTE);
+    } else change({ weekdays: next });
   };
   const chooseMonth = (month: string) => {
     const d = draft.day;
@@ -276,7 +279,7 @@ function Form(p: PrayerFormProps & { point: PrayerPoint | null; header: ReactNod
               />
             ))}
           </View>
-          <Text style={[styles.note, t?.quiet]} accessibilityLiveRegion="polite">
+          <Text style={[styles.note, t?.quiet]}>
             {lastDay ? LAST_DAY_NOTE : ''}
           </Text>
         </>

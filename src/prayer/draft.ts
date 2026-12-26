@@ -235,14 +235,24 @@ export function previewLine(draft: Draft, today: string, point: PrayerPoint | nu
  * 4-point gap, a bold letter (~14 points at 100% text) and its 1-point borders.
  * Seven on one row whenever seven fit at that size: the gap shrinks from 2
  * points towards 0 first. Only when seven can't fit does it wrap 4 + 3, with
- * the width fixed so the second row lines up under the first. Null until measured.
+ * the width fixed so the second row lines up under the first (fewer a row if
+ * four can't each have their need). Null until measured.
  */
 export function weekdayLayout(rowWidth: number, fontScale: number, minTarget: number): { perRow: number; width: number; gap: number } | null {
   if (!(rowWidth > 0)) return null;
   const need = Math.max(minTarget, 15 + 4 + 14 * fontScale + 2);
-  if (7 * need <= rowWidth) {
-    const gap = Math.min(2, (rowWidth - 7 * need) / 6);
-    return { perRow: 7, width: (rowWidth - 6 * gap) / 7, gap };
+  // Half a point is left over on every row: Yoga lays out in float32 and wraps on
+  // a strict `>`, so chips that fill the row exactly can push the last one down.
+  const room = rowWidth - WEEKDAY_SLACK;
+  if (7 * need <= room) {
+    const gap = Math.min(2, (room - 7 * need) / 6);
+    return { perRow: 7, width: (room - 6 * gap) / 7, gap };
   }
-  return { perRow: 4, width: (rowWidth - 3 * 2) / 4, gap: 2 };
+  // 4 + 3 when four fit at their own need; fewer a row only on a very narrow one.
+  let perRow = 4;
+  while (perRow > 1 && perRow * need + (perRow - 1) * 2 > room) perRow--;
+  return { perRow, width: (room - (perRow - 1) * 2) / perRow, gap: 2 };
 }
+
+/** What `weekdayLayout` leaves unused on each row, in points. */
+export const WEEKDAY_SLACK = 0.5;
