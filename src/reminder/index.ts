@@ -5,10 +5,14 @@ export const REMINDER_HOUR_KEY = 'reminder_hour';
 export const REMINDER_SEEDED_KEY = 'reminder_seeded_v1';
 export const REMINDER_PAUSED_KEY = 'paused';
 export const DEFAULT_REMINDER_HOUR = 20;
+/** memory-reminders S01: `'0'` turns the short-wait notification off; anything else, or absent, is on. */
+export const CARDS_REMINDER_KEY = 'cards_reminder';
 
 export interface ReminderState {
   hour: number | null;
   paused: boolean;
+  /** The short-wait ("When cards are ready") notification. */
+  cards: boolean;
 }
 
 export type ReminderListener = (state: ReminderState) => void;
@@ -76,6 +80,15 @@ export class ReminderService {
     this.emit();
   }
 
+  cards(): boolean {
+    return meta.get(this.db, CARDS_REMINDER_KEY) !== '0';
+  }
+
+  setCards(on: boolean): void {
+    meta.set(this.db, CARDS_REMINDER_KEY, on ? '1' : '0');
+    this.emit();
+  }
+
   subscribe(listener: ReminderListener): () => void {
     this.listeners.add(listener);
     return () => {
@@ -84,7 +97,7 @@ export class ReminderService {
   }
 
   private emit(): void {
-    const state: ReminderState = { hour: this.hour(), paused: this.paused() };
+    const state: ReminderState = { hour: this.hour(), paused: this.paused(), cards: this.cards() };
     for (const listener of this.listeners) {
       // A misbehaving subscriber must not undo or hide a change that already landed.
       try {

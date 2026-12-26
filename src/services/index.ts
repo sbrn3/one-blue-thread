@@ -2,6 +2,7 @@ import * as ExpoNotifications from 'expo-notifications';
 import { Backup } from '../backup';
 import { expoCrypto } from '../backup/expoAdapter';
 import { nativeBackupIo } from '../backup/nativeIo';
+import { logErrorOncePerLaunch } from '../errors';
 import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
 import { openAppDb } from '../log/expoDb';
@@ -11,7 +12,7 @@ import { logicalToday } from '../log/time';
 import { reviewsInitialised } from '../memory/importLegacy';
 import { activateReviews, Memory, type ActivationFailure, type ActivationResult } from '../memory/memory';
 import type { ReviewClock } from '../memory/queue';
-import { ReviewStore } from '../memory/reviewStore';
+import { liveCards, ReviewStore } from '../memory/reviewStore';
 import { getScheduler } from '../memory/scheduler';
 import { Notifier } from '../notify';
 import { ReminderService } from '../reminder';
@@ -68,8 +69,13 @@ export function createServices(db: SqlDb): Services {
   const study = createStudyProvider();
   const memory = new Memory(db, log);
   const reminder = new ReminderService(db);
-  const notifier = new Notifier(db, ExpoNotifications, reminder);
-  reminder.subscribe(() => void notifier.sync());
+  // memory-reminders S01: the short wait reads the live cards; before Memory is activated, none.
+  const notifier = new Notifier(db, ExpoNotifications, reminder, Date.now, () =>
+    reviewsInitialised(db) ? liveCards(db) : [],
+  );
+  reminder.subscribe(() => {
+    notifier.sync().catch((e: unknown) => logErrorOncePerLaunch(db, 'notification sync failed', e));
+  });
   const backup = new Backup(db, expoCrypto, nativeBackupIo);
   // One clock for every review action: the device's instant and zone.
   const clock = (): ReviewClock => ({ now: Date.now() });

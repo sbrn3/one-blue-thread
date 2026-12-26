@@ -114,6 +114,10 @@ function fakeNotifications() {
     async getAllScheduledNotificationsAsync() {
       return [...scheduled].map((identifier) => ({ identifier })) as never;
     },
+    async dismissNotificationAsync() {},
+    async getPresentedNotificationsAsync() {
+      return [];
+    },
     async scheduleNotificationAsync(request) {
       const id = request.identifier ?? `id-${scheduled.size}`;
       scheduled.add(id);

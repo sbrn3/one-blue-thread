@@ -27,17 +27,21 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
   const t = readerTone(useReaderPalette());
   const [hour, setHour] = useState<number | null>(() => reminder.hour());
   const [paused, setPaused] = useState<boolean>(() => reminder.paused());
+  // memory-reminders S01: the short-wait notification's own switch.
+  const [cards, setCards] = useState<boolean>(() => reminder.cards());
   const [denied, setDenied] = useState(false);
   const mounted = useRef(true);
   const toggleSeq = useRef(0);
+  const cardsSeq = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
     const unsub = reminder.subscribe((state) => {
       setHour(state.hour);
       setPaused(state.paused);
+      setCards(state.cards);
     });
-    if (reminder.hour() !== null) {
+    if (reminder.hour() !== null || reminder.cards()) {
       void notifier.permissionStatus().then((status) => {
         if (mounted.current && status === 'denied') setDenied(true);
       });
@@ -51,13 +55,27 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
   const toggle = async (next: boolean) => {
     const seq = ++toggleSeq.current;
     if (!next) {
-      setDenied(false);
+      if (!reminder.cards()) setDenied(false);
       reminder.setHour(null);
       return;
     }
     const status = await notifier.permission();
     if (toggleSeq.current !== seq) return;
     reminder.setHour(reminder.hour() ?? DEFAULT_REMINDER_HOUR);
+    if (mounted.current) setDenied(status === 'denied');
+  };
+
+  // Turning it on asks permission exactly as the daily switch does.
+  const toggleCards = async (next: boolean) => {
+    const seq = ++cardsSeq.current;
+    if (!next) {
+      if (reminder.hour() === null) setDenied(false);
+      reminder.setCards(false);
+      return;
+    }
+    const status = await notifier.permission();
+    if (cardsSeq.current !== seq) return;
+    reminder.setCards(true);
     if (mounted.current) setDenied(status === 'denied');
   };
 
@@ -93,7 +111,6 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
           <Text style={[styles.sentence, t?.sentence]}>
             If I haven&apos;t read by <Text style={[styles.hour, t?.hour]}>{formatReminderHour(hour)}</Text>, remind me.
           </Text>
-          {paused && <Text style={[styles.hint, t?.hint]}>Reminders are paused.</Text>}
           <View style={styles.controls}>
             <ActionButton
               label="− 1h"
@@ -107,6 +124,31 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
               onPress={() => adjustHour(1)}
               accessibilityHint="Moves the reminder time an hour later"
             />
+          </View>
+        </>
+      )}
+
+      <View style={styles.switchRow}>
+        <Text style={[styles.label, t?.label]}>When cards are ready</Text>
+        <Switch
+          value={cards}
+          onValueChange={(next) => void toggleCards(next)}
+          accessibilityLabel="When cards are ready"
+          accessibilityHint="Once, when cards on a short wait are ready."
+          trackColor={{
+            false: t?.trackOff ?? tokens.color.ink15,
+            true: t?.trackOn ?? tokens.color.thread,
+          }}
+          thumbColor={t?.thumb ?? tokens.color.paper}
+        />
+      </View>
+      <Text style={[styles.hint, t?.hint]}>Once, when cards on a short wait are ready.</Text>
+
+      {/* Pause silences both kinds; Resume brings both back. */}
+      {(hour !== null || cards) && (
+        <>
+          {paused && <Text style={[styles.hint, t?.hint]}>Reminders are paused.</Text>}
+          <View style={styles.controls}>
             <ActionButton
               label={paused ? 'Resume' : 'Pause'}
               variant="secondary"

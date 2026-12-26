@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
+import type { ReviewCardRow } from '../src/log/types';
+import { CARDS_ID, planCards } from '../src/notify/cards';
 import type { NotificationsLike } from '../src/notify/notifier';
-import { identifierFor, Notifier, REMINDER_COPY, triggerFor } from '../src/notify/notifier';
+import { CARDS_COPY, identifierFor, Notifier, REMINDER_COPY, triggerFor } from '../src/notify/notifier';
 import { planSyncWindow } from '../src/notify/schedule';
 import { ReminderService } from '../src/reminder';
 import { openTestDb } from './util/testDb';
@@ -52,15 +54,37 @@ function fakeNotifications(opts?: {
   scheduleCalls: Array<{ identifier: string; content: unknown; trigger: unknown }>;
   failNewTitleOnce: boolean;
   setPermission(status: string, canAskAgain: boolean): void;
+  /** Delivered and still showing in the shade. */
+  presented: Map<string, StoredRequest>;
+  dismissed: string[];
+  /** Android fires a pending request: it leaves the pending list and shows. */
+  deliver(identifier: string): void;
 } {
   let perm = opts?.permission ?? { status: 'granted', canAskAgain: true };
   const scheduled = new Map<string, StoredRequest>();
   const cancelled: string[] = [];
   const scheduleCalls: Array<{ identifier: string; content: unknown; trigger: unknown }> = [];
+  const presented = new Map<string, StoredRequest>();
+  const dismissed: string[] = [];
   return {
     scheduled,
     cancelled,
     scheduleCalls,
+    presented,
+    dismissed,
+    deliver(identifier: string) {
+      const req = scheduled.get(identifier);
+      if (!req) throw new Error(`nothing pending as ${identifier}`);
+      scheduled.delete(identifier);
+      presented.set(identifier, req);
+    },
+    async dismissNotificationAsync(identifier) {
+      dismissed.push(identifier);
+      presented.delete(identifier);
+    },
+    async getPresentedNotificationsAsync() {
+      return [...presented.values()].map((r) => ({ date: 0, request: { identifier: r.identifier, content: { ...r.content }, trigger: null } })) as never;
+    },
     failNewTitleOnce: false,
     setPermission(status: string, canAskAgain: boolean) {
       perm = { status, canAskAgain };
@@ -434,5 +458,381 @@ describe('Notifier', () => {
     const callsAfterFirst = fake.scheduleCalls.length;
     await notifier.refreshDisplayName();
     expect(fake.scheduleCalls).toHaveLength(callsAfterFirst);
+  });
+});
+
+// memory-reminders S01 — the short-wait notification. Synthetic cards only.
+const MIN = 60_000;
+
+/** A synthetic FSRS card; `state` 1 = learning, 2 = review. */
+function cardRow(id: number, over: Partial<ReviewCardRow> = {}): ReviewCardRow {
+  return {
+    card_id: id,
+    passage_id: id,
+    revision: 1,
+    mode: 'fsrs',
+    state: 1,
+    model_version: 'test',
+    card_json: '{}',
+    due_ms: null,
+    due_day: '2026-07-14',
+    paused: 0,
+    buried_until: null,
+    introduced_day: '2026-07-14',
+    cohort: 'new',
+    rung: null,
+    legacy_json: null,
+    created_at: 0,
+    updated_at: 0,
+    ...over,
+  };
+}
+
+function cardsSetup(start: number, opts?: Parameters<typeof fakeNotifications>[0]) {
+  const db = openTestDb();
+  migrate(db);
+  meta.set(db, 'brand_notification_title_v1', '1');
+  meta.set(db, 'reminder_v2', '1');
+  const reminder = new ReminderService(db);
+  const fake = fakeNotifications(opts);
+  const state = { now: start, rows: [] as ReviewCardRow[] };
+  const make = () => new Notifier(db, fake, reminder, () => state.now, () => state.rows);
+  return { db, reminder, fake, state, notifier: make(), make };
+}
+
+const cardsPending = (fake: ReturnType<typeof fakeNotifications>) =>
+  [...fake.scheduled.keys()].filter((id) => id === CARDS_ID);
+const cardsCalls = (fake: ReturnType<typeof fakeNotifications>) =>
+  fake.scheduleCalls.filter((c) => c.identifier === CARDS_ID);
+
+describe('planCards (pure)', () => {
+  const now = localMs(2026, 7, 14, 10);
+  it('at the latest waiting card; keep for a ready learning card; none otherwise', () => {
+    const a = cardRow(1, { due_ms: now + MIN });
+    const b = cardRow(2, { due_ms: now + 10 * MIN });
+    expect(planCards([a, b], { now })).toEqual({ kind: 'at', at: now + 10 * MIN });
+    expect(planCards([cardRow(3, { due_ms: now - MIN })], { now })).toEqual({ kind: 'keep' });
+    expect(planCards([cardRow(4, { state: 2, due_day: '2026-07-14' })], { now })).toEqual({ kind: 'none' });
+    expect(planCards([cardRow(5, { state: 0, card_json: null })], { now })).toEqual({ kind: 'none' });
+    expect(planCards([], { now })).toEqual({ kind: 'none' });
+  });
+
+  it('a paused or buried card is neither waiting nor ready', () => {
+    const waiting = { due_ms: now + MIN };
+    expect(planCards([cardRow(1, { ...waiting, paused: 1 })], { now })).toEqual({ kind: 'none' });
+    expect(planCards([cardRow(2, { ...waiting, buried_until: '2026-07-15' })], { now })).toEqual({ kind: 'none' });
+    // A paused or buried ready learning card does not hold an alarm either.
+    expect(planCards([cardRow(3, { due_ms: now - MIN, paused: 1 })], { now })).toEqual({ kind: 'none' });
+    expect(planCards([cardRow(4, { due_ms: now - MIN, buried_until: '2026-07-15' })], { now })).toEqual({ kind: 'none' });
+    // Only the unpaused waiting card counts toward the group's time.
+    expect(
+      planCards([cardRow(5, { due_ms: now + MIN }), cardRow(6, { due_ms: now + 10 * MIN, paused: 1 })], { now }),
+    ).toEqual({ kind: 'at', at: now + MIN });
+  });
+});
+
+describe('Notifier short wait (cards-waiting)', () => {
+  const start = localMs(2026, 7, 14, 10, 0);
+
+  it('one card: one notification at its due time, with no card data in the request', async () => {
+    const { fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.syncCards();
+
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    const req = fake.scheduled.get(CARDS_ID)!;
+    expect(req.trigger?.value).toBe(start + MIN);
+    expect(req.content.title).toBe(CARDS_COPY.title);
+    expect(req.content.body).toBe('Your memory cards are ready.');
+    expect(req.content.data).toEqual({ open: 'memory' });
+    const call = cardsCalls(fake)[0].content as Record<string, unknown>;
+    expect(Object.keys(call).sort()).toEqual(['body', 'data', 'title']);
+    expect(JSON.stringify(call)).not.toMatch(/passage|card_id|"1"|\d+ card/);
+
+    // A repeat sync with nothing changed schedules nothing more.
+    await notifier.syncCards();
+    expect(cardsCalls(fake)).toHaveLength(1);
+  });
+
+  it('a group: one notification, once the last is ready', async () => {
+    const { fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN }), cardRow(2, { due_ms: start + 10 * MIN })];
+    await notifier.syncCards();
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(fake.scheduled.get(CARDS_ID)?.trigger?.value).toBe(start + 10 * MIN);
+  });
+
+  it('a new rating moves it later by replacing, never by cancelling first', async () => {
+    const { fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.syncCards();
+    state.now = start + 30_000;
+    state.rows = [cardRow(1, { due_ms: state.now + 10 * MIN, revision: 2 })];
+    await notifier.syncCards();
+
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(fake.scheduled.get(CARDS_ID)?.trigger?.value).toBe(start + 30_000 + 10 * MIN);
+    expect(fake.cancelled).not.toContain(CARDS_ID);
+  });
+
+  it('keep leaves an overdue pending alarm but cancels a future one', async () => {
+    const { fake, state, notifier } = cardsSetup(start);
+    // Card A is ready (learning), waiting card B holds the alarm.
+    const a = cardRow(1, { due_ms: start - MIN });
+    const b = cardRow(2, { due_ms: start + 10 * MIN });
+    state.rows = [a, b];
+    await notifier.syncCards();
+    expect(fake.scheduled.get(CARDS_ID)?.trigger?.value).toBe(start + 10 * MIN);
+
+    // B is deleted: only A, ready, remains. The future alarm is now wrong.
+    state.rows = [a];
+    await notifier.syncCards();
+    expect(cardsPending(fake)).toEqual([]);
+    expect(fake.cancelled).toContain(CARDS_ID);
+
+    // Android late: B's alarm is due but still pending when B turns ready. Kept.
+    state.rows = [a, b];
+    await notifier.syncCards();
+    state.now = start + 11 * MIN;
+    const cancels = fake.cancelled.length;
+    const dismissals = fake.dismissed.length;
+    await notifier.syncCards();
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(fake.cancelled).toHaveLength(cancels);
+    expect(fake.dismissed).toHaveLength(dismissals);
+  });
+
+  it('two Notifiers on one database stay serialized on one chain', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let held = false;
+    const { fake, state, notifier, make } = cardsSetup(start, {
+      onSchedule: async () => {
+        if (!held) {
+          held = true;
+          await gate;
+        }
+      },
+    });
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    const first = notifier.syncCards();
+    await vi.waitFor(() => expect(held).toBe(true));
+    // A translation switch built a second Notifier; a new rating arrives meanwhile.
+    state.rows = [cardRow(1, { due_ms: start + 10 * MIN, revision: 2 })];
+    const second = make().syncCards();
+    release();
+    await Promise.all([first, second]);
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(fake.scheduled.get(CARDS_ID)?.trigger?.value).toBe(start + 10 * MIN);
+  });
+
+  it('clearAll cancels and dismisses both kinds only, and forgets the scheduled hour', async () => {
+    const { db, reminder, fake, state, notifier } = cardsSetup(start);
+    reminder.setHour(19);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.sync('2026-07-14');
+    expect(fake.scheduled.size).toBe(32);
+    fake.deliver(identifierFor('2026-07-14'));
+    fake.deliver(CARDS_ID);
+    state.rows = [cardRow(1, { due_ms: start + 5 * MIN, revision: 2 })];
+    await notifier.syncCards();
+    const foreign: StoredRequest = {
+      identifier: 'someone-else',
+      content: { title: 'x', body: 'y', subtitle: null, categoryIdentifier: null, sound: null, data: null },
+      trigger: null,
+    };
+    fake.scheduled.set(foreign.identifier, foreign);
+    fake.presented.set('shown-else', { ...foreign, identifier: 'shown-else' });
+
+    await notifier.clearAll();
+    expect([...fake.scheduled.keys()]).toEqual(['someone-else']);
+    expect([...fake.presented.keys()]).toEqual(['shown-else']);
+    expect(meta.get(db, 'reminder_scheduled_hour')).toBe('');
+  });
+
+  it('re-rating dismisses a delivered one', async () => {
+    const { fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.syncCards();
+    fake.deliver(CARDS_ID);
+    state.now = start + 2 * MIN;
+    state.rows = [cardRow(1, { due_ms: state.now + 10 * MIN, revision: 2 })];
+    await notifier.syncCards();
+    expect(fake.presented.has(CARDS_ID)).toBe(false);
+    expect(fake.scheduled.get(CARDS_ID)?.trigger?.value).toBe(start + 12 * MIN);
+  });
+
+  it.each([
+    ['finished (graduated to review, due on a later day)', { state: 2, due_ms: null, due_day: '2026-07-17' }],
+    ['paused', { paused: 1 }],
+    ['buried', { buried_until: '2026-07-15' }],
+  ] as const)('a %s waiting card cancels it, and dismisses a shown one', async (_name, change) => {
+    const { fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.syncCards();
+    fake.presented.set(CARDS_ID, fake.scheduled.get(CARDS_ID)!); // an earlier one still showing
+    state.rows = [cardRow(1, { due_ms: start + MIN, revision: 2, ...change })];
+    await notifier.syncCards();
+    expect(cardsPending(fake)).toEqual([]);
+    expect(fake.presented.has(CARDS_ID)).toBe(false);
+  });
+
+  it('a deleted waiting card cancels it', async () => {
+    const { fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.syncCards();
+    state.rows = [];
+    await notifier.syncCards();
+    expect(cardsPending(fake)).toEqual([]);
+    expect(fake.cancelled).toEqual([CARDS_ID]);
+  });
+
+  it('the switch off, Pause and denied permission each cancel; on again schedules', async () => {
+    const { reminder, fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+
+    for (const [off, on] of [
+      [() => reminder.setCards(false), () => reminder.setCards(true)],
+      [() => reminder.setPaused(true), () => reminder.setPaused(false)],
+      [() => fake.setPermission('denied', false), () => fake.setPermission('granted', true)],
+    ] as const) {
+      await notifier.syncCards();
+      expect(cardsPending(fake)).toEqual([CARDS_ID]);
+      off();
+      await notifier.syncCards();
+      expect(cardsPending(fake)).toEqual([]);
+      on();
+    }
+    await notifier.syncCards();
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+  });
+
+  it('never touches nudge-*, and the nudge sweeps never touch it', async () => {
+    const { reminder, fake, state, notifier } = cardsSetup(start);
+    reminder.setHour(19);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.sync('2026-07-14');
+    const nudges = [...fake.scheduled.keys()].filter((id) => id.startsWith('nudge-'));
+    expect(nudges).toHaveLength(31);
+
+    state.rows = [];
+    await notifier.syncCards();
+    expect([...fake.scheduled.keys()].filter((id) => id.startsWith('nudge-'))).toEqual(nudges);
+    expect(fake.cancelled.filter((id) => id.startsWith('nudge-'))).toEqual([]);
+    expect(fake.dismissed.filter((id) => id.startsWith('nudge-'))).toEqual([]);
+
+    // Hour change and the daily reminder turned off sweep nudges only.
+    state.rows = [cardRow(1, { due_ms: start + 2 * MIN })];
+    await notifier.syncCards();
+    reminder.setHour(20);
+    await notifier.sync('2026-07-14');
+    reminder.setHour(null);
+    await notifier.sync('2026-07-14');
+    expect([...fake.scheduled.keys()]).toEqual([CARDS_ID]);
+  });
+
+  it('rapid ratings leave one, at the last rating', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let held = false;
+    const { fake, state, notifier } = cardsSetup(start, {
+      onSchedule: async () => {
+        if (!held) {
+          held = true;
+          await gate;
+        }
+      },
+    });
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    const runs = [notifier.syncCards()];
+    await vi.waitFor(() => expect(held).toBe(true));
+    for (let i = 2; i <= 6; i++) {
+      state.rows = [cardRow(1, { due_ms: start + i * MIN, revision: i })];
+      runs.push(notifier.syncCards(), notifier.sync('2026-07-14'));
+    }
+    release();
+    await Promise.all(runs);
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(fake.scheduled.get(CARDS_ID)?.trigger?.value).toBe(start + 6 * MIN);
+    // The first run, one coalesced trailing syncCards and one coalesced sync().
+    expect(cardsCalls(fake).length).toBeLessThanOrEqual(2);
+  });
+
+  it('a failed short-wait schedule never blocks the daily reminder; the next sync repairs it', async () => {
+    let fail = true;
+    const { reminder, fake, state, notifier } = cardsSetup(start, {
+      onSchedule: async () => {
+        if (fail) {
+          fail = false;
+          throw new Error('schedule failed');
+        }
+      },
+    });
+    reminder.setHour(19);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await expect(notifier.sync('2026-07-14')).rejects.toThrow('schedule failed');
+    expect([...fake.scheduled.keys()].filter((id) => id.startsWith('nudge-'))).toHaveLength(31);
+    expect(cardsPending(fake)).toEqual([]);
+    await notifier.sync('2026-07-14');
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+  });
+
+  it('a pending alarm whose time cannot be read is kept, never rescheduled or dismissed each sync', async () => {
+    const { fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.syncCards();
+    fake.scheduled.get(CARDS_ID)!.trigger = null; // an output trigger with no numeric value
+    const calls = cardsCalls(fake).length;
+    const dismissals = fake.dismissed.length;
+    for (let i = 0; i < 3; i++) await notifier.syncCards();
+    expect(cardsCalls(fake)).toHaveLength(calls);
+    expect(fake.dismissed).toHaveLength(dismissals);
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    // keep: an unknown time is kept too.
+    state.now = start + 2 * MIN;
+    await notifier.syncCards();
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+    expect(fake.cancelled).toEqual([]);
+  });
+
+  it('a restore then a reload leaves no nudge at the old hour, even when the clear fails (Smart Review #2)', async () => {
+    const today = '2026-07-14';
+    let failCancel = false;
+    const { db, reminder, fake, notifier, make } = cardsSetup(start);
+    const realCancel = fake.cancelScheduledNotificationAsync.bind(fake);
+    fake.cancelScheduledNotificationAsync = async (id: string) => {
+      if (failCancel) throw new Error('cancel failed');
+      await realCancel(id);
+    };
+    reminder.setHour(19);
+    await notifier.sync(today);
+    expect([...fake.scheduled.values()].every((r) => new Date(r.trigger!.value).getHours() === 19)).toBe(true);
+
+    // The restore writes the backup's meta: hour 21, and a scheduled-hour key
+    // that already says 21, so a plain reload would keep every 19:00 alarm.
+    meta.set(db, 'reminder_hour', '21');
+    meta.set(db, 'reminder_scheduled_hour', '21');
+    failCancel = true;
+    await expect(notifier.clearAll()).rejects.toThrow('cancel failed');
+    expect(meta.get(db, 'reminder_scheduled_hour')).toBe('');
+    failCancel = false;
+
+    // The reload: a fresh Notifier on the restored data.
+    await make().sync(today);
+    const nudges = [...fake.scheduled.values()].filter((r) => r.identifier.startsWith('nudge-'));
+    expect(nudges).toHaveLength(31);
+    expect(nudges.every((r) => new Date(r.trigger!.value).getHours() === 21)).toBe(true);
+  });
+
+  it('keeps the decisions table empty', async () => {
+    const { db, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: start + MIN })];
+    await notifier.sync('2026-07-14');
+    await notifier.clearAll();
+    expect(db.all('SELECT * FROM decisions')).toHaveLength(0);
   });
 });

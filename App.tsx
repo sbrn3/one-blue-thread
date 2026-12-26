@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
-import { installGlobalErrorHandler, logError, registerErrorDb } from './src/errors';
+import { installGlobalErrorHandler, logError, logErrorOncePerLaunch, registerErrorDb } from './src/errors';
 import { ErrorBoundary } from './src/errors/ErrorBoundary';
 import { RECONCILE_STEPS, reconcile } from './src/log/reconcile';
 import { BUILD_SHA } from './src/log/buildSha';
@@ -79,6 +79,29 @@ function AppRuntime() {
 
   // interface-audit S09: every committed review reaches Memory's surfaces once.
   useEffect(() => useMemoryEpoch.getState().bindReviewStore(services.reviews), [services]);
+
+  // memory-reminders S01: one trigger for card changes. Review commits, Memory
+  // edits, passages added from Read and the 4 AM change all bump the memory
+  // epoch; with each, and at every foreground, the notifier re-plans the short
+  // wait (and the daily reminder). Watched by subscription, not a selector, so
+  // a rating does not re-render the whole app. A failure is logged, never thrown.
+  useEffect(() => {
+    if (!onboarded) return;
+    const syncNotifications = () => {
+      servicesRef.current.notifier.sync().catch((e: unknown) => logErrorOncePerLaunch(db, 'notification sync failed', e));
+    };
+    syncNotifications();
+    const unsubscribe = useMemoryEpoch.subscribe((s, prev) => {
+      if (s.epoch !== prev.epoch) syncNotifications();
+    });
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncNotifications();
+    });
+    return () => {
+      unsubscribe();
+      sub.remove();
+    };
+  }, [onboarded, db]);
 
   // Activation runs once, after tidyMarks, and never holds Read: until it is
   // ready Memory shows that it is getting ready, and on failure a scoped retry.

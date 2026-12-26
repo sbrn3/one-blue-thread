@@ -30,7 +30,7 @@ import {
 } from '../log/tapestry';
 import { addDays } from '../log/time';
 import { pickFailureReloads } from './pickFailure';
-import { logErrorQuietly } from '../errors';
+import { logErrorOncePerLaunch, logErrorQuietly } from '../errors';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
@@ -258,8 +258,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   useEffect(() => {
     if (session.status !== 'ready' || syncedFor.current === today) return;
     syncedFor.current = today;
-    void notifier.sync(today);
-  }, [session.status, notifier, today]);
+    notifier.sync(today).catch((e: unknown) => logErrorOncePerLaunch(db, 'notification sync failed', e));
+  }, [session.status, notifier, today, db]);
 
   // The seal opens once the reader reaches the end of the reading. Mirrors the
   // worklet-side scrollEndFired shared value into plain React state so

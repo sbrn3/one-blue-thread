@@ -30,6 +30,18 @@ export function logErrorQuietly(db: SqlDb, message: string, error: unknown): voi
   }
 }
 
+// memory-reminders S01: a notification sync runs at every rating and foreground,
+// so one failing cause would otherwise write a row each time. One row per
+// distinct message per launch; never throws.
+const loggedThisLaunch = new Set<string>();
+export function logErrorOncePerLaunch(db: SqlDb, message: string, error: unknown): void {
+  const detail = error instanceof Error ? error.message : error == null ? '' : String(error);
+  const key = detail ? `${message}: ${detail}` : message;
+  if (loggedThisLaunch.has(key)) return;
+  loggedThisLaunch.add(key);
+  logErrorQuietly(db, message, error);
+}
+
 export function getRecentErrors(db: SqlDb, limit = 20): ErrorLogEntry[] {
   // id DESC as a tiebreaker: several errors logged within the same
   // millisecond (a tight loop, or a crash cascading into more errors)

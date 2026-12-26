@@ -4,6 +4,7 @@ import { startTransition, useCallback, useEffect, useMemo, useReducer, useRef, u
 import { AppState, BackHandler, InteractionManager, StyleSheet, Text, View, type ViewProps } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../errors/ErrorBoundary';
+import { logErrorQuietly } from '../errors';
 import { Flow } from '../flow/Flow';
 import type { DraftGuard } from '../flow/HeadnoteSheet';
 import { Knot } from '../knot';
@@ -289,10 +290,19 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   }, [openSettings]);
   // A restore replaced the data under every store: lock the routes until a clean reload.
   // tapestry-art S14: a restore rewrites the log under the same row ids; no remembered pick verdict survives it.
+  // memory-reminders S01: and no alarm planned from the old data survives; the reload plans afresh.
+  // Restart waits until the clear has settled, success or failure; a failure is
+  // logged, and the reload's first sync repairs it (clearAll forgets the hour).
+  const [clearingNotifications, setClearingNotifications] = useState(false);
   const restored = useCallback(() => {
+    setClearingNotifications(true);
+    services.notifier
+      .clearAll()
+      .catch((e: unknown) => logErrorQuietly(db, 'notification clear after restore failed', e))
+      .finally(() => setClearingNotifications(false));
     clearPickReplayMemo();
     dispatch({ type: 'restored' });
-  }, []);
+  }, [services.notifier, db]);
 
   // Hardware Back. Open sheets and the settings sheet are their own windows
   // and take it first (an in-tree sheet's listener is newer, so it runs
@@ -353,7 +363,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   if (nav.locked) {
     // Every pane is unmounted, so nothing holding the old data can write to the
     // restored database. Only a reload goes on from here.
-    return <RestoredLock />;
+    return <RestoredLock clearing={clearingNotifications} />;
   }
 
   return (
@@ -681,7 +691,7 @@ function EditionShell({
  * that read it at launch still hold the old copy. Nothing can be used until the
  * app restarts. If the restart cannot run, the reader is told to reopen it.
  */
-function RestoredLock() {
+function RestoredLock({ clearing }: { clearing: boolean }) {
   const [failed, setFailed] = useState(false);
   const restart = () => {
     setFailed(false);
@@ -699,7 +709,7 @@ function RestoredLock() {
             Your data on this phone has been replaced. Restart One Blue Thread to open it. Nothing can be changed until
             then.
           </Text>
-          <ActionButton label="Restart now" onPress={restart} />
+          <ActionButton label="Restart now" onPress={restart} busy={clearing} />
           {failed ? (
             <Text style={styles.lockBody} accessibilityLiveRegion="polite">
               The app couldn&apos;t restart itself. Close it completely and open it again.

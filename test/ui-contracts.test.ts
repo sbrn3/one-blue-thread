@@ -2157,6 +2157,48 @@ describe('the first reading (interface-audit S16)', () => {
     expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
   });
 
+  it('memory-reminders S01: the "When cards are ready" switch asks permission and Pause covers both kinds', () => {
+    const rem = read('src/knot/ReminderSection.tsx');
+    expect(rem).toMatch(/>When cards are ready<\/Text>/);
+    expect(rem).toMatch(/accessibilityLabel="When cards are ready"/);
+    expect(rem).toMatch(/Once, when cards on a short wait are ready\./);
+    // Turning it on asks permission first, then records it; a stale toggle is dropped.
+    const toggle = rem.slice(rem.indexOf('const toggleCards'), rem.indexOf('const adjustHour'));
+    expect(toggle).toMatch(/reminder\.setCards\(false\);\s*return;/);
+    expect(toggle).toMatch(/await notifier\.permission\(\);[\s\S]*cardsSeq\.current !== seq[\s\S]*reminder\.setCards\(true\)[\s\S]*setDenied\(status === 'denied'\)/);
+    expect(rem).toMatch(/onValueChange=\{\(next\) => void toggleCards\(next\)\}/);
+    // Pause/Resume shows when either switch is on.
+    expect(rem).toMatch(/\{\(hour !== null \|\| cards\) && \([\s\S]*label=\{paused \? 'Resume' : 'Pause'\}/);
+    expect(rem).toMatch(/setCards\(state\.cards\)/);
+  });
+
+  it('memory-reminders S01: the notifier reads live cards, re-plans on every memory epoch and foreground, and clears on restore and erase', () => {
+    const svc = read('src/services/index.ts');
+    expect(svc).toMatch(/new Notifier\(db, ExpoNotifications, reminder, Date\.now, \(\) =>\s*reviewsInitialised\(db\) \? liveCards\(db\) : \[\],?\s*\)/);
+    const app = read('App.tsx');
+    const effect = app.slice(app.indexOf('memory-reminders S01'), app.indexOf('// Activation runs once'));
+    expect(effect).toMatch(/if \(!onboarded\) return;/);
+    expect(effect).toMatch(/useMemoryEpoch\.subscribe\(\(s, prev\) => \{\s*if \(s\.epoch !== prev\.epoch\) syncNotifications\(\);/);
+    expect(effect).toMatch(/if \(state === 'active'\) syncNotifications\(\);/);
+    expect(effect).toMatch(/unsubscribe\(\);\s*sub\.remove\(\);/);
+    // No selector in AppRuntime: a rating must not re-render the whole app.
+    expect(app).not.toMatch(/useMemoryEpoch\(\(/);
+    const root = read('src/ui/EditionRoot.tsx');
+    const restored = root.slice(root.indexOf('const restored = useCallback'), root.indexOf("dispatch({ type: 'restored' })"));
+    expect(restored).toMatch(/setClearingNotifications\(true\);\s*services\.notifier\s*\.clearAll\(\)\s*\.catch\([^\n]*logErrorQuietly[^\n]*\)\s*\.finally\(\(\) => setClearingNotifications\(false\)\)/);
+    // Restart waits for the clear to settle.
+    expect(root).toMatch(/<RestoredLock clearing=\{clearingNotifications\} \/>/);
+    expect(root).toMatch(/<ActionButton label="Restart now" onPress=\{restart\} busy=\{clearing\} \/>/);
+    // Every notifier.sync() rejection is caught and logged, once per message per launch.
+    expect(read('src/flow/Flow.tsx')).toMatch(/notifier\.sync\(today\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(/);
+    expect(svc).toMatch(/reminder\.subscribe\(\(\) => \{\s*notifier\.sync\(\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(/);
+    expect(effect).toMatch(/logErrorOncePerLaunch\(db, 'notification sync failed', e\)/);
+    const erase = read('src/reset/nativeEnv.ts');
+    expect(erase).toMatch(/cancelAllScheduledNotificationsAsync\(\);\s*\/\/[^\n]*\n\s*await ExpoNotifications\.dismissAllNotificationsAsync\(\);/);
+    // The seal's one immediate cancel is untouched.
+    expect(read('src/flow/Flow.tsx').match(/notifier\.cancelToday\(/g)).toHaveLength(1);
+  });
+
   it('the opening header gear opens Settings directly (edition-fidelity F7)', () => {
     const opening = read('src/flow/ChapterOpening.tsx');
     expect(opening).toMatch(/accessibilityLabel=\{settingsAttention \? 'Open settings — needs attention' : 'Open settings'\}/);

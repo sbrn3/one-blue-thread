@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getRecentErrors, logError } from '../src/errors';
+import { getRecentErrors, logError, logErrorOncePerLaunch } from '../src/errors';
 import { migrate } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
 
@@ -32,5 +32,17 @@ describe('logError/getRecentErrors (§19 error log)', () => {
     migrate(db);
     logError(db, 'no stack here');
     expect(db.get<{ stack: string | null }>('SELECT stack FROM error_log')?.stack).toBeNull();
+  });
+});
+
+describe('logErrorOncePerLaunch (memory-reminders S01)', () => {
+  it('writes one row per distinct message per launch', () => {
+    const db = openTestDb();
+    migrate(db);
+    for (let i = 0; i < 5; i++) logErrorOncePerLaunch(db, 'notification sync failed', new Error('s01-test boom'));
+    logErrorOncePerLaunch(db, 'notification sync failed', new Error('s01-test other'));
+    const rows = getRecentErrors(db).map((r) => r.message);
+    expect(rows.filter((m) => m === 'notification sync failed: s01-test boom')).toHaveLength(1);
+    expect(rows.filter((m) => m === 'notification sync failed: s01-test other')).toHaveLength(1);
   });
 });

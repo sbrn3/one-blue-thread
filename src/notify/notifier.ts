@@ -7,7 +7,9 @@ import { DISPLAY_NAME } from '../brand';
 import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
 import { addDays, DAY_BOUNDARY_HOUR, logicalToday } from '../log/time';
+import type { ReviewCardRow } from '../log/types';
 import type { ReminderService } from '../reminder';
+import { CARDS_ID, planCards } from './cards';
 import { planSyncWindow } from './schedule';
 
 export const REMINDER_V2_KEY = 'reminder_v2';
@@ -15,6 +17,11 @@ export const REMINDER_SCHEDULED_HOUR_KEY = 'reminder_scheduled_hour';
 export const REMINDER_COPY = {
   title: DISPLAY_NAME,
   body: "You haven't read today yet.",
+} as const;
+/** memory-reminders S01: the short-wait notification. No passage, reference or count. */
+export const CARDS_COPY = {
+  title: DISPLAY_NAME,
+  body: 'Your memory cards are ready.',
 } as const;
 
 // Minimal surface of expo-notifications this module needs — injectable
@@ -25,6 +32,43 @@ export interface NotificationsLike {
   getAllScheduledNotificationsAsync(): Promise<ExpoNotifications.NotificationRequest[]>;
   scheduleNotificationAsync(request: ExpoNotifications.NotificationRequestInput): Promise<string>;
   cancelScheduledNotificationAsync(identifier: string): Promise<void>;
+  /** Removes a delivered notification from the shade; harmless when none is showing. */
+  dismissNotificationAsync(identifier: string): Promise<void>;
+  /** Delivered notifications still showing, so clearAll() dismisses only this app's two kinds. */
+  getPresentedNotificationsAsync(): Promise<ExpoNotifications.Notification[]>;
+}
+
+const isNudge = (identifier: string) => identifier.startsWith('nudge-');
+
+/** The pending request's trigger instant: Android reports `value`; inputs carry `date`. */
+function pendingTime(request: ExpoNotifications.NotificationRequest | undefined): number | null {
+  const t = request?.trigger as { value?: unknown; date?: unknown } | null | undefined;
+  if (!t) return null;
+  if (typeof t.value === 'number') return t.value;
+  if (t.date instanceof Date) return t.date.getTime();
+  if (typeof t.date === 'number') return t.date;
+  return null;
+}
+
+/**
+ * One serialized chain per database, not per Notifier: createServices builds a
+ * new Notifier on every translation switch, and two chains on one database
+ * could interleave a schedule with a cancel. Queued, not-yet-started runs are
+ * shared so a burst of ratings leaves one trailing run.
+ */
+interface SharedChain {
+  tail: Promise<void>;
+  cards: Promise<void> | null;
+  syncs: Map<string, Promise<void>>;
+}
+const chains = new WeakMap<SqlDb, SharedChain>();
+function chainFor(db: SqlDb): SharedChain {
+  let c = chains.get(db);
+  if (!c) {
+    c = { tail: Promise.resolve(), cards: null, syncs: new Map() };
+    chains.set(db, c);
+  }
+  return c;
 }
 
 export function identifierFor(date: string): string {
@@ -58,14 +102,22 @@ function dateTrigger(date: string, hour: number): ExpoNotifications.DateTriggerI
  * flag when they execute so rapid setting changes never leave stale nudges.
  */
 export class Notifier {
-  private chain: Promise<void> = Promise.resolve();
-
   constructor(
     private readonly db: SqlDb,
     private readonly notifications: NotificationsLike,
     private readonly reminder: ReminderService,
     private readonly now: () => number = Date.now,
+    /** Live review cards, or none before Memory is activated (services/index.ts). */
+    private readonly cards: () => ReviewCardRow[] = () => [],
   ) {}
+
+  /** Runs `task` after everything already on this database's chain. */
+  private enqueue(task: () => Promise<void>): Promise<void> {
+    const shared = chainFor(this.db);
+    const next = shared.tail.then(task);
+    shared.tail = next.catch(() => {});
+    return next;
+  }
 
   /** Non-prompting OS permission check for automatic syncs and UI display. */
   async permissionStatus(): Promise<'granted' | 'denied' | 'undetermined'> {
@@ -131,9 +183,109 @@ export class Notifier {
    * latest reminder hour and paused state when it runs.
    */
   sync(today: string = logicalToday(this.now)): Promise<void> {
-    const next = this.chain.then(() => this.runSync(today));
-    this.chain = next.catch(() => {});
+    const shared = chainFor(this.db);
+    const queued = shared.syncs.get(today);
+    if (queued) return queued;
+    const next = this.enqueue(async () => {
+      shared.syncs.delete(today); // a call from here on queues a fresh run
+      // The short wait first; its failure never holds back the daily reminder.
+      let cardsError: unknown = null;
+      try {
+        await this.runCards();
+      } catch (e) {
+        cardsError = e;
+      }
+      await this.runSync(today);
+      if (cardsError !== null) throw cardsError;
+    });
+    shared.syncs.set(today, next);
     return next;
+  }
+
+  /**
+   * memory-reminders S01: the one `cards-waiting` notification, on the shared
+   * chain. Overlapping calls coalesce into one trailing run, which reads the
+   * cards, switch, pause and permission when it executes.
+   */
+  syncCards(): Promise<void> {
+    const shared = chainFor(this.db);
+    if (shared.cards) return shared.cards;
+    const next = this.enqueue(() => {
+      shared.cards = null;
+      return this.runCards();
+    });
+    shared.cards = next;
+    return next;
+  }
+
+  private async runCards(): Promise<void> {
+    const all = await this.notifications.getAllScheduledNotificationsAsync();
+    const pending = all.find((r) => r.identifier === CARDS_ID);
+    const cancel = async () => {
+      if (pending) await this.notifications.cancelScheduledNotificationAsync(CARDS_ID);
+    };
+
+    // Off, paused or no permission: nothing pending.
+    if (!this.reminder.cards() || this.reminder.paused() || (await this.permissionStatus()) !== 'granted') {
+      await cancel();
+      return;
+    }
+
+    const now = this.now();
+    const plan = planCards(this.cards(), { now });
+    const at = pendingTime(pending);
+    if (plan.kind === 'at') {
+      if (pending && at === plan.at) return;
+      // A pending alarm whose time can't be read is left alone rather than
+      // rescheduled (and a shown one dismissed) on every sync.
+      if (pending && at === null) return;
+      // A delivered one is about cards the new rating moved: take it down.
+      await this.notifications.dismissNotificationAsync(CARDS_ID);
+      // Same identifier replaces the pending one; never cancel first, which
+      // would lose it if scheduling then failed.
+      await this.notifications.scheduleNotificationAsync({
+        identifier: CARDS_ID,
+        content: { title: CARDS_COPY.title, body: CARDS_COPY.body, data: { open: 'memory' } },
+        trigger: {
+          type: 'date' as ExpoNotifications.SchedulableTriggerInputTypes.DATE,
+          date: new Date(plan.at),
+        },
+      });
+      return;
+    }
+    if (plan.kind === 'keep') {
+      // Only an alarm already due may still be on its way; a future one is wrong.
+      // One whose time can't be read is kept (unknown, not known to be wrong).
+      if (pending && at !== null && at > now) await cancel();
+      return;
+    }
+    await cancel();
+    await this.notifications.dismissNotificationAsync(CARDS_ID);
+  }
+
+  /**
+   * After a restore: cancel and dismiss both kinds and forget the scheduled
+   * hour, so the reload plans from the restored data alone. The hour is
+   * forgotten at once, and again when the run settles (a run already on the
+   * chain may have written it): if cancelling fails, the first sync after the
+   * reload still sees no scheduled hour and sweeps every `nudge-*` (Smart Review #2).
+   */
+  clearAll(): Promise<void> {
+    meta.set(this.db, REMINDER_SCHEDULED_HOUR_KEY, '');
+    return this.enqueue(async () => {
+      try {
+        const mine = (id: string) => isNudge(id) || id === CARDS_ID;
+        for (const request of await this.notifications.getAllScheduledNotificationsAsync()) {
+          if (mine(request.identifier)) await this.notifications.cancelScheduledNotificationAsync(request.identifier);
+        }
+        for (const shown of await this.notifications.getPresentedNotificationsAsync()) {
+          const id = shown.request.identifier;
+          if (mine(id)) await this.notifications.dismissNotificationAsync(id);
+        }
+      } finally {
+        meta.set(this.db, REMINDER_SCHEDULED_HOUR_KEY, '');
+      }
+    });
   }
 
   private async runSync(today: string): Promise<void> {
@@ -201,7 +353,7 @@ export class Notifier {
   private async cancelAllNudges(): Promise<void> {
     const pending = await this.notifications.getAllScheduledNotificationsAsync();
     for (const request of pending) {
-      if (request.identifier.startsWith('nudge-')) {
+      if (isNudge(request.identifier)) {
         await this.notifications.cancelScheduledNotificationAsync(request.identifier);
       }
     }

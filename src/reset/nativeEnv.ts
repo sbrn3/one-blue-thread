@@ -18,6 +18,8 @@ import { isAppShareFilename } from './shareFiles';
 export const nativeResetEnv: ResetEnv = {
   async cancelAllNotifications() {
     await ExpoNotifications.cancelAllScheduledNotificationsAsync();
+    // memory-reminders S01: and take down any already showing.
+    await ExpoNotifications.dismissAllNotificationsAsync();
   },
   async clearRecoverySnapshots() {
     await nativeBackupIo.deleteRecoverySnapshots();
