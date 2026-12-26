@@ -68,3 +68,11 @@ What's new draft: "Add to Memory now takes one tap, with Undo if you didn't mean
 ## Approval
 
 Approved by the owner 2026-12-23. Open decisions: none.
+
+## Build record (orchestrator, 2026-12-27)
+
+- Built on `fix/memory-one-tap`, stacked on `feat/save-merge` (save-merge is not on main yet). Merges right after save-merge.
+- Emulator: one tap adds with Undo, Undo removes the card (exactly one `passage_deleted` event), a duplicate add says "Already in Memory." with no write, a leftover mark is promoted with no Undo, and the Memory badge updates. All PASS (.device/memory-one-tap/results.md).
+- TalkBack: the status is announced once (announceForAccessibility). Moving focus to the status failed twice on device (TalkBack's input-focus sync, and a stale read after Undo then Add), so it was dropped. Focus lands on Close after Add or Undo: owner phone check.
+- Pre-existing: the sheet moves 79 px when Add swaps with the "In Memory" label.
+- What's new at release: "Add to Memory now takes one tap, with Undo if you didn't mean it."

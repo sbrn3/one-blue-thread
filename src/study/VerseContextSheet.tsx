@@ -111,21 +111,11 @@ export function VerseContextSheet(props: Props) {
   const pop = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
   const back = () => (stack.length > 1 ? pop() : props.onClose());
 
-  // memory-one-tap: the live region alone is silent inside this Modal on
-  // TalkBack, so each new status is announced. When the Add to Memory button
-  // swaps (Add, or Undo of it), focus moves to the status, not to Close.
-  const statusRef = useRef<Text>(null);
-  const lastInMemory = useRef(props.inMemory);
+  // memory-one-tap: each new status is announced once. No live region (it
+  // would speak it twice) and no focus move (TalkBack sends focus to Close anyway).
   useEffect(() => {
-    const swapped = lastInMemory.current !== props.inMemory;
-    lastInMemory.current = props.inMemory;
-    if (!status) return;
-    AccessibilityInfo.announceForAccessibility(status.text);
-    if (swapped) {
-      const handle = findNodeHandle(statusRef.current);
-      if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
-    }
-  }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (status) AccessibilityInfo.announceForAccessibility(status.text);
+  }, [status]);
 
   const focusClose = () => {
     const handle = findNodeHandle(closeRef.current);
@@ -172,10 +162,8 @@ export function VerseContextSheet(props: Props) {
     <>
       {quoted}
       {status ? (
-        <View style={[styles.statusRow, t.soft]} accessibilityLiveRegion="polite">
-          <Text ref={statusRef} accessible style={[styles.muted, t.ink, styles.grow]}>
-            {status.text}
-          </Text>
+        <View style={[styles.statusRow, t.soft]}>
+          <Text style={[styles.muted, t.ink, styles.grow]}>{status.text}</Text>
           {status.undo ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Undo" style={[styles.control, styles.undo]} onPress={status.undo}>
               <Text style={[styles.controlText, t.accent]}>Undo</Text>
