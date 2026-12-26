@@ -263,6 +263,12 @@ protocol and the slice. A slice has three roles:
   local, uncommitted helper scripts (for example, one that makes a chapter today's
   reading) so they don't re-learn the app's navigation.
 
+**Watch workers' pace.** Every worker brief gives an expected time per item (or for the
+whole job) and tells the worker to write results as it goes, not only at the end. About
+15 minutes after launch, the orchestrator checks real progress (files written, results
+recorded) against that estimate. If the worker is well behind, cut its scope or change its
+method then. Don't wait for the owner to ask, or for the worker to finish.
+
 **When to check on a device.** The gate (`npm test` + `npm run typecheck`) passes before
 every commit. Check a slice on the device right away when it changes how things render or
 run: new native or renderer code, performance, or flow and journal layout. A slice that
