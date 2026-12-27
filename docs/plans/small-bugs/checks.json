@@ -1,0 +1,10 @@
+[
+  {"id": "C1", "kind": "auto", "ask": "The Encrypt backups row is one switch target with a name, built from the shared SwitchRow", "expect": "Tests pass", "test": "test/ui-contracts.test.ts"},
+  {"id": "C2", "kind": "auto", "ask": "The day turns at 04:00 local on clock-change days, and agrees with the reconcile check every 15 minutes through 2027 in four zones", "expect": "Tests pass", "test": "test/time.test.ts"},
+  {"id": "C3", "kind": "auto", "ask": "Sunday prayer points follow 04:00 across a clock change", "expect": "Tests pass", "test": "test/prayer.test.ts"},
+  {"id": "C4", "kind": "auto", "ask": "An event saved in the hour after a clock change passes the consistency check", "expect": "Tests pass", "test": "the reconcile test named in S02"},
+  {"id": "C5", "kind": "auto", "ask": "An open in-tree sheet takes keyboard focus away from the page and tabs behind it", "expect": "Tests pass", "test": "test/ui-contracts.test.ts"},
+  {"id": "C6", "kind": "auto", "ask": "Tab labels and verse numbers stay on one line; the journal row may wrap", "expect": "Tests pass", "test": "test/ui-contracts.test.ts"},
+  {"id": "C7", "kind": "auto", "ask": "The gate", "expect": "Tests pass", "test": "npm test"},
+  {"id": "C8", "kind": "in_use", "ask": "On the next clock change (Sunday 28 March 2027 in the UK), the new reading day starts at 04:00", "expect": "The day changes at 04:00 and copied diagnostics show invariant_failed: none"}
+]
