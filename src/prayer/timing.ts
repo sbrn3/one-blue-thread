@@ -10,7 +10,8 @@ export const LENGTHS: readonly PrayerLength[] = ['week', 'fortnight', 'month'];
 export const LEADS: readonly PrayerLead[] = [0, 3, 7, 14];
 
 export type Timing =
-  | { kind: 'daily' }
+  /** `weekdays`: a 7-bit mask (bit n = getUTCDay() n, 0 = Sunday); absent or null = every day. */
+  | { kind: 'daily'; weekdays?: number | null }
   | { kind: 'length'; length: PrayerLength }
   | { kind: 'date'; eventDay: string; lead: PrayerLead }
   | { kind: 'monthly'; day: number };
@@ -79,10 +80,33 @@ export function endFor(t: Timing, startDay: string): string | null {
   }
 }
 
+/** Every day of the week, as a mask. Stored as NULL, never 127. */
+export const EVERY_DAY = 127;
+
+/** A mask as stored: 127 → null (every day); 1–126 kept; anything else → undefined (invalid). */
+export function normaliseWeekdays(mask: unknown): number | null | undefined {
+  if (mask === null || mask === undefined || mask === EVERY_DAY) return null;
+  if (typeof mask !== 'number' || !Number.isInteger(mask) || mask < 1 || mask > 126) return undefined;
+  return mask;
+}
+
+/** The weekday of a logical day (0 = Sunday), from the string's own fields. */
+export function weekdayOf(day: string): number {
+  const { y, m, d } = parts(day);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/** Whether `day` falls on one of `weekdays` (null or absent = every day). */
+export function hasWeekday(weekdays: number | null | undefined, day: string): boolean {
+  if (weekdays === null || weekdays === undefined) return true;
+  return (weekdays & (1 << weekdayOf(day))) !== 0;
+}
+
 export function sameTiming(a: Timing, b: Timing): boolean {
   switch (a.kind) {
     case 'daily':
-      return b.kind === 'daily';
+      // Absent, null and all seven (127) all mean every day.
+      return b.kind === 'daily' && normaliseWeekdays(a.weekdays) === normaliseWeekdays(b.weekdays);
     case 'length':
       return b.kind === 'length' && a.length === b.length;
     case 'date':
@@ -103,6 +127,7 @@ export function dueOn(point: TimedPoint, day: string): boolean {
   const t = point.timing;
   switch (t.kind) {
     case 'daily':
+      return hasWeekday(t.weekdays, day);
     case 'length':
       return true;
     case 'date':
@@ -119,9 +144,30 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 /** "Thu 25 Dec", from the string's own calendar fields. */
 export function shortDay(day: string): string {
-  const { y, m, d } = parts(day);
-  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}`;
+  const { m, d } = parts(day);
+  return `${WEEKDAYS[weekdayOf(day)]} ${d} ${MONTHS[m - 1]}`;
+}
+
+/** Full weekday names, by getUTCDay() index. */
+export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** Display order: Monday first. */
+export const WEEK_ORDER: readonly number[] = [1, 2, 3, 4, 5, 6, 0];
+const WEEKDAYS_MASK = 62; // Mon–Fri
+const WEEKENDS_MASK = 65; // Sat + Sun
+
+/**
+ * The days in words: "Every morning" (all seven), "Every Sunday", "Weekdays",
+ * "Weekends", or Monday-first short names, "Mon, Wed and Fri".
+ */
+export function weekdaysLabel(weekdays: number | null | undefined): string {
+  const mask = normaliseWeekdays(weekdays);
+  if (mask === null || mask === undefined) return 'Every morning';
+  if (mask === WEEKDAYS_MASK) return 'Weekdays';
+  if (mask === WEEKENDS_MASK) return 'Weekends';
+  const on = WEEK_ORDER.filter((n) => (mask & (1 << n)) !== 0);
+  if (on.length === 1) return `Every ${WEEKDAY_NAMES[on[0]]}`;
+  const names = on.map((n) => WEEKDAYS[n]);
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 export function ordinal(n: number): string {
@@ -138,7 +184,7 @@ export function describe(point: TimedPoint, day: string): string {
   const t = point.timing;
   switch (t.kind) {
     case 'daily':
-      return 'Every morning';
+      return weekdaysLabel(t.weekdays);
     case 'length':
       return `Until ${shortDay(point.endDay ?? endFor(t, point.startDay) ?? point.startDay)}`;
     case 'date':

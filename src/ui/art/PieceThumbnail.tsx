@@ -75,8 +75,8 @@ export function TapestryPieceThumbnail({
   return (
     <View
       style={[{ width, height, overflow: 'hidden', borderRadius: 4 }, style]}
-      accessible
-      accessibilityRole="image"
+      accessible={accessibilityLabel !== undefined}
+      accessibilityRole={accessibilityLabel !== undefined ? 'image' : undefined}
       accessibilityLabel={accessibilityLabel}
     >
       {image ? (
