@@ -206,7 +206,7 @@ describe('S14 item 3: parsed paths are kept by their scene, for a bounded number
 describe('S14 item 2: a cloth with linen patches still enlarges', () => {
   it('its picture says "Enlarge" and does it on activate; a detail over the linen keeps no responder of its own', () => {
     const tapestry = readFileSync(join(__dirname, '..', 'src', 'ui', 'art', 'Tapestry.tsx'), 'utf8');
-    expect(tapestry).toMatch(/accessibilityLabel=\{onActivate \? `\$\{activateLabel\} \$\{accessibilityLabel\}` : accessibilityLabel\}/);
+    expect(tapestry).toMatch(/accessibilityLabel=\{!accessible \? undefined : onActivate \? `\$\{activateLabel\} \$\{accessibilityLabel\}` : accessibilityLabel\}/);
     expect(tapestry).toMatch(/onAccessibilityAction=\{onActivate \? \(e\) => e\.nativeEvent\.actionName === 'activate' && onActivate\(\) : undefined\}/);
     const covers = tapestry.slice(tapestry.indexOf('{covers.map((c) => ('));
     expect(covers.slice(0, covers.indexOf('))}'))).not.toMatch(/onStartShouldSetResponder/);

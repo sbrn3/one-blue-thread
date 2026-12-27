@@ -2091,3 +2091,41 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   });
 
 });
+
+describe('tapestry-art pre-release accessibility fixes (S14 TalkBack items 1 and 4)', () => {
+  /** Source with CRLF normalised, so the pins hold on either line ending. */
+  const src = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
+  const slice = (code: string, from: string, to: string) => {
+    const start = code.indexOf(from);
+    expect(start, `${from} not found`).toBeGreaterThan(-1);
+    const end = code.indexOf(to, start + from.length);
+    expect(end, `${to} not found after ${from}`).toBeGreaterThan(-1);
+    return code.slice(start, end);
+  };
+
+  it('a cloth whose surrounding control owns focus is one stop: the inner picture is not a second accessible node', () => {
+    const tapestry = src('src/ui/art/Tapestry.tsx');
+    const fn = slice(tapestry, 'export function Tapestry({', '\n}\n');
+    expect(fn).toMatch(/accessible = true,\n\}: TapestryProps\)/);
+    // Default (no outer owner): the picture is an image, or a button when it has its own action.
+    expect(fn).toMatch(/accessible=\{accessible\}\n\s*accessibilityRole=\{!accessible \? undefined : onActivate \? 'button' : 'image'\}/);
+    expect(fn).toMatch(/accessibilityLabel=\{!accessible \? undefined : onActivate \? `\$\{activateLabel\} \$\{accessibilityLabel\}` : accessibilityLabel\}/);
+    // The journal: when the Enlarge Pressable owns focus, the cloth inside it is silent.
+    const zone = src('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/accessible=\{enlargeOwnsFocus\}\n\s*accessibilityRole=\{enlargeOwnsFocus \? 'button' : undefined\}\n\s*accessibilityLabel=\{enlargeOwnsFocus && weave \? `Enlarge \$\{weave\.label\}` : undefined\}/);
+    expect(zone).toMatch(/onActivate=\{enlargeable && !enlargeOwnsFocus \? enlarge : undefined\}\n\s*accessible=\{!enlargeOwnsFocus\}/);
+    // My tapestries: the row button speaks for its thumbnail; the thumbnail has no label of its own.
+    const library = src('src/library/Library.tsx');
+    const row = slice(library, '<TapestryPieceThumbnail', '/>');
+    expect(row).not.toMatch(/accessibilityLabel/);
+    const thumb = src('src/ui/art/PieceThumbnail.tsx');
+    expect(thumb).toMatch(/accessible=\{accessibilityLabel !== undefined\}\n\s*accessibilityRole=\{accessibilityLabel !== undefined \? 'image' : undefined\}/);
+  });
+
+  it('the Library tab strip wraps at large text instead of running off the edge, keeping 44 dp tabs', () => {
+    const library = src('src/library/Library.tsx');
+    const tabs = slice(library, '  tabs: {\n', '\n  },');
+    expect(tabs).toMatch(/flexDirection: 'row',\n\s*flexWrap: 'wrap',\n\s*columnGap: tokens\.space\[4\],\n\s*justifyContent: 'space-between',/);
+    expect(library).toMatch(/ {2}tab: \{ minHeight: tokens\.control\.minTarget,/);
+  });
+});

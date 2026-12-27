@@ -819,6 +819,7 @@ export function DismissalZone({
                   onReplayCancel={replay.cancelled}
                   onClothDrawn={setClothDrawn}
                   onActivate={enlargeable && !enlargeOwnsFocus ? enlarge : undefined}
+                  accessible={!enlargeOwnsFocus}
                 />
               ) : artwork ? <BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />}
               </Pressable>
