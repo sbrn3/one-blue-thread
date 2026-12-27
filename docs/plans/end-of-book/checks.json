@@ -1,0 +1,7 @@
+[
+  {"id": "C1", "kind": "auto", "ask": "Finishing a book waits for a choice; the choice opens on the next reading day, or at once if made later", "expect": "Tests pass", "test": "test/session.test.ts"},
+  {"id": "C2", "kind": "auto", "ask": "Quick picks follow the four rules, without repeats, and are always the same for the same history", "expect": "Tests pass", "test": "test/nextBook.test.ts"},
+  {"id": "C3", "kind": "auto", "ask": "The whole journey, with and without choosing on the day", "expect": "Tests pass", "test": "test/editionJourney.test.ts"},
+  {"id": "C4", "kind": "auto", "ask": "The gate", "expect": "Tests pass", "test": "npm test"},
+  {"id": "C5", "kind": "you", "ask": "Next time you finish a book, choose what to read next", "why": "Only you can judge whether the picks are useful", "pass": "At least one pick was a book you'd really consider", "fail": "You ignored them all, or the reasons made no sense"}
+]
