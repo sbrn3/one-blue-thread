@@ -12,7 +12,7 @@ Status key: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked
   `match-the-mockup` (`v0.14.0`), which removes the experiments, probe and cue
   rather than putting them behind a switch. Branch `docs/experiment-suite-review`
   is kept as history.
-- 🔨 **Memory card reminders** *(#118, built 2026-12-27; merges after tapestry and the stack)* — one quiet notification when cards on a short wait are ready, a "Tell me when it's ready" offer on the Learning break, and the daily reminder covers ready cards. See `docs/plans/memory-reminders/OUTCOME.md`.
+- ✅ **Memory card reminders** *(#118, shipped v0.14.14)* — one quiet notification when cards on a short wait are ready, a "Tell me when it's ready" offer on the Learning break, and the daily reminder covers ready cards. See `docs/plans/memory-reminders/OUTCOME.md`.
 - 📋 **Memory review hides preview errors** *(found 2026-12-26)*: `reviewStore` `refusal()` drops the error, so a failed grade preview never reaches error_log, and one failure leaves the grade row busy for good. Log the error and let a retry clear the busy state.
 - 📋 **Headnote editor drops unsaved text on Back** *(found by the page-transitions checker, 2026-12-26)*: in a chapter page from Reading history, Back from the headnote editor discards typed text with no Keep editing / Discard prompt, unlike the Pray form. Pre-existing (ChapterViewer).
 - 📋 **Change book follow-ups** *(found by the change-book checker, 2026-12-26)* —
@@ -69,6 +69,7 @@ Each of these needs a grill and a plan before any work. The owner picks the orde
 
 ## Shipped
 
+- ✅ 2026-12-27 — **The reading tapestry** (`v0.14.8`). Each book weaves into a tapestry: a band per sealed chapter dyed by the hour, undyed linen with dates for days away, an optional verse picture after each seal, and Library › Tapestries with enlarged pieces and replay. Speed on the phone is a watch item. Plan: `docs/plans/tapestry-art/`.
 - ✅ 2026-12-20 — **The Pray tab** (`v0.14.3`). A fourth tab, Read · Memory · Pray · Library, for one-line prayer points with four timings (every morning, for a while, leading up to a date, monthly), All and Past lists; in backups and snapshots, erased by the full reset. Also fixes encrypted restore on Android. Plan: `docs/plans/prayer-list/`.
 - ✅ 2026-12-20 — **Edition fidelity complete** (`v0.14.2`). Full-screen Settings with back and row icons; clean Reading journal with the woven sky cloth, next-book picker only at a book's end; tinted dictionary words; Memory Browse cards, Card details and Saved for later; status-bar, chip, dictionary, Library list and rating-strip fixes. Plan: `docs/plans/edition-fidelity-complete/`.
 - ✅ 2026-12-20 — **Edition fidelity, stage B** (`v0.14.1`). Night light across the whole shell; drop cap on chapter openings even when verse 1 starts with a dictionary term; left-edge thread rail and floating gear removed (Settings opens from each tab header); Memory home full-bleed blue due band with rosette and `+`/gear header; Suggested batch size moved to Settings; Reading journal serif headings and ruled action rows. Plan: `docs/plans/edition-fidelity/`.

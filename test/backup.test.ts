@@ -1354,6 +1354,67 @@ describe('prayer points in backups', () => {
     expect(points(target)).toEqual(points(source));
   });
 
+  it('round-trips each point\'s days', () => {
+    const source = fresh();
+    seedEdition(source);
+    seedPrayer(source);
+    savePoint(source, { text: 'The church plant', timing: { kind: 'daily', weekdays: 1 } }, DAY, 5);
+    savePoint(source, { text: 'Rest at the weekend', timing: { kind: 'daily', weekdays: 65 } }, DAY, 6);
+    const target = phone();
+    restoreDump(target, clone(buildDump(source, at)) as BackupDump, { now: at });
+    expect(points(target)).toEqual(points(source));
+    expect(target.all('SELECT id, weekdays FROM prayer_points ORDER BY id')).toEqual([
+      { id: 1, weekdays: null },
+      { id: 2, weekdays: null },
+      { id: 3, weekdays: null },
+      { id: 4, weekdays: null },
+      { id: 5, weekdays: 1 },
+      { id: 6, weekdays: 65 },
+    ]);
+  });
+
+  it('a schema-16 file (no weekdays column) restores every daily point as every day', () => {
+    const dump = sourceDump();
+    dump.schemaVersion = 16;
+    for (const p of dump.tables.prayer_points) delete p.weekdays;
+    const target = phone();
+    restoreDump(target, dump as unknown as BackupDump, { now: at });
+    expect(target.all('SELECT id, timing, weekdays FROM prayer_points ORDER BY id')).toEqual([
+      { id: 1, timing: 'daily', weekdays: null },
+      { id: 2, timing: 'length', weekdays: null },
+      { id: 3, timing: 'date', weekdays: null },
+      { id: 4, timing: 'monthly', weekdays: null },
+    ]);
+    expect(target.get('SELECT text FROM prayer_points WHERE id = 1')).toEqual({ text: SOURCE_LINES[0] });
+  });
+
+  const badWeekdays: [string, number, unknown][] = [
+    ['a daily point on no days (0)', 0, 0],
+    ['a daily point stored as all seven (127)', 0, 127],
+    ['a daily point with fractional days', 0, 2.5],
+    ['a daily point with days as text', 0, '1'],
+    ['a length point with days', 1, 1],
+    ['a date point with days', 2, 1],
+    ['a monthly point with days', 3, 1],
+  ];
+
+  it.each(badWeekdays)('refuses %s, naming only the row, with nothing changed', (_name, i, value) => {
+    const dump = sourceDump();
+    dump.tables.prayer_points[i].weekdays = value;
+    const target = phone();
+    const before = contents(target);
+    let message = '';
+    try {
+      restoreDump(target, dump as unknown as BackupDump, { now: at });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    const why = i === 0 ? 'has bad weekdays' : 'carries weekdays it cannot have';
+    expect(message).toMatch(new RegExp(`^Backup rejected.*prayer point row ${i + 1} ${why}`));
+    expect(contents(target)).toEqual(before);
+    for (const line of [...SOURCE_LINES, MINE]) expect(message).not.toContain(line);
+  });
+
   it('a schema-15 format-2 file keeps the phone\'s points and replaces everything else', () => {
     const dump = sourceDump();
     delete dump.tables.prayer_points;
@@ -1390,12 +1451,12 @@ describe('prayer points in backups', () => {
     expect(points(target)).toEqual([]);
   });
 
-  it('a db at schema 15 refuses a schema-16 file', () => {
+  it('a db at schema 15 refuses a file from a newer schema', () => {
     const v15 = openTestDb();
     for (const stmt of MIGRATIONS.slice(0, 15).flat()) v15.run(stmt);
     v15.run('PRAGMA user_version = 15');
     const dump = sourceDump();
-    expect(dump.schemaVersion).toBe(16);
+    expect(dump.schemaVersion).toBe(MIGRATIONS.length);
     expect(() => restoreDump(v15, dump as unknown as BackupDump, { now: at })).toThrow(/newer version/);
   });
 

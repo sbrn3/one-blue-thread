@@ -480,6 +480,12 @@ export interface TapestryProps {
    * reduced motion (or once the caller drops it) the cloth settles to the final.
    */
   holdBefore?: boolean;
+  /**
+   * False when a control around the cloth already owns its one screen-reader stop
+   * (the journal's Enlarge button): the picture is then not a second stop with the
+   * same words (S14 TalkBack item 1). Default true: the cloth is its own image.
+   */
+  accessible?: boolean;
 }
 
 export interface TapestryThumbnailProps {
@@ -490,7 +496,8 @@ export interface TapestryThumbnailProps {
   crop: readonly [number, number, number, number];
   width?: number;
   height?: number;
-  accessibilityLabel: string;
+  /** Omitted (PieceThumbnail only), the picture is not its own stop: the row around it speaks for it. */
+  accessibilityLabel?: string;
   fallback?: ReactNode;
   /** Shown inside the box until the picture is ready (S13 list: the row keeps its frame). */
   pending?: ReactNode;
@@ -773,6 +780,7 @@ export function Tapestry({
   activateLabel = 'Enlarge',
   holdBefore = false,
   onHeldDrawn,
+  accessible = true,
 }: TapestryProps) {
   // seal-flow S03: on a page kept off screen, no view of the cloth takes keyboard focus.
   const paneFocusable = usePaneFocusable();
@@ -1152,10 +1160,11 @@ export function Tapestry({
         // seal-flow S04 carry-in 2: a View whose only reason to exist is `accessible` is
         // flattened away while its page is hidden; brought back on the reopened journal it
         // came without its label ("Enlarge James tapestry"). Never flattened, it keeps it.
+        // S14 TalkBack item 1: no stop of its own when an outer control owns it.
         collapsable={false}
-        accessible={paneFocusable}
-        accessibilityRole={onActivate ? 'button' : 'image'}
-        accessibilityLabel={onActivate ? `${activateLabel} ${accessibilityLabel}` : accessibilityLabel}
+        accessible={paneFocusable && accessible}
+        accessibilityRole={!accessible ? undefined : onActivate ? 'button' : 'image'}
+        accessibilityLabel={!accessible ? undefined : onActivate ? `${activateLabel} ${accessibilityLabel}` : accessibilityLabel}
         accessibilityActions={onActivate ? ACTIVATE : undefined}
         onAccessibilityAction={onActivate ? (e) => e.nativeEvent.actionName === 'activate' && onActivate() : undefined}
       >

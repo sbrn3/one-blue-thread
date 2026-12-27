@@ -20,6 +20,13 @@ Pages slide together. The swallow carries a blue thread whose loop follows
 real loading steps. The [reference gallery](docs/plans/page-transitions/references/index.html)
 includes the press, flight and loading states. Implementation awaits its turn in #84.
 
+## 2026-12-21 — The swallow icon
+
+The owner chose the ink swallow with a blue thread on linen and a matching
+splash, then approved the [three-step plan](docs/plans/app-icon/plan.html)
+for #94. The development app keeps the weave so the two apps stay distinct
+even with themed icons. The build waits on #84.
+
 ## 2026-12-21 — v0.14.4 and v0.14.5: Library contrast and the What's new popup
 
 The owner put two small plans ahead of tapestry-art (paused after S02, `cf2d4d1`).

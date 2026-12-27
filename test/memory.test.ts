@@ -324,12 +324,23 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       db.run("INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box) VALUES ('psalms', 23, 4, 6, 1, 1)");
       const mark = db.get<{ id: number }>('SELECT id FROM passages')!;
       const r = memory.add(ref(4, 6), TODAY, () => NOW);
-      expect(r).toEqual({ ok: true, id: mark.id });
+      expect(r).toEqual({ ok: true, id: mark.id, created: false }); // learned, not created: no Undo (memory-one-tap)
       expect(db.all('SELECT * FROM passages')).toHaveLength(1);
       expect(db.get<{ source: string | null }>('SELECT source FROM passages WHERE id = ?', [mark.id])?.source).toBeNull();
       expect(db.all("SELECT * FROM events WHERE type = 'passage_added'")).toHaveLength(0);
       expect(db.all("SELECT * FROM events WHERE type = 'passage_promoted'")).toHaveLength(1);
       expect(db.all('SELECT * FROM review_cards')).toHaveLength(1);
+    });
+
+    it('add reports a new passage as created, and remove after it leaves no passage and no card (memory-one-tap)', () => {
+      const { db, memory } = strictSetup();
+      const r = memory.add(ref(7, 8), TODAY, () => NOW);
+      if (!r.ok) throw new Error('add');
+      expect(r.created).toBe(true);
+      memory.remove(r.id, () => NOW);
+      expect(db.all('SELECT * FROM passages')).toHaveLength(0);
+      expect(db.all('SELECT * FROM review_cards')).toHaveLength(0);
+      expect(db.all("SELECT * FROM events WHERE type = 'passage_deleted'")).toHaveLength(1);
     });
 
     it('a duplicate is refused everywhere and writes nothing', () => {

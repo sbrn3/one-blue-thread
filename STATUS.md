@@ -96,20 +96,23 @@ In order. Each item says what blocks it and where the details live.
 
 ## Active plans
 
-The owner approved [tapestry-art](docs/plans/tapestry-art/plan.html) on 2026-12-21. Its 14 implementation slices are pending.
-
 Keep this list and `docs/plans/README.md` in sync. The live build order is the pinned Build queue issue #84 (AGENTS.md → Orchestration).
 
 - **save-merge**: ✅ built, waiting to merge after tapestry-art. Later is now Bookmark (S01–S06, `feat/save-merge`, stacked on `feat/tapestry`); ships in the tapestry release. See `docs/plans/save-merge/OUTCOME.md`.
 - [**page-transitions**](docs/plans/page-transitions/plan.html) — 📋 Approved 2026-12-22 (#104, C3). Slide, tap feedback and swallow loading progress. S01–S05 await their turn in #84.
-- [**seal-flow**](docs/plans/seal-flow/plan.html) — 📋 Approved 2026-12-22 (C3). A single seal button, gesture preference and journal reveal. S01–S05 follow tapestry art and page transitions in #84.
+- [**seal-flow**](docs/plans/seal-flow/plan.html) — ✅ shipped v0.14.13 (C3). A single seal button, gesture preference and journal reveal. S01–S05 follow tapestry art and page transitions in #84.
+- [**page-transitions**](docs/plans/page-transitions/plan.html) — ✅ shipped v0.14.12 (#104, C3). Slide, tap feedback and swallow loading progress. S01–S05 await their turn in #84.
+- **save-merge**: ✅ shipped v0.14.9. Later is now Bookmark (S01–S06, `feat/save-merge`, stacked on `feat/tapestry`); ships in the tapestry release. See `docs/plans/save-merge/OUTCOME.md`.
+- [**app-icon**](docs/plans/app-icon/plan.html) — ✅ shipped v0.14.6 (#94, C3). The swallow on linen for the launcher, splash and browser tabs.
 - **agent-neutral-orchestration**: 🔨 building, first in the queue. The queue and the orchestration rules move out of Claude's memory into issue #84 and AGENTS.md, so Codex or Antigravity can take over. C2, docs and scripts only.
 - **edition-fidelity**: stage A (F1–F5) ✅ shipped in `v0.13.2`. Stage B (F6–F9: Night everywhere, the reader, Memory, Settings) is 📋 queued after match-the-mockup. The gaps are in `docs/plans/edition-fidelity/differences.md`.
 - **edition-fidelity-complete**: ✅ shipped `v0.14.2`. S01–S05, each checked Day and Night on AVD `edition`; see `docs/plans/edition-fidelity-complete/OUTCOME.md`.
 - **match-the-mockup**: ✅ shipped `v0.14.0`. All 10 slices, C4 final audit (0 HIGH, 3 MEDIUM fixed), and 8/8 emulator reminder checks passed; see `docs/plans/match-the-mockup/OUTCOME.md`.
 - **prayer-list**: ✅ shipped in `v0.14.3`. Outcome in `docs/plans/prayer-list/OUTCOME.md`.
-- [**memory-reminders**](docs/plans/memory-reminders/plan.html): ✅ built, waiting to merge after tapestry-art and the stack (#118, C4). One quiet notification when waiting memory cards are ready, and the daily reminder covers ready cards. S01–S05 on `feat/memory-reminders` (stacked on `feat/seal-flow`); emulator checklist 13/13, item 13 after a fix. Owner phone checks and follow-ups #125, #126 in `docs/plans/memory-reminders/OUTCOME.md`.
-- **change-book**: ✅ built, waiting to merge after tapestry-art and save-merge (#112). Switch books from a book's Library page or Settings › Change book. C2, S01–S02 on `feat/change-book` (stacked on `feat/save-merge`); gate 1,768 passed, emulator checks passed, TalkBack left for the owner's phone.
+- **change-book**: ✅ shipped v0.14.11 (#112). Switch books from a book's Library page or Settings › Change book. C2, S01–S02 on `feat/change-book` (stacked on `feat/save-merge`); gate 1,768 passed, emulator checks passed, TalkBack left for the owner's phone.
+- [**tapestry-art**](docs/plans/tapestry-art/plan.html): ✅ shipped v0.14.8 (C4, S01–S14). Each book weaves into a tapestry with linen for days away, optional verse pictures and Library › Tapestries. Phone speed and TalkBack checks skipped by the owner; follow-ups in `docs/plans/tapestry-art/OUTCOME.md`.
+- **prayer-repeat**: ✅ shipped v0.14.7 (#110). Prayer points repeat on chosen weekdays. C4 (V17 adds a `weekdays` column).
+- [**memory-reminders**](docs/plans/memory-reminders/plan.html): ✅ shipped v0.14.14 (#118, C4). One quiet notification when waiting memory cards are ready, and the daily reminder covers ready cards. S01–S05 on `feat/memory-reminders` (stacked on `feat/seal-flow`); emulator checklist 13/13, item 13 after a fix. Owner phone checks and follow-ups #125, #126 in `docs/plans/memory-reminders/OUTCOME.md`.
 - **interface-audit**: ✅ shipped `v0.13.0`, with the seal crash fixed in `v0.13.1`.
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.
 - **experiment-suite-review** — ❄️ superseded by match-the-mockup.

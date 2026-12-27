@@ -289,7 +289,8 @@ describe('schema + migration harness (W1)', () => {
 
       migrate(db);
       migrate(db);
-      expect(schemaVersion(db)).toBe(16);
+      // V16's own step is done (later steps may follow it).
+      expect(schemaVersion(db)).toBeGreaterThanOrEqual(16);
       expect(hasPrayer(db)).toBe(true);
       expect(snapshot(db)).toEqual(before);
     });
@@ -314,6 +315,69 @@ describe('schema + migration harness (W1)', () => {
       expect(() => insert('monthly', null, null, 0)).toThrow();
       expect(db.all('SELECT id FROM prayer_points')).toHaveLength(4);
       expect(db.all(`PRAGMA foreign_key_list(prayer_points)`)).toEqual([]);
+    });
+  });
+
+  describe('v17 — prayer points repeat on chosen days', () => {
+    // A real v16 database with one prayer point of each kind (synthetic lines).
+    function v16Db(): SqlDb {
+      const db = openTestDb();
+      for (const stmt of MIGRATIONS.slice(0, 16).flat()) db.run(stmt);
+      db.run('PRAGMA user_version = 16');
+      db.run(
+        `INSERT INTO events (id, ts, tz_offset, local_date, type, book, chapter, build_sha)
+         VALUES (1, 1700000000000, 60, '2026-12-18', 'seal', 'JHN', 3, 'sha-a')`,
+      );
+      const add = (text: string, timing: string, length: string | null, endDay: string | null, eventDay: string | null, lead: number | null, monthDay: number | null, stopped: string | null) =>
+        db.run(
+          `INSERT INTO prayer_points (text, timing, length, start_day, end_day, event_day, lead_days, month_day, stopped_day, created_at, updated_at)
+           VALUES (?, ?, ?, '2026-12-18', ?, ?, ?, ?, ?, 11, 22)`,
+          [text, timing, length, endDay, eventDay, lead, monthDay, stopped],
+        );
+      add("Sam's family", 'daily', null, null, null, null, null, null);
+      add("A friend's exam", 'length', 'week', '2026-12-24', null, null, null, null);
+      add('The church plant', 'date', null, '2027-01-08', '2027-01-08', 7, null, null);
+      add('Rest for Jo', 'monthly', null, null, null, null, 9, '2026-12-20');
+      return db;
+    }
+
+    const rows = (db: SqlDb) => db.all<Record<string, unknown>>('SELECT * FROM prayer_points ORDER BY id');
+    const events = (db: SqlDb) => JSON.stringify(db.all('SELECT * FROM events ORDER BY id'));
+
+    it('adds weekdays as NULL to every row and changes nothing else', () => {
+      const db = v16Db();
+      const before = rows(db);
+      const eventsBefore = events(db);
+      migrate(db);
+      expect(schemaVersion(db)).toBe(17);
+      const after = rows(db);
+      expect(after).toHaveLength(4);
+      after.forEach((r, i) => {
+        expect(r.weekdays).toBeNull();
+        const { weekdays: _w, ...rest } = r;
+        expect(rest).toEqual(before[i]);
+      });
+      expect(events(db)).toBe(eventsBefore);
+      migrate(db);
+      expect(schemaVersion(db)).toBe(MIGRATIONS.length);
+    });
+
+    it('refuses 0, 127 and 128, and days on any kind but daily', () => {
+      const db = v16Db();
+      migrate(db);
+      const setDays = (id: number, weekdays: number | null) =>
+        db.run('UPDATE prayer_points SET weekdays = ? WHERE id = ?', [weekdays, id]);
+      setDays(1, 1);
+      setDays(1, 62);
+      setDays(1, 126);
+      setDays(1, null);
+      expect(() => setDays(1, 0)).toThrow();
+      expect(() => setDays(1, 127)).toThrow();
+      expect(() => setDays(1, 128)).toThrow();
+      expect(() => setDays(2, 1)).toThrow(); // length
+      expect(() => setDays(3, 1)).toThrow(); // date
+      expect(() => setDays(4, 1)).toThrow(); // monthly
+      expect(rows(db).map((r) => r.weekdays)).toEqual([null, null, null, null]);
     });
   });
 
