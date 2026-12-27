@@ -6,13 +6,15 @@ import type { ArtRef } from '../ui/art/registry';
 import { IconButton } from '../ui/controls';
 import { LineIcon } from '../ui/LineIcon';
 import { tokens, type Light } from '../ui/tokens';
+import { stacksTitle } from './readingTitle';
 
 // The head of a chapter in the illustrated edition (docs/plans/interface-
 // audit S04): the date with the reading-light action, text size and
 // settings, then the book's title with the chapter numeral, the translation,
 // and an optional full-bleed engraving. Every behaviour is passed in. It sits
-// in a Page body, whose gutter the engraving bleeds through. Long names wrap
-// and step down a size; they are never clipped.
+// in a Page body, whose gutter the engraving bleeds through. A long name
+// stands small over "Chapter 12" (the edition's rule, plate screen-read-e);
+// titles wrap and are never clipped.
 
 export interface ChapterOpeningProps {
   /** The title as set, such as "Psalm" or "Song of Solomon". */
@@ -53,9 +55,6 @@ function Glyph({ d, color, size = 22, sun = false }: { d: string; color: string;
   );
 }
 
-/** Titles past this many characters step down a size, then wrap. */
-const LONG_TITLE = 12;
-
 export function ChapterOpening({
   title,
   numeral,
@@ -73,7 +72,7 @@ export function ChapterOpening({
   onTranslation,
   children,
 }: ChapterOpeningProps) {
-  const long = `${title} ${numeral}`.length > LONG_TITLE;
+  const stacked = stacksTitle(title, numeral);
   const night = light === 'night';
   // Every line and glyph takes the reading light's palette (S11b), so Night is legible.
   const p = tokens.light.palette[light];
@@ -107,15 +106,25 @@ export function ChapterOpening({
         </View>
       </View>
 
-      <View style={styles.titleRow}>
+      {/* The title button already says the whole name, so this line is for the eye. */}
+      {stacked ? (
+        <Text
+          style={[styles.bookLine, { color: p.accent }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {title}
+        </Text>
+      ) : null}
+      <View style={[styles.titleRow, stacked && styles.titleRowStacked]}>
         <IconButton
           accessibilityLabel={`${title} ${numeral}. Choose a chapter`}
           onPress={onChapters}
           style={styles.titleButton}
         >
           <View style={styles.titleLine}>
-            <Text style={[styles.title, long && styles.titleLong, { color: p.ink }]} accessibilityRole="header">
-              <Text style={styles.titleName}>{title}</Text> <Text style={{ color: p.initial }}>{numeral}</Text>
+            <Text style={[styles.title, stacked && styles.titleStacked, { color: p.ink }]} accessibilityRole="header">
+              <Text style={styles.titleName}>{stacked ? 'Chapter' : title}</Text> <Text style={{ color: p.initial }}>{numeral}</Text>
             </Text>
             <Glyph d={DOWN} color={p.ink} size={18} />
           </View>
@@ -175,6 +184,15 @@ const styles = StyleSheet.create({
     marginTop: tokens.space[4],
     marginBottom: tokens.space[3],
   },
+  bookLine: {
+    marginTop: tokens.space[4],
+    fontFamily: tokens.font.display,
+    fontWeight: '600',
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.2,
+  },
+  titleRowStacked: { marginTop: 0 },
   titleButton: { flexShrink: 1, alignItems: 'flex-start', borderRadius: tokens.radius.input },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[2], flexShrink: 1 },
   title: {
@@ -185,7 +203,7 @@ const styles = StyleSheet.create({
     lineHeight: 64,
     letterSpacing: -1.5,
   },
-  titleLong: { fontSize: 40, lineHeight: 46, letterSpacing: -1 },
+  titleStacked: { fontSize: 44, lineHeight: 50, letterSpacing: -1.2 },
   titleName: { fontFamily: tokens.font.scriptureDisplay, fontWeight: '500', fontStyle: 'italic' },
   translationRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
   translation: {

@@ -30,6 +30,7 @@ export type EventType =
   | 'recall_paused' // a card held out of the queue until resumed
   | 'recall_resumed' // a paused card back in the queue
   | 'recall_buried' // a card set aside until the next logical day
+  | 'tapestry_pick' // tapestry-art S09 — chosen WEB verse detail for the latest seal (verse_first = verse id, or null to remove; verse_last = null)
   | 'probe_fired' // retired 2026-12; no longer written
   | 'probe_graded' // retired 2026-12; no longer written
   | 'handoff_offered' // retired 2026-12; no longer written
@@ -52,8 +53,8 @@ export interface AppEvent {
   exp_arm: string | null; // 'A' | 'B'
   verses_count: number | null; // §07 — the physical dose of a seal event. Verses, never chapters.
   target_verses: number | null; // §07 — that day's target, if a fixed one was active (E10/ladder); null in seed mode
-  verse_first: number | null; // seal only — first verse of the session chapter actually read
-  verse_last: number | null; // seal only — last verse of the session chapter actually read
+  verse_first: number | null; // seal: first verse of the session chapter actually read; tapestry_pick: chosen WEB verse number, explicit null for removal
+  verse_last: number | null; // seal: last verse of the session chapter actually read; always null on tapestry_pick
   build_sha: string; // stamped by the writer
 }
 

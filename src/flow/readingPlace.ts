@@ -78,6 +78,21 @@ export function restoreOffset(anchor: Anchor, boxes: readonly VerseBox[], viewpo
   return offsetFor(anchor, boxes);
 }
 
+/**
+ * Where a portion opens once its boxes are measured: at its own anchor, else
+ * at the top. S14 device finding (4 AM): Read keeps one scroll view across
+ * portions, so a new day's chapter with no place of its own used to open at
+ * the previous chapter's offset (Acts 15 at v26–30). `currentY` is where the
+ * view sits now; null means leave it (it is already at the top, or the
+ * anchor's verse can't be measured yet).
+ */
+export function openingOffset(anchor: Anchor | null, boxes: readonly VerseBox[], viewportHeight: number, currentY: number): number | null {
+  if (boxes.length === 0 || viewportHeight <= 0) return null;
+  const y = anchor ? restoreOffset(anchor, boxes, viewportHeight) : null;
+  if (y !== null) return y;
+  return currentY > 0 ? 0 : null;
+}
+
 /** The stored place: a reference, never text. */
 export interface ReadingPlace extends VerseId {
   sitting: number;

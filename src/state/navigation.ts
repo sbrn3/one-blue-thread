@@ -1,4 +1,4 @@
-import { logicalToday } from '../log/time';
+import { logicalToday, msUntilNextDay } from '../log/time';
 
 // interface-audit S10 — the edition's routes, as a pure reducer (mockup
 // `pane`/`push`/`home`/`back`/`sheet`/`changeTab`). Read, Memory, Pray and
@@ -14,7 +14,8 @@ export type Tab = 'read' | 'memory' | 'pray' | 'library';
  * sealed day or one browsed), the dictionary, an article, a book's
  * introductions and the study sources. They share the Library's one stack.
  * Pray's pages: `prayers` (id 'all' | 'past') and `prayer` (id 'new' or a
- * prayer point's id).
+ * prayer point's id). tapestry-art S13: `tapestry` is one enlarged piece of
+ * My tapestries, by its detail key (`book:panel`, src/tapestry/collection.ts).
  */
 export type RouteKey =
   | Tab
@@ -27,7 +28,8 @@ export type RouteKey =
   | 'intro'
   | 'sources'
   | 'prayers'
-  | 'prayer';
+  | 'prayer'
+  | 'tapestry';
 
 export interface Frame {
   key: RouteKey;
@@ -35,6 +37,12 @@ export interface Frame {
   id?: string;
   /** The scroll anchor key the page was left at, restored on return. */
   anchor?: string;
+  /**
+   * S13 fix: an enlarged piece opened from another tab (the Read journal).
+   * Back from it returns to that tab as it was and gives the Library back
+   * the stack and caller it had before; ids and keys only, like every frame.
+   */
+  from?: { tab: Tab; library: Frame[]; caller: Tab | null };
 }
 
 /** The one contextual sheet: a recorded chapter, by its seal's local_date. */
@@ -43,6 +51,18 @@ export interface ContextSheet {
   id: string;
   /** Focus key of the control that opened it. */
   caller: string;
+}
+
+/**
+ * tapestry-art S13 — a one-shot request for the Library to show its
+ * Tapestries section (and, with `piece`, the row of the piece enlarged over
+ * it). `seq` moves on each request; one from an older generation is stale.
+ */
+export interface SectionRequest {
+  section: 'tapestries';
+  seq: number;
+  generation: number;
+  piece: string | null;
 }
 
 export interface NavState {
@@ -64,6 +84,10 @@ export interface NavState {
   overlay: boolean;
   /** The tab a dirty draft held back: Discard goes there. */
   held: Tab | null;
+  /** S13: My tapestries asked for while a draft was dirty: Discard carries it out. */
+  heldTapestries: { piece: string | null } | null;
+  /** S13: the Library's pending section request, delivered once by EditionRoot. */
+  section: SectionRequest | null;
   /**
    * Where screen-reader focus goes after this transition: 'heading' for a new
    * page, 'pane:<tab>' for a tab, or the focus key of the control to return to.
@@ -94,7 +118,9 @@ export type NavAction =
   | { type: 'stay' }
   | { type: 'day'; day: string }
   | { type: 'restored' }
-  | { type: 'back' };
+  | { type: 'back' }
+  /** S13: My tapestries, from the journal or the Library: its section, or one piece enlarged. */
+  | { type: 'tapestries'; piece?: string | null; generation: number };
 
 const root = (tab: Tab): Frame[] => [{ key: tab }];
 
@@ -109,11 +135,43 @@ export function initialNav(day: string): NavState {
     confirm: null,
     overlay: false,
     held: null,
+    heldTapestries: null,
+    section: null,
     focus: null,
     day,
     generation: 0,
     locked: false,
   };
+}
+
+/**
+ * S14 fix: a stack with every `from` marker dropped. An enlarged piece's way
+ * back to the journal holds only while the reader stays in the Library: once
+ * they leave it, Back follows the Library's own rules (and a saved stack never
+ * nests another).
+ */
+function settled(stack: Frame[]): Frame[] {
+  if (!stack.some((f) => f.from)) return stack;
+  return stack.map((f) => {
+    if (!f.from) return f;
+    const { from: _from, ...rest } = f;
+    return rest;
+  });
+}
+
+/**
+ * The Library's stack (and caller) once the reader leaves it by a tab: with
+ * an enlarged piece from another tab on top, the stack it had before that
+ * enlarge; otherwise its own stack with any `from` marker dropped.
+ */
+function leaveLibrary(s: NavState): { stack: Frame[]; caller: Tab | null } {
+  const stack = s.stacks.library;
+  const top = stack[stack.length - 1];
+  if (top?.from && top.from.tab !== 'library') {
+    const saved = settled(top.from.library);
+    return { stack: saved.length > 0 ? saved : root('library'), caller: top.from.caller };
+  }
+  return { stack: settled(stack), caller: s.callers.library };
 }
 
 function withStack(s: NavState, stack: Frame[]): NavState {
@@ -128,7 +186,7 @@ function withStack(s: NavState, stack: Frame[]): NavState {
  */
 export function onBack(s: NavState): { state: NavState; handled: boolean } {
   if (s.locked) return { state: s, handled: true };
-  if (s.dirty) return { state: { ...s, confirm: 'discard', held: null }, handled: true };
+  if (s.dirty) return { state: { ...s, confirm: 'discard', held: null, heldTapestries: null }, handled: true };
   return pop(s);
 }
 
@@ -139,6 +197,20 @@ function pop(s: NavState): { state: NavState; handled: boolean } {
   if (stack.length > 1) {
     const top = stack[stack.length - 1];
     const below = stack[stack.length - 2];
+    if (top.from && s.tab === 'library' && top.from.tab !== 'library') {
+      // A piece the journal enlarged: Back goes where the reader came from, not to the list.
+      const from = top.from;
+      return {
+        state: {
+          ...s,
+          tab: from.tab,
+          stacks: { ...s.stacks, library: from.library.length > 0 ? from.library : root('library') },
+          callers: { ...s.callers, library: from.caller },
+          focus: `pane:${from.tab}`,
+        },
+        handled: true,
+      };
+    }
     return {
       state: { ...withStack(s, stack.slice(0, -1)), focus: below.anchor ?? (top.id ? `${top.key}:${top.id}` : 'heading') },
       handled: true,
@@ -165,11 +237,17 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
         return { ...withStack(s, root(a.tab)), sheet: null, focus: `pane:${a.tab}` };
       }
       if (s.dirty) return { ...s, confirm: 'discard', held: a.tab };
+      // Leaving the Library forgets an enlarged piece's way back to the journal.
+      // S14 re-review L3: left from that very piece, the Library also gets back
+      // the stack and caller it had before the journal asked (exec.md: enlarging
+      // preserves the existing Library stacks), as Back from the piece does.
+      const left = s.tab === 'library' ? leaveLibrary(s) : null;
       return {
         ...s,
         tab: a.tab,
+        stacks: left ? { ...s.stacks, library: left.stack } : s.stacks,
         sheet: null,
-        callers: { ...s.callers, [a.tab]: s.tab },
+        callers: { ...s.callers, ...(left ? { library: left.caller } : null), [a.tab]: s.tab },
         focus: `pane:${a.tab}`,
       };
     }
@@ -201,10 +279,17 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       if (s.dirty === a.dirty && s.overlay === overlay) return s;
       return a.dirty
         ? { ...s, dirty: true, overlay }
-        : { ...s, dirty: false, overlay: false, confirm: null, held: null };
+        : { ...s, dirty: false, overlay: false, confirm: null, held: null, heldTapestries: null };
     }
     case 'discard': {
-      const clean: NavState = { ...s, dirty: false, confirm: null, overlay: false, held: null };
+      const clean: NavState = { ...s, dirty: false, confirm: null, overlay: false, held: null, heldTapestries: null };
+      if (s.heldTapestries) {
+        // As a held tab: Pray's form goes with its draft; the request then runs as asked.
+        const stack = s.stacks[s.tab];
+        const form = !s.overlay && s.tab === 'pray' && stack.length > 1 && stack[stack.length - 1].key === 'prayer';
+        const base = form ? withStack(clean, stack.slice(0, -1)) : clean;
+        return reduceRoute(base, { type: 'tapestries', piece: s.heldTapestries.piece, generation: s.generation });
+      }
       if (s.held) {
         // A page's draft (Pray's form) goes with its page before the tab moves,
         // so the tab is never left showing a form whose draft was thrown away.
@@ -217,17 +302,39 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
       return s.overlay ? clean : pop(clean).state;
     }
     case 'stay':
-      return s.confirm === null ? s : { ...s, confirm: null, held: null };
+      return s.confirm === null ? s : { ...s, confirm: null, held: null, heldTapestries: null };
     case 'day':
       // Reported by the foreground and the 4 AM timer alike: the second is a no-op.
       if (a.day === s.day) return s;
       // A new generation, so nothing started on the old day can route. Pages,
       // the sheet and any dirty draft stay: they hold ids, not the day.
-      return { ...s, day: a.day, generation: s.generation + 1 };
+      // S13: a section request not yet delivered is discarded with the old day.
+      return { ...s, day: a.day, generation: s.generation + 1, section: null };
     case 'restored':
-      return { ...s, locked: true, sheet: null, review: null, dirty: false, confirm: null, overlay: false, held: null, focus: null };
+      return { ...s, locked: true, sheet: null, review: null, dirty: false, confirm: null, overlay: false, held: null, heldTapestries: null, section: null, focus: null };
     case 'back':
       return onBack(s).state;
+    case 'tapestries': {
+      if (a.generation !== s.generation || s.review) return s;
+      const piece = typeof a.piece === 'string' && a.piece.length > 0 ? a.piece : null;
+      if (s.dirty) return { ...s, confirm: 'discard', held: null, heldTapestries: { piece } };
+      // The Library's root keeps its frame (and anchor); pages over it give way
+      // to the section, and an enlarged piece is a page of its own.
+      const rootFrame = s.stacks.library[0] ?? { key: 'library' };
+      // A piece asked for from another tab (the journal's cloth) remembers where Back returns.
+      const from = s.tab !== 'library' ? { tab: s.tab, library: settled(s.stacks.library), caller: s.callers.library } : undefined;
+      const pieceFrame: Frame = from ? { key: 'tapestry', id: piece ?? undefined, from } : { key: 'tapestry', id: piece ?? undefined };
+      const stack: Frame[] = piece ? [rootFrame, pieceFrame] : [rootFrame];
+      return {
+        ...s,
+        tab: 'library',
+        stacks: { ...s.stacks, library: stack },
+        sheet: null,
+        callers: s.tab === 'library' ? s.callers : { ...s.callers, library: s.tab },
+        section: { section: 'tapestries', seq: (s.section?.seq ?? 0) + 1, generation: s.generation, piece },
+        focus: piece ? 'heading' : 'pane:library',
+      };
+    }
   }
 }
 
@@ -345,6 +452,61 @@ export function createDayWatch(
       current = next;
       onChange(next, previous);
       return next;
+    },
+  };
+}
+
+/** The day watch's longest wait between looks (a clock or zone change shows within it). */
+export const DAY_POLL_MS = 60_000;
+/** How far past the 4 AM boundary the watch looks, so the clock has certainly crossed it. */
+export const DAY_BOUNDARY_SLACK_MS = 250;
+
+/** How long the day watch waits before it looks again: just past the next 4 AM boundary, never longer than `poll`. */
+export function nextDayCheckMs(now: number, poll = DAY_POLL_MS, timeZone?: string): number {
+  return Math.min(poll, msUntilNextDay(now, timeZone) + DAY_BOUNDARY_SLACK_MS);
+}
+
+export interface DayCheckTimers {
+  now: () => number;
+  setTimeout: (fn: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+  timeZone?: string;
+}
+
+/**
+ * S14 item 4: runs `check` at the 4 AM boundary itself (and at least every
+ * DAY_POLL_MS), so whatever is keyed to the logical day (Read, a stale verse
+ * offer) moves on when the day does, not up to a minute later. One timer at
+ * a time; `rearm` restarts it from now (the app back in the foreground,
+ * where a timer may have slept).
+ */
+export function scheduleDayChecks(
+  check: () => void,
+  timers: DayCheckTimers = {
+    now: Date.now,
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  },
+): { rearm: () => void; stop: () => void } {
+  let handle: unknown = null;
+  let stopped = false;
+  const arm = () => {
+    if (handle !== null) timers.clearTimeout(handle);
+    handle = null;
+    if (stopped) return;
+    handle = timers.setTimeout(() => {
+      handle = null;
+      check();
+      arm();
+    }, nextDayCheckMs(timers.now(), DAY_POLL_MS, timers.timeZone));
+  };
+  arm();
+  return {
+    rearm: arm,
+    stop: () => {
+      stopped = true;
+      if (handle !== null) timers.clearTimeout(handle);
+      handle = null;
     },
   };
 }

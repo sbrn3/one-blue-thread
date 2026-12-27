@@ -1,0 +1,183 @@
+[
+  {
+    "id": "A01",
+    "kind": "auto",
+    "ask": "Does reconstruction preserve a split, overlap, prior-day and legacy history?",
+    "expect": "Union known ranges once, preserve unknowns, no writes on read.",
+    "test": "test/tapestryHistory.test.ts",
+    "slice": "S01"
+  },
+  {
+    "id": "A02",
+    "kind": "auto",
+    "ask": "Do the five James windows share the journal scene?",
+    "expect": "Ink and dyed shapes agree on all five crops.",
+    "test": "test/tapestryScene.test.ts",
+    "slice": "S02"
+  },
+  {
+    "id": "A03",
+    "kind": "auto",
+    "ask": "Do all twelve valley views use one geometry?",
+    "expect": "Twelve distinct crops, stable phase dial and river.",
+    "test": "test/tapestryScene.test.ts",
+    "slice": "S03"
+  },
+  {
+    "id": "A04",
+    "kind": "auto",
+    "ask": "Do the first five shared families resolve stable drawings?",
+    "expect": "Five families, distinct seeds, unchanged bindings.",
+    "test": "test/tapestryCanon.test.ts",
+    "slice": "S04"
+  },
+  {
+    "id": "A05",
+    "kind": "auto",
+    "ask": "Does every bundled chapter have a valid panel?",
+    "expect": "66 books, 1,189 chapters, no empty valid route or cross-panel bleed.",
+    "test": "test/tapestryCanon.test.ts",
+    "slice": "S05"
+  },
+  {
+    "id": "A06",
+    "kind": "auto",
+    "ask": "Does each interval retain its stored local light?",
+    "expect": "Dye is stable at every threshold and after timezone changes.",
+    "test": "test/tapestryLight.test.ts",
+    "slice": "S06"
+  },
+  {
+    "id": "A07",
+    "kind": "auto",
+    "ask": "Do dates come from genuine global pauses?",
+    "expect": "Exact dates and bounded display, no gaps for reading a different book.",
+    "test": "test/tapestryGaps.test.ts",
+    "slice": "S07"
+  },
+  {
+    "id": "A08",
+    "kind": "auto",
+    "ask": "Is a partial repeat different from an adjacent sitting?",
+    "expect": "Deepen overlaps only. The last frame equals replaying stored data.",
+    "test": "test/tapestryReplay.test.ts",
+    "slice": "S08"
+  },
+  {
+    "id": "A09",
+    "kind": "auto",
+    "ask": "Can an optional choice be retried without resealing?",
+    "expect": "Validate the seal, latest pick and preview together. Reject stale, duplicate and wrong-day writes. Removing a saved choice works even if no new picture fits.",
+    "test": "test/tapestryPick.test.ts",
+    "slice": "S09"
+  },
+  {
+    "id": "A10",
+    "kind": "auto",
+    "ask": "Are all James motifs valid for their exact lines?",
+    "expect": "Verify all 16 WEB references in fitting and unsuitable histories. An isolated narrow strip cannot carry the James 3:4 ship.",
+    "test": "test/tapestryDetails.test.ts",
+    "slice": "S10"
+  },
+  {
+    "id": "A11",
+    "kind": "auto",
+    "ask": "Does each valley detail have a visible anchor?",
+    "expect": "Verify all 29 WEB references. Both feet meet a real branch, or the bird flies in clear sky, or the verse is omitted. River threads stay within the banks.",
+    "test": "test/tapestryDetails.test.ts",
+    "slice": "S11"
+  },
+  {
+    "id": "A12",
+    "kind": "auto",
+    "ask": "Are fallback suggestions literal and deterministic?",
+    "expect": "A literal match needs a visible support. Filter before taking five. Count word hits, fitting candidates and offers separately, including zero.",
+    "test": "test/tapestryWords.test.ts",
+    "slice": "S12"
+  },
+  {
+    "id": "A13",
+    "kind": "auto",
+    "ask": "Do restored items reopen by stable key?",
+    "expect": "Stable panel, sort, route and Back after refresh or restart.",
+    "test": "test/tapestryCollection.test.ts",
+    "slice": "S13"
+  },
+  {
+    "id": "A14",
+    "kind": "auto",
+    "ask": "Does a synthetic full journey survive backup and restoration?",
+    "expect": "Seal counts, book coverage, motifs, gaps and colour commands match after either format.",
+    "test": "test/tapestryJourney.test.ts",
+    "slice": "S14"
+  },
+  {
+    "id": "A15",
+    "kind": "auto",
+    "ask": "Does each detail fit the cloth at the moment of sealing?",
+    "expect": "Check contact, occlusion, clear space, scale and clipping. Preview and saved drawing agree. Later seals, linen, rereads, restore and resizing leave earlier placements intact.",
+    "test": "test/tapestryPlacement.test.ts",
+    "slice": "S10"
+  },
+  {
+    "id": "A16",
+    "kind": "auto",
+    "ask": "Does today’s choice leave space for later verses where it can?",
+    "expect": "With two good fish sites in Ecclesiastes 9:12, prefer the one leaving the bend for 11:1. With only one, keep it. Skipping or adding the later verse never moves the fish. Verify reverse order and restored replay.",
+    "test": "test/tapestryDetails.test.ts",
+    "slice": "S11"
+  },
+  {
+    "id": "I01",
+    "kind": "in_use",
+    "ask": "Screen size and access",
+    "expect": "Headings and labels wrap, targets work and selection is announced once.",
+    "observe": "Use a narrow phone, a tablet, larger type, TalkBack, reduced motion and artwork off."
+  },
+  {
+    "id": "I02",
+    "kind": "in_use",
+    "ask": "Reveals and scrolling",
+    "expect": "No noticeable stall, empty frame, leaked playback or obsolete picture.",
+    "observe": "Observe a fresh seal, then scroll a dense collection, rotate and reopen."
+  },
+  {
+    "id": "I03",
+    "kind": "in_use",
+    "ask": "A failed save",
+    "expect": "The reading stays sealed, the confirmed choice survives and a stale pick cannot cross days.",
+    "observe": "Interrupt a synthetic choice and retry, including across 4 AM."
+  },
+  {
+    "id": "I04",
+    "kind": "in_use",
+    "ask": "Route continuity",
+    "expect": "Back preserves the caller and all four main tabs remain usable.",
+    "observe": "Enter the gallery both ways, enlarge a piece and open existing reading actions."
+  },
+  {
+    "id": "I05",
+    "kind": "in_use",
+    "ask": "Upgrade and restoration",
+    "expect": "The old state survives the failure. The valid copy restores the correct piece without internet.",
+    "observe": "Open a legacy backup, reject a bad fixture and retry with a known good copy."
+  },
+  {
+    "id": "Y01",
+    "kind": "you",
+    "ask": "Can you recognise the engraved landscape in the finished hanging?",
+    "expect": "Both feel like the same place, woven in fine thread.",
+    "why": "Only a reader can judge whether the handwork feels convincing.",
+    "pass": "The same landmarks come through and the embellishments belong in the weave.",
+    "fail": "The picture changes identity or a detail looks pasted on."
+  },
+  {
+    "id": "Y02",
+    "kind": "you",
+    "ask": "Can you see a quiet week away and still feel pleased with the piece?",
+    "expect": "The pause is legible and the return feels welcome.",
+    "why": "The emotional effect of visible gaps needs a human judgement.",
+    "pass": "You can find the linen, inspect the dates and still like the whole picture.",
+    "fail": "The gap feels punitive, invisible or confused with an embellishment."
+  }
+]

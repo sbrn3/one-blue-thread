@@ -217,7 +217,10 @@ export interface Art {
 
 export type Detail = 'full' | 'plain';
 
-/** Width over height of an engraving (390 × 134), so a page can reserve its box. */
+/**
+ * Width over height of an engraving (390 × 134), so a page can reserve its box.
+ * Read's header for James and Ecclesiastes has its own (families headerAspect).
+ */
 export const LANDSCAPE_ASPECT = 390 / 134;
 /** The bookmark's gold thread (the mockup's wovenMark). */
 export const MARK_GOLD = '#efce8a';

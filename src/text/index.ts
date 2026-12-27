@@ -32,6 +32,18 @@ export function bundledChapterCount(book: string): number {
 }
 
 /**
+ * The ordered verse numbers of one chapter in the bundled WEB, as they
+ * actually occur: some chapters are sparse (a verse the WEB omits is simply
+ * absent), so a count or a 1..n range would invent verses. Empty for a book
+ * or chapter the bundle doesn't have.
+ */
+export function bundledVerseIds(book: string, chapter: number): number[] {
+  if (!Number.isInteger(chapter) || chapter < 1) return [];
+  const rows = WEB.books[book]?.[chapter - 1];
+  return rows ? rows.map(({ v }) => v) : [];
+}
+
+/**
  * A small, exact passage from the bundled public-domain floor. Brand and
  * other fixed offline surfaces use this instead of maintaining copied Bible
  * text that can drift from the reading surface.

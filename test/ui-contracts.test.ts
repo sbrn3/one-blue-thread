@@ -478,6 +478,9 @@ describe('edition checkpoint (interface-audit S04)', () => {
     for (const prop of ['onLight', 'onTranslation', 'onChapters', 'onTextSize', 'onSettings']) expect(opening).toContain(prop);
     expect(opening).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
     expect(opening).toMatch(/reference \? <Engraving/);
+    // Read's header box takes its book's own shape (James and Ecclesiastes 760:292), and no caller fixes its height.
+    expect(read('src/ui/art/Engraving.tsx')).toMatch(/backgroundColor: ground, aspectRatio: headerAspect\(book\) \}, style\]/);
+    for (const f of ['src/flow/ChapterOpening.tsx', 'src/flow/ArrivalZone.tsx']) expect(read(f), f).not.toMatch(/aspectRatio|LANDSCAPE_ASPECT/);
     expect(opening).toMatch(/accessibilityRole="header"/);
     // Its actions reuse the shared controls; no raw recogniser of its own.
     expect(opening).not.toMatch(RAW_INTERACTIVE);
@@ -878,7 +881,8 @@ describe('the reader (interface-audit S11)', () => {
   it('Flow restores the place without logging progress, and keeps it only at rest', () => {
     const flow = read('src/flow/Flow.tsx');
     expect(flow).toMatch(/restoreAnchor\(/);
-    expect(flow).toMatch(/restoreOffset\(/);
+    // S14: through openingOffset, which restores the anchor (restoreOffset) or opens a new portion at the top.
+    expect(flow).toMatch(/openingOffset\(/);
     expect(flow).toMatch(/canPersistPlace\(/);
     // A programmatic restore never counts as reading.
     const handler = flow.slice(flow.indexOf('useAnimatedScrollHandler('));
@@ -1154,6 +1158,19 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(seal).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,120}\{error\}/);
   });
 
+  it('once sealed, the hold pill leaves the tree on a JS timer, not only by an animated fade', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    // A day that loads sealed starts with the pill gone; a seal made just now (the
+    // seal remounts over the journal, seal handoff variant A) fades it out first.
+    expect(seal).toMatch(/const settled = sealed && \(!sealedJustNow \|\| reducedMotion\);/);
+    expect(seal).toMatch(/const \[pillGone, setPillGone\] = useState\(settled\)/);
+    expect(seal).toMatch(/const sealFade = useSharedValue\(settled \? 1 : 0\);/);
+    expect(seal).toMatch(/if \(reducedMotion\) \{\s*sealFade\.value = 1;\s*leave\(\);\s*return;\s*\}[\s\S]{0,120}afterFirstFrame\(\(\) => \{\s*sealFade\.value = withTiming\(1, \{ duration: FADE_MS \}\);\s*id = setTimeout\(leave, FADE_MS\);/);
+    expect(seal).toMatch(/\{pillGone \? null : interactive \? \(/);
+    // An unsealed day brings it back.
+    expect(seal).toMatch(/if \(!sealed\) \{\s*setPillGone\(false\);/);
+  });
+
   it('the end of a reading offers a note, learning, reading again, contents, the next book and Done', () => {
     const zone = read('src/flow/DismissalZone.tsx');
     for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of', 'Done']) {
@@ -1191,7 +1208,8 @@ describe('finishing a reading (interface-audit S14)', () => {
     const flow = read('src/flow/Flow.tsx');
     const label = flow.slice(flow.indexOf('const sealedLabel ='), flow.indexOf('return (', flow.indexOf('const sealedLabel =')));
     expect(label).not.toMatch(/\bbookName\(/);
-    expect(label).toMatch(/chapterBookName\(session\.book\)/);
+    expect(label).toMatch(/readingTitle\(session\)/);
+    expect(read('src/flow/readingTitle.ts')).toMatch(/const name = chapterBookName\(r\.book\);/);
     // Go to Memory is the Memory tab, through the same select as the tab bar.
     expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{\(\) => select\('memory'\)\}/);
   });
@@ -1697,5 +1715,417 @@ describe('Library pages follow the reading light (library-contrast, #91)', () =>
     const intro = code.slice(code.indexOf('export function BookIntroductions'), code.indexOf('export function StudySources'));
     expect(intro).toMatch(/useReaderPalette\(\)/);
     expect(intro).toMatch(/<ResourceText[^>]*palette=/);
+  });
+});
+
+// tapestry-art fidelity (plates screen-choose, screen-change, screen-skip,
+// screen-flask, screen-dates, screen-open). Source-walking structure contracts:
+// no renderer (AGENTS.md), so the device checker compares the captures.
+describe('the journal and its verse offer follow the plates (tapestry-art fidelity)', () => {
+  const zone = () => codeOf(join(SRC, 'flow', 'DismissalZone.tsx'));
+
+  it('the offer is a partial in-tree sheet over the dimmed journal, never a page or a Modal', () => {
+    const z = zone();
+    expect(z).toMatch(/<Sheet\s+inTree\s+partial\s+visible=\{pickerOpen\}/);
+    expect(z).not.toMatch(/<Modal[\s>]|<Page[\s>]|PageHeader/);
+    const sheet = codeOf(join(SRC, 'ui', 'Sheet.tsx'));
+    expect(sheet).toMatch(/export const PARTIAL_MAX = 0\.8;/);
+    expect(sheet).toMatch(/partial \? \(/);
+    expect(sheet).toMatch(/scrim: \{ backgroundColor: tokens\.color\.scrim \}/);
+    // The dimmed part closes the sheet as Back does, and is hidden from screen readers.
+    expect(sheet).toMatch(/importantForAccessibility="no-hide-descendants"\s+accessibilityElementsHidden\s+onStartShouldSetResponder/);
+    expect(sheet).toMatch(/onResponderRelease=\{\(\) => \{\s*if \(visibleRef\.current\) closeRef\.current\(\);/);
+    // The partial sheet keeps the risen/inPlace hold (S09 freeze 3).
+    expect(sheet).toMatch(/style=\{\[styles\.partial, \{ maxHeight: height \* PARTIAL_MAX \}, style, risen \? styles\.inPlace : null\]\}/);
+  });
+
+  it('the sheet header is the serif title left, Skip at right, or Remove once a verse is chosen', () => {
+    const z = zone();
+    const sheet = z.slice(z.indexOf('<Sheet'), z.indexOf('</Sheet>'));
+    const title = sheet.indexOf('Weave a verse in?');
+    expect(title).toBeGreaterThan(-1);
+    expect(sheet).toMatch(/<Text ref=\{pickerHeaderRef\} style=\{\[styles\.pickTitle[^\n]*accessibilityRole="header">/);
+    expect(sheet).toMatch(/\{currentPick \? \(\s*<ActionButton\s+label="Remove"[\s\S]*?\) : \(\s*<ActionButton label="Skip" variant="link" onPress=\{closePicker\} \/>/);
+    expect(sheet.indexOf('label="Remove"')).toBeGreaterThan(title);
+    expect(z).toMatch(/pickTitle: \{ flex: 1, fontFamily: tokens\.font\.scriptureDisplay/);
+  });
+
+  it('each offer is one ruled row: thumbnail, accent motif, quoted excerpt, small-caps reference; tapping the row chooses', () => {
+    const z = zone();
+    const row = z.slice(z.indexOf('function ChoiceRow('), z.indexOf('export function DismissalZone('));
+    expect(row).toMatch(/<Pressable\s+onPress=\{onPress\}/);
+    expect(row).toMatch(/accessibilityState=\{\{ selected \}\}/);
+    const order = ['{thumbnail}', 'styles.choiceLabel', '“{c.excerpt}”', 'styles.caps, styles.choiceRef', 'name="check"'];
+    let at = -1;
+    for (const part of order) {
+      const next = row.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // The chosen row: an accent frame round the picture and a tick, never a button.
+    expect(row).toMatch(/borderColor: selected \? palette\.accent : 'transparent'/);
+    expect(z).not.toMatch(/'Selected ✓'|label=\{selected \? |label="Choose"/);
+    expect(z).toMatch(/choiceRow: \{[^}]*minHeight: 48,[^}]*borderBottomWidth: StyleSheet\.hairlineWidth/);
+    expect(z).toMatch(/caps: \{[^}]*textTransform: 'uppercase'/);
+  });
+
+  it('under the cloth: one small sealed row, then a centred caption (verse, dates or + Weave a verse in?)', () => {
+    const z = zone();
+    const order = [
+      '<View style={styles.statusRow}>',
+      'name="check"',
+      'Reading sealed',
+      '{chaptersWovenLine(journal.summary)}',
+      '{inspected ? (',
+      '<RuledCaps text={facts.material} color={palette.accent} rule={palette.accent} />',
+      '“{currentPickExcerpt}”',
+      '<RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.accent} chevron />',
+      "icon={currentPick ? undefined : 'plus'}",
+    ];
+    let at = z.indexOf('<View style={sealed ? styles.cloth : styles.readyCloth}>');
+    expect(at).toBeGreaterThan(-1);
+    for (const part of order) {
+      const next = z.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // The plates have no heading, note, "Hide the dates" or mono counts here.
+    expect(z).not.toMatch(/Hide the dates|One more row in your cloth|sealedHeading|font\.mono, fontSize: 12, lineHeight: 18/);
+    expect(z).toMatch(/pickCaption: \{ alignSelf: 'center'/);
+  });
+
+  it('a tapped patch of linen draws nothing over the cloth; its dates show under it', () => {
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    expect(tapestry).toMatch(/const QUIET_TARGET = \{ backgroundColor: 'transparent', borderWidth: 0 \} as const;/);
+    expect(tapestry).not.toMatch(/borderWidth: 2 \}/);
+    expect(tapestry).toMatch(/selected=\{selected\}/);
+  });
+
+  it('before the seal, Read shows the cloth as it stands and its count above the seal', () => {
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    // One stage (seal handoff variant A): the open cloth before the seal, the journal after.
+    expect(flow).toMatch(
+      /<DismissalZone\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}\s+sealed=\{session\.sealedToday\}\s+openCloth=\{session\.sealedToday \? null : openCloth\}\s+readyToSeal=\{canSeal \|\| rehearsing\}\s+now=\{openNow\}/,
+    );
+    expect(flow).not.toMatch(/ReadyToSeal/);
+    // S14 re-review M1: read in steps, one placement per idle callback.
+    expect(flow).toMatch(/return runSteps\(\s*\(\) => loadOpenClothSteps\(db, JOURNAL_CANON, \{ day: today, book, chapter \}\),\s*onIdle,\s*\(cloth\) => \{\s*setOpenCloth\(cloth\);/);
+    expect(flow).toMatch(/const id = requestIdleCallback\(fn\);\s*return \(\) => cancelIdleCallback\(id\);/);
+    const z = zone();
+    expect(z).not.toMatch(/function ReadyToSeal\(/);
+    // No cloth (artwork off, nothing woven) shows only the seal before it.
+    expect(z).toMatch(/const open = !sealed && artwork && openCloth && hasCloth\(openCloth\.weave\) \? openCloth : null;/);
+    expect(z).toMatch(/\{sealed \|\| open \? \(/);
+    expect(z).toMatch(/const openCount = open \? wovenCount\(open\.chaptersWoven, open\.chapterTotal\) : null;/);
+    // Its status: "Ready to seal" once reached, the count at right; the seal under it all.
+    expect(z).toMatch(/\) : !sealed \? \(\s*readyToSeal \? \(\s*<Text[^>]*>Ready to seal<\/Text>\s*\) : \(\s*<View \/>/);
+    expect(z).toMatch(/\) : !sealed \? \(\s*<Text style=\{\[styles\.statusCount, \{ color: palette\.muted \}\]\}>\{openCount\}<\/Text>/);
+    const stage = z.slice(z.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
+    expect(stage.indexOf('{sealed ? null : seal}')).toBeGreaterThan(stage.indexOf('Ready to seal'));
+    // The replay control is the one thing to press here: no linen tap targets, no journal.
+    expect(z).toMatch(/onInspect=\{sealed \? setInspected : undefined\}/);
+    expect(z).toMatch(/const journal = sealed \? journalProp : null;/);
+    expect(z).toMatch(/const pickState = sealed \? pickStateProp : null;/);
+  });
+
+  // Emulator pass 8: the cloth was 88% of the screen; the plates run it past the text to ~95%.
+  it('the cloth runs past the text by the same amount before and after the seal', () => {
+    const z = zone();
+    expect(z).toMatch(/const CLOTH_BLEED = tokens\.reading\.gutter - 10;/);
+    expect(z).toMatch(/\bcloth: \{[^}]*marginHorizontal: -CLOTH_BLEED/);
+    expect(z).toMatch(/\breadyCloth: \{[^}]*marginHorizontal: -CLOTH_BLEED/);
+    // Both stand in the same gutter, so the cloth keeps its width and place across the seal.
+    expect(z).toMatch(/\bzone: \{[^}]*paddingHorizontal: tokens\.reading\.gutter/);
+    expect(z).toMatch(/\bready: \{[^}]*paddingHorizontal: tokens\.reading\.gutter/);
+    // The cloth takes the box's measured width (tap targets, reveal and replay follow it): none is passed in.
+    const tapestry = z.slice(z.indexOf('<Tapestry\n'), z.indexOf('/>', z.indexOf('onReplayCancel={replay.cancelled}')));
+    expect(tapestry).not.toMatch(/\bwidth=/);
+    const phone = 411;
+    const plate = 357 / 376; // screen-open and screen-journal
+    expect(Math.abs((phone - 2 * 10) / phone - plate)).toBeLessThan(0.02);
+  });
+
+  it('"You finished James." lines up with the rows, and dates keep the verse caption\'s height', () => {
+    const z = zone();
+    const finished = z.match(/\bfinished: \{[^}]*\}/)?.[0] ?? '';
+    expect(finished).toMatch(/fontSize: 15/);
+    expect(finished).not.toMatch(/textAlign/);
+    expect(z).toMatch(/\bcaption: \{[^}]*justifyContent: 'center'[^}]*minHeight: 90/);
+  });
+
+  // Plate audit 2026-12-23 (screen-open FAIL): the plate shows the journal's
+  // heading over the open cloth before the seal; the app had none.
+  it('before the seal, the journal heading (date, light and time, title, replay) sits above the open cloth', () => {
+    const z = zone();
+    const block = z.slice(z.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
+    const order = ['<JournalHeading', 'day={day}', 'title={readingLabel}', 'time={headingTime}', 'control={', '<Tapestry', 'Ready to seal'];
+    let at = -1;
+    for (const part of order) {
+      const next = block.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // The same heading before and after the seal: one element, over the one cloth.
+    expect(block.match(/<JournalHeading/g)).toHaveLength(1);
+    expect(block.indexOf('<JournalHeading')).toBeLessThan(block.indexOf('<View style={sealed ? styles.cloth : styles.readyCloth}>'));
+    expect(block).toMatch(/timeLabel=\{\(clock\) => \(sealedAt \? `Sealed at \$\{clock\}` : headingTime \? `\$\{clock\}, \$\{headingTime\.light\}` : clock\)\}/);
+    // The date line keeps its clock, and the title its width, from the hold to the loaded journal (device pass 9).
+    expect(z).toMatch(/const headingTime = !sealed \|\| \(journal === null && handoff\) \? now : sealedAt;/);
+    expect(block).toMatch(/controlComing=\{keepsReplayPlace\(\{ sealed, journalLoaded: journal !== null, artwork, reduced \}\)\}/);
+    expect(z).toMatch(/\) : controlComing \? \(\s*<View style=\{styles\.replayPlace\} \/>\s*\) : null\}/);
+    expect(z).toMatch(/replayPlace: \{ flexShrink: 0, minWidth: tokens\.control\.minTarget, minHeight: tokens\.control\.minTarget \}/);
+    expect(codeOf(join(SRC, 'ui', 'controls.tsx'))).toMatch(/iconButton: \{\s*minHeight: tokens\.control\.minTarget,\s*minWidth: tokens\.control\.minTarget,/);
+    const heading = z.slice(z.indexOf('function JournalHeading('), z.indexOf('interface ChoiceRowProps'));
+    const parts = ['{journalDate(day)}', 'SKY_ICON[time.light]', '{clock}', '{title}', '<IconButton accessibilityLabel={control.label}'];
+    at = -1;
+    for (const part of parts) {
+      const next = heading.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // Flow passes the day, the reading's title and the time now (read once with the cloth).
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    expect(flow).toMatch(/now=\{openNow\}/);
+    expect(flow).toMatch(/day=\{today\}\s+readingLabel=\{sealedLabel\}/);
+    expect(flow).toMatch(/setOpenNow\(sealTime\(Date\.now\(\), -new Date\(\)\.getTimezoneOffset\(\)\)\)/);
+    // Under reduced motion there is no replay before the seal either.
+    expect(block).toMatch(/control=\{\(sealed \? hasTapestry : open !== null\) && !reduced \? replayIcon : null\}/);
+  });
+
+  // Device check of f4d2efd (2026-12-23): after the hold the cloth box was
+  // still empty ~0.35–0.5 s. ReadyToSeal's cloth unmounted and the journal
+  // mounted a new Skia Canvas elsewhere, which cannot paint until Skia's first
+  // draw has run. Variant A: the cloth's element is never remounted across the
+  // seal; the seal moves over it instead.
+  it('sealing keeps the one cloth Canvas: same element path before and after, only the seal moves', () => {
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    // Exactly one zone, rendered whether or not the day is sealed (never behind a condition).
+    expect(flow.match(/<DismissalZone\b/g)).toHaveLength(1);
+    expect(flow).not.toMatch(/&&\s*\(?\s*<DismissalZone/);
+    expect(flow).not.toMatch(/\?\s*\(?\s*<DismissalZone/);
+    // The seal is the zone's slot, not a sibling the cloth crosses.
+    expect(flow.match(/<SealZone\b/g)).toHaveLength(1);
+    const dz = flow.slice(flow.indexOf('<DismissalZone'), flow.indexOf('</Animated.ScrollView>'));
+    expect(dz.indexOf('<SealZone')).toBeGreaterThan(dz.indexOf('seal={'));
+    expect(dz.indexOf('seal={')).toBeGreaterThan(-1);
+
+    const z = zone();
+    const body = z.slice(z.indexOf('export function DismissalZone('));
+    const stage = body.slice(body.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
+    expect(stage.length).toBeLessThan(body.length);
+    // One Tapestry in the zone, at one path: stage › zone › completion › cloth › Tapestry.
+    // The path's elements are the same type in both phases (only styles change), and
+    // their slots are fixed: the seal takes the first slot after the seal, the last before.
+    expect(body.match(/<Tapestry\b/g)).toHaveLength(1);
+    const path = [
+      '<View style={styles.stage} onLayout={onLayout}>',
+      '{sealed ? seal : null}',
+      '{sealed || open ? (',
+      '<View style={sealed ? styles.zone : undefined}>',
+      '<View style={sealed ? styles.completion : styles.ready}>',
+      '<View style={styles.headingBlock}>',
+      '<JournalHeading',
+      '<View style={sealed ? styles.cloth : styles.readyCloth}>',
+      '{artwork && clothShown ? (',
+      '<Tapestry',
+      '{sealed ? null : seal}',
+    ];
+    let at = -1;
+    for (const part of path) {
+      const next = stage.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // Nothing keys the cloth or its parents by phase (a changed key would remount it).
+    const tapAt = stage.indexOf('<Tapestry');
+    expect(stage.slice(0, tapAt)).not.toMatch(/\bkey=/);
+    expect(stage.slice(tapAt, stage.indexOf('/>', tapAt))).not.toMatch(/\bkey=/);
+    // Before the seal the cloth is the open one; just after, the same snapshot (the
+    // handoff) until the journal loads: the picture is unchanged in the same Canvas.
+    expect(z).toMatch(/const clothShown = open\s*\? \{ snapshot: open\.weave, details: open\.details/);
+    expect(z).toMatch(/: journal === null && handoff\s*\? \{ snapshot: handoff\.snapshot, details: handoff\.details/);
+    // A replay watched before the seal ends at it, in that render: the journal starts stopped.
+    expect(z).toMatch(/if \(phaseShown !== phase\) \{\s*setPhaseShown\(phase\);\s*setReplayStatus\('stopped'\);/);
+
+    // The seal remounts as it moves; a seal made just now fades in from the hold.
+    expect(flow).toMatch(/setSealedHere\(\{ day: today, held \}\);\s*const result = await session\.seal\(/);
+    expect(flow).toMatch(/sealedJustNow=\{sealedHere\?\.day !== today \? null : sealedHere\.held \? 'held' : 'tapped'\}/);
+    // Its line is placed in the scroll content through the stage's own Y.
+    expect(flow).toMatch(/sealLineY\.value = sealStageY\.current \+ y;/);
+    expect(flow).toMatch(/sealStageY\.current = e\.nativeEvent\.layout\.y;/);
+    // ClothCanvas draws one Canvas, at rest and in motion.
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    expect(tapestry.match(/<Canvas\b/g)).toHaveLength(1);
+  });
+
+  // Plate audit 2026-12-23: "James 5 · sitting 1 of 2" pushed the replay icon half off screen.
+  it('a long title wraps in its own column and the replay control keeps its whole 44-point target on screen', () => {
+    const z = zone();
+    expect(z).toMatch(/title: \{\s*flex: 1,\s*minWidth: 0,\s*flexShrink: 1,/);
+    expect(z).toMatch(/titleRow: \{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: tokens\.space\[2\] \}/);
+    expect(z).toMatch(/replayButton: \{ flexShrink: 0 \}/);
+    expect(z).toMatch(/<IconButton accessibilityLabel=\{control\.label\} onPress=\{control\.onPress\} style=\{styles\.replayButton\}>/);
+    // IconButton keeps the 44 pt floor itself (tokens.control.minTarget).
+    const controls = codeOf(join(SRC, 'ui', 'controls.tsx'));
+    const icon = controls.slice(controls.indexOf('iconButton: {'));
+    expect(icon.slice(0, icon.indexOf('}'))).toMatch(/minWidth: tokens\.control\.minTarget|width: tokens\.control\.minTarget/);
+    expect(icon.slice(0, icon.indexOf('}'))).toMatch(/minHeight: tokens\.control\.minTarget|height: tokens\.control\.minTarget/);
+  });
+
+  // Plate audit 2026-12-23 (e-return1 FAIL): on seal the cloth became a flat
+  // BookCloth placeholder (journal not yet loaded), then a blank box for
+  // ~0.8 s (the new picture being woven), before the woven cloth returned.
+  it('on seal the open cloth stays on screen until the sealed cloth is woven, and the reveal weaves over it', () => {
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('));
+    // Taken before session.seal resolves, so the first sealed render already has it.
+    expect(seal.indexOf('setSealedFrom({ day: today, cloth: openClothRef.current })')).toBeGreaterThan(-1);
+    expect(seal.indexOf('setSealedFrom({ day: today, cloth: openClothRef.current })')).toBeLessThan(seal.indexOf('await session.seal('));
+    expect(flow).toMatch(/sealedFrom=\{sealedFrom\?\.day === today \? sealedFrom\.cloth : null\}/);
+    const z = zone();
+    // While the journal loads, the open cloth takes the cloth's place (not BookCloth), in the same Tapestry.
+    expect(z).toMatch(/: journal === null && handoff\s*\? \{ snapshot: handoff\.snapshot, details: handoff\.details/);
+    expect(z).toMatch(/\{artwork && clothShown \? \(/);
+    expect(z).toMatch(/snapshot=\{clothShown\.snapshot\}[\s\S]{0,200}before=\{handoff\}/);
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    // The earlier picture is only ever read from the cache, never woven for the handoff.
+    const cached = tapestry.slice(tapestry.indexOf('function cachedPictureFor('), tapestry.indexOf('function safePictureFor('));
+    expect(cached).toMatch(/return pictures\.peek\(snapshotKey\(snapshot, chapter, details\)\) \?\? null;/);
+    expect(cached).not.toMatch(/record\(|wovenWithDetails|tapestryCloth/);
+    expect(tapestry).toMatch(/const beforeShown = beforeDrawn && w > 0 \? beforeDrawn : null;/);
+    expect(tapestry).toMatch(/const shown = awaitingReveal \? beforeShown : \(finalDrawn \?\? held \?\? beforeShown\);/);
+  });
+
+  // Plate re-audit 2026-12-23 (e-return1 FAIL again): after the hold the cloth
+  // box was still empty for ~0.6–0.75 s, then the old cloth came back still.
+  // The journal's Canvas is new; its first picture is sent by Skia's own task,
+  // which ran only after the sealed commit's effects, and the journal effect
+  // wove the sealed cloth (loadSealPickState) right there.
+  it('on seal the open cloth paints on the first frame: nothing heavy runs before it, and it cannot be evicted', () => {
+    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const effect = flow.slice(flow.indexOf('const target = { day: today, book: session.book, chapter: session.chapter };'));
+    const body = effect.slice(0, effect.indexOf('}, [journalReady, active, db, today'));
+    // S14 review fix 2: a failed pick read hides the picker (null), never throws from the frame timer.
+    expect(body).toMatch(/const load = \(\) => \{\s*setJournal\(loadJournal\(db, target, JOURNAL_CANON\)\);\s*try \{\s*setPickState\(loadSealPickState\(db, JOURNAL_CANON, target\)\);\s*\} catch \(e\) \{\s*setPickState\(null\);\s*logErrorQuietly\(db, 'tapestry: loadSealPickState failed', e\);\s*\}\s*\};/);
+    expect(body).toMatch(/if \(deferJournalLoad\(\{ handoff: sealedFromRef\.current\?\.day === today, loaded: journalRef\.current !== null \}\)\) \{\s*return afterFirstFrame\(load\);\s*\}\s*load\(\);/);
+    // Loaded nowhere else synchronously.
+    expect(flow.match(/loadSealPickState\(/g)).toHaveLength(1);
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    // The cloth on screen is pinned outside the bound (a pre-seal replay records a picture per step).
+    expect(tapestry).toMatch(/const pictures = createPictureCache<Drawn>\(MAX_PICTURES\);/);
+    expect(tapestry).toMatch(/if \(drawn\) pictures\.show\(key, drawn\);\s*setState\(\{ key, cloth, drawn \}\);/);
+    // Until the seal's first step is set, the earlier cloth stays (no frame of the whole new cloth).
+    expect(tapestry).toMatch(/const awaitingReveal = beforeShown !== null && replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;/);
+    // Its first frame is drawn at the last measured width, not an empty box awaiting layout.
+    expect(tapestry).toMatch(/const \[measured, setMeasured\] = useState\(lastMeasured\);/);
+    // A fresh seal's steps weave over that same picture; a resumed step is the same step, pictures and all.
+    expect(tapestry).toMatch(/const ground = replayMode === 'seal' && before \? \(beforeRef\.current \?\? safePictureFor\(before\.snapshot, chapter, before\.details\)\) : null;/);
+    expect(tapestry).toMatch(/const prevDrawn = ground \? ground\.drawn : safePictureFor\(prev, chapter\);/);
+    expect(tapestry).toMatch(/startStep\(\{ \.\.\.cur \}, true\)/);
+  });
+
+  // Device check of variant A (2026-12-23): the remounted seal showed "Hold to
+  // seal" for a frame, then "Sealed · day N" snapped in.
+  it('a seal made just now keeps its last words and starts its crossfade after the first sealed frame', () => {
+    const seal = codeOf(join(SRC, 'flow', 'SealZone.tsx'));
+    expect(seal).toMatch(/const lastWords = sealed && sealedJustNow \? \(sealedJustNow === 'held' \? 'Keep holding…' : 'Sealing…'\) : null;/);
+    expect(seal).toMatch(/const helperText = lastWords \?\? restingText;/);
+    // Only the hold is "held"; a tap (screen reader, reduced motion) and the two-tap confirm are not.
+    expect(seal.match(/triggerSuccess\(true\)/g)).toHaveLength(1);
+    expect(seal.match(/triggerSuccess\(false\)/g)).toHaveLength(2);
+    expect(seal).not.toMatch(/onPress=\{triggerSuccess\}/);
+    // The fade starts in one place, after the frame, and unmounting cancels it.
+    expect(seal.match(/sealFade\.value = withTiming\(/g)).toHaveLength(1);
+    expect(seal).toMatch(/return \(\) => \{\s*cancel\(\);\s*if \(id !== null\) clearTimeout\(id\);/);
+    // The fading pill is no longer a seal to press for a screen reader, in either form, nor dimmed.
+    expect(seal.match(/importantForAccessibility=\{sealed \? 'no-hide-descendants' : 'auto'\}/g)).toHaveLength(2);
+    expect(seal.match(/accessibilityElementsHidden=\{sealed\}/g)).toHaveLength(2);
+    expect(seal.match(/!canSeal && !sealed && styles\.disabled/g)).toHaveLength(2);
+  });
+
+  it("a fresh seal's reveal clock starts after the step is drawn, and a pause before that spends nothing", () => {
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    const run = tapestry.slice(tapestry.indexOf('const startStep = '), tapestry.indexOf("if (replayStatus === 'stopped'"));
+    // The clip's clock and the step timer start together, in run() only.
+    const begin = run.slice(run.indexOf('const run = () => {'), run.indexOf('beginRef.current = { run'));
+    expect(begin).toMatch(/clockRef\.current = Date\.now\(\);\s*clock\.value = withTiming\(step\.start \+ 1,/);
+    expect(begin).toMatch(/timerRef\.current = setTimeout\(/);
+    expect(tapestry.match(/clock\.value = withTiming\(/g)).toHaveLength(1);
+    expect(run).toMatch(/beginRef\.current = \{ run, drawn: modeRef\.current === 'seal' && step\.remainingMs >= step\.stepMs \};/);
+    // Begun from an effect on the step's own commit, not from the task that set it; a replay's at once.
+    expect(run).toMatch(/if \(!begin\.drawn\) return begin\.run\(\);\s*cancelWaitRef\.current = afterDrawnFrame\(\(\) => \{\s*cancelWaitRef\.current = null;\s*begin\.run\(\);\s*\}\);\s*\}, \[active\]\);/);
+    expect(tapestry).toMatch(/const clearTimer = \(\) => \{\s*clockRef\.current = null;\s*beginRef\.current = null;\s*cancelWaitRef\.current\?\.\(\);/);
+    expect(tapestry).toMatch(/const elapsed = clockRef\.current === null \? 0 : Math\.max\(0, Date\.now\(\) - clockRef\.current\);\s*clearTimer\(\);/);
+  });
+
+  // Plates e-return1 and j-return1: the fell line rises across the whole width
+  // with the glint on it (geometry: test/tapestryReveal.test.ts).
+  it('a reveal clips the next picture to the rising band and draws the fell line and glint, on the same Canvas', () => {
+    const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
+    const canvas = tapestry.slice(tapestry.indexOf('const ClothCanvas = memo('), tapestry.indexOf('const STAR_PATH'));
+    // Per frame: two small paths and the glint's place, as worklets. Never a picture.
+    expect(canvas).toMatch(/const clip = useDerivedValue\(\(\) => \{\s*const path = Skia\.PathBuilder\.Make\(\);\s*for \(const polygon of clothShape\(weaving, stepProgress\(clock\.value, start\)\)\) path\.addPoly\(polygon, true\);\s*return path\.build\(\);\s*\}\);/);
+    expect(canvas).toMatch(/const fell = useDerivedValue\(\(\) => \{\s*const path = Skia\.PathBuilder\.Make\(\);\s*for \(const run of fellRuns\(weaving, stepProgress\(clock\.value, start\)\)\) path\.addPoly\(run, false\);\s*return path\.build\(\);\s*\}\);/);
+    // All of them derived values: Reanimated runs those before Skia's draw. usePathValue's paths came a frame late.
+    expect(canvas).not.toMatch(/usePathValue\(/);
+    expect(canvas).toMatch(/shuttleAt\(weaving, stepProgress\(clock\.value, start\)\)/);
+    expect(canvas).toMatch(/const glintOpacity = useDerivedValue\(\(\) => \(shuttleLit\(weaving, stepProgress\(clock\.value, start\)\) \? 1 : 0\)\);/);
+    expect(canvas).not.toMatch(/record\(|pictureFor|createPicture/);
+    // Two recorded pictures at most while weaving, the earlier cloth and the next; one at rest.
+    expect(canvas.match(/<Picture\b/g)).toHaveLength(3);
+    // The earlier picture whole, waiting on no progress, so no late frame can leave a hole (device pass 9);
+    // then the woven part of the next, then line and glint inside the border.
+    expect(canvas).toMatch(/<>\s*<Group clip=\{rect\(0, BODY\[0\], W, BODY\[1\] - BODY\[0\]\)\}>\s*<Picture picture=\{prev\} \/>\s*<\/Group>\s*<Group clip=\{clip\}>\s*<Picture picture=\{picture\} \/>\s*<\/Group>\s*\{weaving \? \(\s*<Group clip=\{rect\(0, Y0, W, Y1 - Y0\)\}>/);
+    // With no earlier picture, or a pause that changes nothing on screen, the picture is whole: no wipe.
+    expect(canvas).toMatch(/\{revealing && prev \? \(/);
+    expect(tapestry).toMatch(/const still = active !== null && active\.prevDrawn === active\.nextDrawn;/);
+    expect(tapestry).toMatch(/revealing=\{animating && !still\}/);
+    expect(canvas).toMatch(/<Path path=\{fell\}[^>]*strokeWidth=\{4\.5\}[^>]*color=\{SHADOW\} \/>\s*<Path path=\{fell\}[^>]*strokeWidth=\{2\}[^>]*color=\{PAPER\} \/>/);
+    expect(canvas).toMatch(/<Group transform=\{shuttle\} opacity=\{glintOpacity\}>/);
+    expect(canvas).toMatch(/<Circle cx=\{0\} cy=\{0\} r=\{GLINT_GLOW_R\}>/);
+    expect(canvas).toMatch(/<Path path=\{STAR_PATH\} color=\{GLINT_STAR\} \/>/);
+    expect(canvas.match(/<Canvas\b/g)).toHaveLength(1);
+    expect(canvas).toMatch(/a\.weaving === b\.weaving/);
+    expect(tapestry).toMatch(/const weaving = pause \? null : revealOf\(prev, next, chapter, rising\);/);
+    expect(tapestry).toMatch(/weaving=\{animating \? active\.weaving : null\}/);
+  });
+
+});
+
+describe('tapestry-art pre-release accessibility fixes (S14 TalkBack items 1 and 4)', () => {
+  /** Source with CRLF normalised, so the pins hold on either line ending. */
+  const src = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
+  const slice = (code: string, from: string, to: string) => {
+    const start = code.indexOf(from);
+    expect(start, `${from} not found`).toBeGreaterThan(-1);
+    const end = code.indexOf(to, start + from.length);
+    expect(end, `${to} not found after ${from}`).toBeGreaterThan(-1);
+    return code.slice(start, end);
+  };
+
+  it('a cloth whose surrounding control owns focus is one stop: the inner picture is not a second accessible node', () => {
+    const tapestry = src('src/ui/art/Tapestry.tsx');
+    const fn = slice(tapestry, 'export function Tapestry({', '\n}\n');
+    expect(fn).toMatch(/accessible = true,\n\}: TapestryProps\)/);
+    // Default (no outer owner): the picture is an image, or a button when it has its own action.
+    expect(fn).toMatch(/accessible=\{accessible\}\n\s*accessibilityRole=\{!accessible \? undefined : onActivate \? 'button' : 'image'\}/);
+    expect(fn).toMatch(/accessibilityLabel=\{!accessible \? undefined : onActivate \? `\$\{activateLabel\} \$\{accessibilityLabel\}` : accessibilityLabel\}/);
+    // The journal: when the Enlarge Pressable owns focus, the cloth inside it is silent.
+    const zone = src('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/accessible=\{enlargeOwnsFocus\}\n\s*accessibilityRole=\{enlargeOwnsFocus \? 'button' : undefined\}\n\s*accessibilityLabel=\{enlargeOwnsFocus && weave \? `Enlarge \$\{weave\.label\}` : undefined\}/);
+    expect(zone).toMatch(/onActivate=\{enlargeable && !enlargeOwnsFocus \? enlarge : undefined\}\n\s*accessible=\{!enlargeOwnsFocus\}/);
+    // My tapestries: the row button speaks for its thumbnail; the thumbnail has no label of its own.
+    const library = src('src/library/Library.tsx');
+    const row = slice(library, '<TapestryPieceThumbnail', '/>');
+    expect(row).not.toMatch(/accessibilityLabel/);
+    const thumb = src('src/ui/art/PieceThumbnail.tsx');
+    expect(thumb).toMatch(/accessible=\{accessibilityLabel !== undefined\}\n\s*accessibilityRole=\{accessibilityLabel !== undefined \? 'image' : undefined\}/);
+  });
+
+  it('the Library tab strip wraps at large text instead of running off the edge, keeping 44 dp tabs', () => {
+    const library = src('src/library/Library.tsx');
+    const tabs = slice(library, '  tabs: {\n', '\n  },');
+    expect(tabs).toMatch(/flexDirection: 'row',\n\s*flexWrap: 'wrap',\n\s*columnGap: tokens\.space\[4\],\n\s*justifyContent: 'space-between',/);
+    expect(library).toMatch(/ {2}tab: \{ minHeight: tokens\.control\.minTarget,/);
   });
 });

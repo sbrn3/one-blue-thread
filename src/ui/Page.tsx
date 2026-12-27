@@ -131,12 +131,20 @@ interface PageProps {
   contentStyle?: StyleProp<ViewStyle>;
 }
 
+/**
+ * The colour a Page of this tone paints its ground: what shows behind
+ * anything on it (S14 memory: a thumbnail is filled with exactly this).
+ */
+export function usePageGround(tone: PageTone = 'paper'): string {
+  const palette = useReaderPalette();
+  const { reviewGround } = useAppearance();
+  return tone === 'review' ? reviewGround : palette ? palette.paper : GROUND[tone];
+}
+
 /** A full page: the one owner of safe-area insets for whatever it holds. */
 export function Page({ children, header, footer, tone = 'paper', scroll = true, scrollRef, scrollEnabled, contentStyle }: PageProps) {
   const insets = useSafeAreaInsets();
-  const palette = useReaderPalette();
-  const { reviewGround } = useAppearance();
-  const ground = tone === 'review' ? reviewGround : palette ? palette.paper : GROUND[tone];
+  const ground = usePageGround(tone);
   const sides = { paddingLeft: insets.left, paddingRight: insets.right };
   const body = (
     <View style={[styles.column, styles.body, contentStyle]}>{children}</View>

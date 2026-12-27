@@ -499,3 +499,202 @@ describe('navigation — restore lockout (interface-audit S15)', () => {
     expect(initialNav(DAY).locked).toBe(false);
   });
 });
+
+// tapestry-art S13 — My tapestries: the journal (or Library) lands on the
+// Library's Tapestries section, optionally with one piece enlarged. No new
+// top-level tab; the Library keeps one stack and its usual Back rules.
+describe('navigation — My tapestries (tapestry-art S13)', () => {
+  it('from the journal: the Library opens on its Tapestries section, and Back returns to Read', () => {
+    const s = run(initialNav(DAY), { type: 'tapestries', generation: 0 });
+    expect(s.tab).toBe('library');
+    expect(s.callers.library).toBe('read');
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+    expect(s.section).toEqual({ section: 'tapestries', seq: 1, generation: 0, piece: null });
+    expect(s.focus).toBe('pane:library');
+    expect(s.stacks.read).toEqual([{ key: 'read' }]);
+    const r = onBack(s);
+    expect(r.handled).toBe(true);
+    expect(r.state.tab).toBe('read');
+    expect(Object.keys(s.stacks).sort()).toEqual(['library', 'memory', 'pray', 'read']);
+  });
+
+  it('enlarging the journal’s cloth opens that piece; Back returns to Read where the reader was (check2 item 2)', () => {
+    // The reader is mid-journal on Read (its stack and anchor), with Library left on a book page.
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'anchor', anchor: 'book:ruth' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 }, { type: 'tab', tab: 'read' }, { type: 'anchor', anchor: 'journal' });
+    const libraryBefore = s.stacks.library;
+    const readBefore = s.stacks.read;
+    const callerBefore = s.callers.library;
+    s = run(s, { type: 'tapestries', piece: 'james:0', generation: 0 });
+    expect(s.tab).toBe('library');
+    expect(s.stacks.library.map((f) => [f.key, f.id])).toEqual([['library', undefined], ['tapestry', 'james:0']]);
+    expect(s.section?.piece).toBe('james:0');
+    expect(s.focus).toBe('heading');
+    // On-screen Back and system Back share onBack: both go straight back to Read, not to Library › Tapestries.
+    const r = onBack(s);
+    expect(r.handled).toBe(true);
+    expect(r.state.tab).toBe('read');
+    expect(r.state.stacks.read).toBe(readBefore);
+    expect(r.state.stacks.read[0].anchor).toBe('journal');
+    expect(r.state.focus).toBe('pane:read');
+    // The Library gets back the stack and caller it had before the journal asked.
+    expect(r.state.stacks.library).toEqual(libraryBefore);
+    expect(r.state.callers.library).toBe(callerBefore);
+    expect(run(s, { type: 'back' }).tab).toBe('read');
+  });
+
+  it('S14: the way back to the journal lapses once the reader leaves the Library', () => {
+    // journal → enlarge → Memory → Library: the Library as it was before the enlarge (re-review L3), no way back to Read.
+    let s = run(initialNav(DAY), { type: 'tapestries', piece: 'james:0', generation: 0 });
+    s = run(s, { type: 'tab', tab: 'memory' }, { type: 'tab', tab: 'library' });
+    expect(s.stacks.library.some((f) => f.from)).toBe(false);
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+    // The Library's root returns to its caller, Memory, not Read.
+    const r = onBack(s);
+    expect(r.state.tab).toBe('memory');
+    // Leaving straight for Read and coming back is the same.
+    const t = run(initialNav(DAY), { type: 'tapestries', piece: 'james:0', generation: 0 }, { type: 'tab', tab: 'read' }, { type: 'tab', tab: 'library' });
+    expect(t.stacks.library).toEqual([{ key: 'library' }]);
+    expect(JSON.stringify(t.stacks)).not.toMatch(/"from"/);
+  });
+
+  it('S14 re-review L3: leaving an enlarge from the journal by a tab gives the Library back its earlier stack', () => {
+    // The reader left the Library on Books › Ruth (from Memory), then enlarged the journal's cloth on Read.
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'memory' }, { type: 'tab', tab: 'library' }, { type: 'anchor', anchor: 'book:ruth' });
+    s = run(s, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 }, { type: 'tab', tab: 'read' });
+    const libraryBefore = s.stacks.library;
+    const callerBefore = s.callers.library;
+    expect(libraryBefore.map((f) => f.key)).toEqual(['library', 'book']);
+    s = run(s, { type: 'tapestries', piece: 'james:0', generation: 0 });
+    expect(s.stacks.library.map((f) => f.key)).toEqual(['library', 'tapestry']);
+    // Away by the ribbon (to Pray): the Library holds Books › Ruth again, its caller as before.
+    const away = run(s, { type: 'tab', tab: 'pray' });
+    expect(away.tab).toBe('pray');
+    expect(away.stacks.library).toEqual(libraryBefore);
+    expect(away.callers.library).toBe(callerBefore);
+    expect(away.callers.pray).toBe('library');
+    // Back in the Library: Ruth's page, then Back to the shelf where the reader was.
+    let back = run(away, { type: 'tab', tab: 'library' });
+    expect(back.stacks.library.map((f) => [f.key, f.id])).toEqual([['library', undefined], ['book', 'ruth']]);
+    back = onBack(back).state;
+    expect([back.tab, back.stacks.library]).toEqual(['library', [libraryBefore[0]]]);
+    expect(back.focus).toBe('book:ruth');
+    // Read's own stack is untouched throughout.
+    expect(away.stacks.read).toEqual(s.stacks.read);
+  });
+
+  it('S14 re-review L3: a held Discard out of the enlarged piece restores the Library too; a page past the piece is kept', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 }, { type: 'tab', tab: 'read' });
+    const libraryBefore = s.stacks.library;
+    s = run(s, { type: 'tapestries', piece: 'james:0', generation: 0 }, { type: 'dirty', dirty: true }, { type: 'tab', tab: 'memory' });
+    expect(s.confirm).toBe('discard');
+    s = run(s, { type: 'discard' });
+    expect(s.tab).toBe('memory');
+    expect(s.stacks.library).toEqual(libraryBefore);
+    // A page the reader opened over the enlarged piece is where they are: leaving keeps it (no marker).
+    let t = run(initialNav(DAY), { type: 'tapestries', piece: 'james:0', generation: 0 }, { type: 'push', frame: { key: 'book', id: 'james' }, generation: 0 });
+    t = run(t, { type: 'tab', tab: 'memory' });
+    expect(t.stacks.library.map((f) => [f.key, f.id])).toEqual([['library', undefined], ['tapestry', 'james:0'], ['book', 'james']]);
+    expect(t.stacks.library.some((f) => f.from)).toBe(false);
+  });
+
+  it('S14: repeated enlarge-from-journal cycles never nest saved Library stacks', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 }, { type: 'tab', tab: 'read' });
+    const libraryBefore = s.stacks.library;
+    for (let i = 0; i < 3; i++) {
+      s = run(s, { type: 'tapestries', piece: 'james:0', generation: 0 }, { type: 'tab', tab: 'memory' }, { type: 'tab', tab: 'read' });
+    }
+    s = run(s, { type: 'tapestries', piece: 'james:0', generation: 0 });
+    const top = s.stacks.library[s.stacks.library.length - 1];
+    expect(top.from?.tab).toBe('read');
+    expect(top.from?.library.some((f) => f.from)).toBe(false);
+    expect(JSON.stringify(s.stacks).match(/"from"/g)).toHaveLength(1);
+    // Straight Back from this fresh enlarge still returns to Read, the Library as the last visit left it.
+    const r = onBack(s);
+    expect(r.state.tab).toBe('read');
+    expect(r.state.stacks.library.some((f) => f.from)).toBe(false);
+    // Each lap gave the Library back its own stack (re-review L3), so Back does too.
+    expect(r.state.stacks.library).toEqual(libraryBefore);
+    expect(libraryBefore.map((f) => f.key)).toEqual(['library', 'book']);
+  });
+
+  it('a piece opened inside the Library still steps back to Library › Tapestries', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'push', frame: { key: 'tapestry', id: 'james:0' }, generation: 0 });
+    s = onBack(s).state;
+    expect(s.tab).toBe('library');
+    expect(s.stacks.library).toEqual([{ key: 'library' }]);
+    expect(s.focus).toBe('tapestry:james:0');
+    // A request made while already in the Library is a Library page too.
+    let t = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'tapestries', piece: 'james:0', generation: 0 });
+    expect(t.stacks.library).toEqual([{ key: 'library' }, { key: 'tapestry', id: 'james:0' }]);
+    t = onBack(t).state;
+    expect(t.tab).toBe('library');
+    expect(t.stacks.library).toEqual([{ key: 'library' }]);
+  });
+
+  it('direct entry inside the Library: a piece is a page in its stack, and each request is a new one-shot', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'library' });
+    s = run(s, { type: 'push', frame: { key: 'tapestry', id: 'ecclesiastes:0' }, generation: s.generation });
+    expect(s.stacks.library.map((f) => f.key)).toEqual(['library', 'tapestry']);
+    const first = run(initialNav(DAY), { type: 'tapestries', generation: 0 });
+    const again = run(first, { type: 'tab', tab: 'read' }, { type: 'tapestries', generation: 0 });
+    expect(again.section?.seq).toBe(2);
+    // The root keeps its anchor (the Books shelf's scroll place); pages over it give way to the section.
+    let deep = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'anchor', anchor: 'book:ruth' });
+    deep = run(deep, { type: 'push', frame: { key: 'book', id: 'ruth' }, generation: 0 }, { type: 'tab', tab: 'read' });
+    deep = run(deep, { type: 'tapestries', generation: 0 });
+    expect(deep.stacks.library).toEqual([{ key: 'library', anchor: 'book:ruth' }]);
+    expect(deep.callers.library).toBe('read');
+  });
+
+  it('a dirty draft holds the request; Discard carries it out, Keep editing drops it', () => {
+    const s = run(initialNav(DAY), { type: 'dirty', dirty: true, overlay: true }, { type: 'tapestries', piece: 'james:0', generation: 0 });
+    expect(s.tab).toBe('read');
+    expect(s.confirm).toBe('discard');
+    expect(s.section).toBeNull();
+    const kept = run(s, { type: 'stay' });
+    expect(kept.tab).toBe('read');
+    expect(kept.heldTapestries).toBeNull();
+    expect(run(kept, { type: 'dirty', dirty: false }).tab).toBe('read');
+    const gone = run(s, { type: 'discard' });
+    expect(gone.tab).toBe('library');
+    expect(gone.dirty).toBe(false);
+    expect(gone.heldTapestries).toBeNull();
+    expect(gone.stacks.library.map((f) => [f.key, f.id])).toEqual([['library', undefined], ['tapestry', 'james:0']]);
+    expect(onBack(gone).state.tab).toBe('read');
+    // A draft saved instead releases the hold, and the request goes nowhere.
+    const saved = run(s, { type: 'dirty', dirty: false });
+    expect(saved.heldTapestries).toBeNull();
+    expect(saved.tab).toBe('read');
+  });
+
+  it('a request from an older generation never routes, and a day change discards a pending one', () => {
+    const moved = run(initialNav(DAY), { type: 'day', day: '2026-07-15' });
+    expect(run(moved, { type: 'tapestries', generation: 0 })).toBe(moved);
+    const pending = run(initialNav(DAY), { type: 'tapestries', piece: 'ruth:0', generation: 0 });
+    const next = run(pending, { type: 'day', day: '2026-07-15' });
+    expect(next.section).toBeNull();
+    // The page itself holds an id, not the day: it stays, and re-reads its piece.
+    expect(next.stacks.library).toEqual(pending.stacks.library);
+    // Locked by a restore: nothing routes.
+    const locked = run(pending, { type: 'restored' });
+    expect(run(locked, { type: 'tapestries', generation: 0 })).toBe(locked);
+  });
+
+  it('keeps Pray’s pages and draft rules: a visit to My tapestries never pops Pray', () => {
+    let s = run(initialNav(DAY), { type: 'tab', tab: 'pray' });
+    s = run(s, { type: 'push', frame: { key: 'prayers', id: 'all' }, generation: 0 }, { type: 'push', frame: { key: 'prayer', id: 'p1' }, generation: 0 });
+    s = run(s, { type: 'tab', tab: 'read' }, { type: 'tapestries', generation: 0 }, { type: 'tab', tab: 'pray' });
+    expect(s.stacks.pray).toEqual([{ key: 'pray' }, { key: 'prayers', id: 'all' }, { key: 'prayer', id: 'p1' }]);
+    // A dirty Pray form held by the request: Discard pops only the form, then lands on the section.
+    s = run(s, { type: 'dirty', dirty: true }, { type: 'tapestries', generation: 0 });
+    expect(s.tab).toBe('pray');
+    const gone = run(s, { type: 'discard' });
+    expect(gone.tab).toBe('library');
+    expect(gone.stacks.pray).toEqual([{ key: 'pray' }, { key: 'prayers', id: 'all' }]);
+    // The focused review has no ribbon: no route from under it.
+    const review = run(initialNav(DAY), { type: 'tab', tab: 'memory' }, { type: 'review', open: true });
+    expect(run(review, { type: 'tapestries', generation: 0 })).toBe(review);
+  });
+});

@@ -12,7 +12,7 @@ import { logicalToday } from './src/log/time';
 import { OnboardingFlow } from './src/onboarding';
 import { createServices, openDb, type ReviewsStatus } from './src/services';
 import { useMemoryEpoch } from './src/state/memoryEpoch';
-import { createDayWatch } from './src/state/navigation';
+import { createDayWatch, scheduleDayChecks } from './src/state/navigation';
 import { mark } from './src/startup/timing';
 import { EditionRoot } from './src/ui/EditionRoot';
 import { tokens } from './src/ui/tokens';
@@ -166,13 +166,16 @@ function AppRuntime() {
       setDay(day);
     });
     setDay(dayWatch.day);
+    // S14 item 4: looked at just past each 4 AM boundary (and at least every
+    // minute), so a stale verse offer closes with the day, not a minute late.
+    const checks = scheduleDayChecks(() => dayWatch.check());
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') dayWatch.check();
+      if (state === 'active') checks.rearm(); // a timer may have slept in the background
     });
-    const timer = setInterval(() => dayWatch.check(), 60_000);
     return () => {
       sub.remove();
-      clearInterval(timer);
+      checks.stop();
     };
   }, [onboarded, db]);
 
