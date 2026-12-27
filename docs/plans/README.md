@@ -9,6 +9,7 @@ Created by `/plan`; retained by `/save-plan`.
 | Slug | Intent | Status | Next action |
 |------|--------|--------|-------------|
 | [tapestry-art](tapestry-art/plan.html) | Weave reading history, undyed linen and optional verse details into book landscapes. | Approved 2026-12-21 | C4. Follow issue #84 for build order and [exec.md](tapestry-art/exec.md) for the 14 slices. |
+| [app-icon](app-icon/plan.html) | An ink swallow carrying a blue thread on linen for the launcher, splash and browser tabs | ✅ shipped v0.14.6 | C3, #94. S01–S03 built and checked on the emulator 2026-12-26. |
 | tyndale-open-resources | Offline study context, dictionary cues/search, and passage remembering | ✅ shipped | Merged to `main`, tagged v0.3.0 then v0.3.1 (corpus-size fix). |
 | aesthetic-thread-textile | Icon, palette, and the weave zone become woven cloth ("The Loom") | ✅ shipped | Merged as PRs #1–#7. Open: device checks for Psalms/Jude widths and the warp colour. |
 | account-reset | Erase everything and return to first run, as an unravel of the current bolt | ✅ shipped | Implemented directly from the grill; no plan.html. Decision is in `JOURNAL.md`. |
@@ -38,3 +39,4 @@ Keep this table and `STATUS.md`'s Active Plans table in sync.
 | [whats-new-popup](whats-new-popup/plan.html) | Show unseen release notes once after an update | ✅ shipped `v0.14.5` | C2, issue #93. |
 | [library-contrast](library-contrast/plan.md) | Library chapters and introductions follow the reading light | ✅ shipped `v0.14.4` | C1, issue #91. |
 | prayer-list | A Pray tab for prayer points, included in backups and the full reset | ✅ shipped `v0.14.3` | C4. Outcome in `OUTCOME.md`. |
+| [prayer-repeat](prayer-repeat/plan.html) | Prayer points repeat on chosen days of the week (#110) | ✅ shipped v0.14.7 | C4, V17 migration. See OUTCOME.md. |

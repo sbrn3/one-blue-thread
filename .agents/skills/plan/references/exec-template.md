@@ -30,6 +30,18 @@ into the coordinator context.
 - Unverifiable steps: record a gap; never claim a pass.
 - Cross-slice integration owner: {{inline task}}
 
+## Queue fit
+
+<!-- C3-C4 only. Delete for C2. -->
+
+Checked {{DATE}} against the Build queue (#84). Recommended position: {{after …, because …}}.
+
+| Queued plan | Overlap | What this build does about it |
+| --- | --- | --- |
+| {{slug}} | {{shared file, screen, dependency or reuse}} | {{reuse, re-read, order}} |
+
+No overlap: {{the other unshipped plans}}.
+
 ## Smart Review
 
 <!-- C4 only: each finding HIGH/MEDIUM/LOW, its evidence, and how the plan resolves it. Delete for C2-C3. -->

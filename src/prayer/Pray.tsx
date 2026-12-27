@@ -19,7 +19,9 @@ const readerTone = byPalette((p) => ({
   icon: p.ink,
   attentionDot: { backgroundColor: p.mark },
   day: { color: p.muted },
-  point: { color: p.ink, borderBottomColor: p.rule },
+  pointRow: { borderBottomColor: p.rule },
+  point: { color: p.ink },
+  pointWhen: { color: p.muted },
   quiet: { color: p.muted },
 }));
 
@@ -213,11 +215,17 @@ function PrayHome(p: PageProps) {
           {today.length === 0 ? (
             <Text style={[styles.quiet, t?.quiet]}>Nothing on the list today.</Text>
           ) : (
-            today.map((point) => (
-              <Text key={point.id} style={[styles.point, t?.point]}>
-                {point.text}
-              </Text>
-            ))
+            // Each point says when it's prayed, as All prayer points does
+            // (mockup frame 4): "Every Sunday", "Weekends", "Every morning".
+            today.map((point) => {
+              const when = describe(point, day);
+              return (
+                <View key={point.id} style={[styles.pointRow, t?.pointRow]} accessible accessibilityLabel={`${point.text}, ${when}`}>
+                  <Text style={[styles.point, t?.point]}>{point.text}</Text>
+                  <Text style={[styles.pointWhen, t?.pointWhen]}>{when}</Text>
+                </View>
+              );
+            })
           )}
         </View>
         <View style={styles.rows}>
@@ -301,14 +309,24 @@ const styles = StyleSheet.create({
     marginBottom: tokens.space[2],
   },
   today: { marginBottom: tokens.space[6] },
+  pointRow: {
+    gap: tokens.space[1],
+    paddingVertical: tokens.space[3],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.color.ink15,
+  },
   point: {
     fontFamily: tokens.font.scripture,
     fontSize: 21,
     lineHeight: 30,
     color: tokens.color.ink,
-    paddingVertical: tokens.space[3],
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: tokens.color.ink15,
+  },
+  // RuledRow's detail type (src/ui/controls.tsx rowDetail), as All prayer points shows it.
+  pointWhen: {
+    fontFamily: tokens.font.display,
+    fontSize: 13,
+    lineHeight: 18,
+    color: tokens.color.ink60,
   },
   quiet: {
     fontFamily: tokens.font.scripture,
