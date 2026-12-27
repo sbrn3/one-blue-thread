@@ -180,18 +180,18 @@ describe('prayer repeats on chosen days (prayer-repeat S01)', () => {
     expect(dueOn(p, bne('2026-12-19T18:01:00Z'))).toBe(true);
     expect(dueOn(p, bne('2026-12-20T17:30:00Z'))).toBe(true); // Mon 03:30 local, still Sunday
     expect(dueOn(p, bne('2026-12-20T18:01:00Z'))).toBe(false);
-    // London across DST. logicalDate (src/log/time.ts) moves the instant back four
-    // hours and reads the zone's calendar there, so on a change day the boundary
-    // follows elapsed time, not the wall clock: Sunday 28 March 2027 (GMT → BST at
-    // 01:00 UTC) starts at 05:00 BST; Sunday 31 October 2027 (back to GMT) at 03:00 GMT.
+    // London across DST. logicalDate (src/log/time.ts) reads the wall clock (#123),
+    // so a change day turns at 04:00 local like any other: Sunday 28 March 2027
+    // (GMT → BST at 01:00 UTC) starts at 04:00 BST = 03:00 UTC; Sunday 31 October
+    // 2027 (back to GMT) at 04:00 GMT = 04:00 UTC.
     const lon = (iso: string) => logicalDate(Date.parse(iso), 'Europe/London');
     const q = point({ kind: 'daily', weekdays: SUN }, '2027-03-01');
-    expect(dueOn(q, lon('2027-03-28T03:59:00Z'))).toBe(false); // 04:59 BST, still Saturday
-    expect(dueOn(q, lon('2027-03-28T04:01:00Z'))).toBe(true); // 05:01 BST
+    expect(dueOn(q, lon('2027-03-28T02:59:00Z'))).toBe(false); // 03:59 BST, still Saturday
+    expect(dueOn(q, lon('2027-03-28T03:01:00Z'))).toBe(true); // 04:01 BST
     expect(dueOn(q, lon('2027-03-29T02:30:00Z'))).toBe(true); // Mon 03:30 BST, still Sunday
     expect(dueOn(q, lon('2027-03-29T03:01:00Z'))).toBe(false); // Mon 04:01 BST
-    expect(dueOn(q, lon('2027-10-31T02:59:00Z'))).toBe(false); // 02:59 GMT, still Saturday
-    expect(dueOn(q, lon('2027-10-31T03:01:00Z'))).toBe(true); // 03:01 GMT
+    expect(dueOn(q, lon('2027-10-31T03:59:00Z'))).toBe(false); // 03:59 GMT, still Saturday
+    expect(dueOn(q, lon('2027-10-31T04:01:00Z'))).toBe(true); // 04:01 GMT
     expect(dueOn(q, lon('2027-11-01T03:59:00Z'))).toBe(true); // Mon 03:59 GMT, still Sunday
     expect(dueOn(q, lon('2027-11-01T04:01:00Z'))).toBe(false);
   });

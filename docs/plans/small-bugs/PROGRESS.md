@@ -11,3 +11,7 @@ S01 device check | emulator edition, dev app, synthetic data, 98ccd49 | 5/5 PASS
 - Accepted (orchestrator): the full uiautomator dump still lists the inner drawing Switch as NAF; it is hidden from accessibility, absent from the compressed dump and never a TalkBack stop (same as Reminder's D34 rows). The row is 44 dp in layout (43.8 dp rendered).
 - LOW (logged): after Cancel on the passphrase form, TalkBack focus goes to Back, not the row.
 - LOW (logged): in Night the off switch is faint (dark thumb on dark track), shared with Reminder rows.
+
+S02 done | files 4 | focused 93 pass | suite 2177 pass | types pass | gap none (no device check by plan). Every day-boundary caller goes through logicalDate; no other test pinned 05:00/03:00.
+D4 S02: the agreement property reads offsets from Intl wall-clock parts; date-fns-tz getTimezoneOffset stays +11:00 after Lord Howe's 30-minute fall back.
+D5 S02: msUntilNextDay, notifier triggerFor and sealTime were already wall-clock and are unchanged; queue nextDayStart bisects logicalDate and follows it.
