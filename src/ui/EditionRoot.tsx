@@ -112,6 +112,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   // the selected Read tab returns the reading to its top.
   const [memoryHome, setMemoryHome] = useState(0);
   const [readTop, setReadTop] = useState(0);
+  // change-book: each shelf request returns the Library's sub-tab to Books (device check item 6).
+  const [shelfHome, setShelfHome] = useState(0);
   const select = useCallback((tab: Tab) => {
     if (tab === navRef.current.tab && tab === 'memory') setMemoryHome((n) => n + 1);
     if (tab === navRef.current.tab && tab === 'read') setReadTop((n) => n + 1);
@@ -123,6 +125,13 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
     dispatch({ type: 'tab', tab: 'library' });
     dispatch({ type: 'anchor', anchor: `book:${book}` });
     dispatch({ type: 'push', frame: { key: 'book', id: book }, generation: navRef.current.generation });
+  }, []);
+  // change-book S01: the Library's shelf. Selecting the Library and then the
+  // selected Library again returns its stack to the root (navigation.ts 'tab').
+  const openShelf = useCallback(() => {
+    if (navRef.current.tab !== 'library') dispatch({ type: 'tab', tab: 'library' });
+    dispatch({ type: 'tab', tab: 'library' });
+    setShelfHome((n) => n + 1);
   }, []);
   const onFocusedChange = useCallback((focused: boolean) => dispatch({ type: 'review', open: focused }), []);
   // tapestry-art S13: My tapestries from the journal (or an enlarged piece),
@@ -263,6 +272,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             select={select}
             back={back}
             openBook={openBook}
+            openShelf={openShelf}
             openTapestries={openTapestries}
             onFocusedChange={onFocusedChange}
             draftGuard={draftGuard}
@@ -283,6 +293,7 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             memoryBack={memoryBack}
             libraryBack={libraryBack}
             memoryHome={memoryHome}
+            shelfHome={shelfHome}
             readTop={readTop}
             libraryTitle={libraryTitle}
             headnoteEpoch={headnoteEpoch}
@@ -317,6 +328,7 @@ function EditionShell({
   select,
   back,
   openBook,
+  openShelf,
   openTapestries,
   onFocusedChange,
   draftGuard,
@@ -337,6 +349,7 @@ function EditionShell({
   memoryBack,
   libraryBack,
   memoryHome,
+  shelfHome,
   readTop,
   libraryTitle,
   headnoteEpoch,
@@ -361,6 +374,7 @@ function EditionShell({
   select: (tab: Tab) => void;
   back: () => void;
   openBook: (book: string) => void;
+  openShelf: () => void;
   openTapestries: (piece?: string) => void;
   onFocusedChange: (focused: boolean) => void;
   draftGuard: DraftGuard;
@@ -381,6 +395,7 @@ function EditionShell({
   memoryBack: React.MutableRefObject<(() => boolean) | null>;
   libraryBack: React.MutableRefObject<(() => boolean) | null>;
   memoryHome: number;
+  shelfHome: number;
   readTop: number;
   libraryTitle: React.RefObject<Text | null>;
   headnoteEpoch: number;
@@ -486,6 +501,8 @@ function EditionShell({
                 onReplace={routeReplace}
                 onBack={back}
                 onResume={resume}
+                onShelf={openShelf}
+                shelfSignal={shelfHome}
                 onAnchor={routeAnchor}
                 onOpenSettings={openSettings}
                 settingsAttention={settingsAttention}
@@ -504,6 +521,7 @@ function EditionShell({
         onRestored={restored}
         request={settingsRequest}
         onAttentionChange={onSettingsAttentionChange}
+        onChangeBook={openShelf}
       />
 
       {/* Never over the launch weave or a load error; a fault inside hides only the card. */}

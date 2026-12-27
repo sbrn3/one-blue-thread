@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Change book (#112)</title>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400..600&display=swap" rel="stylesheet">
+<style>
+/* Day palette from src/ui/tokens.ts. Synthetic data only. Extends the existing
+   book page grammar (cover + title, then a primary action, then Chapters). */
+:root { --paper:#FAF5E8; --ink:#171C27; --muted:#575347; --rule:#CDC5B1; --accent:#203989; --on:#FAF5E8; --soft:#E7E9F4; --new:#B33118; }
+* { box-sizing: border-box; }
+body { margin:0; padding:2rem 1.2rem 3rem; background:#e9e5da; font-family:'Schibsted Grotesk',system-ui,sans-serif; color:var(--ink); }
+h1 { font-family:'Newsreader',Georgia,serif; font-weight:400; margin:0 0 .3rem; }
+.lead { margin:0 0 1.6rem; color:#4b4a44; max-width:70ch; }
+.row { display:flex; flex-wrap:wrap; gap:1.6rem; align-items:flex-start; }
+figure { margin:0; }
+figcaption { font-size:.85rem; max-width:300px; margin-top:.6rem; color:#3d3c37; }
+figcaption b { display:block; color:var(--ink); }
+.phone { width:300px; height:620px; background:var(--paper); border-radius:28px; border:8px solid #1c1c1c; overflow:hidden; padding:18px 18px; position:relative; }
+.top { display:flex; justify-content:space-between; font-size:.8rem; color:var(--muted); margin-bottom:14px; }
+.back { color:var(--accent); font-weight:600; font-size:.85rem; }
+.book { display:flex; gap:14px; align-items:flex-end; margin-bottom:16px; }
+.cover { width:64px; height:88px; border-radius:3px 6px 6px 3px; background:linear-gradient(135deg,#2a3f8f,#18275e); box-shadow:2px 2px 0 #cdc5b1; color:#f3d391; font-family:'Newsreader',serif; font-size:.7rem; display:flex; align-items:flex-end; padding:6px; }
+.name { font-family:'Newsreader',serif; font-size:1.7rem; line-height:1.1; }
+.meta { font-size:.8rem; color:var(--muted); }
+.btn { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; border-radius:24px; background:var(--accent); color:var(--on); font-weight:600; font-size:.92rem; margin-bottom:6px; text-align:center; padding:0 14px; }
+.link { display:flex; align-items:center; justify-content:center; min-height:44px; color:var(--accent); font-weight:600; font-size:.88rem; text-decoration:underline; text-underline-offset:3px; }
+.h { font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; font-weight:600; color:var(--muted); margin:14px 0 8px; }
+.grid { display:grid; grid-template-columns:repeat(6,1fr); gap:7px; }
+.cell { aspect-ratio:1; border:1px solid var(--rule); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:.88rem; }
+.cell.cur { background:var(--accent); color:var(--on); border-color:var(--accent); }
+.confirm { border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); padding:12px 0; margin-bottom:8px; }
+.confirm h3 { margin:0 0 6px; font-family:'Newsreader',serif; font-weight:500; font-size:1.15rem; }
+.confirm p { margin:0 0 6px; font-size:.84rem; color:var(--muted); line-height:1.4; }
+.group { font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; font-weight:600; color:var(--muted); margin:16px 0 4px; }
+.ruled { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--rule); min-height:56px; padding:6px 0; }
+.ruled .t { font-size:.95rem; }
+.ruled .d { font-size:.78rem; color:var(--muted); }
+.ruled .chev { color:var(--muted); }
+.ruled.new { box-shadow:inset 3px 0 0 var(--new); padding-left:10px; }
+.title { font-family:'Newsreader',serif; font-size:1.6rem; margin:4px 0 6px; }
+.tag { position:absolute; top:10px; right:12px; font-size:.65rem; font-weight:700; color:var(--new); letter-spacing:.06em; }
+</style>
+</head>
+<body>
+<h1>Change book · mockup</h1>
+<p class="lead">Synthetic data. The reader is on James 4 and has read 1 Peter up to chapter 2 before. Red marks show what's new; everything else is the existing screen. The book page keeps its layout: cover and title, one main button, then Chapters.</p>
+
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="back">‹ Library</span><span></span></div>
+      <div class="book"><div class="cover">1 Peter</div><div><div class="name">1 Peter</div><div class="meta">5 chapters · WEB</div></div></div>
+      <div class="btn" style="outline:2px dashed var(--new);outline-offset:3px">Continue 1 Peter at chapter 3</div>
+      <div class="link" style="outline:2px dashed var(--new);outline-offset:-2px">Read another book</div>
+      <div class="h">Chapters</div>
+      <div class="grid"><div class="cell">1</div><div class="cell">2</div><div class="cell">3</div><div class="cell">4</div><div class="cell">5</div></div>
+    </div>
+    <figcaption><b>1 · Another book's page</b>A book you're not reading gets one main button. A partly read book continues after its last sealed chapter; a new or finished one says "Start 1 Peter".</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="back">‹ Library</span><span></span></div>
+      <div class="book"><div class="cover">1 Peter</div><div><div class="name">1 Peter</div><div class="meta">5 chapters · WEB</div></div></div>
+      <div class="confirm">
+        <h3>Make 1 Peter 3 your next reading?</h3>
+        <p>Today is sealed, so 1 Peter 3 opens on your next reading day.</p>
+        <p>It replaces James 5, which was next.</p>
+        <p>James stops where it is. Your readings of it stay in your history.</p>
+      </div>
+      <div class="btn">Read it next</div>
+      <div class="link">Cancel</div>
+    </div>
+    <figcaption><b>2 · After tapping it</b>The same confirm step the chapter page already uses, with the same wording, moved up to where you tapped. Before today's reading starts it reads "Read it today".</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="back">‹ Library</span><span></span></div>
+      <div class="book"><div class="cover">James</div><div><div class="name">James</div><div class="meta">5 chapters · WEB</div></div></div>
+      <div class="btn">Continue James 4</div>
+      <div class="link" style="outline:2px dashed var(--new);outline-offset:-2px">Read another book</div>
+      <div class="h">Chapters</div>
+      <div class="grid"><div class="cell">1</div><div class="cell">2</div><div class="cell">3</div><div class="cell cur">4</div><div class="cell">5</div></div>
+    </div>
+    <figcaption><b>3 · Your current book</b>Where tapping "James" on the reading screen lands. "Continue James 4" is unchanged; "Read another book" opens the Library's shelf of all 66 books.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="back">Close</span><span></span></div>
+      <div class="title">Settings</div>
+      <div class="group">Reading</div>
+      <div class="ruled new"><div><div class="t">Change book</div><div class="d">James 4</div></div><span class="chev">›</span></div>
+      <div class="ruled"><div><div class="t">Reading appearance</div><div class="d">Text size, artwork and motion</div></div><span class="chev">›</span></div>
+      <div class="ruled"><div><div class="t">Reading light</div><div class="d">Auto</div></div><span class="chev">›</span></div>
+      <div class="ruled"><div><div class="t">Translation</div><div class="d">World English Bible</div></div><span class="chev">›</span></div>
+      <div class="ruled"><div><div class="t">Sitting length</div><div class="d">A chapter</div></div><span class="chev">›</span></div>
+      <div class="ruled"><div><div class="t">Reminder</div><div class="d">7 am</div></div><span class="chev">›</span></div>
+    </div>
+    <figcaption><b>4 · Settings</b>"Change book" heads the Reading group and shows where you are. It closes Settings and opens the Library's shelf.</figcaption>
+  </figure>
+</div>
+</body>
+</html>

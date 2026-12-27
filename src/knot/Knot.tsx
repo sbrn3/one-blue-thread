@@ -36,6 +36,8 @@ interface KnotProps {
   request?: { page?: SettingsPage; n: number } | null;
   /** Reports whether Support needs attention (lights the header gear dots). */
   onAttentionChange?: (attention: boolean) => void;
+  /** change-book S02: Settings › Change book. Runs once this modal has closed: the host opens the Library's shelf. */
+  onChangeBook: () => void;
 }
 
 const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
@@ -50,7 +52,7 @@ const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', d
  * destinations. A dirty page asks before Back or Close loses it, inside this
  * same modal. Appearance hands off to the reader's own sheets once this closes.
  */
-export function Knot({ services, onTranslationChanged, onRestored, request, onAttentionChange }: KnotProps) {
+export function Knot({ services, onTranslationChanged, onRestored, request, onAttentionChange, onChangeBook }: KnotProps) {
   const t = readerTone(useReaderPalette());
   const { db, log } = services;
   const { reduced } = useMotion();
@@ -119,6 +121,11 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   };
   const toLight = () => {
     handOff.current = () => appearance.openPicker('light');
+    close();
+  };
+  // change-book S02: the shelf opens behind a closed modal, like the appearance hand-off.
+  const toChangeBook = () => {
+    handOff.current = onChangeBook;
     close();
   };
 
@@ -215,6 +222,7 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
                   onLight={toLight}
                   light={appearance.light}
                   lightLabel={LIGHT_LABEL[appearance.light]}
+                  onChangeBook={toChangeBook}
                 />
 
                 {/* Dev builds only: re-watch the seal's hold, animation and art

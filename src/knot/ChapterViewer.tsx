@@ -7,13 +7,13 @@ import { getHeadnote, headnoteRange, removeHeadnote, saveHeadnote, sealById, typ
 import { nextChapter, referenceLabel, type Place } from '../library/search';
 import type { SqlDb } from '../log/db';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
-import { makeReading, previewReadingChange, type ReadingChangePreview } from '../state/session';
 import type { StudyProvider } from '../study';
 import type { HistoryEntry } from './history';
 import { resolveChapter, type ChapterResult, type TextProvider } from '../text/provider';
 import { bookName } from '../text/canon';
 import { ActionButton } from '../ui/controls';
 import { HeadnoteEditor } from '../ui/HeadnoteEditor';
+import { MakeReadingAction } from './MakeReadingAction';
 import { PassagePicker } from './PassagePicker';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
@@ -26,8 +26,6 @@ const readerTone = byPalette((p) => ({
   title: { color: p.ink },
   spinner: p.accent,
   errorText: { color: p.muted },
-  changeTitle: { color: p.ink },
-  changeText: { color: p.muted },
 }));
 
 /**
@@ -58,13 +56,6 @@ interface ChapterPageProps {
 
 type LoadState = { status: 'loading' } | { status: 'ready'; result: ChapterResult } | { status: 'error'; message: string };
 
-type ReadingChange =
-  | { step: 'idle' }
-  | { step: 'confirm'; preview: Extract<ReadingChangePreview, { ok: true }> }
-  | { step: 'saving' }
-  | { step: 'done'; message: string }
-  | { step: 'failed'; message: string };
-
 function placeOf(r: ChapterReference): Place {
   return r.mode === 'history' ? { book: r.entry.book, chapter: r.entry.chapter } : { book: r.book, chapter: r.chapter };
 }
@@ -94,43 +85,11 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
   // A chosen range waits for "Keep it", as in the reading flow's sheet:
   // undefined keeps the headnote's passage, null returns to the whole passage.
   const [narrowed, setNarrowed] = useState<{ start: number; end: number } | null | undefined>(undefined);
-  // "Make this my reading": idle → confirm (with what it does) → saving → done or failed.
-  const [change, setChange] = useState<ReadingChange>({ step: 'idle' });
-  // A result belongs to the page that asked for it: one arriving after the page moved on is dropped.
-  const changeKey = useRef(refKey);
-  changeKey.current = refKey;
   useEffect(() => {
     setEditing(false);
     setPicking(false);
     setNarrowed(undefined);
-    setChange({ step: 'idle' });
   }, [refKey]);
-  const askToMakeReading = () => {
-    const preview = previewReadingChange({ book, chapter });
-    setChange(preview.ok ? { step: 'confirm', preview } : { step: 'failed', message: preview.message });
-  };
-  const confirmMakeReading = () => {
-    if (change.step !== 'confirm') return;
-    const { label, when } = change.preview;
-    const key = refKey;
-    setChange({ step: 'saving' });
-    void makeReading({ book, chapter }, change.preview.token)
-      .then((result) => {
-        if (changeKey.current !== key) return;
-        setChange(
-          result.ok
-            ? {
-                step: 'done',
-                message: when === 'today' ? `${label} is now today’s reading. It’s waiting on Read.` : `${label} opens on your next reading day.`,
-              }
-            : { step: 'failed', message: result.message },
-        );
-      })
-      .catch(() => {
-        if (changeKey.current !== key) return;
-        setChange({ step: 'failed', message: `Couldn’t make ${label} your reading. Nothing was changed.` });
-      });
-  };
   useEffect(() => {
     const h = day ? getHeadnote(db, day) : null;
     setHeadnote(h && h.book === book && h.chapter === chapter ? h : null);
@@ -293,37 +252,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
         />
       )}
       {state.status === 'ready' && (
-        <View style={styles.change}>
-          {change.step === 'idle' && <ActionButton label="Make this my reading" variant="secondary" onPress={askToMakeReading} />}
-          {change.step === 'confirm' && (
-            <>
-              <Text style={[styles.changeTitle, t?.changeTitle]} accessibilityRole="header">
-                {change.preview.when === 'today'
-                  ? `Make ${change.preview.label} today’s reading?`
-                  : `Make ${change.preview.label} your next reading?`}
-              </Text>
-              {change.preview.effects.map((line) => (
-                <Text key={line} style={[styles.changeText, t?.changeText]}>
-                  {line}
-                </Text>
-              ))}
-              <ActionButton
-                label={change.preview.when === 'today' ? 'Read it today' : 'Read it next'}
-                onPress={confirmMakeReading}
-              />
-              <ActionButton label="Cancel" variant="link" onPress={() => setChange({ step: 'idle' })} />
-            </>
-          )}
-          {change.step === 'saving' && <ActionButton label="Changing the reading" onPress={() => undefined} busy disabled />}
-          {(change.step === 'done' || change.step === 'failed') && (
-            <>
-              <Text style={[styles.changeText, t?.changeText]} accessibilityLiveRegion="polite">
-                {change.message}
-              </Text>
-              {change.step === 'failed' ? <ActionButton label="Try again" variant="link" onPress={askToMakeReading} /> : null}
-            </>
-          )}
-        </View>
+        <MakeReadingAction target={{ book, chapter }} label="Make this my reading" resetKey={refKey} />
       )}
       {state.status === 'ready' && next && onNext ? (
         <ActionButton
@@ -428,19 +357,4 @@ const styles = StyleSheet.create({
     color: tokens.color.ink60,
   },
   next: { alignSelf: 'center', marginTop: tokens.space[6] },
-  change: { alignItems: 'center', gap: tokens.space[2], marginTop: tokens.space[6], paddingHorizontal: 32 },
-  changeTitle: {
-    fontFamily: tokens.font.display,
-    fontWeight: '700',
-    fontSize: 16,
-    color: tokens.color.ink,
-    textAlign: 'center',
-  },
-  changeText: {
-    fontFamily: tokens.font.display,
-    fontSize: 14,
-    lineHeight: 20,
-    color: tokens.color.ink60,
-    textAlign: 'center',
-  },
 });

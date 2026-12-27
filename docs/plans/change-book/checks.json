@@ -1,0 +1,8 @@
+[
+  { "id": "C1", "kind": "auto", "ask": "resumeChapter: never read starts at 1, a partly read book resumes after its last sealed chapter, a finished book starts at 1", "expect": "Tests pass", "test": "test/library.test.ts" },
+  { "id": "C2", "kind": "auto", "ask": "Another book's page offers MakeReadingAction, the current book's page offers Read another book, and Library still never loads the session or seals", "expect": "Contracts pass", "test": "test/ui-contracts.test.ts" },
+  { "id": "C3", "kind": "auto", "ask": "The chapter page keeps Make this my reading through the shared component, same wording", "expect": "Contracts pass", "test": "test/ui-contracts.test.ts" },
+  { "id": "C4", "kind": "auto", "ask": "Settings › Reading starts with Change book, wired to the Library shelf", "expect": "Contract passes", "test": "test/ui-contracts.test.ts" },
+  { "id": "C5", "kind": "auto", "ask": "The new file is in the voice inventory; the existing change path is unchanged", "expect": "Tests pass", "test": "test/brand-voice.test.ts, test/session.test.ts" },
+  { "id": "C6", "kind": "you", "ask": "After the release installs, tap your book's title on Read, then Read another book, pick a book you've partly read and tap Continue", "why": "Only you can judge whether it's now where you'd look", "pass": "You find it without hunting; the next reading day opens where you left that book", "fail": "You still hunt for it, or it opens at the wrong chapter" }
+]

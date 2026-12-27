@@ -1120,7 +1120,9 @@ describe('the Library (interface-audit S13)', () => {
     const library = read('src/library/Library.tsx');
     expect(library).toMatch(/if \(intent\.kind === 'resume'\) return p\.onResume\(\)/);
     const viewer = read('src/knot/ChapterViewer.tsx');
-    for (const src of [library, viewer]) {
+    // change-book S01: the shared "make it my reading" action is held to the same rule.
+    const action = read('src/knot/MakeReadingAction.tsx');
+    for (const src of [library, viewer, action]) {
       expect(src).not.toMatch(/useSession|\.load\(|log\.append|logSeal|\bseal\(/);
     }
     // Only a history page reads the day's headnote, and only one about this chapter.
@@ -1268,7 +1270,8 @@ describe('finishing a reading (interface-audit S14)', () => {
   });
 
   it('Make this my reading goes through the validated command, says when, and has cancel, failure and success', () => {
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    // change-book S01: the state machine lives in the shared action now.
+    const viewer = read('src/knot/MakeReadingAction.tsx');
     expect(viewer).toMatch(/previewReadingChange\(\{ book, chapter \}\)/);
     expect(viewer).toMatch(/makeReading\(\{ book, chapter \}, change\.preview\.token\)/);
     expect(viewer).toMatch(/when === 'today'/);
@@ -1279,6 +1282,62 @@ describe('finishing a reading (interface-audit S14)', () => {
     // A result belongs to the page that asked: a stale page ignores it, and a throw ends in failed.
     expect(viewer).toMatch(/if \(changeKey\.current !== key\) return;/);
     expect(viewer).toMatch(/\.catch\(\(\) =>/);
+  });
+
+  it('change-book S01: another book\'s page makes it the reading through the shared action; the current book\'s page offers the shelf', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    // The chapter page keeps its button, same wording, and no longer calls the command itself.
+    expect(viewer).toMatch(/<MakeReadingAction target=\{\{ book, chapter \}\} label="Make this my reading" resetKey=\{refKey\} \/>/);
+    expect(viewer).not.toMatch(/makeReading\(|previewReadingChange\(/);
+    const library = read('src/library/Library.tsx');
+    const page = library.slice(library.indexOf('function BookPage('), library.indexOf('// ── A chapter'));
+    // MakeReadingAction renders only on the else branch of `here`: never on the current book's page.
+    // Both pages offer "Read another book" (mockup frames 1 and 3); on another book's it shows while the action is idle.
+    expect(page).toMatch(/const shelfLink = <ActionButton label="Read another book" variant="link" onPress=\{toShelf\} \/>/);
+    expect(page).toMatch(/\{here \? \([\s\S]*?\{shelfLink\}[\s\S]*?\) : \(\s*<MakeReadingAction\s+primary[\s\S]*?target=\{\{ book, chapter: resume \}\}[\s\S]*?idleExtra=\{shelfLink\}/);
+    expect(page.match(/<MakeReadingAction/g)).toHaveLength(1);
+    // The mockup draws no icon on the book page's main buttons.
+    expect(page).not.toMatch(/icon="read"/);
+    // "Read it today" flips the page: the success line is announced and focus lands on Continue.
+    expect(page).toMatch(/if \(when === 'today'\) setSwitched\(message\)/);
+    // Deferred like OnboardingScreen, so the flipped page's Continue is mounted first.
+    expect(page).toMatch(/AccessibilityInfo\.announceForAccessibility\(switched\);[\s\S]{0,240}InteractionManager\.runAfterInteractions\(\(\) => focusOn\(continueRef\)\)/);
+    expect(page).toMatch(/<ActionButton ref=\{continueRef\} label=\{`Continue/);
+    expect(page).toMatch(/resumeChapter\(db, book\)/);
+    expect(page).toMatch(/resume > 1 \? `Continue \$\{bookName\(book\)\} at chapter \$\{resume\}` : `Start \$\{bookName\(book\)\}`/);
+    // "Read another book" takes the same path as Settings › Change book: no sub-tab reset of its own.
+    expect(page).toMatch(/const toShelf = \(\) => p\.onShelf\(\);/);
+    expect(page).not.toMatch(/setTab\(0\)/);
+    expect(library).not.toMatch(/makeReading\(|previewReadingChange\(/);
+    // The shelf: the Library tab, back at its root.
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/const openShelf = useCallback\(\(\) => \{[\s\S]{0,200}dispatch\(\{ type: 'tab', tab: 'library' \}\);/);
+    expect(root).toMatch(/onShelf=\{openShelf\}/);
+    // Device check item 6: every shelf request lands on the Books sub-tab, whichever was left open.
+    expect(root).toMatch(/const openShelf = useCallback\(\(\) => \{[\s\S]{0,240}setShelfHome\(\(n\) => n \+ 1\);/);
+    expect(root).toMatch(/<Library[\s\S]*?onShelf=\{openShelf\}\s*shelfSignal=\{shelfHome\}/);
+    expect(library).toMatch(/if \(shelfSeen\.current === signal\) return;\s*shelfSeen\.current = signal;\s*setTab\(0\);/);
+    // TalkBack lands on the confirm's question, deferred so the question is mounted first.
+    const action = read('src/knot/MakeReadingAction.tsx');
+    expect(action).toMatch(/if \(change\.step !== 'confirm'\) return;\s*const task = InteractionManager\.runAfterInteractions\(\(\) => focusOn\(titleRef\)\);\s*return \(\) => task\.cancel\(\);/);
+    expect(action).toMatch(/<Text ref=\{titleRef\}[^>]*accessibilityRole="header"/);
+  });
+
+  it('change-book S02: Settings › Reading starts with Change book, which closes Settings and opens the shelf', () => {
+    const more = read('src/knot/MoreSection.tsx');
+    const index = more.slice(more.indexOf('export function SettingsIndex('));
+    const reading = index.slice(index.indexOf('<Group label="Reading">'), index.indexOf('</Group>'));
+    // The group's first row, showing where the reader is (mockup frame 4).
+    expect(reading).toMatch(/^<Group label="Reading">\s*<RuledRow title="Change book" detail=\{place\} icon="read" onPress=\{onChangeBook\} \/>/);
+    expect(index).toMatch(/meta\.get\(db, 'current_book'\)/);
+    expect(index).toMatch(/meta\.get\(db, 'current_chapter'\)/);
+    expect(index).toMatch(/referenceLabel\(\{ book: currentBook/);
+    // The modal closes first; the shelf opens behind it through the hand-off.
+    const knot = read('src/knot/Knot.tsx');
+    expect(knot).toMatch(/const toChangeBook = \(\) => \{\s*handOff\.current = onChangeBook;\s*close\(\);/);
+    expect(knot).toMatch(/onChangeBook=\{toChangeBook\}/);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/<Knot[\s\S]*?onChangeBook=\{openShelf\}[\s\S]*?\/>/);
   });
 
   it('a sealed day logs no new reading', () => {

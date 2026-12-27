@@ -52,6 +52,7 @@ const SHARED = [
   'src/knot/BackupSection.tsx',
   'src/knot/BookContents.tsx',
   'src/knot/ChapterViewer.tsx',
+  'src/knot/MakeReadingAction.tsx', // change-book S01: lifted from ChapterViewer; also on a book's page
   'src/knot/DiagnosticsSection.tsx',
   'src/knot/MemoryModal.tsx',
   'src/knot/PassagePicker.tsx',

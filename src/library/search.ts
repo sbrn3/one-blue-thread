@@ -160,6 +160,26 @@ export function finishedBooks(db: SqlDb): Set<string> {
   );
 }
 
+/**
+ * The chapter a switch to `book` starts at (change-book S01): the one after
+ * its last sealed chapter, read from the log alone. Never read, or finished
+ * since its last seal, starts at 1; a last seal on the final chapter with no
+ * finish stays on that chapter.
+ */
+export function resumeChapter(db: SqlDb, book: string): number {
+  const row = db.get<{ seal_id: number | null; chapter: number | null; finish_id: number | null }>(
+    `SELECT
+       (SELECT id FROM events WHERE type = 'seal' AND book = ? AND chapter IS NOT NULL ORDER BY id DESC LIMIT 1) AS seal_id,
+       (SELECT chapter FROM events WHERE type = 'seal' AND book = ? AND chapter IS NOT NULL ORDER BY id DESC LIMIT 1) AS chapter,
+       (SELECT id FROM events WHERE type = 'book_finish' AND book = ? ORDER BY id DESC LIMIT 1) AS finish_id`,
+    [book, book, book],
+  );
+  if (!row || row.seal_id == null || row.chapter == null) return 1;
+  if (row.finish_id != null && row.finish_id > row.seal_id) return 1;
+  const count = bundledChapterCount(book);
+  return Math.max(1, Math.min(row.chapter + 1, count));
+}
+
 // ── Intents ──────────────────────────────────────────────────────────────
 
 export interface Place {

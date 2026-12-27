@@ -12,6 +12,14 @@ Status key: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked
   `match-the-mockup` (`v0.14.0`), which removes the experiments, probe and cue
   rather than putting them behind a switch. Branch `docs/experiment-suite-review`
   is kept as history.
+- 📋 **Change book follow-ups** *(found by the change-book checker, 2026-12-26)* —
+  three small issues outside that plan, seen on the emulator:
+  - At 2.0 text the Library sub-tabs run off the right edge ("Tapestr…") and
+    the tab bar labels break ("Memo/ry", "Librar/y").
+  - Resuming a book mid-way (1 Peter at chapter 3) shows "day 1 in 1 Peter":
+    the day counter restarts instead of counting the book's earlier days.
+  - Settings › Change book uses the same open-book icon as Bible translation.
+  See `.device/change-book/results.md` items 8 and 3.
 
 ## Under consideration
 

@@ -13,6 +13,7 @@ import {
   recentBooks,
   referenceLabel,
   resolveBook,
+  resumeChapter,
 } from '../src/library/search';
 import { migrate } from '../src/log/schema';
 import { bundledChapterCount } from '../src/text';
@@ -126,6 +127,45 @@ describe('orderBooks — current first, recent next, then the canon', () => {
     expect(finishedBooks(db).has('jude')).toBe(false);
     event(db, '2026-01-04', 'book_finish', 'jude', 1);
     expect(finishedBooks(db).has('jude')).toBe(true);
+  });
+});
+
+describe('resumeChapter — where a switch to a book starts (change-book S01)', () => {
+  it('starts a never-read book at chapter 1', () => {
+    const db = setup();
+    event(db, '2026-01-01', 'seal', 'james', 2);
+    expect(resumeChapter(db, '1peter')).toBe(1);
+  });
+
+  it('resumes after the last sealed chapter', () => {
+    const db = setup();
+    event(db, '2026-01-01', 'seal', 'james', 1);
+    event(db, '2026-01-02', 'seal', 'james', 2);
+    expect(resumeChapter(db, 'james')).toBe(3);
+  });
+
+  it('stays on the last chapter when it was sealed with no finish', () => {
+    const db = setup();
+    const last = bundledChapterCount('james');
+    event(db, '2026-01-01', 'seal', 'james', last);
+    expect(resumeChapter(db, 'james')).toBe(last);
+  });
+
+  it('starts a book finished after its last seal at chapter 1', () => {
+    const db = setup();
+    const last = bundledChapterCount('james');
+    event(db, '2026-01-01', 'seal', 'james', last);
+    event(db, '2026-01-01', 'book_finish', 'james', last);
+    expect(resumeChapter(db, 'james')).toBe(1);
+  });
+
+  it('resumes a book read again after a finish from its newest seal', () => {
+    const db = setup();
+    const last = bundledChapterCount('james');
+    event(db, '2026-01-01', 'seal', 'james', last);
+    event(db, '2026-01-01', 'book_finish', 'james', last);
+    event(db, '2026-02-01', 'seal', 'james', 1);
+    expect(resumeChapter(db, 'james')).toBe(2);
   });
 });
 
