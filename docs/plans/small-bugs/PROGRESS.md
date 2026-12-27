@@ -15,3 +15,8 @@ S01 device check | emulator edition, dev app, synthetic data, 98ccd49 | 5/5 PASS
 S02 done | files 4 | focused 93 pass | suite 2177 pass | types pass | gap none (no device check by plan). Every day-boundary caller goes through logicalDate; no other test pinned 05:00/03:00.
 D4 S02: the agreement property reads offsets from Intl wall-clock parts; date-fns-tz getTimezoneOffset stays +11:00 after Lord Howe's 30-minute fall back.
 D5 S02: msUntilNextDay, notifier triggerFor and sealTime were already wall-clock and are unchanged; queue nextDayStart bisects logicalDate and follows it.
+
+S03 done | files 6 | focused 243 pass | suite 2178 pass | types pass | gap device: Tab trap in picker, focus home after Choose/Skip/Remove, TalkBack trap, Tab reaches tabs with no sheet. EditionShell needed no extra files.
+D6 S03: picker focus waits for the zone's PaneFocus to return (sheet gone) and, after Choose/Remove, for the reloaded row of the expected verse; a 'close' failure takes any opener.
+D7 S03: test/pickRetry.test.ts close-branch regex allows the new return line (not on Files list).
+D8 S03: focusOn moves accessibility focus only; with TalkBack off Android may not move keyboard focus (no RN API). Checker records it as observed.

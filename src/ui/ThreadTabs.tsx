@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { usePaneFocusable } from './paneFocus';
 import { PressThread } from './PageSlide';
 import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
@@ -66,10 +67,14 @@ interface TabProps {
 function Tab({ label, selected, badge, onPress }: TabProps) {
   const [focused, setFocused] = useState(false);
   const t = readerTone(useReaderPalette());
+  // small-bugs S03 (issue 128): no keyboard focus while an in-tree sheet covers the screen.
+  const paneFocusable = usePaneFocusable();
   const spoken = badge === null ? label : badge === 1 ? `${label}, 1 card due` : `${label}, ${badge} cards due`;
   return (
     <Pressable
       onPress={onPress}
+      focusable={paneFocusable}
+      collapsable={false} accessible={paneFocusable}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       accessibilityRole="tab"

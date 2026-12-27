@@ -3318,12 +3318,14 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     // Swallowed while the journal slides back; otherwise the journal's Back.
     expect(flow).toMatch(/const fn = \(\) => \{\s*if \(!active\) return false;\s*if \(pageRef\.current\?\.view === 'returning'\) return true;\s*return leaveJournal\('sealed'\);\s*\};/);
     // The page off screen takes no keyboard focus either (Android has no subtree-wide block).
-    expect(flow).toMatch(/<PaneFocus\.Provider value=\{pageKey === 'passage'\}>/);
-    expect(flow).toMatch(/<PaneFocus\.Provider value=\{pageKey === 'journal'\}>/);
+    // small-bugs S03 (issue 128): and only while no in-tree sheet covers the screen.
+    expect(flow).toMatch(/const hostFocusable = usePaneFocusable\(\);/);
+    expect(flow).toMatch(/<PaneFocus\.Provider value=\{hostFocusable && pageKey === 'passage'\}>/);
+    expect(flow).toMatch(/<PaneFocus\.Provider value=\{hostFocusable && pageKey === 'journal'\}>/);
     expect(read('src/ui/controls.tsx').match(/focusable=\{ring\.focusable\}/g)).toHaveLength(4);
     expect(read('src/ui/controls.tsx').match(/accessible=\{ring\.focusable\}/g)).toHaveLength(4);
     expect(read('src/ui/art/Tapestry.tsx')).toMatch(/style=\{\{ width: '100%', height: '100%' \}\}[\s\S]{0,400}?collapsable=\{false\}\s*accessible=\{paneFocusable && accessible\}/);
-    for (const f of ['src/flow/SealZone.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx']) {
+    for (const f of ['src/flow/SealZone.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx', 'src/ui/ThreadTabs.tsx']) {
       const src = read(f);
       expect(src.match(/<Pressable\b/g)?.length, f).toBe(src.match(/focusable=\{paneFocusable(?: && [^}]+)?\}/g)?.length);
       // On Android `accessible` makes a view keyboard-focusable and focusable=false never clears it:
@@ -3339,6 +3341,30 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(flow).toMatch(/if \(after === 'readAgain'\) scrollRef\.current\?\.scrollTo\(\{ y: 0, animated: false \}\);\s*else if \(after === 'top'\) scrollToTop\(\);/);
     // No new tab or route.
     expect(read('src/state/navigation.ts')).not.toMatch(/'journal'|readJournal/);
+  });
+
+  it('small-bugs S03 (issue 128): Tab stays inside an open in-tree sheet and focus comes home after it', () => {
+    const sheet = read('src/ui/Sheet.tsx');
+    const host = sheet.indexOf('export function SheetHost(');
+    expect(host).toBeGreaterThan(-1);
+    const hostBody = sheet.slice(host, sheet.indexOf('function InTreeSheet(', host));
+    // What is behind a sheet takes no keyboard focus; the sheet layers keep the outer value.
+    expect(hostBody).toMatch(/const outer = usePaneFocusable\(\);/);
+    expect(hostBody).toMatch(/<PaneFocus\.Provider value=\{outer && !covered\}>\s*\{children\}\s*<\/PaneFocus\.Provider>/);
+    expect(hostBody).not.toMatch(/<PaneFocus\.Provider[^>]*>\s*\{node\}/);
+    const tabs = read('src/ui/ThreadTabs.tsx');
+    expect(tabs).toMatch(/const paneFocusable = usePaneFocusable\(\);/);
+    const zone = read('src/flow/DismissalZone.tsx');
+    // Choose, Skip and Remove each ask for focus to come home, to the control now in the opener's place.
+    expect(zone).toMatch(/const closePicker = useCallback\(\(\) => \{\r?\n\s+pickerReturnRef\.current = \{ verse: currentPickVerse \};/);
+    expect(zone).toMatch(/if \(res\.ok\) \{\r?\n\s+pickerReturnRef\.current = \{ verse \};/);
+    expect(zone).toMatch(/if \(action === 'close'\) \{\r?\n\s+pickerReturnRef\.current = \{ verse: 'any' \};/);
+    // Once the sheet has gone (the zone may take focus again) and the opener in place is the expected one.
+    expect(zone).toMatch(/if \(!want \|\| pickerOpen \|\| !paneFocusable \|\| !pickerOpener\) return;/);
+    expect(zone).toMatch(/if \(want\.verse !== 'any' && want\.verse !== currentPickVerse\) return;/);
+    expect(zone).toMatch(/focusOn\(pickerOpenerRef\)/);
+    expect(zone.match(/ref=\{attachPickerOpener\}/g)).toHaveLength(2);
+    expect(zone).not.toMatch(/ref=\{pickerOpenerRef\}/);
   });
 
   it('back on the passage, the sealed row is one ruled journal link, never an enabled seal', () => {
