@@ -8,7 +8,6 @@ import {
   nextDayStart,
   nextWake,
   parseSession,
-  recallBatchSize,
   revalidate,
   toSessionRow,
   withAdmission,
@@ -175,7 +174,7 @@ describe('waits and status', () => {
   });
 });
 
-describe('recall_cap is a batch suggestion, never a cap on due cards', () => {
+describe('due cards are never capped', () => {
   it('serves every due and relearning card and every admitted new card', () => {
     const cards = [
       ...Array.from({ length: 15 }, (_, i) => legacy(i + 1, '2026-07-10')),
@@ -185,14 +184,6 @@ describe('recall_cap is a batch suggestion, never a cap on due cards', () => {
     const view = deriveQueue(cards, at(T));
     expect(view.ids).toHaveLength(24);
     expect(view.counts).toMatchObject({ review: 15, learning: 4, new: 5 });
-  });
-
-  it('reads the stored cap as 1–10, default 2', () => {
-    expect(recallBatchSize(null)).toBe(2);
-    expect(recallBatchSize('abc')).toBe(2);
-    expect(recallBatchSize('0')).toBe(2);
-    expect(recallBatchSize('4')).toBe(4);
-    expect(recallBatchSize(99)).toBe(10);
   });
 });
 

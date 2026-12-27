@@ -717,6 +717,21 @@ describe('format 2 dumps (the edition)', () => {
     expect(meta.get(target, 'book_end_offer_done')).toBe('ruth:2026-12-01');
   });
 
+  it('carries a finished book still waiting for its next one (end-of-book S01); an older backup has none', () => {
+    const source = fresh();
+    seedEdition(source);
+    meta.set(source, 'awaiting_next_book', meta.get(source, 'current_book') ?? 'jude');
+    const dump = buildDump(source, at);
+    const target = fresh();
+    restoreDump(target, dump, { now: at });
+    expect(meta.get(target, 'awaiting_next_book')).toBe(meta.get(source, 'awaiting_next_book'));
+    const plain = fresh();
+    seedEdition(plain);
+    const older = fresh();
+    restoreDump(older, buildDump(plain, at), { now: at });
+    expect(meta.get(older, 'awaiting_next_book')).toBeNull();
+  });
+
   it('never carries cached chapter bodies', () => {
     const db = fresh();
     seedEdition(db);

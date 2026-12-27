@@ -557,7 +557,7 @@ describe('S04: the one verse offer (offerDecision)', () => {
 });
 
 describe('S04: the daily close (journalRows)', () => {
-  const day = { bookEnd: false, canWriteHeadnote: true, tapestries: true, artwork: true, terminalReady: true, memory: true };
+  const day = { bookEnd: false, canWriteHeadnote: true, tapestries: true, artwork: true, memory: true };
 
   it('an ordinary day: headnote, My tapestries, a positive due count, then Read again last', () => {
     expect(journalRows({ ...day, dueCount: undefined })).toEqual(['headnote', 'tapestries', 'readAgain']);
@@ -570,8 +570,7 @@ describe('S04: the daily close (journalRows)', () => {
     for (const dueCount of [undefined, 0, 1, 3]) {
       const rows = journalRows({ ...day, dueCount });
       expect(rows[rows.length - 1]).toBe('readAgain');
-      expect(rows).not.toContain('learn');
-      expect(rows).not.toContain('memory');
+      for (const bookEndOnly of ['contents', 'next', 'overview'] as const) expect(rows).not.toContain(bookEndOnly);
     }
   });
 
@@ -581,10 +580,15 @@ describe('S04: the daily close (journalRows)', () => {
     expect(journalRows({ ...day, memory: false, dueCount: 2 })).not.toContain('due');
   });
 
-  it('a book-ending day keeps its own close: Learn a passage and the terminal Go to Memory', () => {
+  // end-of-book S03, story 9: under "You finished James", Contents, the headnote,
+  // the question, BibleProject's overview, then Read again. No verses to learn, no Go to Memory.
+  it("a book's end: Contents, headnote, the next book, the overview, then Read again", () => {
     const end = { ...day, bookEnd: true };
-    expect(journalRows({ ...end, dueCount: 0 })).toEqual(['tapestries', 'headnote', 'learn', 'readAgain', 'memory']);
-    expect(journalRows({ ...end, dueCount: 3, terminalReady: false })).toEqual(['tapestries', 'headnote', 'learn', 'readAgain']);
+    for (const dueCount of [undefined, 0, 3]) {
+      expect(journalRows({ ...end, dueCount })).toEqual(['contents', 'headnote', 'next', 'overview', 'readAgain']);
+    }
+    expect(journalRows({ ...end, canWriteHeadnote: false, dueCount: 3 })).toEqual(['contents', 'next', 'overview', 'readAgain']);
+    expect(journalRows({ ...end, artwork: false, tapestries: false, memory: false, dueCount: 0 })).toEqual(['contents', 'headnote', 'next', 'overview', 'readAgain']);
   });
 });
 

@@ -413,9 +413,11 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   // A headnote, note or bookmark committed anywhere refreshes the Library (S12).
   const headnoteEpoch = useHeadnoteEpoch((s) => s.epoch);
   const session = useSession();
+  // end-of-book S01: while a finished book waits for its next one, no book is the current reading.
+  const choosing = session.status === 'choosing';
   const place = useMemo(
-    () => (session.book && session.chapter ? { book: session.book, chapter: session.chapter } : null),
-    [session.book, session.chapter],
+    () => (!choosing && session.book && session.chapter ? { book: session.book, chapter: session.chapter } : null),
+    [choosing, session.book, session.chapter],
   );
 
   // What's new after an update (whats-new-popup S01): decided once per launch,
@@ -646,7 +648,7 @@ function EditionShell({
               onOpenSettings={openSettings}
               settingsAttention={settingsAttention}
               draftGuard={draftGuard}
-              overlayOpen={launched && session.status === 'ready' && whatsNew.length > 0}
+              overlayOpen={launched && (session.status === 'ready' || session.status === 'choosing') && whatsNew.length > 0}
               onMemory={openMemory}
               // seal-flow S04 (D11): the journal's quiet Memory link, from the ribbon's own badge.
               dueCount={badge}
@@ -756,7 +758,7 @@ function EditionShell({
       />
 
       {/* Never over the launch weave or a load error; a fault inside hides only the card. */}
-      {launched && session.status === 'ready' && <WhatsNewPopup releases={whatsNew} onClose={closeWhatsNew} />}
+      {launched && (session.status === 'ready' || session.status === 'choosing') && <WhatsNewPopup releases={whatsNew} onClose={closeWhatsNew} />}
 
       {ribbon ? (
         <View

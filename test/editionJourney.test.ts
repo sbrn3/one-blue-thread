@@ -16,7 +16,7 @@ import { getScheduler } from '../src/memory/scheduler';
 import { Notifier, type NotificationsLike } from '../src/notify';
 import { ReminderService } from '../src/reminder';
 import { createDayWatch } from '../src/state/navigation';
-import { setSessionClock, useSession } from '../src/state/session';
+import { AWAITING_NEXT_BOOK_KEY, makeReading, previewReadingChange, setSessionClock, useSession } from '../src/state/session';
 import { createTextProvider, type TextProvider } from '../src/text';
 import { openTestDb } from './util/testDb';
 
@@ -31,6 +31,7 @@ const BUILD = 'journey-sha';
 /** A local wall-clock instant, so every logical date here holds in any device zone. */
 const at = (y: number, m: number, d: number, h: number, min = 0) => new Date(y, m - 1, d, h, min).getTime();
 const MIN = 60_000;
+const DAY = 86_400_000;
 const WEB = 'WEB';
 const FULL = { source: WEB, complete: true };
 const LEGACY_TABLES = ['events', 'passages', 'headnotes', 'days', 'exp_phases', 'decisions', 'bandit'];
@@ -512,5 +513,67 @@ describe('the edition journey (interface-audit S17)', () => {
     expect(rows(db, 'review_cards')).toBe(cardsBefore);
     expect(listEntries(db).entries.filter((e) => e.kind === 'bookmark')).toHaveLength(2);
     expect(meta.get(db, 'book_end_offer_done')).toBeNull();
+  });
+
+  // end-of-book S01 — the demo, both ways.
+  async function finishJude(clock: { now: number }) {
+    const TODAY = logicalDate(clock.now);
+    const db = v14Db(TODAY);
+    migrate(db);
+    meta.set(db, 'current_book', 'jude');
+    meta.set(db, 'current_chapter', '1');
+    const { io } = fakeIo();
+    const s = servicesFor(db, clock, io, fakeNotifications().notifications);
+    expect((await s.activate()).ok).toBe(true);
+    await useSession.getState().load(db, s.log, s.text, TODAY);
+    clock.now += MIN;
+    expect(await useSession.getState().seal(db, s.log, s.text, TODAY, { readingId: useSession.getState().readingId })).toEqual({ ok: true, finishedBook: 'jude' });
+    return { db, s, TODAY };
+  }
+  const relaunch = () => useSession.setState({ status: 'loading', day: null, sealedToday: false, sittings: [], justFinishedBook: null, pendingReading: null });
+  const ruthStarts = (db: SqlDb) => db.all<{ local_date: string }>(`SELECT local_date FROM events WHERE type = 'book_start' AND book = 'ruth'`);
+
+  it('end-of-book: seal Jude → choose Ruth → the next day Ruth 1 opens', async () => {
+    const clock = { now: at(2026, 8, 22, 9) };
+    const { db, s, TODAY } = await finishJude(clock);
+    expect(useSession.getState()).toMatchObject({ justFinishedBook: 'jude', nextBookNeeded: true });
+    const preview = previewReadingChange({ book: 'ruth', chapter: 1 });
+    expect(preview).toMatchObject({ ok: true, when: 'next' });
+    expect(await makeReading({ book: 'ruth', chapter: 1 }, preview.ok ? preview.token : '')).toEqual({ ok: true, when: 'next' });
+    expect(ruthStarts(db)).toEqual([]);
+
+    clock.now += DAY;
+    relaunch();
+    const tomorrow = logicalDate(clock.now);
+    await useSession.getState().load(db, s.log, s.text, tomorrow);
+    expect(useSession.getState()).toMatchObject({ status: 'ready', book: 'ruth', chapter: 1, sealedToday: false });
+    expect(ruthStarts(db)).toEqual([{ local_date: tomorrow }]);
+    expect(meta.get(db, AWAITING_NEXT_BOOK_KEY)).toBe('');
+    expect(tomorrow > TODAY).toBe(true);
+  });
+
+  it('end-of-book: seal Jude without choosing → the next day asks, and stays asking → choose → Ruth 1 opens at once', async () => {
+    const clock = { now: at(2026, 8, 23, 9) };
+    const { db, s } = await finishJude(clock);
+
+    clock.now += DAY;
+    const tomorrow = logicalDate(clock.now);
+    for (let i = 0; i < 2; i++) {
+      relaunch(); // an app kill while choosing
+      await useSession.getState().load(db, s.log, s.text, tomorrow);
+      expect(useSession.getState()).toMatchObject({ status: 'choosing', book: 'jude', sittings: [] });
+    }
+    // The once-a-day notification sync runs while it waits (Flow accepts 'choosing').
+    await s.notifier.sync(tomorrow);
+    expect(ruthStarts(db)).toEqual([]);
+
+    const preview = previewReadingChange({ book: 'ruth', chapter: 1 });
+    expect(preview).toMatchObject({ ok: true, when: 'today' });
+    expect(await makeReading({ book: 'ruth', chapter: 1 }, preview.ok ? preview.token : '')).toEqual({ ok: true, when: 'today' });
+    expect(useSession.getState()).toMatchObject({ status: 'ready', book: 'ruth', chapter: 1, day: tomorrow });
+    expect(ruthStarts(db)).toEqual([{ local_date: tomorrow }]);
+    expect(meta.get(db, 'next_book')).toBe(''); // the v14 queue (Ruth) used up by the choice
+    clock.now += MIN;
+    expect((await useSession.getState().seal(db, s.log, s.text, tomorrow, { readingId: useSession.getState().readingId })).ok).toBe(true);
   });
 });

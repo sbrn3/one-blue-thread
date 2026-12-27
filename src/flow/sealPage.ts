@@ -276,14 +276,15 @@ export function offerDecision(o: OfferInputs): OfferDecision {
   return o.sealRevealEnded ? { kind: 'show', delayMs: 0 } : { kind: 'wait' };
 }
 
-export type JournalRow = 'headnote' | 'tapestries' | 'learn' | 'due' | 'readAgain' | 'memory';
+export type JournalRow = 'contents' | 'headnote' | 'tapestries' | 'due' | 'next' | 'overview' | 'readAgain';
 
 /**
  * The journal's rows under the cloth, in order (D02, D11, E13, E14). An ordinary
  * day: the headnote when it can be written, My tapestries when artwork is on,
  * the Memory link only for a positive due count, then Read again, last. A
- * book-ending day keeps its own close as it was (save-merge): the rows with
- * Learn a passage and the terminal Go to Memory.
+ * book's end (end-of-book S03, story 9; under "You finished James"): Contents,
+ * the headnote, "What will you read next?", BibleProject's overview, then Read
+ * again. No verses to learn and no Go to Memory.
  */
 export function journalRows(o: {
   bookEnd: boolean;
@@ -291,15 +292,12 @@ export function journalRows(o: {
   tapestries: boolean;
   artwork: boolean;
   dueCount: number | undefined;
-  terminalReady: boolean;
   memory: boolean;
 }): JournalRow[] {
   if (o.bookEnd) {
-    const rows: JournalRow[] = [];
-    if (o.tapestries) rows.push('tapestries');
+    const rows: JournalRow[] = ['contents'];
     if (o.canWriteHeadnote) rows.push('headnote');
-    rows.push('learn', 'readAgain');
-    if (o.terminalReady && o.memory) rows.push('memory');
+    rows.push('next', 'overview', 'readAgain');
     return rows;
   }
   const rows: JournalRow[] = [];

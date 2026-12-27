@@ -6,13 +6,12 @@ import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
 import type { Log } from '../log/log';
 import { meta } from '../log/log';
+import { AWAITING_NEXT_BOOK_KEY } from '../state/session';
 import { referenceLabel } from '../library/search';
-import { MAX_RECALL_CAP } from '../memory/leitner';
 import type { Services } from '../services';
-import { useMemoryEpoch } from '../state/memoryEpoch';
 import type { SettingsPage } from '../state/navigation';
 import { useAppearance } from '../ui/Appearance';
-import { ActionButton, ChoiceChip, IconButton, RuledRow } from '../ui/controls';
+import { ActionButton, ChoiceChip, RuledRow } from '../ui/controls';
 import { LineIcon, type LineIconName } from '../ui/LineIcon';
 import { focusOn } from '../ui/Page';
 import { useSwapSettled } from '../ui/PageSlide';
@@ -31,10 +30,6 @@ const readerTone = byPalette((p) => ({
   question: { color: p.ink },
   hint: { color: p.muted },
   error: { color: p.mark },
-  stepper: { borderColor: p.edge },
-  stepGlyph: { color: p.accent },
-  dim: { color: p.rule },
-  stepValue: { color: p.ink },
 }));
 import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY } from '../whatsNew';
 import { BackupSection } from './BackupSection';
@@ -55,7 +50,6 @@ export const SETTINGS_TITLE: Record<SettingsPage, string> = {
   translation: 'Bible translation',
   length: 'Sitting length',
   sealGesture: 'Seal gesture',
-  memory: 'Suggested batch size',
   backup: 'Safekeeping',
   reset: 'Erase and start over',
   updates: "What's new",
@@ -75,7 +69,6 @@ export const SETTINGS_ICON: Record<SettingsPage, LineIconName> = {
   translation: 'read',
   length: 'range',
   sealGesture: 'check',
-  memory: 'memory',
   backup: 'save',
   reset: 'reset',
   updates: 'calendar',
@@ -156,7 +149,8 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
         ? 'Cards only'
         : formatReminderHour(reminderHour);
   // change-book S02 (mockup frame 4): where the reader is, e.g. "James 4"; no detail before a first reading.
-  const currentBook = meta.get(db, 'current_book');
+  // end-of-book S01: a finished book waiting for the next one is nobody's place.
+  const currentBook = meta.get(db, AWAITING_NEXT_BOOK_KEY) === meta.get(db, 'current_book') ? null : meta.get(db, 'current_book');
   const currentChapter = Number(meta.get(db, 'current_chapter'));
   const place = currentBook
     ? referenceLabel({ book: currentBook, chapter: Number.isInteger(currentChapter) && currentChapter > 0 ? currentChapter : null })
@@ -177,9 +171,6 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
         />
         <Row page="sealGesture" detail={sealGestureLabel} go={go} rowRef={row('sealGesture')} />
         <Row page="reminder" detail={reminderDetail} go={go} rowRef={row('reminder')} />
-      </Group>
-      <Group label="Memory">
-        <Row page="memory" detail={`${services.memory.suggestedBatchSize()} new at a time`} go={go} rowRef={row('memory')} />
       </Group>
       <Group label="Your data">
         <Row page="backup" detail="Recovery on this phone and backups outside it" go={go} rowRef={row('backup')} />
@@ -300,8 +291,6 @@ export function SettingsPageBody({
     case 'sealGesture':
       // Saved on choice; no translation or sitting reload.
       return <SealGestureSection />;
-    case 'memory':
-      return <MemoryBatchSection services={services} />;
     case 'backup':
       return <BackupSection backup={services.backup} onRestored={onRestored} />;
     case 'reset':
@@ -420,55 +409,6 @@ function SealGestureSection() {
   );
 }
 
-function MemoryBatchSection({ services }: { services: Services }) {
-  const t = readerTone(useReaderPalette());
-  const bumpMemory = useMemoryEpoch((s) => s.bump);
-  const [batchSize, setBatchSize] = useState(() => services.memory.suggestedBatchSize());
-  const set = (next: number) => {
-    const clamped = Math.max(1, Math.min(MAX_RECALL_CAP, next));
-    services.memory.setRecallCap(clamped);
-    setBatchSize(clamped);
-    bumpMemory();
-  };
-  return (
-    <View style={styles.capRow}>
-      <View style={styles.capCopy}>
-        <Text style={[styles.subhead, t?.subhead]}>Suggested batch size</Text>
-        <Text style={[styles.body, t?.body]}>
-          How many new passages to start at once. Only a suggestion: due cards are never held back.
-        </Text>
-      </View>
-      <View
-        style={[styles.stepper, t?.stepper]}
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel="Suggested batch size"
-        accessibilityValue={{ min: 1, max: MAX_RECALL_CAP, now: batchSize, text: String(batchSize) }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(e) => set(batchSize + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
-      >
-        <IconButton
-          accessibilityLabel="Decrease suggested batch size"
-          style={styles.stepBtn}
-          onPress={() => set(batchSize - 1)}
-          disabled={batchSize <= 1}
-        >
-          <Text style={[styles.stepGlyph, t?.stepGlyph, batchSize <= 1 && [styles.dim, t?.dim]]}>−</Text>
-        </IconButton>
-        <Text style={[styles.stepValue, t?.stepValue]}>{batchSize}</Text>
-        <IconButton
-          accessibilityLabel="Increase suggested batch size"
-          style={styles.stepBtn}
-          onPress={() => set(batchSize + 1)}
-          disabled={batchSize >= MAX_RECALL_CAP}
-        >
-          <Text style={[styles.stepGlyph, t?.stepGlyph, batchSize >= MAX_RECALL_CAP && [styles.dim, t?.dim]]}>+</Text>
-        </IconButton>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   group: { marginTop: tokens.space[3] },
   groupLabel: {
@@ -528,41 +468,5 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.mono,
     fontSize: 11,
     color: tokens.color.madder,
-  },
-  capRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingTop: tokens.space[2],
-  },
-  capCopy: { flex: 1, gap: 4 },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: tokens.color.ink15,
-    borderRadius: tokens.radius.input,
-  },
-  stepBtn: {
-    minWidth: tokens.control.minTarget,
-    minHeight: tokens.control.minTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepGlyph: {
-    fontFamily: tokens.font.display,
-    fontSize: 18,
-    color: tokens.color.thread,
-  },
-  dim: {
-    color: tokens.color.ink15,
-  },
-  stepValue: {
-    minWidth: 28,
-    textAlign: 'center',
-    fontFamily: tokens.font.mono,
-    fontSize: 14,
-    color: tokens.color.ink,
   },
 });

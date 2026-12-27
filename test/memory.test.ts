@@ -230,16 +230,6 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       expect(db.all("SELECT * FROM events WHERE type = 'passage_deleted'")).toHaveLength(2);
     });
 
-    it('recallCap() defaults to 2, clamps 1..10, persists, and logs a change', () => {
-      const { db, log, memory } = setup();
-      expect(memory.recallCap()).toBe(2);
-      expect(memory.setRecallCap(0)).toBe(1);
-      expect(memory.setRecallCap(99)).toBe(10);
-      expect(new Memory(db, log).recallCap()).toBe(10);
-      memory.setRecallCap(10); // unchanged — no event
-      expect(db.all("SELECT * FROM events WHERE type = 'recall_cap_changed'")).toHaveLength(2);
-    });
-
     it('no library action touches days or probes', () => {
       const { db, memory } = setup();
       db.run("INSERT INTO days (local_date, sealed, dose) VALUES ('2026-07-13', 1, 'full_chapter')");
@@ -249,7 +239,6 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       if (!r.ok) throw new Error('add failed');
       memory.editRange(r.id, 1, 2);
       memory.reset(r.id, '2026-07-14');
-      memory.setRecallCap(5);
       memory.remove(r.id);
       expect(JSON.stringify([db.all('SELECT * FROM days'), db.all('SELECT * FROM probes')])).toBe(before);
     });
@@ -436,11 +425,12 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       void db;
     });
 
-    it('the stored cap reads as a suggested batch size', () => {
-      const { memory } = strictSetup();
-      expect(memory.suggestedBatchSize()).toBe(2);
-      memory.setRecallCap(7);
-      expect(memory.suggestedBatchSize()).toBe(7);
+    // end-of-book S03: the batch size setting is gone; a stored value stays, unread.
+    it('a stored recall_cap and its events stay in place and change nothing', () => {
+      const { db, memory } = strictSetup();
+      db.run("INSERT INTO meta (key, value) VALUES ('recall_cap', '7')");
+      expect('recallCap' in memory || 'suggestedBatchSize' in memory || 'setRecallCap' in memory).toBe(false);
+      expect(db.get<{ value: string }>("SELECT value FROM meta WHERE key = 'recall_cap'")?.value).toBe('7');
     });
   });
 });

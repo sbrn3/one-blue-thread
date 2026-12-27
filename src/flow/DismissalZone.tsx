@@ -23,7 +23,8 @@ import { CLOTH_BLEED, ZONE_GUTTER, journalClothWidth, offerSheetWidth, offerThum
 import { hasCloth, panelProgress } from '../tapestry/valley';
 import { PANEL_CHAPTERS, clothKey, holdDetails, panelOf, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { pieceKey } from '../tapestry/collection';
-import { BookPicker } from '../ui/BookPicker';
+import { NextBook } from './NextBook';
+import type { QuickPick } from '../library/nextBook';
 import { Contents } from '../ui/Contents';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
 import { PageHeader } from '../ui/Page';
@@ -74,7 +75,7 @@ interface DismissalZoneProps {
   readingLabel: string;
   /** Weave the closing row in: only for a seal made just now. */
   animateCloth?: boolean;
-  /** "→ Go to Memory": the Memory tab. */
+  /** The due-count row's Memory tab (seal-flow S04, D11). */
   onMemory?: () => void;
   /**
    * tapestry-art S13: My tapestries, the Library's section (no argument), or
@@ -82,12 +83,13 @@ interface DismissalZoneProps {
    */
   onTapestries?: (piece?: string) => void;
   justFinishedBook: string | null;
-  /** The next-book queue is empty (§04). Offered only at a book's end (justFinishedBook), never mid-book. */
+  /** end-of-book S01: the finished book waits for its next one and nothing is staged. Asked only at a book's end. */
   needsNextBookPick: boolean;
-  onPickNextBook: (bookId: string) => void;
-  /** §04 zone 5 — see dismissalReadiness.ts. Only once true does the journal lead on to Memory. */
-  terminalReady: boolean;
-  /** Today's seal exists, so a headnote can be offered (docs/plans/bibleproject-book-videos). Optional: it never gates terminalReady. */
+  /** The chapter a chosen book continues at (resumeChapter). */
+  resumeAt: (book: string) => number;
+  /** end-of-book S02: the question's few ideas (quickPicks). */
+  quickPicksFor: (finishedBook: string) => QuickPick[];
+  /** Today's seal exists, so a headnote can be offered (docs/plans/bibleproject-book-videos). */
   canWriteHeadnote: boolean;
   /** Today's headnote, once kept. */
   headnote: Headnote | null;
@@ -96,8 +98,6 @@ interface DismissalZoneProps {
   finishedContents: ContentsRow[] | null;
   /** Back to the top of the sealed reading. */
   onReadAgain: () => void;
-  /** Learn a passage: the verse sheet on the sealed reading, whose Add to Memory learns it. */
-  onLearn: () => void;
   /** The book's contents page in the Library. */
   onContents?: () => void;
   /** The reading chosen for the next day ("Mark 4"), or null. */
@@ -464,9 +464,9 @@ function ChoiceRow({ choice: c, selected, thumbnail, onPress }: ChoiceRowProps) 
 
 // §04 zone 5 — deliberately terminal. The reading journal (edition-fidelity-
 // complete S02, the mockup's finish): date, the sealed chapter, its cloth,
-// "Reading sealed", three ruled rows and the way on to Memory. The book-end
-// offer (the next book) appears only on the day a book is finished; the book
-// end offers no verses to learn (save-merge S03, owner 2026-12-25), and
+// "Reading sealed" and its ruled rows. The book-end question (the next book)
+// appears only on the day a book is finished; the book end offers no verses
+// to learn and no way on to Memory (story 9, owner 2026-12-25), and
 // bookmarks stay as they are. Engagement is not the goal;
 // the reading is, and it happens off-screen. The
 // next-book queue (§04) is refilled by the user here, never
@@ -506,14 +506,13 @@ export function DismissalZone({
   onTapestries,
   justFinishedBook,
   needsNextBookPick,
-  onPickNextBook,
-  terminalReady,
+  resumeAt,
+  quickPicksFor,
   canWriteHeadnote,
   headnote,
   onWriteHeadnote,
   finishedContents,
   onReadAgain,
-  onLearn,
   onContents,
   pendingReading,
   journal: journalProp = null,
@@ -540,7 +539,8 @@ export function DismissalZone({
   const journal = sealed ? journalProp : null;
   const pickState = sealed ? pickStateProp : null;
   const label = [styles.promoteLabel, { color: palette.muted }];
-  const [pending, setPending] = useState<string | null>(null);
+  // end-of-book S01: "Change" reopens the question once a next reading is staged.
+  const [rechoosing, setRechoosing] = useState(false);
   // The sealed book's own coverage, through the day's seal (S01), when it has a
   // woven hanging: James, Ecclesiastes and (S04, S05) every family book, a long
   // one by the panel of twenty that holds the sealed chapter. A history the
@@ -854,7 +854,6 @@ export function DismissalZone({
     tapestries: onTapestries !== undefined,
     artwork,
     dueCount,
-    terminalReady,
     memory: onMemory !== undefined,
   });
 
@@ -1026,10 +1025,17 @@ export function DismissalZone({
           {sealed ? (
             <>
               {justFinishedBook ? (
-                <>
-                  <Text style={[styles.finished, { color: palette.accent }]}>You finished {bookName(justFinishedBook)}.</Text>
-                  {finishedContents && (
-                    <View style={styles.contentsBlock}>
+                <Text style={[styles.finished, { color: palette.accent }]}>You finished {bookName(justFinishedBook)}.</Text>
+              ) : null}
+
+              {/* The rows by sealPage.ts journalRows. An ordinary day (seal-flow S04: D02, D11, E13):
+                  the headnote, My tapestries, a positive due count, then Read again last. A book's end
+                  (end-of-book S03, story 9): Contents, the headnote, "What will you read next?",
+                  BibleProject's overview, then Read again. No verses to learn, no link on to Memory. */}
+              {rows.map((row) =>
+                row === 'contents' && justFinishedBook ? (
+                  finishedContents ? (
+                    <View key={row} style={styles.contentsBlock}>
                       <Text style={[styles.bookName, { color: palette.accent }]} accessibilityRole="header">
                         {bookName(justFinishedBook)}
                       </Text>
@@ -1039,16 +1045,10 @@ export function DismissalZone({
                         <Ornament kind="tail" />
                       </View>
                     </View>
-                  )}
-                  <OverviewLink book={justFinishedBook} lead="And now," />
-                </>
-              ) : null}
-
-              {/* seal-flow S04 (D02, D11, E13): the rows by sealPage.ts journalRows. An ordinary day:
-                  the headnote, My tapestries, a positive due count, then Read again last. A book-ending
-                  day keeps its own close (save-merge): Learn a passage and the terminal Go to Memory. */}
-              {rows.map((row) =>
-                row === 'headnote' ? (
+                  ) : onContents ? (
+                    <ActionButton key={row} label={`Contents of ${bookName(justFinishedBook)}`} variant="link" onPress={onContents} style={styles.centerLink} />
+                  ) : null
+                ) : row === 'headnote' ? (
                   headnote ? (
                     <View key={row} style={[styles.headnoteBlock, { borderLeftColor: palette.mark }]}>
                       <Text style={[styles.headnote, { color: palette.ink }]}>{headnote.text}</Text>
@@ -1065,38 +1065,42 @@ export function DismissalZone({
                   <RuledRow key={row} icon="grid" title="My tapestries" onPress={() => onTapestries()} />
                 ) : row === 'due' && dueCount !== undefined && onMemory ? (
                   <RuledRow key={row} icon="next" title={dueLine(dueCount)} onPress={onMemory} />
-                ) : row === 'learn' ? (
-                  <RuledRow key={row} icon="memory" title="Learn a passage" detail="Choose the verses to remember" onPress={onLearn} />
+                ) : row === 'next' && justFinishedBook && (pendingReading || needsNextBookPick || rechoosing) ? (
+                  // end-of-book S01: the finish asks; the app never chooses. Staged, it says so and can change.
+                  <View key={row} style={styles.queueBlock}>
+                    {pendingReading && !rechoosing ? (
+                      <View style={styles.pendingRow}>
+                        <Text accessibilityLiveRegion="polite" style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
+                        <ActionButton
+                          label="Change"
+                          variant="link"
+                          accessibilityLabel={`Change your next reading, ${pendingReading}`}
+                          onPress={() => setRechoosing(true)}
+                        />
+                      </View>
+                    ) : null}
+                    {needsNextBookPick || rechoosing ? (
+                      <NextBook finishedBook={justFinishedBook} resumeAt={resumeAt} quickPicksFor={quickPicksFor} onChosen={() => setRechoosing(false)} />
+                    ) : null}
+                    {rechoosing && pendingReading ? (
+                      <ActionButton label="Keep my choice" variant="link" onPress={() => setRechoosing(false)} style={styles.queueBtn} />
+                    ) : null}
+                  </View>
+                ) : row === 'overview' && justFinishedBook ? (
+                  <OverviewLink key={row} book={justFinishedBook} lead="" />
+                ) : row === 'readAgain' ? (
+                  <RuledRow key={row} icon="read" title="Read again" detail={readingLabel} onPress={onReadAgain} />
                 ) : null,
               )}
 
-              <RuledRow icon="read" title="Read again" detail={readingLabel} onPress={onReadAgain} />
-              {justFinishedBook && !finishedContents && onContents ? (
-                <ActionButton label={`Contents of ${bookName(justFinishedBook)}`} variant="link" onPress={onContents} style={styles.centerLink} />
-              ) : null}
-              {pendingReading ? (
-                <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
-              ) : null}
-
-              {justFinishedBook !== null && needsNextBookPick && (
-                <View style={styles.queueBlock}>
-                  <Text style={label}>What&apos;s next, after {bookName(justFinishedBook)}?</Text>
-                  <BookPicker excludeId={justFinishedBook} selected={pending} onSelect={setPending} />
-                  {pending && (
-                    <ActionButton
-                      label={`Queue ${bookName(pending)}`}
-                      onPress={() => onPickNextBook(pending)}
-                      style={styles.queueBtn}
-                    />
-                  )}
+              {/* An ordinary day: the reading chosen for tomorrow, after Read again. */}
+              {justFinishedBook === null && pendingReading ? (
+                <View style={styles.pendingRow}>
+                  <Text accessibilityLiveRegion="polite" style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
                 </View>
-              )}
+              ) : null}
 
               {children ? <View style={styles.offers}>{children}</View> : null}
-
-              {rows.includes('memory') && onMemory ? (
-                <ActionButton label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory} style={styles.memoryLink} />
-              ) : null}
 
               {/* S09 freeze 2: drawn in the app's own window (no RN Modal), so the offer
                   never opens a separate Android window over the journal's Skia surface.
@@ -1217,7 +1221,6 @@ const styles = StyleSheet.create({
     marginTop: tokens.space[1],
   },
   cloth: { alignSelf: 'stretch', alignItems: 'center', marginHorizontal: -CLOTH_BLEED, marginTop: tokens.space[3], marginBottom: tokens.space[4] },
-  memoryLink: { alignSelf: 'flex-start' },
   eyebrowRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: tokens.space[2] },
   clock: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] },
   clockText: { fontFamily: tokens.font.display, fontWeight: '600', fontSize: 13, lineHeight: 18 },
@@ -1354,6 +1357,7 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 8,
   },
+  pendingRow: { alignItems: 'center', gap: tokens.space[1] },
   queueBtn: {
     marginTop: 8,
     alignSelf: 'center',
