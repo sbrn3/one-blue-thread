@@ -15,6 +15,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.10',
+    lines: ["Add to Memory now takes one tap, with Undo if you didn't mean it."],
+  },
+  {
     id: 'v0.14.9',
     lines: ['Later is now part of Bookmarks: the verse menu has one Save bookmark.', 'Everything you saved for later is in Library › Saved.'],
   },
