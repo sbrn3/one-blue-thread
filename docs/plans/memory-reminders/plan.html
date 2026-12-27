@@ -185,7 +185,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <body><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Colour theme: Auto, Light or Dark">Theme: Auto</button>
 
 <h1>Memory card reminders</h1>
-<div class="meta">25 December 2026 <span class="badge navy">C4: changes notification scheduling</span> <span class="badge navy">5 steps</span> <span class="badge yellow">Approved 25 December 2026</span></div>
+<div class="meta">25 December 2026 <span class="badge navy">C4: changes notification scheduling</span> <span class="badge navy">5 steps</span> <span class="badge yellow">Approved 25 December 2026</span> <span class="badge green">Built 27 December 2026</span></div>
 <div class="tabs">
   <button class="tab active" data-tab="overview" onclick="show('overview')">Overview</button>
   <button class="tab" data-tab="how" onclick="show('how')">How it works</button>
@@ -203,7 +203,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <div id="stage-details" hidden><div data-stage="1">Works for the 1-minute and 10-minute waits. If you finish the cards first, it's cancelled. Settings → Reminder gets a “When cards are ready” switch.</div><div data-stage="2">If you have an unsaved headnote open, the app asks before leaving it. While you're on Memory there's no banner.</div><div data-stage="3">Only shows if notifications aren't allowed yet. If your phone has them blocked, it says so.</div><div data-stage="4">It keeps the hour you chose. After you've read, it only comes if cards are ready.</div><div data-stage="5">The checks cover late delivery, restarts, restoring a backup and erasing everything. Your phone isn't needed.</div></div>
 <div id="how" class="panel">
 <h2>How memory card reminders work</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built 2026-12-27 · S01–S05 · emulator checklist 13/13 passed (item 13 after a fix) · merges after tapestry and the stack</span>
 <p class="lead">The question it answers: <strong>are there cards I've forgotten to go back to?</strong></p>
 <div class="who-legend"><span><i class="dot" style="background:var(--code)"></i>App</span><span><i class="dot" style="background:var(--you)"></i>You</span></div>
 <div class="flow">
@@ -211,12 +211,12 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <div class="box code"><span class="who">APP</span><h3>2. The app sets one notification</h3><p>For when the last waiting card is ready.</p></div><div class="arrow"></div>
 <div class="ask">Did you finish the cards before then?</div>
 <div class="fork"><div class="path"><div class="tag">YES</div><div class="box code"><span class="who">APP</span><h3>Cancelled</h3><p>Nothing arrives.</p></div></div>
-<div class="path"><div class="tag">NO</div><div class="box code"><span class="who">APP</span><h3>“Your memory cards are ready.”</h3><p>Once. Your phone may deliver it several minutes late.</p></div></div></div>
+<div class="path"><div class="tag">NO</div><div class="box code"><span class="who">APP</span><h3>“Your memory cards are ready.”</h3><p>Once, without sound or vibration. Your phone may deliver it several minutes late (on the emulator: 4–8 minutes for a 10-minute wait).</p></div></div></div>
 <div class="arrow" style="margin-top:.6rem"></div>
 <div class="box you"><span class="who">YOU</span><h3>3. You tap it</h3><p>Memory opens, ready to continue. If you ignore it, the daily reminder picks the cards up.</p></div>
 </div>
 <h2 style="margin-top:2.6rem">The daily reminder</h2>
-<p class="note">At the hour you've already chosen, it says one of these.</p>
+<p class="note">At the hour you've already chosen, it says one of these. If a cards notification is due up to 10 minutes before the hour, the daily one leaves the cards out, so you aren't told twice.</p>
 <div class="outcomes">
 <div class="out o1"><h3>You haven't read today yet.</h3><p class="means">Not read, no cards ready.</p><p class="then"><strong>Tap:</strong> opens Read</p></div>
 <div class="out o3"><h3>You haven't read today yet, and memory cards are ready.</h3><p class="means">Not read, cards ready.</p><p class="then"><strong>Tap:</strong> opens Read</p></div>
@@ -249,25 +249,25 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <p>Restoring a backup could leave the daily reminder set to its old hour. This corrects it.</p>
   <h3>Not doing</h3>
   <ul class="requirements"><li>Changing how long cards wait.</li><li>Repeat reminders, or a separate hour for Memory.</li></ul>
-  <h3>Waiting on</h3><p>The jobs ahead of it in the build queue.</p>
+  <h3>Waiting on</h3><p>Built. It merges after tapestry and the branches stacked before it, then ships in an update with a What's new note.</p>
 </div>
 <div id="check" class="panel">
   <h2>Try it</h2>
-  <p>5 automatic checks, 13 emulator checks and 1 for you, after the release. None have been run yet.</p>
+  <p>5 automatic checks, 13 emulator checks and 1 for you, after the release. The automatic checks pass in the gate. The emulator checks passed 13 of 13; item 13 (switch size) passed after a fix. Yours waits for the release.</p>
   <ul class="checklist"><li><input type=checkbox><span>Do your memory cards as usual for a few days → <strong>pass:</strong> you went back and finished cards you'd otherwise have forgotten · <strong>fail:</strong> it came too late to help, or too often</span></li></ul>
 </div>
 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice'; // Programme plans use 'stage'.
-const NOW = 'Approved. Waiting for its turn in the build queue';
+const NOW = 'Built 27 December 2026. All 5 slices done; it merges after tapestry and the stack, and the What\'s new note is added at release.';
 const GROUPS = [
   { title: 'Five steps', goal: 'Built in this order and released together.', steps: [
-    {"no": "1", "name": "After a short wait", "state": "planned", "does": "Notifies you once when all your waiting cards are ready.", "get": "You can leave Memory without having to remember to come back."},
-    {"no": "2", "name": "Tap to open", "state": "planned", "does": "A cards notification opens Memory. One about reading opens Read.", "get": "One tap takes you to the right place, even if the app was closed."},
-    {"no": "3", "name": "Turn it on where it helps", "state": "planned", "does": "Adds a “Tell me when it's ready” button to the Learning break screen.", "get": "You can allow notifications when you need them."},
-    {"no": "4", "name": "Daily reminder", "state": "planned", "does": "Adds ready cards to the reminder you already have.", "get": "Cards due on later days aren't forgotten either."},
-    {"no": "5", "name": "Test and release", "state": "planned", "does": "Runs 13 checks on the emulator, then an independent audit.", "get": "It ships in an update, with a What's new note."},
+    {"no": "1", "name": "After a short wait", "state": "done", "does": "Notifies you once when all your waiting cards are ready.", "get": "You can leave Memory without having to remember to come back."},
+    {"no": "2", "name": "Tap to open", "state": "done", "does": "A cards notification opens Memory. One about reading opens Read.", "get": "One tap takes you to the right place, even if the app was closed."},
+    {"no": "3", "name": "Turn it on where it helps", "state": "done", "does": "Adds a “Tell me when it's ready” button to the Learning break screen.", "get": "You can allow notifications when you need them."},
+    {"no": "4", "name": "Daily reminder", "state": "done", "does": "Adds ready cards to the reminder you already have.", "get": "Cards due on later days aren't forgotten either."},
+    {"no": "5", "name": "Test and release", "state": "done", "does": "Runs 13 checks on the emulator, then an independent audit.", "get": "It ships in an update, with a What's new note."},
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
