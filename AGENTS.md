@@ -226,6 +226,11 @@ plan wording like "deferred: build when the owner asks" doesn't take a plan out 
 queue. (Note: because local agents share the `sbrn3` token, these checks are a workflow
 guardrail, not cryptographic proof of human authorship.)
 
+**Starting a queued plan.** Plans are written against an older `main`. Before S01, re-read
+the plan's § Queue fit (if it has one) and compare its named files and symbols with what
+has merged since its commit. Update the recipe for moved code and log it in `PROGRESS.md`;
+ask the owner only if what they approved would change.
+
 **Standing authority (owner, 2026-12-20).** For plans in the queue, the orchestrator
 commits, pushes, opens and merges PRs, and tags releases without asking each time.
 The release grant covers publication triggered by the tag. Apply the plan's existing
@@ -262,6 +267,12 @@ protocol and the slice. A slice has three roles:
   CANNOT-REPRODUCE, and CANNOT-REPRODUCE never counts as a pass. One checker uses the emulator at a time. Checkers may keep
   local, uncommitted helper scripts (for example, one that makes a chapter today's
   reading) so they don't re-learn the app's navigation.
+
+**Watch workers' pace.** Every worker brief gives an expected time per item (or for the
+whole job) and tells the worker to write results as it goes, not only at the end. About
+15 minutes after launch, the orchestrator checks real progress (files written, results
+recorded) against that estimate. If the worker is well behind, cut its scope or change its
+method then. Don't wait for the owner to ask, or for the worker to finish.
 
 **When to check on a device.** The gate (`npm test` + `npm run typecheck`) passes before
 every commit. Check a slice on the device right away when it changes how things render or

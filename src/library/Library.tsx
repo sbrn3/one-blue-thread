@@ -1031,7 +1031,6 @@ const PieceRow = memo(function PieceRow({
                 crop={WHOLE}
                 width={width}
                 height={artHeight}
-                accessibilityLabel={pieceLabel(piece)}
                 pending={placeholder}
                 fallback={placeholder}
                 style={styles.thumb}
@@ -1233,8 +1232,12 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: tokens.color.madder,
   },
+  // S14 large text (font_scale 2.0): the four tabs wrap onto a second line rather than
+  // run off the edge, as Memory's tab row does; at 1.0 they fit one line, laid out as before.
   tabs: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: tokens.space[4],
     justifyContent: 'space-between',
     paddingHorizontal: tokens.reading.gutter,
     marginBottom: tokens.space[3],
