@@ -2625,9 +2625,14 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(z).toMatch(/\bcloth: \{[^}]*marginHorizontal: -CLOTH_BLEED/);
     // The journal stands in the reading gutter (seal-flow S02: no pre-seal cloth to match).
     expect(z).toMatch(/\bzone: \{[^}]*paddingHorizontal: ZONE_GUTTER/);
-    // The cloth takes the box's measured width (tap targets, reveal and replay follow it): none is passed in.
-    const tapestry = z.slice(z.indexOf('<Tapestry\n'), z.indexOf('/>', z.indexOf('onReplayCancel={replay.cancelled}')));
-    expect(tapestry).not.toMatch(/\bwidth=/);
+    // seal-flow S03 (orchestrator change, PROGRESS "Width"): the cloth gets journalClothWidth explicitly, so the
+    // derived width is the laid-out width. Match either line ending: under CRLF a '\n' search found nothing,
+    // so this passed on Windows while failing on CI's LF checkout.
+    const start = z.search(/<Tapestry\r?\n/);
+    expect(start).toBeGreaterThan(-1);
+    const tapestry = z.slice(start, z.indexOf('/>', z.indexOf('onReplayCancel={replay.cancelled}')));
+    expect(tapestry).toMatch(/\bwidth=\{clothWidth\}/);
+    expect(z).toMatch(/const clothWidth = journalClothWidth\(windowWidth, insets\.right\);/);
     const phone = 411;
     const plate = 357 / 376; // screen-open and screen-journal
     expect(Math.abs((phone - 2 * 10) / phone - plate)).toBeLessThan(0.02);
