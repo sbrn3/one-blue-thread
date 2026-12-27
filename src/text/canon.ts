@@ -99,3 +99,51 @@ export function nextBook(id: string): Book | null {
   const i = CANON.findIndex((b) => b.id === id);
   return i >= 0 && i + 1 < CANON.length ? CANON[i + 1] : null;
 }
+
+/**
+ * The six parts of the Bible (end-of-book S02), each a run of books in canon
+ * order, with the book a newcomer to that part starts at. Every CANON book is
+ * in exactly one part.
+ */
+export interface Part {
+  id: 'law' | 'history' | 'poetry' | 'prophets' | 'gospels' | 'letters';
+  name: string;
+  books: string[];
+  starter: string;
+}
+
+export const PARTS: Part[] = [
+  { id: 'law', name: 'Law', books: ['genesis', 'exodus', 'leviticus', 'numbers', 'deuteronomy'], starter: 'genesis' },
+  {
+    id: 'history',
+    name: 'History',
+    books: ['joshua', 'judges', 'ruth', '1samuel', '2samuel', '1kings', '2kings', '1chronicles', '2chronicles', 'ezra', 'nehemiah', 'esther'],
+    starter: 'ruth',
+  },
+  { id: 'poetry', name: 'Poetry and wisdom', books: ['job', 'psalms', 'proverbs', 'ecclesiastes', 'songofsolomon'], starter: 'psalms' },
+  {
+    id: 'prophets',
+    name: 'Prophets',
+    books: [
+      'isaiah', 'jeremiah', 'lamentations', 'ezekiel', 'daniel', 'hosea', 'joel', 'amos', 'obadiah',
+      'jonah', 'micah', 'nahum', 'habakkuk', 'zephaniah', 'haggai', 'zechariah', 'malachi',
+    ],
+    starter: 'jonah',
+  },
+  { id: 'gospels', name: 'Gospels and Acts', books: ['matthew', 'mark', 'luke', 'john', 'acts'], starter: 'mark' },
+  {
+    id: 'letters',
+    name: 'Letters and Revelation',
+    books: [
+      'romans', '1corinthians', '2corinthians', 'galatians', 'ephesians', 'philippians', 'colossians',
+      '1thessalonians', '2thessalonians', '1timothy', '2timothy', 'titus', 'philemon', 'hebrews', 'james',
+      '1peter', '2peter', '1john', '2john', '3john', 'jude', 'revelation',
+    ],
+    starter: 'philippians',
+  },
+];
+
+/** The part a book belongs to, or null for an id that names no book. */
+export function partOf(id: string): Part | null {
+  return PARTS.find((p) => p.books.includes(id)) ?? null;
+}

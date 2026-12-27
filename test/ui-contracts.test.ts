@@ -2571,9 +2571,13 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(z).toMatch(/\bcloth: \{[^}]*marginHorizontal: -CLOTH_BLEED/);
     // The journal stands in the reading gutter (seal-flow S02: no pre-seal cloth to match).
     expect(z).toMatch(/\bzone: \{[^}]*paddingHorizontal: ZONE_GUTTER/);
-    // The cloth takes the box's measured width (tap targets, reveal and replay follow it): none is passed in.
-    const tapestry = z.slice(z.indexOf('<Tapestry\n'), z.indexOf('/>', z.indexOf('onReplayCancel={replay.cancelled}')));
-    expect(tapestry).not.toMatch(/\bwidth=/);
+    // seal-flow S03 (orchestrator change, PROGRESS "Width"): the cloth gets journalClothWidth explicitly, so the
+    // derived width is the laid-out width. Match either line ending: under CRLF a '\n' search found nothing.
+    const start = z.search(/<Tapestry\r?\n/);
+    expect(start).toBeGreaterThan(-1);
+    const tapestry = z.slice(start, z.indexOf('/>', z.indexOf('onReplayCancel={replay.cancelled}')));
+    expect(tapestry).toMatch(/\bwidth=\{clothWidth\}/);
+    expect(z).toMatch(/const clothWidth = journalClothWidth\(windowWidth, insets\.right\);/);
     const phone = 411;
     const plate = 357 / 376; // screen-open and screen-journal
     expect(Math.abs((phone - 2 * 10) / phone - plate)).toBeLessThan(0.02);
@@ -3516,7 +3520,7 @@ describe('end-of-book S01 — finish a book and choose the next one', () => {
     expect(branch).toBeGreaterThan(flow.indexOf('if (showLaunch) {'));
     // No hook runs after the early return.
     expect(flow.slice(branch)).not.toMatch(/\buse[A-Z]\w*\(/);
-    expect(flow.slice(branch, flow.indexOf('const canSeal', branch))).toMatch(/<NextBook asPage finishedBook=\{session\.book\} resumeAt=\{resumeAt\} \/>/);
+    expect(flow.slice(branch, flow.indexOf('const canSeal', branch))).toMatch(/<NextBook asPage finishedBook=\{session\.book\} resumeAt=\{resumeAt\} quickPicksFor=\{quickPicksFor\} \/>/);
     expect(flow).toMatch(/done=\{session\.status === 'ready' \|\| session\.status === 'choosing'\}/);
     expect(flow).toMatch(/session\.status !== 'ready' && session\.status !== 'choosing'\) \|\| syncedFor\.current === today/);
     // Reading, place, prewarm, journal and warm-up stay 'ready'-only.
@@ -3548,7 +3552,7 @@ describe('end-of-book S01 — finish a book and choose the next one', () => {
     const zone = read('src/flow/DismissalZone.tsx');
     expect(zone).toMatch(/Next reading: \{pendingReading\}, as you chose\./);
     expect(zone).toMatch(/label="Change"/);
-    expect(zone).toMatch(/<NextBook finishedBook=\{justFinishedBook\} resumeAt=\{resumeAt\}/);
+    expect(zone).toMatch(/<NextBook finishedBook=\{justFinishedBook\} resumeAt=\{resumeAt\} quickPicksFor=\{quickPicksFor\}/);
   });
 
   it('while choosing, no book is the current reading in the Library or Settings, and What’s new can open', () => {
@@ -3556,5 +3560,56 @@ describe('end-of-book S01 — finish a book and choose the next one', () => {
     expect(root).toMatch(/!choosing && session\.book && session\.chapter \?/);
     expect(root).toMatch(/\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && <WhatsNewPopup/);
     expect(read('src/knot/MoreSection.tsx')).toMatch(/meta\.get\(db, AWAITING_NEXT_BOOK_KEY\) === meta\.get\(db, 'current_book'\) \? null/);
+  });
+});
+
+describe('end-of-book S02 — quick picks with reasons', () => {
+  const read = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
+
+  it('NextBook shows the picks under "A few ideas", with none selected for the reader', () => {
+    const next = read('src/flow/NextBook.tsx');
+    expect(next).toMatch(/const \[selected, setSelected\] = useState<string \| null>\(null\);/);
+    expect(next).toMatch(/const picks = useMemo\(\(\) => quickPicksFor\(finishedBook\), \[quickPicksFor, finishedBook\]\);/);
+    expect(next).toMatch(/<BookPicker\s+excludeId=\{finishedBook\}\s+picks=\{picks\}\s+picksHeading="A few ideas"/);
+    // Nothing calls onSelect but a tap.
+    expect(next).not.toMatch(/setSelected\(picks/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/const quickPicksFor = useCallback\(\(book: string\) => quickPicks\(db, book\), \[db\]\);/);
+    expect(flow).toMatch(/resumeAt=\{resumeAt\}\s+quickPicksFor=\{quickPicksFor\}/);
+  });
+
+  it('each pick is one row with its name, chapters and reason, all shown and spoken with its selected state', () => {
+    const picker = read('src/ui/BookPicker.tsx');
+    expect(picker).not.toMatch(/recommended|DEFAULT_RECOMMENDED|A few common starting points/);
+    expect(picker).toMatch(/accessibilityLabel=\{reason \? `\$\{book\.name\}, \$\{count\}, \$\{reason\}` : `\$\{book\.name\}, \$\{count\}`\}/);
+    expect(picker).toMatch(/accessibilityState=\{\{ selected \}\}/);
+    expect(picker).toMatch(/\{reason \? `\$\{count\} · \$\{reason\}` : count\}/);
+    expect(picker).toMatch(/<BookRow key=\{book\.id\} book=\{book\} reason=\{reason\} selected=\{selected === book\.id\}/);
+    expect(picker).toMatch(/accessibilityRole="header">\s*\{picksHeading\}/);
+    // The row text wraps beside the circle at large text instead of clipping.
+    expect(picker).toMatch(/rowText: \{ flex: 1/);
+    expect(picker).toMatch(/minHeight: 48/);
+    // Onboarding never used the picker's list: it only names chapters with it.
+    expect(read('src/onboarding/screens/BooksScreen.tsx')).not.toMatch(/<BookPicker\b/);
+  });
+
+  // S01 device check: after a choice TalkBack landed on "Open settings", not the button D9 promises.
+  it('a choice moves TalkBack focus to Start/Continue from the button’s own layout, once per choice', () => {
+    const next = read('src/flow/NextBook.tsx');
+    // Not from an effect, which ran before the button's native view existed.
+    expect(next).not.toMatch(/runAfterInteractions/);
+    expect(next).toMatch(/<View onLayout=\{focusAction\}>\s*<ActionButton ref=\{actionRef\} label=\{nextBookLabel\(selected, chapter\)\}/);
+    expect(next).toMatch(/onSelect=\{\(id\) => \{\s*focusPending\.current = true;\s*setSelected\(id\);/);
+    expect(next).toMatch(
+      /const focusAction = \(\) => \{\s*if \(!focusPending\.current\) return;\s*focusPending\.current = false;\s*requestAnimationFrame\(\(\) => \{\s*if \(alive\.current\) focusOn\(actionRef\);/,
+    );
+  });
+
+  it('the chosen book is set from the heading’s left edge, as MakeReadingAction’s page confirm', () => {
+    const next = read('src/flow/NextBook.tsx');
+    expect(next).toMatch(/chosenBlock: \{ gap: tokens\.space\[1\], paddingTop: tokens\.space\[2\] \}/);
+    expect(next).toMatch(/button: \{ marginTop: tokens\.space\[2\] \}/);
+    expect(next).not.toMatch(/textAlign: 'center'|alignItems: 'center'|alignSelf: 'center'/);
+    expect(read('src/knot/MakeReadingAction.tsx')).toMatch(/pageText: \{ textAlign: 'left' \}/);
   });
 });

@@ -10,10 +10,11 @@ interface BookPickerProps {
   excludeId?: string | null;
   selected: string | null;
   onSelect: (id: string) => void;
-  recommended?: string[];
+  /** end-of-book S02: a few ideas above the search results, each with its reason. None is selected for the reader. */
+  picks?: { book: string; reason: string }[];
+  /** The heading over the picks ("A few ideas"). */
+  picksHeading?: string;
 }
-
-const DEFAULT_RECOMMENDED = ['philippians', 'mark', 'james', 'psalms'];
 
 // On the reader (book end, the lapse row: S11b) it takes the reading light; in
 // onboarding it keeps its fixed colours. The field and the pick circle are
@@ -29,21 +30,22 @@ const readerTone = byPalette((p) => ({
   placeholder: p.muted,
 }));
 
-function BookRow({ book, selected, onPress }: { book: Book; selected: boolean; onPress: () => void }) {
+function BookRow({ book, selected, onPress, reason }: { book: Book; selected: boolean; onPress: () => void; reason?: string }) {
   const chapters = bundledChapterCount(book.id);
   const t = readerTone(useReaderPalette());
+  const count = `${chapters} ${chapters === 1 ? 'chapter' : 'chapters'}`;
   return (
     <Pressable
       style={[styles.row, t?.row]}
       onPress={onPress}
       accessibilityRole="button"
+      // One item for TalkBack: the name, its length and, for a pick, its reason.
+      accessibilityLabel={reason ? `${book.name}, ${count}, ${reason}` : `${book.name}, ${count}`}
       accessibilityState={{ selected }}
     >
-      <View>
+      <View style={styles.rowText}>
         <Text style={[styles.rowTitle, t?.ink]}>{book.name}</Text>
-        <Text style={[styles.rowSub, t?.muted]}>
-          {chapters} {chapters === 1 ? 'chapter' : 'chapters'}
-        </Text>
+        <Text style={[styles.rowSub, t?.muted]}>{reason ? `${count} · ${reason}` : count}</Text>
       </View>
       <View style={[styles.pick, t?.pick, selected && [styles.pickSelected, t?.pickSelected]]} />
     </Pressable>
@@ -51,21 +53,20 @@ function BookRow({ book, selected, onPress }: { book: Book; selected: boolean; o
 }
 
 /**
- * Shared book-selection UI (§05 onboarding screen 6, §04 the next-book
- * choice at book end) — a handful of common starting points plus
- * search across all 66. Self-selection matters (§02): recommendations
- * are a shortcut, never the only path.
+ * Book selection (§04 the next-book choice at book end): a few ideas from
+ * the reader's own history, each with its reason, plus search across all 66.
+ * Self-selection matters (§02): the picks are a shortcut, never the only path.
  */
-export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAULT_RECOMMENDED }: BookPickerProps) {
+export function BookPicker({ excludeId, selected, onSelect, picks = [], picksHeading = 'A few ideas' }: BookPickerProps) {
   const [query, setQuery] = useState('');
   const [browseOpen, setBrowseOpen] = useState(false);
   const t = readerTone(useReaderPalette());
 
   const pool = CANON.filter((b) => b.id !== excludeId);
   const filtered = query ? pool.filter((b) => b.name.toLowerCase().includes(query.toLowerCase())) : pool;
-  const recommendedBooks = recommended
-    .map((id) => CANON.find((b) => b.id === id))
-    .filter((b): b is Book => !!b && b.id !== excludeId);
+  const pickRows = picks
+    .map((p) => ({ book: CANON.find((b) => b.id === p.book), reason: p.reason }))
+    .filter((p): p is { book: Book; reason: string } => !!p.book && p.book.id !== excludeId);
 
   return (
     <View>
@@ -78,11 +79,13 @@ export function BookPicker({ excludeId, selected, onSelect, recommended = DEFAUL
         autoCapitalize="none"
       />
 
-      {!query && recommendedBooks.length > 0 && (
+      {!query && pickRows.length > 0 && (
         <>
-          <Text style={[styles.sectionLabel, t?.muted]}>A few common starting points</Text>
-          {recommendedBooks.map((b) => (
-            <BookRow key={b.id} book={b} selected={selected === b.id} onPress={() => onSelect(b.id)} />
+          <Text style={[styles.sectionLabel, t?.muted]} accessibilityRole="header">
+            {picksHeading}
+          </Text>
+          {pickRows.map(({ book, reason }) => (
+            <BookRow key={book.id} book={book} reason={reason} selected={selected === book.id} onPress={() => onSelect(book.id)} />
           ))}
         </>
       )}
@@ -144,6 +147,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tokens.color.ink15,
   },
+  rowText: { flex: 1, paddingRight: 12 },
   rowTitle: { fontFamily: tokens.font.display, fontWeight: '700', fontSize: 15, color: tokens.color.ink },
   rowSub: { fontFamily: tokens.font.display, fontSize: 11.5, color: tokens.color.ink40, marginTop: 2 },
   pick: {

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, InteractionManager, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
+import type { QuickPick } from '../library/nextBook';
 import { makeReading, previewReadingChange, type ReadingChangeResult } from '../state/session';
 import { bundledChapterCount } from '../text';
 import { bookName } from '../text/canon';
@@ -26,6 +27,8 @@ interface NextBookProps {
   finishedBook: string;
   /** The chapter a book continues at (change-book's resumeChapter, read from the log). */
   resumeAt: (book: string) => number;
+  /** end-of-book S02: a few ideas for after `finishedBook`, each with its reason (quickPicks, read from the log). */
+  quickPicksFor: (finishedBook: string) => QuickPick[];
   /** After the choice is made: staged for the next day on the sealed day, else today's reading. */
   onChosen?: (result: Extract<ReadingChangeResult, { ok: true }>) => void;
   /** The page's own question is its header (Read's 'choosing' page); in the journal it is a section label. */
@@ -39,9 +42,11 @@ interface NextBookProps {
  * later day it opens at once. A refusal or a chapter that won't load leaves the
  * question up, says why under the button, and writes nothing.
  */
-export function NextBook({ finishedBook, resumeAt, onChosen, asPage = false }: NextBookProps) {
+export function NextBook({ finishedBook, resumeAt, quickPicksFor, onChosen, asPage = false }: NextBookProps) {
   const t = readerTone(useReaderPalette());
+  // Nothing is selected for the reader: the picks are ideas, and selection starts empty.
   const [selected, setSelected] = useState<string | null>(null);
+  const picks = useMemo(() => quickPicksFor(finishedBook), [quickPicksFor, finishedBook]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const alive = useRef(true);
@@ -54,12 +59,18 @@ export function NextBook({ finishedBook, resumeAt, onChosen, asPage = false }: N
   const chapter = selected ? resumeAt(selected) : 1;
   // Once a book is chosen the list gives way to its action, in place (as MakeReadingAction's
   // idle → confirm does), so the button is never 66 rows below the tap. TalkBack lands on it.
+  // Focus waits for the button's own first layout: an effect ran before the native view
+  // existed, and Android then moved focus off the unmounted row to the page's first control
+  // (the settings gear). Once per choice, a frame after layout, so it lands after that move.
   const actionRef = useRef<View>(null);
-  useEffect(() => {
-    if (!selected) return;
-    const task = InteractionManager.runAfterInteractions(() => focusOn(actionRef));
-    return () => task.cancel();
-  }, [selected]);
+  const focusPending = useRef(false);
+  const focusAction = () => {
+    if (!focusPending.current) return;
+    focusPending.current = false;
+    requestAnimationFrame(() => {
+      if (alive.current) focusOn(actionRef);
+    });
+  };
 
   const fail = (text: string) => {
     setMessage(text);
@@ -100,7 +111,9 @@ export function NextBook({ finishedBook, resumeAt, onChosen, asPage = false }: N
           <Text style={[styles.chosenSub, t?.muted]}>
             {bundledChapterCount(selected)} {bundledChapterCount(selected) === 1 ? 'chapter' : 'chapters'}
           </Text>
-          <ActionButton ref={actionRef} label={nextBookLabel(selected, chapter)} onPress={choose} busy={saving} style={styles.button} />
+          <View onLayout={focusAction}>
+            <ActionButton ref={actionRef} label={nextBookLabel(selected, chapter)} onPress={choose} busy={saving} style={styles.button} />
+          </View>
           <ActionButton
             label="Choose another book"
             variant="link"
@@ -114,8 +127,11 @@ export function NextBook({ finishedBook, resumeAt, onChosen, asPage = false }: N
       ) : (
         <BookPicker
           excludeId={finishedBook}
+          picks={picks}
+          picksHeading="A few ideas"
           selected={selected}
           onSelect={(id) => {
+            focusPending.current = true;
             setSelected(id);
             setMessage(null);
           }}
@@ -134,9 +150,10 @@ const styles = StyleSheet.create({
   block: { width: '100%', gap: tokens.space[2] },
   title: { fontFamily: tokens.font.display, fontWeight: '700', fontSize: 17, lineHeight: 23, color: tokens.color.ink },
   pageTitle: { fontFamily: tokens.font.display, fontWeight: '800', fontSize: 26, lineHeight: 32, color: tokens.color.ink },
-  button: { marginTop: tokens.space[2], alignSelf: 'center' },
-  chosenBlock: { alignItems: 'center', gap: tokens.space[1], paddingTop: tokens.space[2] },
-  chosen: { fontFamily: tokens.font.display, fontWeight: '700', fontSize: 20, lineHeight: 26, color: tokens.color.ink, textAlign: 'center' },
-  chosenSub: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18, color: tokens.color.ink, textAlign: 'center' },
-  message: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20, textAlign: 'center', color: tokens.color.ink },
+  // Set from the heading's left edge, as MakeReadingAction's confirm on a book's page: text left, the action across the column.
+  button: { marginTop: tokens.space[2] },
+  chosenBlock: { gap: tokens.space[1], paddingTop: tokens.space[2] },
+  chosen: { fontFamily: tokens.font.display, fontWeight: '700', fontSize: 20, lineHeight: 26, color: tokens.color.ink, textAlign: 'left' },
+  chosenSub: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18, color: tokens.color.ink, textAlign: 'left' },
+  message: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20, textAlign: 'left', color: tokens.color.ink },
 });

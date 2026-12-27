@@ -25,5 +25,17 @@ S01 done | files 7 src + 1 doc + 8 tests | focused session 67, editionJourney 8,
 - Accepted (review LOW 1): choose() on the question clears an older queued `next_book` without showing the preview's "no longer queued" line. S02's "You chose this earlier" pick shows it first, and S01 never ships alone.
 - Rollback (S01): revert the commit. A pre-S01 build ignores `awaiting_next_book` and reopens the finished book's last chapter (the cursor stays there), not chapter 1.
 
+S02 done | files 5 src + 2 tests | focused nextBook 18, ui-contracts 206 pass + 1 fail (pre-existing, below) | suite 2128 pass, 1 fail (same) | types pass | gap: TalkBack/large text of pick rows (S04)
+- D10 "Eligible" = not finished since its last seal (resumeChapter's rule), so a reread in progress is offered and can be the carry-on; the plan's "without a book_finish" would hide it.
+- D11 Rule 1 offers a leftover `next_book` whatever its history, except the finished book or an id naming no book.
+- D12 Rule 3 counts only books sealed since their last finish: the all-66 fallback has no "Carry on from chapter 1".
+- D13 Rule 4's next match: the part's starter, then its eligible books in canon order, then the next part. Recency is by event id, not date.
+- D14 Onboarding never renders BookPicker (it imports only chapterLabel), so `recommended` and its fixed list are removed.
+- D15 Flow passes `quickPicksFor` (as resumeAt) to both NextBook places; NextBook memoises it per finished book.
+- D16 (S01 device check) Focus after a choice landed on "Open settings": the effect's runAfterInteractions ran before the button existed, and Android moved focus off the unmounted row to the gear. Now focus fires from the button wrapper's onLayout, one frame later, once per choice. Re-check on device (S04).
+- D17 The chosen block is set from the heading's left edge, text left and the button across the column, as MakeReadingAction's page confirm (`page`/`pageText`); it was centred under a left heading.
+- Pre-existing failure, not S02's: ui-contracts "the cloth runs past the text by the plate amount" forbids `width=` on `<Tapestry>`, which seal-flow S03 (6f557c6) added. Both lines are in HEAD f96b1a6 (blame; not re-run there); left for the orchestrator.
+
 ### For the final review (plan changes)
 - D2 departs from exec.md's edge case "choosing the book just finished starts it again at chapter 1": the question excludes the finished book (as the old picker did, and to keep #116 shut); a reread is possible only from the Library, where it starts afresh with its own book_start.
+- Orchestrator: ui-contracts 'the cloth runs past the text by the plate amount' was vacuous under CRLF ('<Tapestry\n' never matched) and contradicted seal-flow's explicit width={clothWidth}; corrected to assert seal-flow's design, line-ending safe. D10 (a reread in progress is eligible, unlike the plan's 'without a book_finish') goes on the final-review list.

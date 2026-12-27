@@ -24,6 +24,7 @@ import { hasCloth, panelProgress } from '../tapestry/valley';
 import { PANEL_CHAPTERS, clothKey, holdDetails, panelOf, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { pieceKey } from '../tapestry/collection';
 import { NextBook } from './NextBook';
+import type { QuickPick } from '../library/nextBook';
 import { Contents } from '../ui/Contents';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
 import { PageHeader } from '../ui/Page';
@@ -86,6 +87,8 @@ interface DismissalZoneProps {
   needsNextBookPick: boolean;
   /** The chapter a chosen book continues at (resumeChapter). */
   resumeAt: (book: string) => number;
+  /** end-of-book S02: the question's few ideas (quickPicks). */
+  quickPicksFor: (finishedBook: string) => QuickPick[];
   /** §04 zone 5 — see dismissalReadiness.ts. Only once true does the journal lead on to Memory. */
   terminalReady: boolean;
   /** Today's seal exists, so a headnote can be offered (docs/plans/bibleproject-book-videos). Optional: it never gates terminalReady. */
@@ -508,6 +511,7 @@ export function DismissalZone({
   justFinishedBook,
   needsNextBookPick,
   resumeAt,
+  quickPicksFor,
   terminalReady,
   canWriteHeadnote,
   headnote,
@@ -1092,7 +1096,7 @@ export function DismissalZone({
               {/* end-of-book S01: the finish asks; the app never chooses. Staged, it says so and can change. */}
               {justFinishedBook !== null && (needsNextBookPick || rechoosing) && (
                 <View style={styles.queueBlock}>
-                  <NextBook finishedBook={justFinishedBook} resumeAt={resumeAt} onChosen={() => setRechoosing(false)} />
+                  <NextBook finishedBook={justFinishedBook} resumeAt={resumeAt} quickPicksFor={quickPicksFor} onChosen={() => setRechoosing(false)} />
                   {rechoosing && pendingReading ? (
                     <ActionButton label="Keep my choice" variant="link" onPress={() => setRechoosing(false)} style={styles.queueBtn} />
                   ) : null}

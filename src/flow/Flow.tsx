@@ -37,6 +37,7 @@ import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { readingLoggable, useSession, type LoadObserver } from '../state/session';
+import { quickPicks } from '../library/nextBook';
 import { resumeChapter } from '../library/search';
 import { IconButton } from '../ui/controls';
 import { LineIcon } from '../ui/LineIcon';
@@ -1076,6 +1077,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
 
   // end-of-book S01: where a chosen book continues, read from the log (change-book's resumeChapter).
   const resumeAt = useCallback((book: string) => resumeChapter(db, book), [db]);
+  // end-of-book S02: the question's few ideas, each with its reason, read from the log.
+  const quickPicksFor = useCallback((book: string) => quickPicks(db, book), [db]);
 
   // interface-audit S09/S11: review lives in Memory. Read neither grades nor
   // lists due passages.
@@ -1307,7 +1310,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
             {settingsAttention ? <View style={[styles.attentionDot, { backgroundColor: palette.mark }]} /> : null}
           </IconButton>
         </View>
-        <NextBook asPage finishedBook={session.book} resumeAt={resumeAt} />
+        <NextBook asPage finishedBook={session.book} resumeAt={resumeAt} quickPicksFor={quickPicksFor} />
       </Page>
     );
   }
@@ -1486,6 +1489,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
                 justFinishedBook={session.justFinishedBook}
                 needsNextBookPick={session.nextBookNeeded}
                 resumeAt={resumeAt}
+                quickPicksFor={quickPicksFor}
                 terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
                 canWriteHeadnote={headnoteSeal !== null}
                 headnote={headnote}
