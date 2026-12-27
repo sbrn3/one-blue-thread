@@ -43,6 +43,39 @@ progress indicator; there is no bar and no percentage.
 lapse. A weaver returning to a loom never beats the first pass flush against the
 old cloth, and the line it leaves never comes out.
 
+## The tapestry
+
+**Tapestry** — a book's reading history woven as a picture: the book's
+landscape, one band for each sealed chapter. The journal shows it after the
+seal; Library › Tapestries keeps every piece.
+
+**Engraving** — the fixed ink drawing of the same landscape at the top of
+Read. It never changes with progress; the colour belongs to the woven cloth.
+
+**Band** — one chapter's share of a tapestry, woven when that chapter is
+sealed. The hour of the seal sets its dye (dawn, day, dusk or night).
+
+**Panel** — one piece of a long book: at most twenty chapters, titled by its
+range ("Psalms 21–40"). A book's panels join into one landscape.
+
+**Hanging** — the finished tapestry of a whole book or panel.
+
+**Undyed linen** — plain, pale weft woven where days were missed. Tapping it
+shows the dates. Colour returns gradually after the reader comes back. It is
+information, never a penalty.
+
+**Verse picture** — an optional small detail from a verse of the sealed
+chapter (a ship, a bird, a blossom), chosen after the seal from "Weave a verse
+in?". Only details the landscape has room for are offered; a reading with none
+still seals. Once saved, it never moves. The code calls the saved choice a
+**pick** (`tapestry_pick`).
+
+**Replay** — watching a tapestry weave again, chapter by chapter, with pause
+and resume. It writes nothing. Reduce motion shows the finished cloth instead.
+
+**My tapestries** — the Library's Tapestries section: every piece, books by
+latest seal, each opening an enlarged page with dates, verses and replay.
+
 ## The text
 
 **The World English Bible (WEB)** — the public-domain translation bundled in the

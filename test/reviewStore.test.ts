@@ -782,7 +782,7 @@ describe('a leftover unlearned row (save-merge S04)', () => {
     db.run("INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box, source) VALUES ('john', 1, 1, 2, ?, 1, 'added')", [T]);
     const leftover = db.get<{ id: number }>('SELECT id FROM passages WHERE promoted_at IS NULL')!;
     expect(cardCount(db)).toBe(1);
-    expect(memory.add({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 2 }, TODAY, () => T)).toEqual({ ok: true, id: leftover.id });
+    expect(memory.add({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 2 }, TODAY, () => T)).toEqual({ ok: true, id: leftover.id, created: false });
     expect(cardCount(db)).toBe(2);
     expect(db.all('SELECT id FROM passages WHERE promoted_at IS NULL')).toEqual([]);
   });

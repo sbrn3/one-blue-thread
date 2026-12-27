@@ -43,6 +43,12 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Ends a message with a full stop, so another sentence can follow it. */
+function asSentence(text: string): string {
+  const t = text.trim();
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+}
+
 function formatWhen(ts: number | null): string {
   return ts ? new Date(ts).toLocaleString() : 'never';
 }
@@ -154,7 +160,7 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
             } catch (e) {
               // Cancelled, unreadable or a wrong passphrase: nothing was replaced, and the passphrase form stays for a retry.
               setBusy(false);
-              Alert.alert('Restore failed', `${errorMessage(e)} Nothing on this phone was changed.`);
+              Alert.alert('Restore failed', `${asSentence(errorMessage(e))} Nothing on this phone was changed.`);
               return;
             }
             onRestored();
@@ -183,7 +189,7 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
               // Nothing was replaced; the passphrase form stays for a retry.
               setBusy(false);
               refresh();
-              Alert.alert('Restore failed', `${errorMessage(e)} Nothing on this phone was changed.`);
+              Alert.alert('Restore failed', `${asSentence(errorMessage(e))} Nothing on this phone was changed.`);
               return;
             }
             onRestored();

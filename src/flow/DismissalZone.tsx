@@ -947,6 +947,7 @@ export function DismissalZone({
                   onHeldDrawn={onHeldDrawn}
                   width={clothWidth}
                   onActivate={enlargeable && !enlargeOwnsFocus ? enlarge : undefined}
+                  accessible={!enlargeOwnsFocus}
                 />
                 {imageOver && heldImage ? (
                   <View style={StyleSheet.absoluteFill} pointerEvents="none">

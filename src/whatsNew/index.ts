@@ -15,6 +15,42 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.13',
+    lines: ['Hold to seal and follow the swallow, or choose two taps in Settings › Reading.', 'After you seal, the journal opens right inside Read.'],
+  },
+  {
+    id: 'v0.14.12',
+    lines: ['Pages now slide as you move between them, and buttons show when you press them.', 'While the app opens, the swallow carries the loading.'],
+  },
+  {
+    id: 'v0.14.11',
+    lines: ["Switch books from a book's page in the Library, or from Settings › Change book."],
+  },
+  {
+    id: 'v0.14.10',
+    lines: ["Add to Memory now takes one tap, with Undo if you didn't mean it."],
+  },
+  {
+    id: 'v0.14.9',
+    lines: ['Later is now part of Bookmarks: the verse menu has one Save bookmark.', 'Everything you saved for later is in Library › Saved.'],
+  },
+  {
+    id: 'v0.14.8',
+    lines: [
+      'Each book you read now becomes a woven tapestry: a band for each chapter, plain linen for days away.',
+      'After you seal, you can choose a verse picture to weave in, or skip it.',
+      'See your finished pieces in Library › Tapestries.',
+    ],
+  },
+  {
+    id: 'v0.14.7',
+    lines: ['Prayer points can now repeat on the days you choose, like Sundays or weekdays.'],
+  },
+  {
+    id: 'v0.14.6',
+    lines: ['Look for the swallow carrying a blue thread on your home screen.'],
+  },
+  {
     id: 'v0.14.5',
     lines: ["After an update, what changed now appears once when you open the app; every note stays in Settings › What's new."],
   },
