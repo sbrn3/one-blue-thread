@@ -622,12 +622,11 @@ describe('review cutover (interface-audit S09)', () => {
     // save-merge S03 (owner 2026-12-25): the book-end learning offer is gone; bookmarks stay bookmarks.
     const dismissal = read('src/flow/DismissalZone.tsx');
     expect(dismissal).not.toMatch(/bookEndOffer|planAdmission|candidates|onPromote|promotionMessage|Learn any of what you marked/);
-    // seal-flow S04: Learn a passage stays only in a book-ending day's close (sealPage.ts journalRows).
-    expect(dismissal).toMatch(/<RuledRow key=\{row\} icon="memory" title="Learn a passage"/);
+    // end-of-book S03 (story 9): nor does a book's end offer Learn a passage.
+    expect(dismissal).not.toMatch(/Learn a passage|onLearn/);
     const flow = read('src/flow/Flow.tsx');
     expect(flow).not.toMatch(/book_end_offer_done|handlePromote|summarisePromotions|memory\.candidates\(/);
     expect(read('src/memory/queue.ts')).not.toMatch(/planAdmission|AdmissionPlan/);
-    expect(read('src/flow/dismissalReadiness.ts')).not.toMatch(/hasPromotionChoice|'learning'/);
   });
 });
 
@@ -1554,7 +1553,9 @@ describe('finishing a reading (interface-audit S14)', () => {
 
   it('completion shows from the committed seal; offers sit beside it and only the reader resolves them', () => {
     const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/terminalReady=\{isDismissalReady\(\{ sealed: session\.sealedToday, mutating: session\.sealing \|\| session\.changing \}\)\}/);
+    // end-of-book S03: nothing waits on a terminal flag now that Go to Memory has gone; the journal's rows show once sealed.
+    expect(flow).not.toMatch(/terminalReady|isDismissalReady/);
+    expect(read('src/flow/DismissalZone.tsx')).toMatch(/\{sealed \? \(\s*<>\s*\{justFinishedBook \? \(/);
     expect(flow).not.toMatch(/SrbaiZone|YearReviewZone|getPendingReport|isSrbaiDue|isYearReviewDue/);
     expect(flow).not.toMatch(/meta\.set\(db, 'year_review_shown'/);
     expect(flow).not.toMatch(/AppState[\s\S]{0,200}(year_review_shown|markApplied|saveSrbai|markLadderResponded)/);
@@ -1656,17 +1657,17 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(seal).toMatch(/if \(!sealed\) \{\s*setPillGone\(false\);/);
   });
 
-  it('the end of a reading offers a note, learning, reading again, contents and the next book', () => {
+  it('the end of a reading offers a note, reading again, contents and the next book', () => {
     const zone = read('src/flow/DismissalZone.tsx');
     // save-merge S03: the book-end offer's Done went with the offer.
-    for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of']) {
+    for (const label of ['Reading sealed', 'Write a headnote', 'Read again', 'Contents of', '<NextBook ']) {
       expect(zone, label).toContain(label);
     }
     expect(zone).not.toMatch(/ReportPrompt|pendingReport|Read the experiment report/);
   });
 
   // edition-fidelity-complete S02 — the mockup's clean Reading journal (js/finish.js).
-  it('the reading journal is date, the singular chapter title, the cloth and its rows (a book end keeps Learn and Go to Memory)', () => {
+  it('the reading journal is date, the singular chapter title, the cloth and its rows', () => {
     const zone = read('src/flow/DismissalZone.tsx');
     const order = [
       '{journalDate(day)}',
@@ -1674,9 +1675,7 @@ describe('finishing a reading (interface-audit S14)', () => {
       '<BookCloth book={book} chapter={chapter} animate={animateCloth} /> : <Ornament kind="head" />',
       'Reading sealed',
       'title="Write a headnote" detail="A thought to return to"',
-      'title="Learn a passage" detail="Choose the verses to remember"',
       'title="Read again" detail={readingLabel}',
-      'label="Go to Memory" icon="arrow" variant="quiet" onPress={onMemory}',
     ];
     let at = -1;
     for (const part of order) {
@@ -1688,7 +1687,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     // The clutter the mockup has none of.
     expect(zone).not.toMatch(/% through|Now close the app|chapterCount/);
     // The next book only when a book was finished; the book end offers no verses (save-merge S03).
-    expect(zone).toMatch(/\{justFinishedBook !== null && \(needsNextBookPick \|\| rechoosing\) && \(/);
+    expect(zone).toMatch(/row === 'next' && justFinishedBook && \(pendingReading \|\| needsNextBookPick \|\| rechoosing\) \?/);
     expect(zone).not.toMatch(/bookEndOffer/);
     // Psalm, never Psalms, in the journal and Read again.
     const flow = read('src/flow/Flow.tsx');
@@ -1696,7 +1695,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(label).not.toMatch(/\bbookName\(/);
     expect(label).toMatch(/readingTitle\(session\)/);
     expect(read('src/flow/readingTitle.ts')).toMatch(/const name = chapterBookName\(r\.book\);/);
-    // Go to Memory is the Memory tab, through the same select as the tab bar.
+    // The due row's Memory link is the Memory tab, through the same select as the tab bar.
     expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{openMemory\}/);
   });
 
@@ -3404,11 +3403,11 @@ describe('seal-flow S04: leave the reading sealed, with or without a verse', () 
     expect(zone).toMatch(/const id = setTimeout\(openOffer, offer\.delayMs\);/);
   });
 
-  it('ordinary days: headnote, My tapestries, a positive due count, Read again last; no Learn a passage or unconditional Go to Memory', () => {
+  it('ordinary days: headnote, My tapestries, a positive due count, Read again last; no Learn a passage or Go to Memory', () => {
     const zone = read('src/flow/DismissalZone.tsx');
     expect(zone).toMatch(/const rows = journalRows\(\{\s*bookEnd: justFinishedBook !== null,/);
     expect(zone).toMatch(/row === 'due' && dueCount !== undefined && onMemory \? \(\s*<RuledRow key=\{row\} icon="next" title=\{dueLine\(dueCount\)\} onPress=\{onMemory\} \/>/);
-    expect(zone).toMatch(/\{rows\.includes\('memory'\) && onMemory \? \(\s*<ActionButton label="Go to Memory"/);
+    expect(zone).not.toMatch(/Go to Memory|rows\.includes\('memory'\)/);
     expect(zone).not.toMatch(/\{terminalReady && onMemory \? \(/);
     // The due count is the ribbon badge's own: no new query.
     expect(read('src/ui/EditionRoot.tsx')).toMatch(/dueCount=\{badge\}\s*onTapestries=\{openTapestries\}/);
@@ -3611,5 +3610,64 @@ describe('end-of-book S02 — quick picks with reasons', () => {
     expect(next).toMatch(/button: \{ marginTop: tokens\.space\[2\] \}/);
     expect(next).not.toMatch(/textAlign: 'center'|alignItems: 'center'|alignSelf: 'center'/);
     expect(read('src/knot/MakeReadingAction.tsx')).toMatch(/pageText: \{ textAlign: 'left' \}/);
+  });
+});
+
+describe('end-of-book S03 — a quieter closing screen', () => {
+  // Line-ending safe: every source is read with LF line ends, and the patterns use \s, never a literal newline.
+  const read = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
+
+  it("a book's end reads in story 9's order: the cloth, You finished, Contents, headnote, the question, the overview, Read again", () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const stage = zone.slice(zone.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
+    const order = [
+      '<View style={styles.cloth}>',
+      'You finished {bookName(justFinishedBook)}.',
+      '{rows.map((row) =>',
+      "row === 'contents' && justFinishedBook ?",
+      '<Contents rows={finishedContents} />',
+      'label={`Contents of ${bookName(justFinishedBook)}`}',
+      "row === 'headnote' ?",
+      "row === 'next' && justFinishedBook",
+      '<NextBook finishedBook={justFinishedBook}',
+      "row === 'overview' && justFinishedBook ?",
+      '<OverviewLink key={row} book={justFinishedBook} lead="" />',
+      "row === 'readAgain' ?",
+      'title="Read again" detail={readingLabel}',
+    ];
+    let at = -1;
+    for (const part of order) {
+      const next = stage.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // Read again is drawn once, from the rows, on every day.
+    expect(zone.match(/title="Read again"/g)).toHaveLength(1);
+    // The order itself is sealPage.ts's, pure (test/sealPage.test.ts).
+    expect(read('src/flow/sealPage.ts')).toMatch(/const rows: JournalRow\[\] = \['contents'\];\s*if \(o\.canWriteHeadnote\) rows\.push\('headnote'\);\s*rows\.push\('next', 'overview', 'readAgain'\);/);
+  });
+
+  it('the overview has no "And now," lead, and the book end has no Learn a passage or Go to Memory', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).not.toMatch(/And now,/);
+    expect(zone).not.toMatch(/Learn a passage|Go to Memory|onLearn|terminalReady/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/handleLearn|onLearn=|terminalReady=/);
+    // An ordinary day keeps seal-flow's order, with the staged reading after Read again.
+    expect(zone).toMatch(/\{justFinishedBook === null && pendingReading \? \(\s*<View style=\{styles\.pendingRow\}>/);
+  });
+
+  it('Settings has no Suggested batch size, and nothing reads the stored cap', () => {
+    const more = read('src/knot/MoreSection.tsx');
+    expect(SETTINGS_PAGES as readonly string[]).not.toContain('memory');
+    expect(more).not.toMatch(/Suggested batch size|MemoryBatchSection|label="Memory"|suggestedBatchSize|setRecallCap|MAX_RECALL_CAP/);
+    for (const file of walk(join(ROOT, 'src'))) {
+      const src = codeOf(file);
+      const at = toRepoPath(file);
+      expect(src, at).not.toMatch(/\brecallCap\b|suggestedBatchSize|setRecallCap|recallBatchSize|DAILY_RECALL_CAP|MAX_RECALL_CAP|openOffers|OfferInput\b|\bOffer\b/);
+      expect(src, at).not.toMatch(/'recall_cap'/);
+    }
+    // The event type stays, so the stored log still parses.
+    expect(read('src/log/types.ts')).toMatch(/\| 'recall_cap_changed'/);
   });
 });

@@ -1,12 +1,11 @@
 import type { SqlDb } from '../log/db';
-import { meta } from '../log/log';
 import type { Log } from '../log/log';
 import type { Grade, Passage, ReviewCardRow } from '../log/types';
 import { toCloze } from './cloze';
 import { allocateReviewCardId, importLegacy, reviewsInitialised } from './importLegacy';
-import { DAILY_RECALL_CAP, MAX_RECALL_CAP, reschedule } from './leitner';
+import { reschedule } from './leitner';
 import { effectiveRung, nextRung } from './ladder';
-import { cardKind, clockDay, eligibility, recallBatchSize, type Eligibility, type QueueKind, type ReviewClock } from './queue';
+import { cardKind, clockDay, eligibility, type Eligibility, type QueueKind, type ReviewClock } from './queue';
 import { admitCard, type Presentation } from './reviewPolicy';
 import {
   appendHistory,
@@ -219,24 +218,8 @@ export class Memory {
     });
   }
 
-  /** The stored batch size (1–10, default 2). A suggestion for starting new cards; due reviews are never capped. */
-  recallCap(): number {
-    const raw = Number(meta.get(this.db, 'recall_cap'));
-    return Number.isFinite(raw) && raw > 0 ? clampCap(raw) : DAILY_RECALL_CAP;
-  }
-
-  /** recallCap() read as the suggested batch size for new cards (More › Memory). */
-  suggestedBatchSize(): number {
-    return recallBatchSize(meta.get(this.db, 'recall_cap'));
-  }
-
-  setRecallCap(n: number): number {
-    const cap = clampCap(n);
-    if (cap === this.recallCap() && meta.get(this.db, 'recall_cap') !== null) return cap;
-    meta.set(this.db, 'recall_cap', String(cap));
-    this.log.write({ type: 'recall_cap_changed' });
-    return cap;
-  }
+  // end-of-book S03: the "Suggested batch size" setting is gone. Stored `recall_cap`
+  // values and `recall_cap_changed` events stay in place, unread.
 
   private isLearned(
     r: Pick<Passage, 'book' | 'chapter' | 'verse_start' | 'verse_end'>,
@@ -392,10 +375,6 @@ export class Memory {
 
 function validRange(start: number, end: number): boolean {
   return Number.isInteger(start) && Number.isInteger(end) && start >= 1 && end >= start;
-}
-
-function clampCap(n: number): number {
-  return Math.min(MAX_RECALL_CAP, Math.max(1, Math.round(n)));
 }
 
 // ---------------------------------------------------------------------------

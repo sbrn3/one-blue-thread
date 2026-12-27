@@ -79,7 +79,6 @@ import { PaneFocus } from '../ui/paneFocus';
 import type { WeaveSnapshot } from '../tapestry/scene';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
-import { isDismissalReady } from './dismissalReadiness';
 import { scriptureFitsOnScreen } from './readingProgress';
 import {
   PLACE_KEY,
@@ -135,7 +134,7 @@ interface FlowProps {
   settingsAttention?: boolean;
   /** The route reducer's hold on an unsaved headnote or note draft (interface-audit S12). */
   draftGuard?: DraftGuard;
-  /** The reading journal's Memory link (D11) and a book end's "→ Go to Memory": the Memory tab. */
+  /** The reading journal's Memory link (D11): the Memory tab. */
   onMemory?: () => void;
   /** seal-flow S04: Memory's due count, the ribbon badge's own (undefined while unknown). */
   dueCount?: number;
@@ -1068,12 +1067,6 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     leaveJournal('opening', 'readAgain');
   }, [leaveJournal, scrollToOpening, scrollRef]);
-  const handleLearn = useCallback(() => {
-    const first = sittingVerses[0];
-    if (!first) return;
-    if (!leaveJournal('opening', 'readAgain')) scrollToOpening();
-    handleOpenVerse({ book: first.book, chapter: first.chapter, verse: first.verse });
-  }, [sittingVerses, leaveJournal, scrollToOpening, handleOpenVerse]);
 
   // end-of-book S01: where a chosen book continues, read from the log (change-book's resumeChapter).
   const resumeAt = useCallback((book: string) => resumeChapter(db, book), [db]);
@@ -1490,7 +1483,6 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
                 needsNextBookPick={session.nextBookNeeded}
                 resumeAt={resumeAt}
                 quickPicksFor={quickPicksFor}
-                terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
                 canWriteHeadnote={headnoteSeal !== null}
                 headnote={headnote}
                 onWriteHeadnote={handleWriteHeadnote}
@@ -1510,7 +1502,6 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
                 onSavePick={handleSavePick}
                 activeTranslation={provider}
                 onReadAgain={handleReadAgain}
-                onLearn={handleLearn}
                 onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}
                 pendingReading={session.pendingReading ? `${chapterBookName(session.pendingReading.book)} ${session.pendingReading.chapter}` : null}
               />

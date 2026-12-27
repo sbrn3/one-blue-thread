@@ -77,7 +77,7 @@ reset that starts you over from scratch.
   reading appearance and light (Auto, Dawn, Day, Dusk or Night), Bible
   translation (WEB bundled; NIV or ESV with your own key, with a short guide),
   Reminder (a time you set; it fires only if you haven't read), Sitting
-  length, Suggested batch size, Safekeeping (backups and on-device recovery
+  length, Seal gesture, Safekeeping (backups and on-device recovery
   snapshots), Erase and start over (hold to unravel), What's new, Sources and
   licences, Origin story, and Support.
 - **What's new.** After an update, a card lists what changed, once. Every

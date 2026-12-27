@@ -36,6 +36,12 @@ S02 done | files 5 src + 2 tests | focused nextBook 18, ui-contracts 206 pass + 
 - D17 The chosen block is set from the heading's left edge, text left and the button across the column, as MakeReadingAction's page confirm (`page`/`pageText`); it was centred under a left heading.
 - Pre-existing failure, not S02's: ui-contracts "the cloth runs past the text by the plate amount" forbids `width=` on `<Tapestry>`, which seal-flow S03 (6f557c6) added. Both lines are in HEAD f96b1a6 (blame; not re-run there); left for the orchestrator.
 
+S03 done | files 9 src (1 deleted) + README + 6 tests (1 deleted) | focused sealPage·memory·queue·navigation·ui-contracts·sealGesture 368 pass | suite 2119 pass | types pass | gap: the book end's new order on device (S04)
+- D18 A book's end is story 9's list exactly: My tapestries leaves it (the cloth's enlarge still opens the piece), as do Learn a passage and Go to Memory (the S01 device note).
+- D19 With Go to Memory gone, `terminalReady` had no reader: the prop, `isDismissalReady`, and so all of `dismissalReadiness.ts` and its test go, not only `openOffers`/`Offer`/`OfferInput`. Flow loses `handleLearn`.
+- D20 The order lives in `journalRows` (rows `contents`, `next`, `overview`); Read again now renders from the rows on every day. Contents is the page, or without headnotes the "Contents of X" link (was after Read again). At a book's end the staged "Next reading … Change" line sits in the question's place; on ordinary days it stays after Read again.
+- D21 README's Settings list drops Suggested batch size (names Seal gesture). What's new history keeps its old line.
+
 ### For the final review (plan changes)
 - D2 departs from exec.md's edge case "choosing the book just finished starts it again at chapter 1": the question excludes the finished book (as the old picker did, and to keep #116 shut); a reread is possible only from the Library, where it starts afresh with its own book_start.
 - Orchestrator: ui-contracts 'the cloth runs past the text by the plate amount' was vacuous under CRLF ('<Tapestry\n' never matched) and contradicted seal-flow's explicit width={clothWidth}; corrected to assert seal-flow's design, line-ending safe. D10 (a reread in progress is eligible, unlike the plan's 'without a book_finish') goes on the final-review list.

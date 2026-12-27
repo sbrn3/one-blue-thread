@@ -1,6 +1,5 @@
 import { addDays, logicalDate } from '../log/time';
 import type { ReviewCardRow, ReviewSessionRow } from '../log/types';
-import { DAILY_RECALL_CAP, MAX_RECALL_CAP } from './leitner';
 
 // The review queue (docs/plans/interface-audit, S07). Pure functions over
 // card rows, an injected clock and the saved session: nothing here reads the
@@ -297,12 +296,6 @@ export function withAdmission(session: QueueSession, cardId: number): QueueSessi
   return { ...session, admissions: { day: session.day, ids: [...session.admissions.ids, cardId] } };
 }
 
-/** The stored recall_cap as a batch size: 1–10, default 2. */
-export function recallBatchSize(raw: unknown): number {
-  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
-  if (!Number.isFinite(n) || n <= 0) return DAILY_RECALL_CAP;
-  return Math.min(MAX_RECALL_CAP, Math.max(1, Math.round(n)));
-}
 
 function idList(raw: unknown): number[] | null {
   if (!Array.isArray(raw) || !raw.every((x) => Number.isInteger(x))) return null;
