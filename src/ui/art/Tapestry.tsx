@@ -428,6 +428,12 @@ export interface TapestryProps {
   onActivate?: () => void;
   /** What onActivate does, spoken before the label (default "Enlarge"). */
   activateLabel?: string;
+  /**
+   * False when a control around the cloth already owns its one screen-reader stop
+   * (the journal's Enlarge button): the picture is then not a second stop with the
+   * same words (S14 TalkBack item 1). Default true: the cloth is its own image.
+   */
+  accessible?: boolean;
 }
 
 export interface TapestryThumbnailProps {
@@ -438,7 +444,8 @@ export interface TapestryThumbnailProps {
   crop: readonly [number, number, number, number];
   width?: number;
   height?: number;
-  accessibilityLabel: string;
+  /** Omitted (PieceThumbnail only), the picture is not its own stop: the row around it speaks for it. */
+  accessibilityLabel?: string;
   fallback?: ReactNode;
   /** Shown inside the box until the picture is ready (S13 list: the row keeps its frame). */
   pending?: ReactNode;
@@ -719,6 +726,7 @@ export function Tapestry({
   before = null,
   onActivate,
   activateLabel = 'Enlarge',
+  accessible = true,
 }: TapestryProps) {
   const { reduced } = useMotion();
   // A cloth mounting where another just stood (the seal's handoff to the
@@ -1029,9 +1037,9 @@ export function Tapestry({
     >
       <View
         style={{ width: '100%', height: '100%' }}
-        accessible
-        accessibilityRole={onActivate ? 'button' : 'image'}
-        accessibilityLabel={onActivate ? `${activateLabel} ${accessibilityLabel}` : accessibilityLabel}
+        accessible={accessible}
+        accessibilityRole={!accessible ? undefined : onActivate ? 'button' : 'image'}
+        accessibilityLabel={!accessible ? undefined : onActivate ? `${activateLabel} ${accessibilityLabel}` : accessibilityLabel}
         accessibilityActions={onActivate ? ACTIVATE : undefined}
         onAccessibilityAction={onActivate ? (e) => e.nativeEvent.actionName === 'activate' && onActivate() : undefined}
       >

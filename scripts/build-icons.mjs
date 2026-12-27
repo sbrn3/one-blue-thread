@@ -2,6 +2,11 @@
 //
 //   node scripts/build-icons.mjs [--out assets] [--browser "C:\path\to\msedge.exe"]
 //
+// It writes only into --out. The public site's tab icon, docs/favicon.png, is a
+// byte copy of the Expo favicon and is never written here, so a scratch --out
+// run cannot change the site. After checking a real run into assets/, copy it:
+//   node -e "require('fs').copyFileSync('assets/favicon.png','docs/favicon.png')"
+//
 // Rasterises with the headless Chromium already installed on the machine
 // (Edge or Chrome). This is deliberately NOT a dependency: the project ships
 // no image toolchain, ImageMagick is not present on the dev machine, and the
@@ -12,9 +17,12 @@
 //   * --default-background-color=00000000 with --headless=new is what makes the
 //     Android foreground layer genuinely transparent. Without it Chromium
 //     composites onto opaque white and the layer is unusable.
-//   * Windows below ~100px paint unreliably, so small sizes render at 512 CSS
-//     px and are downsampled by --force-device-scale-factor. That also gives
-//     far better antialiasing than rasterising into a tiny viewport.
+//   * Every size lays out in a 512 CSS px window and is scaled by
+//     --force-device-scale-factor. Windows below ~100px paint unreliably, and
+//     a 432px headless window lays out wider than asked, which pushed the
+//     monochrome layer off-centre and past Android's safe circle. The icon box
+//     is a fixed 512px, not 100vw: at small scale factors (the 48 px favicon)
+//     the viewport lays out wider still and 100vw cropped the drawing.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,25 +35,35 @@ const run = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const PAPER = '#F4F1E9'; // tokens.color.paper
-const WARP = '#8F8779';  // tokens.color.warp
-const DYE = '#2E3A8C';   // tokens.color.thread
 
-// Android masks an adaptive icon to roughly the middle 66%, so those layers
-// are drawn smaller than the standalone icon.
+// markSVG draws in a 200-unit box: the part of the icon a launcher shows.
+// place() centres it on the 512-unit page at a share of the canvas width.
+// The standalone icon fills its canvas. Android masks an adaptive layer to
+// about the middle two-thirds, so the foreground and monochrome layers draw the
+// box at 63% of the canvas, which keeps all ink inside the central 61%-diameter
+// safe circle.
+const place = (svg, share) =>
+  `<g transform="translate(256 256) scale(${(512 * share) / 200}) translate(-100 -100)">${svg}</g>`;
+const ADAPTIVE = 0.63;
+
 const VARIANTS = {
-  full:       { ground: true,  svg: markSVG({ warp: WARP, dye: DYE, scale: 0.80, id: 'f' }) },
+  full:       { ground: true,  svg: place(markSVG({ variant: 'colour', id: 'f' }), 1) },
   background: { ground: true,  svg: '' },
-  foreground: { ground: false, svg: markSVG({ warp: WARP, dye: DYE, scale: 0.62, id: 'g' }) },
-  monochrome: { ground: false, svg: markSVG({ warp: '#000', dye: '#000', mono: true, scale: 0.62, id: 'h' }) },
+  foreground: { ground: false, svg: place(markSVG({ variant: 'colour', id: 'g' }), ADAPTIVE) },
+  monochrome: { ground: false, svg: place(markSVG({ variant: 'mono', id: 'h' }), ADAPTIVE) },
+  // The browser tab shows the whole 200-unit box on linen, like the mockup's
+  // 16 px tab, using the small drawing even though the PNG is 48 px.
+  favicon:    { ground: true,  svg: place(markSVG({ variant: 'small', id: 't' }), 1) },
 };
 
-// name, variant, size — matches the dimensions the previous assets used.
+// name, variant, size — the release launcher set and the web tab icon. The
+// splash reuses the foreground (app.json).
 const TARGETS = [
   ['icon.png', 'full', 1024],
-  ['favicon.png', 'full', 48],
   ['android-icon-foreground.png', 'foreground', 512],
   ['android-icon-background.png', 'background', 512],
   ['android-icon-monochrome.png', 'monochrome', 432],
+  ['favicon.png', 'favicon', 48],
 ];
 
 const CANDIDATES = [
@@ -70,7 +88,7 @@ function findBrowser(explicit) {
 function page() {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>icon</title>
 <style>html,body{margin:0;padding:0;background:transparent}
-#s{width:100vw;height:100vw;display:grid;place-items:center}
+#s{width:512px;height:512px;display:grid;place-items:center}
 #s.g{background:${PAPER}}svg{width:100%;height:100%;display:block}</style></head>
 <body><div id="s"><svg id="m" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"></svg></div>
 <script>
@@ -109,9 +127,8 @@ for (const [name, variant, size] of TARGETS) {
     '--default-background-color=00000000',
     `--screenshot=${out}`, '--virtual-time-budget=3000',
   ];
-  // Small sizes render at 512 CSS px and downsample; see the note above.
-  if (size < 100) flags.push(`--force-device-scale-factor=${size / 512}`, '--window-size=512,512');
-  else flags.push(`--window-size=${size},${size}`);
+  // Every size lays out at 512 CSS px and scales; see the note above.
+  flags.push(`--force-device-scale-factor=${size / 512}`, '--window-size=512,512');
 
   try { await run(browser, [...flags, `${url}#${variant}`]); } catch { /* exit code is not meaningful here */ }
 
