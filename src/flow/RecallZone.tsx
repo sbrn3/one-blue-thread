@@ -7,6 +7,7 @@ import { REVIEW_RATINGS, type ReviewRating } from '../memory/scheduler';
 import { ReviewCard, ReviewHeader, type ReviewFace } from '../review/ReviewCard';
 import { resolveRange, UNLABELLED_SOURCE, type TextProvider } from '../text';
 import { verseReference } from '../text/canon';
+import { CardsOffer, type CardsOfferProps } from '../ui/CardsOffer';
 import { ActionButton, IconButton } from '../ui/controls';
 import { LineIcon } from '../ui/LineIcon';
 import { Page } from '../ui/Page';
@@ -24,6 +25,8 @@ interface RecallZoneProps {
   text: TextProvider;
   /** Called once the session has been left (exit keeps card, side and undo). */
   onExit: () => void;
+  /** memory-reminders S03: offered on the Learning break (CardsOffer). */
+  cardsOffer?: Omit<CardsOfferProps, 'noteStyle'>;
 }
 
 const CREDIT: Record<string, string> = { WEB: 'World English Bible', NIV: 'New International Version', ESV: 'English Standard Version' };
@@ -55,7 +58,7 @@ function refusalText(r: Extract<ReviewOutcome, { ok: false }>): string | null {
 
 let textIds = 0;
 
-export function RecallZone({ store, text, onExit }: RecallZoneProps) {
+export function RecallZone({ store, text, onExit, cardsOffer }: RecallZoneProps) {
   const [snap, setSnap] = useState<ReviewSnapshot>(() => store.peek());
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -277,7 +280,7 @@ export function RecallZone({ store, text, onExit }: RecallZoneProps) {
   if (!current) {
     return (
       <Page tone="review" header={header} footer={<View style={styles.footer}><ActionButton label="Back to Memory" variant="reversed" onPress={exit} /></View>} contentStyle={styles.idle}>
-        <IdleState snap={snap} now={now} />
+        <IdleState snap={snap} now={now} cardsOffer={cardsOffer} />
         {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
       </Page>
     );
@@ -341,15 +344,17 @@ export function RecallZone({ store, text, onExit }: RecallZoneProps) {
 }
 
 /** Nothing ready: first use, a learning break, caught up, or everything paused. */
-function IdleState({ snap, now }: { snap: ReviewSnapshot; now: number }) {
+function IdleState({ snap, now, cardsOffer }: { snap: ReviewSnapshot; now: number; cardsOffer?: Omit<CardsOfferProps, 'noteStyle'> }) {
   let title: string;
   let note: string;
+  let learningBreak = false;
   if (snap.status === 'empty') {
     title = 'Your first card';
     note = 'Choose a verse in Read, or add a passage in Memory.';
   } else if (snap.status === 'waiting' && snap.waitingUntil !== null) {
     title = 'Learning break';
     note = `The next card returns in ${intervalLabel(snap.waitingUntil - now)}.`;
+    learningBreak = true;
   } else if (snap.status === 'paused') {
     title = 'Caught up';
     note = 'All your cards are paused.';
@@ -368,6 +373,7 @@ function IdleState({ snap, now }: { snap: ReviewSnapshot; now: number }) {
       <Text style={styles.idleNote} accessibilityLiveRegion="polite">
         {note}
       </Text>
+      {learningBreak && cardsOffer ? <CardsOffer {...cardsOffer} noteStyle={styles.idleNote} /> : null}
     </>
   );
 }

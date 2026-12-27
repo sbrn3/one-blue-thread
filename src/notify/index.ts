@@ -9,5 +9,6 @@
 //   (device-only concerns — a foreground listener wires these once
 //   the app is running on a dev build; see README)
 
-export { Notifier, type NotificationsLike } from './notifier';
-export { planSyncWindow, type PlannedNudge, type SyncPlanInput } from './schedule';
+export { CARDS_ID, planCards, type CardsPlan } from './cards';
+export { CARDS_COPY, Notifier, type NotificationsLike } from './notifier';
+export { nudgeCopy, planSyncWindow, type NudgeCopy, type PlannedNudge, type SyncPlan, type SyncPlanInput } from './schedule';

@@ -12,6 +12,7 @@ Status key: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked
   `match-the-mockup` (`v0.14.0`), which removes the experiments, probe and cue
   rather than putting them behind a switch. Branch `docs/experiment-suite-review`
   is kept as history.
+- ✅ **Memory card reminders** *(#118, shipped v0.14.14)* — one quiet notification when cards on a short wait are ready, a "Tell me when it's ready" offer on the Learning break, and the daily reminder covers ready cards. See `docs/plans/memory-reminders/OUTCOME.md`.
 - 📋 **Memory review hides preview errors** *(found 2026-12-26)*: `reviewStore` `refusal()` drops the error, so a failed grade preview never reaches error_log, and one failure leaves the grade row busy for good. Log the error and let a retry clear the busy state.
 - 📋 **Headnote editor drops unsaved text on Back** *(found by the page-transitions checker, 2026-12-26)*: in a chapter page from Reading history, Back from the headnote editor discards typed text with no Keep editing / Discard prompt, unlike the Pray form. Pre-existing (ChapterViewer).
 - 📋 **Change book follow-ups** *(found by the change-book checker, 2026-12-26)* —

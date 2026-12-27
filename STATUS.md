@@ -112,6 +112,7 @@ Keep this list and `docs/plans/README.md` in sync. The live build order is the p
 - **change-book**: ✅ shipped v0.14.11 (#112). Switch books from a book's Library page or Settings › Change book. C2, S01–S02 on `feat/change-book` (stacked on `feat/save-merge`); gate 1,768 passed, emulator checks passed, TalkBack left for the owner's phone.
 - [**tapestry-art**](docs/plans/tapestry-art/plan.html): ✅ shipped v0.14.8 (C4, S01–S14). Each book weaves into a tapestry with linen for days away, optional verse pictures and Library › Tapestries. Phone speed and TalkBack checks skipped by the owner; follow-ups in `docs/plans/tapestry-art/OUTCOME.md`.
 - **prayer-repeat**: ✅ shipped v0.14.7 (#110). Prayer points repeat on chosen weekdays. C4 (V17 adds a `weekdays` column).
+- [**memory-reminders**](docs/plans/memory-reminders/plan.html): ✅ shipped v0.14.14 (#118, C4). One quiet notification when waiting memory cards are ready, and the daily reminder covers ready cards. S01–S05 on `feat/memory-reminders` (stacked on `feat/seal-flow`); emulator checklist 13/13, item 13 after a fix. Owner phone checks and follow-ups #125, #126 in `docs/plans/memory-reminders/OUTCOME.md`.
 - **interface-audit**: ✅ shipped `v0.13.0`, with the seal crash fixed in `v0.13.1`.
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.
 - **experiment-suite-review** — ❄️ superseded by match-the-mockup.

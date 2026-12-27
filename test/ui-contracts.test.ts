@@ -54,7 +54,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/Knot.tsx',
   'src/knot/MemoryModal.tsx',
   'src/knot/PassagePicker.tsx',
-  'src/knot/ReminderSection.tsx', // Switch row sits at tokens.control.minTarget (match-the-mockup S03)
+  'src/knot/ReminderSection.tsx', // each switch row is the press target, at least tokens.control.minTarget tall (memory-reminders D34)
   'src/knot/TranslationSection.tsx',
   // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
   'src/library/BookShelf.tsx',
@@ -2093,7 +2093,10 @@ describe('Settings and private actions (interface-audit S15)', () => {
 
   it('the reminder page toggles on/off, adjusts by +/-1h, pauses and reports denial plainly', () => {
     const rem = read('src/knot/ReminderSection.tsx');
-    expect(rem).toMatch(/Remind me if I haven/);
+    // memory-reminders S04: the daily reminder covers ready cards too.
+    expect(rem).toMatch(/<SwitchRow label="Daily reminder" value=\{hour !== null\} onToggle=\{\(next\) => void toggle\(next\)\} \/>/);
+    expect(rem).toMatch(/At <Text style=\{\[styles\.hour, t\?\.hour\]\}>\{formatReminderHour\(hour\)\}<\/Text>, remind me if I haven&apos;t read or cards are ready\./);
+    expect(rem).not.toMatch(/If I haven&apos;t read by/);
     expect(rem).toMatch(/notifier\.permission\(\)/);
     expect(rem).toMatch(/Reminders are off in your phone/);
     expect(rem).toMatch(/setPaused\(/);
@@ -2212,6 +2215,169 @@ describe('the first reading (interface-audit S16)', () => {
     expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
   });
 
+  it('memory-reminders D34: each reminder switch row is the whole target and one switch element', () => {
+    const rem = read('src/knot/ReminderSection.tsx');
+    const row = rem.slice(rem.indexOf('function SwitchRow'), rem.indexOf('export function ReminderSection'));
+    // The row is the press target and the one accessible element.
+    expect(row).toMatch(/<Pressable\s[\s\S]*onPress=\{\(\) => onToggle\(!value\)\}/);
+    expect(row).toMatch(/accessibilityRole="switch"/);
+    expect(row).toMatch(/accessibilityLabel=\{label\}/);
+    expect(row).toMatch(/accessibilityHint=\{hint\}/);
+    expect(row).toMatch(/accessibilityState=\{\{ checked: value \}\}/);
+    expect(row).toMatch(/style=\{\(\{ pressed \}\) => \[styles\.switchRow,/);
+    // The inner Switch only draws: no touches, hidden from TalkBack, no handler or label of its own.
+    expect(row).toMatch(/<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">\s*<Switch/);
+    const sw = row.slice(row.indexOf('<Switch'), row.indexOf('/>', row.indexOf('<Switch')));
+    expect(sw).not.toMatch(/onValueChange|accessibilityLabel/);
+    // Never under the floor; grows with the label at any font scale (minHeight, no fixed height).
+    const style = rem.slice(rem.indexOf('switchRow: {'), rem.indexOf('},', rem.indexOf('switchRow: {')));
+    expect(style).toMatch(/minHeight: tokens\.control\.minTarget/);
+    expect(style).not.toMatch(/\bheight:/);
+    // Both switches use the row; no bare Switch outside it.
+    expect(rem.match(/<SwitchRow\b/g)).toHaveLength(2);
+    expect(rem.match(/<Switch\b/g)).toHaveLength(1);
+    expect(rem).toMatch(/hint="Once, when cards on a short wait are ready\."/);
+  });
+
+  it('memory-reminders S01: the "When cards are ready" switch asks permission and Pause covers both kinds', () => {
+    const rem = read('src/knot/ReminderSection.tsx');
+    expect(rem).toMatch(/label="When cards are ready"/);
+    expect(rem).toMatch(/Once, when cards on a short wait are ready\./);
+    // Turning it on asks permission first, then records it; a stale toggle is dropped.
+    const toggle = rem.slice(rem.indexOf('const toggleCards'), rem.indexOf('const adjustHour'));
+    expect(toggle).toMatch(/reminder\.setCards\(false\);\s*return;/);
+    expect(toggle).toMatch(/await notifier\.permission\(\);[\s\S]*cardsSeq\.current !== seq[\s\S]*reminder\.setCards\(true\)[\s\S]*setDenied\(status === 'denied'\)/);
+    expect(rem).toMatch(/onToggle=\{\(next\) => void toggleCards\(next\)\}/);
+    // Pause/Resume shows when either switch is on.
+    expect(rem).toMatch(/\{\(hour !== null \|\| cards\) && \([\s\S]*label=\{paused \? 'Resume' : 'Pause'\}/);
+    expect(rem).toMatch(/setCards\(state\.cards\)/);
+    // D24/D25: on open, "off in your phone's settings" unless never asked and still askable (remindersOff).
+    expect(rem).toMatch(/void notifier\.remindersOff\(\)\.then\(\(off\) => \{\s*if \(mounted\.current && off\) setDenied\(true\);/);
+    expect(rem).not.toMatch(/permissionStatus\(/);
+  });
+
+  it('memory-reminders S01: the notifier reads live cards, re-plans on every memory epoch and foreground, and clears on restore and erase', () => {
+    const svc = read('src/services/index.ts');
+    expect(svc).toMatch(/new Notifier\(db, ExpoNotifications, reminder, Date\.now, \(\) =>\s*reviewsInitialised\(db\) \? liveCards\(db\) : \[\],?\s*\)/);
+    const app = read('App.tsx');
+    const effect = app.slice(app.indexOf('memory-reminders S01'), app.indexOf('// Activation runs once'));
+    expect(effect).toMatch(/if \(!onboarded\) return;/);
+    expect(effect).toMatch(/useMemoryEpoch\.subscribe\(\(s, prev\) => \{\s*if \(s\.epoch !== prev\.epoch\) syncNotifications\(\);/);
+    expect(effect).toMatch(/if \(state === 'active'\) syncNotifications\(\);/);
+    expect(effect).toMatch(/unsubscribe\(\);\s*sub\.remove\(\);/);
+    // No selector in AppRuntime: a rating must not re-render the whole app.
+    expect(app).not.toMatch(/useMemoryEpoch\(\(/);
+    const root = read('src/ui/EditionRoot.tsx');
+    const restored = root.slice(root.indexOf('const restored = useCallback'), root.indexOf("dispatch({ type: 'restored' })"));
+    expect(restored).toMatch(/setClearingNotifications\(true\);\s*services\.notifier\s*\.clearAll\(\)\s*\.catch\([^\n]*logErrorQuietly[^\n]*\)\s*\.finally\(\(\) => setClearingNotifications\(false\)\)/);
+    // Restart waits for the clear to settle.
+    expect(root).toMatch(/<RestoredLock clearing=\{clearingNotifications\} \/>/);
+    expect(root).toMatch(/<ActionButton label="Restart now" onPress=\{restart\} busy=\{clearing\} \/>/);
+    // Every notifier.sync() rejection is caught and logged, once per message per launch.
+    expect(read('src/flow/Flow.tsx')).toMatch(/notifier\.sync\(today\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(/);
+    expect(svc).toMatch(/reminder\.subscribe\(\(\) => \{\s*notifier\.sync\(\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(/);
+    expect(effect).toMatch(/logErrorOncePerLaunch\(db, 'notification sync failed', e\)/);
+    const erase = read('src/reset/nativeEnv.ts');
+    expect(erase).toMatch(/cancelAllScheduledNotificationsAsync\(\);\s*\/\/[^\n]*\n\s*await ExpoNotifications\.dismissAllNotificationsAsync\(\);/);
+    // The seal's one immediate cancel is untouched; S04's re-plan behind it can fail, so it is logged.
+    expect(read('src/flow/Flow.tsx').match(/notifier\.cancelToday\(/g)).toHaveLength(1);
+    expect(read('src/flow/Flow.tsx')).toMatch(/notifier\.cancelToday\(today\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(db, 'notification seal cancel failed', e\)\)/);
+    // memory-reminders S04: Settings' Reminder row says "Cards only" with no hour but the cards switch on.
+    const moreSrc = read('src/knot/MoreSection.tsx');
+    expect(moreSrc).toMatch(/const reminderOn = reminderHour !== null \|\| services\.reminder\.cards\(\);/);
+    expect(moreSrc).toMatch(/!reminderOn\s*\?\s*'Off'\s*:\s*services\.reminder\.paused\(\)\s*\?\s*'Paused'\s*:\s*reminderHour === null\s*\?\s*'Cards only'\s*:\s*formatReminderHour\(reminderHour\)/);
+  });
+
+  it('memory-reminders S02: a tap routes once, by the default action, held until routed or refused', () => {
+    const hook = read('src/ui/useNotificationRoutes.ts');
+    // In the app: only the short wait, while Memory is off screen; banner and list, no badge.
+    // D16 (owner, 2026-12-27): silent by its channel, so shouldPlaySound is true when shown (inAppBehavior, test/notify.test.ts).
+    expect(hook).toMatch(/setNotificationHandler\(\{[\s\S]*handleNotification: async \(notification\) => inAppBehavior\(notification\.request\.identifier, visibleRef\.current\(\)\),/);
+    expect(hook).not.toMatch(/shouldPlaySound: false/);
+    // Cold start and a live tap, each handed over once.
+    expect(hook).toMatch(/take\(Notifications\.getLastNotificationResponse\(\)\);\s*const sub = Notifications\.addNotificationResponseReceivedListener\(take\);/);
+    // Once per tap, by the key kept across JS reloads; recorded before it is handed over.
+    expect(hook).toMatch(/const decision = tapDecision\(response, Notifications\.DEFAULT_ACTION_IDENTIFIER, handledRef\.current\.get\(\)\);\s*if \(decision\.kind === 'skip'\) return;\s*handledRef\.current\.set\(decision\.key\);/);
+    // Refused at once when it routes nowhere; otherwise the root settles it.
+    expect(hook).toMatch(/if \(decision\.kind === 'refuse'\) \{\s*settle\(decision\.key\);[^\n]*\n\s*return;\s*\}\s*routeRef\.current\(decision\.tab, decision\.key\);/);
+    // settle clears only the response it routed, never a newer tap.
+    expect(hook).toMatch(/const last = Notifications\.getLastNotificationResponse\(\);\s*if \(last && tapKey\(last\) === key\) Notifications\.clearLastNotificationResponse\(\);/);
+    expect(hook.match(/clearLastNotificationResponse\(/g)).toHaveLength(1);
+    // Cleans up on unmount.
+    expect(hook).toMatch(/sub\.remove\(\);\s*Notifications\.setNotificationHandler\(null\);/);
+
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/const \{ settle \} = useNotificationRoutes\(\{ onRoute, memoryVisible, handled: handledTap \}\);/);
+    expect(root).toMatch(/get: \(\) => meta\.get\(db, NOTIFICATION_TAP_KEY\), set: \(key: string\) => meta\.set\(db, NOTIFICATION_TAP_KEY, key\)/);
+    // Settings refusing the close (an unsaved entry) drops the target and clears its response.
+    expect(root).toMatch(/const onSettingsCloseRefused = useCallback\(\(\) => \{\s*const target = routeTargetRef\.current;\s*if \(!target\) return;\s*setRouteTarget\(null\);\s*settle\(target\.key\);/);
+    const step = root.slice(root.indexOf('const closeAsked'), root.indexOf('const memorySelected'));
+    expect(step).toMatch(/routeStep\(nav, routeTarget\.tab, settingsShown\)/);
+    // Settings: asked to close once per target, then waited for.
+    expect(step).toMatch(/if \(step === 'settings'\) \{[\s\S]*setSettingsClose\(\(n\) => n \+ 1\);[\s\S]*return;/);
+    // The review is left by Memory's own Back.
+    expect(step).toMatch(/if \(step === 'review'\) \{\s*[\s\S]*if \(!memoryBack\.current\?\.\(\)\) dispatch\(\{ type: 'review', open: false \}\);\s*return;/);
+    // Only a 'tab' step selects; every settled outcome (drop, done, tab) clears the response once.
+    expect(step).toMatch(/if \(step === 'tab'\) select\(routeTarget\.tab\);\s*setRouteTarget\(null\);\s*settle\(routeTarget\.key\);/);
+    // Memory visible means selected, unlocked, Settings gone and the app in front.
+    expect(root).toMatch(/return s\.tab === 'memory' && !s\.locked && !settingsShownRef\.current && AppState\.currentState === 'active';/);
+    // The hook runs above the restore lock, so a locked root drops a tap instead of losing it unseen.
+    expect(root.indexOf('useNotificationRoutes({')).toBeLessThan(root.indexOf('if (nav.locked) {'));
+    // Memory selected with the app active: a delivered short wait is taken down.
+    const dismiss = root.slice(root.indexOf('const memorySelected'), root.indexOf('const restored = useCallback'));
+    expect(dismiss).toMatch(/if \(!memorySelected\) return;/);
+    expect(dismiss).toMatch(/services\.notifier\.dismissCards\(\)\.catch\(/);
+    expect(dismiss).toMatch(/if \(AppState\.currentState === 'active'\) dismiss\(\);/);
+    expect(dismiss).toMatch(/if \(state === 'active'\) dismiss\(\);/);
+    expect(root).toMatch(/<Knot[\s\S]*?closeRequest=\{settingsClose\}\s*onShownChange=\{onSettingsShown\}\s*onCloseRefused=\{onSettingsCloseRefused\}[\s\S]*?\/>/);
+
+    const knot = read('src/knot/Knot.tsx');
+    // A close request is answered once, and refused while a page holds an unsaved entry.
+    expect(knot).toMatch(/if \(lastClose\.current === closeRequest\) return;\s*lastClose\.current = closeRequest;\s*const st = settingsRef\.current;\s*if \(!st\.open\) return;[^\n]*\n\s*if \(st\.dirty\) onCloseRefused\?\.\(\);\s*else close\(\);/);
+    // Shown from the open, gone only once the window has (closed()).
+    expect(knot).toMatch(/wasOpen\.current = true;\s*onShownChange\?\.\(true\);/);
+    const closed = knot.slice(knot.indexOf('const closed = useCallback'), knot.indexOf('const dismissed = useCallback'));
+    expect(closed).toMatch(/onShownChange\?\.\(false\);/);
+  });
+
+  it('memory-reminders S03: the Learning break offers "Tell me when it\'s ready", confirming only after the sync', () => {
+    const offer = read('src/ui/CardsOffer.tsx');
+    // Shown only while the short wait is on and reminders aren't paused.
+    expect(offer).toMatch(/useState\(\(\) => reminder\.cards\(\) && !reminder\.paused\(\)\)/);
+    expect(offer).toMatch(/reminder\.subscribe\(\(s\) => setShown\(s\.cards && !s\.paused\)\)/);
+    // The button: reversed, and the only place the phone is asked.
+    expect(offer).toMatch(/<ActionButton label="Tell me when it's ready" variant="reversed" busy=\{phase === 'asking'\} onPress=\{\(\) => void ask\(\)\} \/>/);
+    expect(offer.match(/notifier\.permission\(\)/g)).toHaveLength(1);
+    // The automatic check never prompts.
+    expect(offer).toMatch(/await notifier\.permissionOffer\(refused\.current\)/);
+    // Granted: the confirmation waits for the sync; a failed sync shows none.
+    const confirm = offer.slice(offer.indexOf('const confirm = useCallback'), offer.indexOf('const check = useCallback'));
+    expect(confirm).toMatch(/await notifier\.sync\(\);\s*if \(live\.current && seq\.current === n\) setPhase\('on'\);/);
+    expect(confirm).toMatch(/catch \(e\) \{\s*onSyncError\?\.\(e\);/);
+    expect(offer).toMatch(/phase === 'on'[\s\S]*You&apos;ll get a notification\./);
+    // Refused: the plain words, kept for the visit.
+    expect(offer).toMatch(/refused\.current = true;\s*if \(live\.current && seq\.current === n\) setPhase\('denied'\);/);
+    expect(offer).toMatch(/phase === 'denied'[\s\S]*Reminders are off in your phone&apos;s settings\./);
+    // Re-checked on each return to the app, but not by the phone's own dialog.
+    expect(offer).toMatch(/AppState\.addEventListener\('change', \(state\) => \{\s*if \(state === 'active'\) void check\(\);/);
+    expect(offer).toMatch(/const check = useCallback\(async \(\) => \{\s*if \(asking\.current\) return;/);
+
+    // Both Learning breaks show it, and nothing else does.
+    const modal = read('src/knot/MemoryModal.tsx');
+    const brk = modal.slice(modal.indexOf('>Learning break</Text>'), modal.indexOf('>Caught up</Text>'));
+    expect(brk).toMatch(/<CardsOffer \{\.\.\.cardsOffer\} noteStyle=\{styles\.heroNote\} \/>/);
+    expect(modal.match(/<CardsOffer /g)).toHaveLength(1);
+    expect(modal).toMatch(/<RecallZone store=\{store\} text=\{text\} onExit=\{leaveReview\} cardsOffer=\{cardsOffer\} \/>/);
+    const zone = read('src/flow/RecallZone.tsx');
+    expect(zone).toMatch(/title = 'Learning break';[\s\S]*?learningBreak = true;/);
+    expect(zone).toMatch(/\{learningBreak && cardsOffer \? <CardsOffer \{\.\.\.cardsOffer\} noteStyle=\{styles\.idleNote\} \/> : null\}/);
+    expect(zone.match(/<CardsOffer /g)).toHaveLength(1);
+    // Passed down from the root's services.
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/<MemoryTab[\s\S]*?notifier=\{services\.notifier\}\s*reminder=\{services\.reminder\}\s*onNotifyError=\{onNotifyError\}[\s\S]*?\/>/);
+    expect(root).toMatch(/const onNotifyError = useCallback\(\(e: unknown\) => logErrorOncePerLaunch\(db, 'notification sync failed', e\), \[db\]\);/);
+  });
+
   it('the opening header gear opens Settings directly (edition-fidelity F7)', () => {
     const opening = read('src/flow/ChapterOpening.tsx');
     expect(opening).toMatch(/accessibilityLabel=\{settingsAttention \? 'Open settings — needs attention' : 'Open settings'\}/);
@@ -2264,7 +2430,7 @@ describe('the edition is the only app (interface-audit S17)', () => {
     { gone: 'src/knot/DisclosureSection.tsx', name: 'DisclosureSection', home: 'src/knot/MoreSection.tsx', proof: /case 'backup':/ },
     { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
     { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
-    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/ReminderSection.tsx', proof: /Remind me if I haven/ },
+    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/ReminderSection.tsx', proof: /remind me if I haven&apos;t read or cards are ready/ },
     { gone: 'src/onboarding/screens/TranslationScreen.tsx', name: 'TranslationScreen', home: 'src/knot/MoreSection.tsx', proof: /<TranslationSection/ },
     { gone: 'src/onboarding/screens/SafekeepingScreen.tsx', name: 'SafekeepingScreen', home: 'src/knot/MoreSection.tsx', proof: /<BackupSection/ },
     { gone: 'src/onboarding/screens/DoneScreen.tsx', name: 'DoneScreen', home: 'src/onboarding/OnboardingFlow.tsx', proof: /initialiseReading\(/ },

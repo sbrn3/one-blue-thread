@@ -15,6 +15,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.14',
+    lines: ["When cards you're learning come back in a few minutes, you'll get one quiet notification.", 'Your daily reminder now mentions memory cards that are ready.'],
+  },
+  {
     id: 'v0.14.13',
     lines: ['Hold to seal and follow the swallow, or choose two taps in Settings › Reading.', 'After you seal, the journal opens right inside Read.'],
   },

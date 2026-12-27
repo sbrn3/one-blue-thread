@@ -11,6 +11,7 @@ import {
   onBack,
   reduceRoute,
   reduceSettings,
+  routeStep,
   SETTINGS_PAGES,
   type NavAction,
   type NavState,
@@ -696,5 +697,70 @@ describe('navigation — My tapestries (tapestry-art S13)', () => {
     // The focused review has no ribbon: no route from under it.
     const review = run(initialNav(DAY), { type: 'tab', tab: 'memory' }, { type: 'review', open: true });
     expect(run(review, { type: 'tapestries', generation: 0 })).toBe(review);
+  });
+});
+
+// memory-reminders S02 — a tapped notification's one pending target, stepped
+// the way EditionRoot steps it: Settings closes first, the review is left by
+// its own exit, the tab guard asks over a draft, and a restore drops it.
+describe('navigation — a tapped notification routes', () => {
+  /** EditionRoot's loop, with Settings already gone and the review left as Memory's Back leaves it. */
+  function route(state: NavState, target: 'read' | 'memory'): { state: NavState; steps: string[] } {
+    const steps: string[] = [];
+    let s = state;
+    for (let i = 0; i < 5; i++) {
+      const step = routeStep(s, target, false);
+      steps.push(step);
+      if (step === 'review') {
+        s = reduceRoute(s, { type: 'review', open: false });
+        continue;
+      }
+      if (step === 'tab') s = reduceRoute(s, { type: 'tab', tab: target });
+      return { state: s, steps };
+    }
+    throw new Error('never settled');
+  }
+
+  it('selects the tab; already there does nothing (a second tab press would reset it)', () => {
+    const start = initialNav(DAY);
+    expect(route(start, 'memory')).toMatchObject({ steps: ['tab'], state: { tab: 'memory', callers: { memory: 'read' } } });
+    // Memory on a page of its own: left as it is.
+    const deep = run(initialNav(DAY), { type: 'tab', tab: 'library' }, { type: 'push', frame: { key: 'book', id: 'genesis' }, generation: 0 });
+    const r = route(deep, 'memory');
+    expect(r.steps).toEqual(['tab']);
+    const already = route(r.state, 'memory');
+    expect(already.steps).toEqual(['done']);
+    expect(already.state).toBe(r.state);
+    // Read with its stack kept.
+    expect(route(run(initialNav(DAY), { type: 'tab', tab: 'memory' }), 'read').state.tab).toBe('read');
+  });
+
+  it('a routed tab over an unsaved draft asks before leaving; Discard goes there, Keep editing stays', () => {
+    const drafting = run(initialNav(DAY), { type: 'dirty', dirty: true, overlay: true });
+    const asked = route(drafting, 'memory').state;
+    expect(asked).toMatchObject({ tab: 'read', confirm: 'discard', held: 'memory', dirty: true });
+    expect(reduceRoute(asked, { type: 'discard' })).toMatchObject({ tab: 'memory', dirty: false, confirm: null });
+    expect(reduceRoute(asked, { type: 'stay' })).toMatchObject({ tab: 'read', dirty: true, confirm: null });
+  });
+
+  it('Read from a focused review: the review is left first, then Read shows', () => {
+    const reviewing = run(initialNav(DAY), { type: 'tab', tab: 'memory' }, { type: 'review', open: true });
+    // The reducer alone ignores a tab under the review.
+    expect(reduceRoute(reviewing, { type: 'tab', tab: 'read' })).toBe(reviewing);
+    const r = route(reviewing, 'read');
+    expect(r.steps).toEqual(['review', 'tab']);
+    expect(r.state).toMatchObject({ tab: 'read', review: null });
+    // Memory during its own review: already there.
+    expect(route(reviewing, 'memory')).toMatchObject({ steps: ['done'], state: reviewing });
+  });
+
+  it('Settings showing waits; a restore lock drops the target', () => {
+    const start = initialNav(DAY);
+    expect(routeStep(start, 'memory', true)).toBe('settings');
+    // Already there, Settings still closes first so the tab shows.
+    expect(routeStep(start, 'read', true)).toBe('settings');
+    const locked = reduceRoute(start, { type: 'restored' });
+    expect(routeStep(locked, 'memory', false)).toBe('drop');
+    expect(routeStep(locked, 'memory', true)).toBe('drop');
   });
 });

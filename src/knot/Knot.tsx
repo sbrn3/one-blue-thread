@@ -40,6 +40,16 @@ interface KnotProps {
   onAttentionChange?: (attention: boolean) => void;
   /** change-book S02: Settings › Change book. Runs once this modal has closed: the host opens the Library's shelf. */
   onChangeBook: () => void;
+  /**
+   * memory-reminders S02: a tapped notification asks Settings to close; bump to
+   * ask again. Refused while a page holds an unsaved entry (no prompt): the
+   * host waits until the reader closes it.
+   */
+  closeRequest?: number;
+  /** Settings is showing (open, or its window still leaving): false once it has gone. */
+  onShownChange?: (shown: boolean) => void;
+  /** A close request met an unsaved entry and was refused: the host drops what it was waiting to do. */
+  onCloseRefused?: () => void;
 }
 
 /** The index, memoised: an open, a close or a page swap re-renders none of its rows or reads (S03 latency fix). */
@@ -67,7 +77,7 @@ const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', d
  * destinations. A dirty page asks before Back or Close loses it, inside this
  * same modal. Appearance hands off to the reader's own sheets once this closes.
  */
-export function Knot({ services, onTranslationChanged, onRestored, request, onAttentionChange, onChangeBook }: KnotProps) {
+export function Knot({ services, onTranslationChanged, onRestored, request, onAttentionChange, onChangeBook, closeRequest, onShownChange, onCloseRefused }: KnotProps) {
   const t = readerTone(useReaderPalette());
   const { db, log } = services;
   const { reduced } = useMotion();
@@ -127,6 +137,16 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
 
   const back = useCallback(() => dispatch({ type: 'back' }), []);
   const close = useCallback(() => dispatch({ type: 'close' }), []);
+  // memory-reminders S02: a tap's close request, answered once by its number; refused (and said so) while dirty.
+  const lastClose = useRef(closeRequest);
+  useEffect(() => {
+    if (lastClose.current === closeRequest) return;
+    lastClose.current = closeRequest;
+    const st = settingsRef.current;
+    if (!st.open) return; // already leaving: onShownChange(false) follows
+    if (st.dirty) onCloseRefused?.();
+    else close();
+  }, [closeRequest, close, onCloseRefused]);
   // The row lets its press go before it calls this (controls.tsx useReleasedPress, S03 recheck T).
   const go = useCallback((page: SettingsPage) => dispatch({ type: 'open', page }), []);
   const setDirty = useCallback((dirty: boolean) => dispatch({ type: 'dirty', dirty }), []);
@@ -194,12 +214,13 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
     indexScroll.current = 0;
     setScrollEnabled(true);
     refreshOpenerAttention();
+    onShownChange?.(false);
     const next = handOff.current;
     handOff.current = null;
     // A frame later (S03 device fix 4): the window's own teardown commits first,
     // so the shelf's tab slide or the picker's rise doesn't start under it.
     if (next) requestAnimationFrame(next);
-  }, [refreshOpenerAttention, exitBack]);
+  }, [refreshOpenerAttention, exitBack, onShownChange]);
 
   // The window has gone (onDismiss, or the fallback).
   const dismissed = useCallback(() => {
@@ -210,6 +231,7 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   useEffect(() => {
     if (open) {
       wasOpen.current = true;
+      onShownChange?.(true);
       if (departing.current) {
         // Reopened while leaving: the hand-off is dropped (no stale action after a reopen), and Back is Settings' again.
         departing.current = false;

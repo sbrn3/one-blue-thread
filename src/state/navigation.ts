@@ -338,6 +338,27 @@ export function reduceRoute(s: NavState, a: NavAction): NavState {
   }
 }
 
+/**
+ * memory-reminders S02 — the next step toward a tab a tapped notification
+ * asked for. EditionRoot holds that one target and asks again after each step:
+ * - `drop`: a restore locked the routes; nothing routes.
+ * - `settings`: Settings is showing; ask it to close and wait until it has gone
+ *   (it refuses while a page holds an unsaved entry).
+ * - `review`: the focused review is open over another tab; leave it as its own
+ *   exit does (the reducer ignores `tab` while a review is open).
+ * - `done`: already there. A second `tab` press would reset the tab, so none.
+ * - `tab`: select it. A dirty draft makes the reducer ask before leaving.
+ */
+export type RouteStep = 'drop' | 'settings' | 'review' | 'done' | 'tab';
+
+export function routeStep(s: NavState, target: Tab, settingsShown: boolean): RouteStep {
+  if (s.locked) return 'drop';
+  if (settingsShown) return 'settings';
+  if (s.tab === target) return 'done';
+  if (s.review) return 'review';
+  return 'tab';
+}
+
 // interface-audit S15 — Settings: a short grouped index and one page at a
 // time, inside the gear's one modal (src/knot/Knot.tsx). The index rows that
 // hand off to the reader's appearance sheets are not pages.

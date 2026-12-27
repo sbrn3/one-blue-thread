@@ -95,7 +95,7 @@ describe('ReminderService', () => {
 
   it('notifies subscribers on setHour and setPaused, isolates listener errors, and unsubscribes', () => {
     const { reminder } = setup();
-    const calls: Array<{ hour: number | null; paused: boolean }> = [];
+    const calls: Array<{ hour: number | null; paused: boolean; cards: boolean }> = [];
     const bad = vi.fn(() => {
       throw new Error('boom');
     });
@@ -110,11 +110,36 @@ describe('ReminderService', () => {
     reminder.setPaused(false);
 
     expect(calls).toEqual([
-      { hour: 8, paused: false },
-      { hour: 8, paused: true },
-      { hour: null, paused: true },
+      { hour: 8, paused: false, cards: true },
+      { hour: 8, paused: true, cards: true },
+      { hour: null, paused: true, cards: true },
     ]);
     expect(bad).toHaveBeenCalledTimes(3);
+  });
+
+  it('the short-wait switch (memory-reminders S01) defaults on, round-trips over meta.cards_reminder and emits', () => {
+    const { db, reminder } = setup();
+    expect(reminder.cards()).toBe(true);
+    expect(meta.get(db, 'cards_reminder')).toBeNull();
+    const calls: boolean[] = [];
+    const unsub = reminder.subscribe((s) => calls.push(s.cards));
+
+    reminder.setCards(false);
+    expect(meta.get(db, 'cards_reminder')).toBe('0');
+    expect(reminder.cards()).toBe(false);
+    expect(new ReminderService(db).cards()).toBe(false);
+    reminder.setCards(true);
+    expect(reminder.cards()).toBe(true);
+    // Only '0' is off; anything else (a damaged value too) is on.
+    meta.set(db, 'cards_reminder', 'junk');
+    expect(reminder.cards()).toBe(true);
+    // Independent of the daily hour and of pause.
+    reminder.setHour(null);
+    reminder.setPaused(true);
+    expect(reminder.cards()).toBe(true);
+    unsub();
+
+    expect(calls).toEqual([false, true, true, true]);
   });
 
   it('formats hours as 12-hour clock labels', () => {

@@ -192,6 +192,11 @@ answer is revealed. Undo takes back the last one on the same day.
 **Learning step** — a short wait (minutes) before a new or lapsed card comes back
 the same day. While only steps remain, the queue is waiting, not done.
 
+**Learning break** — what Memory shows (in the reviewer and on Memory's front
+page) while only learning steps remain: "The next card returns in …". It is
+where "Tell me when it's ready" is offered, while the phone can still ask for
+notification permission.
+
 **The pre-edition copy** — the recovery snapshot ("Before the illustrated
 edition") written once before Memory first moves to review cards. Nothing moves
 without it. Restoring it replaces review history since then; bookmarks and
@@ -214,6 +219,26 @@ added, edited, reset, paused, reviewed early and deleted here.
 
 **The batch size** — how many passages Memory suggests starting at once (1–10,
 default 2; stored as the recall cap). Due reviews are never capped by it.
+
+## Reminders
+
+**Daily reminder** — the one notification at the hour the reader chose
+(Settings → Reminder, default 8 PM). It says one of four things:
+- "You haven't read today yet." Not read, no cards ready. Opens Read.
+- "You haven't read today yet, and memory cards are ready." Not read, cards
+  ready. Opens Read.
+- "Your memory cards are ready." Read, cards ready. Opens Memory.
+- Nothing. Read, no cards ready.
+
+**When cards are ready** — the second reminder switch (on by default): one
+quiet notification, "Your memory cards are ready.", when the last card on a
+short wait (a learning step) comes back, unless they were finished first. It
+never names a passage, makes no sound and opens Memory. Pause silences it along
+with the daily reminder.
+
+**Cards only** — Settings shows the Reminder row as "Cards only" when the
+daily reminder is off and When cards are ready is on. (The daily reminder's
+"Your memory cards are ready." is also called its cards-only wording.)
 
 ## Prayer
 

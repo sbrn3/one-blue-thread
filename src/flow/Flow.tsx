@@ -30,7 +30,7 @@ import {
 } from '../log/tapestry';
 import { addDays } from '../log/time';
 import { pickFailureReloads } from './pickFailure';
-import { logErrorQuietly } from '../errors';
+import { logErrorOncePerLaunch, logErrorQuietly } from '../errors';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
@@ -258,8 +258,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   useEffect(() => {
     if (session.status !== 'ready' || syncedFor.current === today) return;
     syncedFor.current = today;
-    void notifier.sync(today);
-  }, [session.status, notifier, today]);
+    notifier.sync(today).catch((e: unknown) => logErrorOncePerLaunch(db, 'notification sync failed', e));
+  }, [session.status, notifier, today, db]);
 
   // The seal opens once the reader reaches the end of the reading. Mirrors the
   // worklet-side scrollEndFired shared value into plain React state so
@@ -573,7 +573,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     // for the day (§08). The sealed reading stays on screen until the next
     // logical day, so the once-per-reading guards are not re-armed here.
     setJustSealedOn(today);
-    void notifier.cancelToday(today);
+    // memory-reminders D29: the cancel is at once; its re-plan can fail, so the rejection is logged, not left unhandled.
+    notifier.cancelToday(today).catch((e: unknown) => logErrorOncePerLaunch(db, 'notification seal cancel failed', e));
     // S09: arm the one-shot picker offer only after a committed new seal (never on retry/refusal/rehearsal).
     if (activeRef.current && (!__DEV__ || useSealRehearsal.getState().phase === 'off')) {
       setPickOfferArmed(true);
