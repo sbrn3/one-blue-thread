@@ -31,22 +31,16 @@ const readerTone = byPalette((p) => ({
 // 'headnote' (docs/plans/bibleproject-book-videos): narrow a headnote to verses
 // of its own chapter — always opened with `initial`, so back cancels instead of
 // walking up to another chapter, and none of the memory copy shows.
-export type PickerMode = 'add' | 'edit' | 'learn' | 'headnote';
+export type PickerMode = 'add' | 'edit' | 'headnote';
 
 interface PassagePickerProps {
   mode: PickerMode;
   text: TextProvider;
-  /** edit / learn open straight on the verses step with this range selected. */
+  /** edit opens straight on the verses step with this range selected. */
   initial?: { book: string; chapter: number; start: number; end: number };
   /** A refusal from the caller (duplicate, invalid, gone) — shown above the confirm button. */
   message?: string | null;
   onConfirm: (ref: PassageRef) => void;
-  /**
-   * 'add' only (interface-audit S09): keep the range in Later without
-   * starting it. Not an E4 mark. A refusal comes back as `message`, and the
-   * picker keeps its book, chapter and selection for a retry.
-   */
-  onSaveForLater?: (ref: PassageRef) => void;
   onCancel: () => void;
   /** Called when the reader changes chapter or selection — lets the caller clear a stale refusal. */
   onSelectionChange?: () => void;
@@ -59,10 +53,9 @@ type Step = { kind: 'books' } | { kind: 'chapters'; book: string } | { kind: 've
 const CONFIRM: Record<PickerMode, string> = {
   add: 'Start learning',
   edit: 'Save changes',
-  learn: 'Start learning',
   headnote: 'Use these verses',
 };
-const TITLE: Record<PickerMode, string> = { add: 'Add a passage', edit: 'Edit verses', learn: 'Learn this', headnote: 'Which verses?' };
+const TITLE: Record<PickerMode, string> = { add: 'Add a passage', edit: 'Edit verses', headnote: 'Which verses?' };
 
 /**
  * docs/plans/recall-settings — the memory library's passage picker and
@@ -77,7 +70,6 @@ export function PassagePicker({
   initial,
   message,
   onConfirm,
-  onSaveForLater,
   onCancel,
   onSelectionChange,
   backRef,
@@ -156,10 +148,6 @@ export function PassagePicker({
   const confirm = () => {
     const ref = picked();
     if (ref) onConfirm(ref);
-  };
-  const saveForLater = () => {
-    const ref = picked();
-    if (ref && onSaveForLater) onSaveForLater(ref);
   };
 
   const backLabel = step.kind === 'books' || initial ? 'Cancel' : step.kind === 'chapters' ? '‹ Books' : '‹ Chapters';
@@ -275,9 +263,6 @@ export function PassagePicker({
               <Text style={[styles.reference, t?.reference]}>{rangeLabel(chapterBookName(step.book), step.chapter, sel)}</Text>
               <ActionButton label={CONFIRM[mode]} onPress={confirm} disabled={!range} />
             </View>
-            {mode === 'add' && onSaveForLater ? (
-              <ActionButton label="Save for later" variant="quiet" onPress={saveForLater} disabled={!range} />
-            ) : null}
           </View>
         </>
       )}

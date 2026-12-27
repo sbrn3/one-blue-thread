@@ -9,8 +9,10 @@ import { RECONCILE_STEPS, reconcile } from './src/log/reconcile';
 import { BUILD_SHA } from './src/log/buildSha';
 import { meta } from './src/log/log';
 import { logicalToday } from './src/log/time';
+import { moveLaterToBookmarks } from './src/memory/laterMove';
 import { OnboardingFlow } from './src/onboarding';
 import { createServices, openDb, type ReviewsStatus } from './src/services';
+import { useHeadnoteEpoch } from './src/state/headnoteEpoch';
 import { useMemoryEpoch } from './src/state/memoryEpoch';
 import { createDayWatch, scheduleDayChecks } from './src/state/navigation';
 import { mark } from './src/startup/timing';
@@ -125,6 +127,22 @@ function AppRuntime() {
     // fix/marked-list — drop repeated marks (the July re-tap bug) and marks of
     // passages already being learned. Idempotent; cheap on every launch.
     services.memory.tidyMarks();
+    // save-merge S01 — Later verses become bookmarks. Every launch, idempotent,
+    // one transaction: a failure rolls back and retries next launch.
+    try {
+      const { moved, invalid, carded } = moveLaterToBookmarks(db);
+      if (invalid + carded > 0) {
+        logError(db, `later move kept ${invalid} invalid rows and ${carded} rows a review card points at`);
+      }
+      // Read's tint and the Library re-read the new bookmarks whatever the
+      // order of boot and the session load.
+      if (moved > 0) {
+        useHeadnoteEpoch.getState().bump();
+        useMemoryEpoch.getState().bump();
+      }
+    } catch (e) {
+      logError(db, `later move failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
     // interface-audit S09: hand scheduling to the review store (snapshot
     // first). Not awaited: Read never waits on it.
     activateReviews();

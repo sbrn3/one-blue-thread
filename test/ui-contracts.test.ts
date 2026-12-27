@@ -574,10 +574,7 @@ describe('review cutover (interface-audit S09)', () => {
     expect(modal).toMatch(/Set or confirm your backup\s+passphrase in Settings/);
   });
 
-  it('review fixes: picks are never lost, early undo is scoped, setup states count what waits and retry on foreground', () => {
-    const dismissal = read('src/flow/DismissalZone.tsx');
-    expect(dismissal).toMatch(/if \(pickedNow\.length > 0\) setAsking\(true\);/);
-    expect(dismissal).toMatch(/label="Keep in Later"/);
+  it('review fixes: early undo is scoped, setup states count what waits and retry on foreground', () => {
     const recall = read('src/flow/RecallZone.tsx');
     expect(recall).toMatch(/store\.undoEarly\(saved\.receipt\)/);
     expect(recall.match(/gen !== generation\.current/g)?.length).toBeGreaterThanOrEqual(4);
@@ -603,22 +600,33 @@ describe('review cutover (interface-audit S09)', () => {
   it('App activates reviews after tidyMarks, without waiting on it, and binds the store once', () => {
     const app = read('App.tsx');
     const tidy = app.indexOf('services.memory.tidyMarks();');
+    const move = app.indexOf('moveLaterToBookmarks(', tidy);
     const activate = app.indexOf('activateReviews();', tidy);
     expect(tidy).toBeGreaterThan(-1);
-    expect(activate).toBeGreaterThan(tidy);
+    // save-merge S01: the Later move runs right after tidyMarks, before activation.
+    expect(move).toBeGreaterThan(tidy);
+    expect(activate).toBeGreaterThan(move);
     expect(app).not.toMatch(/await [\w.]*activateReviews\(/);
     expect(app).toMatch(/bindReviewStore\(services\.reviews\)/);
   });
 
-  it('the picker saves for later without a mark, and the book end asks before starting over the batch size', () => {
+  it('Memory and its picker have no Later, and the book end offers no verses to learn', () => {
+    // save-merge S04: the picker only learns; Memory shows only what is being learned.
     const picker = read('src/knot/PassagePicker.tsx');
-    expect(picker).toMatch(/label="Save for later"/);
+    expect(picker).not.toMatch(/Save for later|onSaveForLater/);
     const memoryModal = read('src/knot/MemoryModal.tsx');
-    expect(memoryModal).toMatch(/memory\.saveForLater\(/);
-    expect(memoryModal).not.toMatch(/markCandidate/);
+    expect(memoryModal).not.toMatch(/Saved for later|saveForLater|memory\.later\(|laterCount|onLater|kind: 'later'|learnRange|markCandidate/);
+    const memorySrc = read('src/memory/memory.ts');
+    expect(memorySrc).not.toMatch(/markCandidate|unmarkCandidate|candidatesForChapter|saveForLater|learnRange|marksPerChapter|later_marked_saves|\blater\(\)/);
+    expect(memorySrc).toMatch(/tidyMarks\(\): number/);
+    // save-merge S03 (owner 2026-12-25): the book-end learning offer is gone; bookmarks stay bookmarks.
     const dismissal = read('src/flow/DismissalZone.tsx');
-    expect(dismissal).toMatch(/planAdmission\(/);
-    expect(dismissal).toMatch(/keep \$\{plan\.remainder\.length\} in Later/);
+    expect(dismissal).not.toMatch(/bookEndOffer|planAdmission|candidates|onPromote|promotionMessage|Learn any of what you marked/);
+    expect(dismissal).toMatch(/<RuledRow icon="memory" title="Learn a passage"/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/book_end_offer_done|handlePromote|summarisePromotions|memory\.candidates\(/);
+    expect(read('src/memory/queue.ts')).not.toMatch(/planAdmission|AdmissionPlan/);
+    expect(read('src/flow/dismissalReadiness.ts')).not.toMatch(/hasPromotionChoice|'learning'/);
   });
 });
 
@@ -978,11 +986,18 @@ describe('the reader (interface-audit S11)', () => {
 describe('verse actions and protected drafts (interface-audit S12)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
 
-  it('the study sheet offers Add to Memory, Later, Bookmark and Write as separate labelled actions', () => {
+  it('the study sheet offers Add to Memory, Bookmark and Write as separate labelled actions, with no Later (save-merge S02)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
-    for (const label of [/accessibilityLabel=\{`Add \$\{what\} to Memory`\}/, /accessibilityLabel=\{`Save \$\{what\} for later`\}/, /`Bookmark \$\{what\}`/, /accessibilityLabel=\{`Write a note on \$\{what\}`\}/]) {
+    for (const label of [/accessibilityLabel=\{`Add \$\{what\} to Memory`\}/, /`Bookmark \$\{what\}`/, /`Remove the bookmark on \$\{what\}`/, /accessibilityLabel=\{`Write a note on \$\{what\}`\}/]) {
       expect(sheet).toMatch(label);
     }
+    // One way to keep a verse: no Later row, no "Saved for later" block.
+    expect(sheet).not.toMatch(/title="Later"|for later|Saved for later|onLater|remembered/i);
+    // Read tints the portion's bookmarks, not Later marks.
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/bookmarksForChapter\(db, session\.book, ch\)/);
+    expect(flow).toMatch(/remembered=\{portionBookmarks\}/);
+    expect(flow).not.toMatch(/candidatesForChapter|markCandidate|unmarkCandidateById|handleLater/);
     // Add to Memory previews before it saves; a removed bookmark offers Undo.
     expect(sheet).toMatch(/push\(\{ kind: 'memory' \}\)/);
     expect(sheet).toMatch(/accessibilityLabel="Undo"/);
@@ -1001,7 +1016,7 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
     // The sheet offers Study notes as a row; the notes no longer list inside it.
     expect(sheet).toMatch(/title="Study notes"[^>]*onPress=\{\(\) => push\(\{ kind: 'study' \}\)\}/);
-    expect(sheet).toMatch(/title="Later"/);
+    expect(sheet).not.toMatch(/title="Later"/);
     expect(sheet).toMatch(/label="Look up a word"/);
     expect(sheet).toMatch(/push\(\{ kind: 'search' \}\)/);
     // Every page but the verse and its Add to Memory preview fills the window, in the same Modal.
@@ -1171,9 +1186,10 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(seal).toMatch(/if \(!sealed\) \{\s*setPillGone\(false\);/);
   });
 
-  it('the end of a reading offers a note, learning, reading again, contents, the next book and Done', () => {
+  it('the end of a reading offers a note, learning, reading again, contents and the next book', () => {
     const zone = read('src/flow/DismissalZone.tsx');
-    for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of', 'Done']) {
+    // save-merge S03: the book-end offer's Done went with the offer.
+    for (const label of ['Reading sealed', 'Write a headnote', 'Learn a passage', 'Read again', 'Contents of']) {
       expect(zone, label).toContain(label);
     }
     expect(zone).not.toMatch(/ReportPrompt|pendingReport|Read the experiment report/);
@@ -1201,9 +1217,9 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(zone).toMatch(/const \{ palette, artwork \} = useAppearance\(\)/);
     // The clutter the mockup has none of.
     expect(zone).not.toMatch(/% through|Now close the app|chapterCount/);
-    // The next book and the book-end offer only when a book was finished.
+    // The next book only when a book was finished; the book end offers no verses (save-merge S03).
     expect(zone).toMatch(/\{justFinishedBook !== null && needsNextBookPick && \(/);
-    expect(zone).toMatch(/const bookEndOffer = justFinishedBook !== null && candidates\.length > 0 && !promotionResolved;/);
+    expect(zone).not.toMatch(/bookEndOffer/);
     // Psalm, never Psalms, in the journal and Read again.
     const flow = read('src/flow/Flow.tsx');
     const label = flow.slice(flow.indexOf('const sealedLabel ='), flow.indexOf('return (', flow.indexOf('const sealedLabel =')));
@@ -1362,7 +1378,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(m).toMatch(/<PageHeader title=\{title\} onBack=\{onBack\} backLabel=\{backLabel\} titleRef=\{headingRef\}/);
     expect(m).not.toMatch(/‹ (Memory|Browse|Later|Card)/);
     expect(m).toMatch(/header\(\s*'Browse cards',/);
-    expect(m).toMatch(/header\('Saved for later',/);
+    expect(m).not.toMatch(/Saved for later/);
     expect(m).toMatch(/'Card details'/);
     expect(m).toMatch(/header\('Preview', back, 'Back to the card'\)/);
     // Browse: the + header action and Library's underlined tab bar, never boxed chips.

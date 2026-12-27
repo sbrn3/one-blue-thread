@@ -108,7 +108,7 @@ export interface Passage {
   verse_start: number;
   verse_end: number; // a RANGE — meaning rarely stops at a verse
   marked_at: number;
-  promoted_at: number | null; // NULL = candidate only, never memorised
+  promoted_at: number | null; // NULL = unpromoted leftover (old Later rows move to bookmarks at launch)
   box: number; // Leitner 1–5
   due_date: string | null;
   last_grade: Grade | null;

@@ -304,26 +304,6 @@ export function recallBatchSize(raw: unknown): number {
   return Math.min(MAX_RECALL_CAP, Math.max(1, Math.round(n)));
 }
 
-export interface AdmissionPlan {
-  /** Start these now. */
-  readonly batch: number[];
-  /** Over the suggestion: the reader chooses Start all or keeps these in Later. */
-  readonly remainder: number[];
-  readonly overSuggestion: boolean;
-}
-
-/**
- * Splits picked candidates at the suggested batch size. Nothing is admitted
- * here and nothing is capped: due and relearning cards never pass through it.
- */
-export function planAdmission(picked: readonly number[], cap: number): AdmissionPlan {
-  const ids = [...new Set(picked)];
-  const size = recallBatchSize(cap);
-  const batch = ids.slice(0, size);
-  const remainder = ids.slice(size);
-  return { batch, remainder, overSuggestion: remainder.length > 0 };
-}
-
 function idList(raw: unknown): number[] | null {
   if (!Array.isArray(raw) || !raw.every((x) => Number.isInteger(x))) return null;
   return raw as number[];

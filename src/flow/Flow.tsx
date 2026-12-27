@@ -6,6 +6,7 @@ import Animated, { useAnimatedRef, runOnJS, useAnimatedScrollHandler, useSharedV
 import { contentsFor, getHeadnote, headnoteRange, latestSeal, removeHeadnote, type Headnote } from '../headnote';
 import {
   bookmarkFor,
+  bookmarksForChapter,
   getPassageNote,
   notesForChapter,
   removeBookmark,
@@ -35,11 +36,9 @@ import { runSteps, type StepScheduler } from '../tapestry/steps';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
-import { summarisePromotions } from '../memory/memory';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { readingLoggable, useSession } from '../state/session';
-import type { Passage } from '../log/types';
 import { chapterBookName, verseReference } from '../text/canon';
 import { bundledChapterCount, bundledVerseIds } from '../text';
 import { loadJournal, sealTime, type Canon, type JournalSnapshot, type SealTime } from '../tapestry/history';
@@ -475,8 +474,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const scriptureRef=useRef<ScriptureZoneHandle>(null);
 
-  const [candidates, setCandidates] = useState<Passage[]>([]);
-  const [chapterCandidates, setChapterCandidates] = useState<Passage[]>([]);
   // Chapter-qualified throughout: a merged portion repeats verse numbers.
   const [contextVerse, setContextVerse] = useState<VerseId | null>(null);
   const [activeArticleId, setActiveArticleId] = useState<string | null>(null);
@@ -531,44 +528,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // mark) bump this so the reading screen re-reads; see memoryEpoch.ts.
   const memoryEpoch = useMemoryEpoch((st) => st.epoch);
   const bumpMemory = useMemoryEpoch((st) => st.bump);
-
-  // The book-end offer: the marks as they stood when the book finished.
-  // Learning one keeps it in the list (shown "Learning ✓"); deleting one in
-  // the library removes it.
-  useEffect(() => {
-    setCandidates(session.justFinishedBook ? memory.candidates(session.justFinishedBook) : []);
-  }, [session.justFinishedBook, memory]);
-  useEffect(() => {
-    setCandidates((prev) => {
-      if (prev.length === 0) return prev;
-      const alive = new Set([...memory.learned(), ...memory.marked()].map((p) => p.id));
-      const next = prev.filter((p) => alive.has(p.id));
-      return next.length === prev.length ? prev : next;
-    });
-  }, [memoryEpoch, memory]);
-  const learnedIds = useMemo(
-    () => new Set(memory.learned().map((p) => p.id)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [memory, memoryEpoch, candidates],
-  );
-
-  // §04 zone 5 / §21 — the book-end promotion choice, keyed to the finishing
-  // day and book so an old resolution can't silently satisfy a new one. It
-  // stays open across a relaunch that day (S14) until the reader taps Done,
-  // which is the only thing that records it.
-  const promotionKey = session.justFinishedBook ? `${today}:${session.justFinishedBook}` : null;
-  const [promotionResolved, setPromotionResolved] = useState(false);
-  const [promotionMessage, setPromotionMessage] = useState<string | null>(null);
-  useEffect(() => {
-    setPromotionResolved(promotionKey !== null && meta.get(db, 'book_end_offer_done') === promotionKey);
-    setPromotionMessage(null);
-  }, [promotionKey, db]);
-  // docs/plans/recall-settings — the book end is an offer: learn none, one or
-  // several, then Done.
-  const handleFinishPromotion = useCallback(() => {
-    if (promotionKey) meta.set(db, 'book_end_offer_done', promotionKey);
-    setPromotionResolved(true);
-  }, [db, promotionKey]);
 
   // docs/plans/bibleproject-book-videos — today's headnote, offered after the
   // seal and never required. Keyed on the seal event itself (its own
@@ -769,16 +728,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
 
   // Every chapter in today's portion, not just the first.
   const portionChapterKey = session.portionChapters.join(',');
-  const refreshChapterCandidates = useCallback(() => {
-    const chapters = session.portionChapters.length > 0 ? session.portionChapters : [session.chapter];
-    setChapterCandidates(chapters.flatMap((ch) => memory.candidatesForChapter(session.book, ch)));
-    // memoryEpoch: a mark learned or deleted in the library refreshes the highlights.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [memory, session.book, session.chapter, portionChapterKey, memoryEpoch]);
-
-  useEffect(() => {
-    refreshChapterCandidates();
-  }, [refreshChapterCandidates]);
   // A new chapter or portion closes the study sheet. A Memory change does not:
   // the sheet's own actions bump the epoch and stay on the same verse.
   useEffect(() => {
@@ -811,6 +760,14 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // in its own chapter. A range never spans two chapters of a merged portion.
   const [verseStatus, setVerseStatus] = useState<{ text: string; undo?: () => void } | null>(null);
   const [entriesEpoch, setEntriesEpoch] = useState(0);
+  // save-merge S02: Read tints the bookmarks in every chapter of the portion.
+  // A bookmark saved or removed here bumps entriesEpoch; one changed in the
+  // Library bumps headnoteEpoch through afterCommit.
+  const portionBookmarks = useMemo(() => {
+    const chapters = session.portionChapters.length > 0 ? session.portionChapters : [session.chapter];
+    return chapters.flatMap((ch) => bookmarksForChapter(db, session.book, ch));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, session.book, session.chapter, portionChapterKey, entriesEpoch, headnoteEpoch]);
   const contextRef = useMemo<EntryRef | null>(() => {
     if (contextVerse === null) return null;
     if (rangePreview && rangePreview.chapter === contextVerse.chapter) {
@@ -854,28 +811,16 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [memory, contextRef, memoryEpoch],
   );
-  // Later: a genuine reading mark, made by a tap while reading (E4). Its
-  // Remove row in the sheet is the undo.
-  const handleLater = useCallback(() => {
-    if (!contextRef) return;
-    memory.markCandidate(contextRef);
-    refreshChapterCandidates();
-    bumpMemory();
-    setVerseStatus({ text: 'Saved for later.' });
-  }, [contextRef, memory, refreshChapterCandidates, bumpMemory]);
-  // Add to Memory, after the sheet's own preview. A range already marked is
-  // learned in place, so its E4 mark is never repeated.
+  // Add to Memory, after the sheet's own preview. A leftover unpromoted row of
+  // the same range is learned in place rather than duplicated.
   const handleAddToMemory = useCallback(() => {
     if (!contextRef) return;
     const result = memory.add(contextRef, today);
-    if (result.ok) {
-      refreshChapterCandidates();
-      bumpMemory();
-    }
+    if (result.ok) bumpMemory();
     setVerseStatus({
       text: result.ok ? 'Added to Memory.' : result.reason === 'duplicate' ? 'Already in Memory.' : 'Not added. Try again.',
     });
-  }, [contextRef, memory, today, refreshChapterCandidates, bumpMemory]);
+  }, [contextRef, memory, today, bumpMemory]);
   const handleToggleBookmark = useCallback(() => {
     if (!contextRef) return;
     const existing = bookmarkFor(db, contextRef);
@@ -921,25 +866,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     setRangePreview({ chapter: id.chapter, start: Math.min(rangeAnchor.verse, id.verse), end: Math.max(rangeAnchor.verse, id.verse) });
     setContextVerse(id);
   }, [rangeAnchor]);
-  const handleRemoveCandidate = useCallback((passage: Passage) => {
-    memory.unmarkCandidateById(passage.id);
-    refreshChapterCandidates();
-    bumpMemory();
-    setVerseStatus(null);
-  }, [memory, refreshChapterCandidates, bumpMemory]);
-
-  // interface-audit S09: several picks start together, with one combined outcome.
-  const handlePromote = useCallback(
-    (ids: readonly number[]) => {
-      const results = ids.map((id) => memory.promote(id, today));
-      setPromotionMessage(summarisePromotions(results));
-      if (results.some((r) => r.ok)) bumpMemory();
-    },
-    [memory, today, bumpMemory],
-  );
 
   // The end of a reading's links (S14): back to the sealed reading's top, and
-  // learning a passage through the verse sheet (Add to Memory, or Later).
+  // learning a passage through the verse sheet (Add to Memory; Save bookmark is
+  // there too, but a bookmark is not learning).
   const handleReadAgain = useCallback(() => {
     scrollRef.current?.scrollTo({ y: Math.max(0, scriptureTopRef.current - 24), animated: !reducedMotion });
   }, [scrollRef, reducedMotion]);
@@ -1107,7 +1037,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           onSelectEndpoint={handleSelectEndpoint}
           onCancelSelection={() => setRangeAnchor(null)}
           selectionAnchor={rangeAnchor}
-          remembered={chapterCandidates}
+          remembered={portionBookmarks}
           // Grouped by chapter above; visibleTermCues only hides them all while selecting.
           terms={visibleTermCues(termsByChapter, rangeAnchor?.verse ?? null) as ChapterTermCue[]}
           opening
@@ -1163,13 +1093,6 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
           onMemory={onMemory}
           onTapestries={onTapestries}
           justFinishedBook={session.justFinishedBook}
-          candidates={candidates}
-          onPromote={handlePromote}
-          batchSize={session.sealedToday ? memory.suggestedBatchSize() : 0}
-          learnedIds={learnedIds}
-          promotionMessage={promotionMessage}
-          promotionResolved={promotionResolved}
-          onFinishPromotion={handleFinishPromotion}
           needsNextBookPick={session.nextBookNeeded}
           onPickNextBook={handlePickNextBook}
           terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
@@ -1226,29 +1149,16 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         related={relatedArticles}
         initialArticleId={activeArticleId}
         articleFor={(id) => study.article(id)}
-        remembered={
-          contextRef === null
-            ? []
-            : chapterCandidates.filter(
-                (passage) =>
-                  passage.book === contextRef.book &&
-                  passage.chapter === contextRef.chapter &&
-                  contextRef.verseStart <= passage.verse_end &&
-                  contextRef.verseEnd >= passage.verse_start,
-              )
-        }
         preview={rangePreview ? { start: rangePreview.start, end: rangePreview.end } : null}
         bookmarked={contextBookmarked}
         inMemory={contextInMemory}
         notes={contextNotes}
         status={verseStatus}
         onClose={() => dismissContext(contextVerse)}
-        onLater={handleLater}
         onSelectPassage={handleSelectPassage}
         onAddToMemory={handleAddToMemory}
         onToggleBookmark={handleToggleBookmark}
         onWriteNote={handleWriteNote}
-        onRemove={handleRemoveCandidate}
       />
       {/* Last: nothing that opens a modal may follow a sheet (ui-contracts). */}
       <Sheet visible={translationOpen} onRequestClose={closeTranslation}>

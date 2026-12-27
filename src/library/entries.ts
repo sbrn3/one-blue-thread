@@ -98,6 +98,13 @@ export function removeBookmark(db: SqlDb, id: number): Bookmark | null {
   return bookmarkOf(row);
 }
 
+/** Bookmarks on one chapter of one book, in verse order. Read tints these; a merged portion asks per chapter. */
+export function bookmarksForChapter(db: SqlDb, book: string, chapter: number): Bookmark[] {
+  return db
+    .all<RangeRow>('SELECT * FROM bookmarks WHERE book = ? AND chapter = ? ORDER BY verse_start, verse_end, id', [book, chapter])
+    .map(bookmarkOf);
+}
+
 /** Undo: the removed bookmark back exactly, id and date included. A second undo is a no-op. */
 export function restoreBookmark(db: SqlDb, b: Bookmark): void {
   db.run(

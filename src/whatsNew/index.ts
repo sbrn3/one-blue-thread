@@ -15,6 +15,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.9',
+    lines: ['Later is now part of Bookmarks: the verse menu has one Save bookmark.', 'Everything you saved for later is in Library › Saved.'],
+  },
+  {
     id: 'v0.14.8',
     lines: [
       'Each book you read now becomes a woven tapestry: a band for each chapter, plain linen for days away.',

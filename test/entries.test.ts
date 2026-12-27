@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getHeadnote, latestSeal, MAX_HEADNOTE, saveHeadnote } from '../src/headnote';
 import {
   bookmarkFor,
+  bookmarksForChapter,
   draftKey,
   getPassageNote,
   listEntries,
@@ -13,10 +14,8 @@ import {
   saveDraft,
   savePassageNote,
 } from '../src/library/entries';
-import { Log } from '../src/log/log';
 import type { SqlDb } from '../src/log/db';
 import { migrate } from '../src/log/schema';
-import { Memory } from '../src/memory/memory';
 import { openTestDb } from './util/testDb';
 
 // interface-audit S12 — the reader's own bookmarks and passage notes, beside
@@ -81,6 +80,25 @@ describe('bookmarks', () => {
     restoreBookmark(db, gone!);
     restoreBookmark(db, gone!); // and so is a double undo
     expect(bookmarkFor(db, ref(4, 13))).toEqual(saved.bookmark);
+  });
+
+  // save-merge S02: Read tints these, one chapter of the portion at a time.
+  it('bookmarksForChapter lists one chapter of one book, in verse order', () => {
+    const db = fresh();
+    saveBookmark(db, ref(4, 13), clock());
+    saveBookmark(db, ref(4, 6, 7), clock(2000));
+    saveBookmark(db, ref(4, 6), clock(3000));
+    saveBookmark(db, ref(3, 1), clock());
+    saveBookmark(db, { book: 'ruth', chapter: 4, verseStart: 1, verseEnd: 1 }, clock());
+    expect(bookmarksForChapter(db, 'philippians', 4).map((b) => [b.chapter, b.verseStart, b.verseEnd])).toEqual([
+      [4, 6, 6],
+      [4, 6, 7],
+      [4, 13, 13],
+    ]);
+    expect(bookmarksForChapter(db, 'philippians', 2)).toEqual([]);
+    const gone = bookmarkFor(db, ref(4, 13))!;
+    removeBookmark(db, gone.id);
+    expect(bookmarksForChapter(db, 'philippians', 4).map((b) => b.verseStart)).toEqual([6, 6]);
   });
 });
 
@@ -249,22 +267,6 @@ describe('listEntries', () => {
     saveBookmark(db, ref(4, 6));
     saveBookmark(db, { book: 'ruth', chapter: 1, verseStart: 16, verseEnd: 16 });
     expect(listEntries(db, { book: 'ruth' }).entries.map((e) => e.book)).toEqual(['ruth']);
-  });
-});
-
-describe('verse actions never synthesise reading evidence', () => {
-  it('Add to Memory on a passage already marked while reading learns that mark, with no second E4 mark', () => {
-    const db = fresh();
-    const log = new Log({ db, buildSha: 'test-sha' });
-    const memory = new Memory(db, log);
-    const range = ref(4, 6, 7);
-    memory.markCandidate(range);
-    memory.markCandidate(range); // a second tap is not a second mark
-    const result = memory.add(range, '2026-10-07');
-    expect(result.ok).toBe(true);
-    expect(count(db, "SELECT count(*) AS n FROM events WHERE type = 'candidate_marked'")).toBe(1);
-    expect(count(db, 'SELECT count(*) AS n FROM passages')).toBe(1);
-    expect(count(db, "SELECT count(*) AS n FROM events WHERE type = 'seal'")).toBe(0);
   });
 });
 

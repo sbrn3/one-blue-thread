@@ -16,13 +16,9 @@ export interface OfferInput {
   hasPendingReport: boolean;
   /** §04 — the next-book queue is empty. */
   needsNextBookPick: boolean;
-  /** §21, W5 — unpromoted candidates exist from the book just finished. */
-  hasPromotionChoice: boolean;
-  /** True once the reader tapped Done on the book-end offer (learning none, one or several marks). */
-  promotionResolved: boolean;
 }
 
-export type Offer = 'learning' | 'next-book' | 'monthly-questions' | 'year-review' | 'report';
+export type Offer = 'next-book' | 'monthly-questions' | 'year-review' | 'report';
 
 /**
  * §04 zone 5, revised in interface-audit S14 — completion shows as soon as the
@@ -40,7 +36,6 @@ export function isDismissalReady(input: DismissalReadinessInput): boolean {
  */
 export function openOffers(input: OfferInput): Offer[] {
   const open: Offer[] = [];
-  if (input.hasPromotionChoice && !input.promotionResolved) open.push('learning');
   if (input.needsNextBookPick) open.push('next-book');
   if (input.srbaiDue) open.push('monthly-questions');
   if (input.yearReviewDue) open.push('year-review');

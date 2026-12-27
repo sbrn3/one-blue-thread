@@ -16,123 +16,24 @@ function setup() {
 }
 
 describe('Memory (§13.3 /src/memory, §21)', () => {
-  it('marks a candidate and logs candidate_marked — no text stored', () => {
-    const { db, memory } = setup();
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1000);
+  const john316 = { book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 };
+  /** Learns a passage through the picker and returns its id. */
+  const learn = (memory: Memory, r: { book: string; chapter: number; verseStart: number; verseEnd: number }, today: string, now = () => 1) => {
+    const out = memory.add(r, today, now);
+    if (!out.ok) throw new Error('add failed');
+    return out.id;
+  };
 
-    const candidates = memory.candidates('john');
-    expect(candidates).toHaveLength(1);
-    expect(candidates[0]).toMatchObject({ book: 'john', chapter: 3, verse_start: 16, verse_end: 16 });
-    expect((candidates[0] as unknown as Record<string, unknown>).text).toBeUndefined();
-
-    const event = db.get<{ type: string }>("SELECT * FROM events WHERE type = 'candidate_marked'");
-    expect(event?.type).toBe('candidate_marked');
-  });
-
-  it('unmarkCandidate retracts a tap — the candidate is gone, not just hidden', () => {
-    const { db, memory } = setup();
-    const ref = { book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 };
-    memory.markCandidate(ref, () => 1);
-    expect(memory.candidates('john')).toHaveLength(1);
-
-    memory.unmarkCandidate(ref);
-
-    expect(memory.candidates('john')).toHaveLength(0);
-    expect(db.all('SELECT * FROM passages')).toHaveLength(0);
-  });
-
-  it('re-marking the same verse after unmarking does not leave duplicates', () => {
+  it('add() allows several passages from one book (recall-settings drops one-per-book)', () => {
     const { memory } = setup();
-    const ref = { book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 };
-    memory.markCandidate(ref, () => 1);
-    memory.unmarkCandidate(ref);
-    memory.markCandidate(ref, () => 2);
-
-    expect(memory.candidates('john')).toHaveLength(1);
-  });
-
-  it('markCandidate is idempotent for an identical active range', () => {
-    const { db, memory } = setup();
-    const ref = { book:'philippians', chapter:1, verseStart:3, verseEnd:7 };
-    memory.markCandidate(ref, () => 1);
-    memory.markCandidate(ref, () => 2);
-    expect(memory.candidatesForChapter('philippians', 1)).toHaveLength(1);
-    expect(db.all("SELECT * FROM events WHERE type = 'candidate_marked'")).toHaveLength(1);
-  });
-
-  it('keeps overlapping ranges separate and retracts only an exact range', () => {
-    const { memory } = setup();
-    memory.markCandidate({ book:'philippians', chapter:1, verseStart:3, verseEnd:7 }, () => 1);
-    memory.markCandidate({ book:'philippians', chapter:1, verseStart:5, verseEnd:9 }, () => 2);
-    memory.unmarkCandidate({ book:'philippians', chapter:1, verseStart:3, verseEnd:7 });
-    expect(memory.candidatesForChapter('philippians', 1)).toMatchObject([{ verse_start:5, verse_end:9 }]);
-  });
-
-  it('removes only the selected row when a legacy database contains duplicate ranges', () => {
-    const {db,memory}=setup();
-    const values=['john',3,16,16,1,1];
-    db.run('INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box) VALUES (?, ?, ?, ?, ?, ?)',values);
-    db.run('INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box) VALUES (?, ?, ?, ?, ?, ?)',[...values.slice(0,4),2,1]);
-    const rows=memory.candidatesForChapter('john',3);
-    memory.unmarkCandidateById(rows[0].id);
-    expect(memory.candidatesForChapter('john',3).map((row)=>row.id)).toEqual([rows[1].id]);
-  });
-
-  it('unmarkCandidate never touches a promoted passage, even for the same reference', () => {
-    const { memory } = setup();
-    const ref = { book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 };
-    memory.markCandidate(ref, () => 1);
-    const [{ id }] = memory.candidates('john');
-    memory.promote(id, '2026-07-14');
-
-    memory.unmarkCandidate(ref);
-
-    // Promoted passages aren't returned by candidates(); confirm via due().
-    expect(memory.due('2026-07-14')).toHaveLength(1);
-  });
-
-  it('candidates() only returns unpromoted marks for that book', () => {
-    const { db, memory } = setup();
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-    memory.markCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 }, () => 2);
-    memory.markCandidate({ book: 'romans', chapter: 8, verseStart: 28, verseEnd: 28 }, () => 3);
-
-    expect(memory.candidates('john')).toHaveLength(2);
-    expect(memory.candidates('romans')).toHaveLength(1);
-
-    const [{ id }] = memory.candidates('romans');
-    memory.promote(id, '2026-07-14');
-    expect(memory.candidates('romans')).toHaveLength(0); // promoted, no longer a candidate
-    void db;
-  });
-
-  it('promote() allows several passages from one book (recall-settings drops one-per-book)', () => {
-    const { memory } = setup();
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-    memory.markCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 }, () => 2);
-    const [first, second] = memory.candidates('john');
-
-    expect(memory.promote(second.id, '2026-07-14')).toEqual({ ok: true, id: second.id });
-    expect(memory.promote(first.id, '2026-07-14')).toEqual({ ok: true, id: first.id });
+    learn(memory, john316, '2026-07-14');
+    learn(memory, { book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 }, '2026-07-14');
     expect(memory.learned()).toHaveLength(2);
-  });
-
-  it('promote() refuses an unknown id and a range already being learned', () => {
-    const { db, memory } = setup();
-    expect(memory.promote(999, '2026-07-14')).toEqual({ ok: false, reason: 'missing' });
-    expect(memory.add({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 17 }, '2026-07-14').ok).toBe(true);
-    // A mark of the same range left over from before markCandidate refused it.
-    db.run("INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box) VALUES ('john', 3, 16, 17, 5, 1)");
-    const [mark] = memory.candidates('john');
-    expect(memory.promote(mark.id, '2026-07-14')).toEqual({ ok: false, reason: 'duplicate' });
-    expect(memory.learned()).toHaveLength(1);
   });
 
   it('due() returns promoted passages at or before the date, caller caps at 2', () => {
     const { memory } = setup();
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-    const [{ id }] = memory.candidates('john');
-    memory.promote(id, '2026-07-01');
+    const id = learn(memory, john316, '2026-07-01');
 
     expect(memory.due('2026-07-01')).toHaveLength(1); // due immediately on promotion day
     expect(memory.due('2026-06-30')).toHaveLength(0);
@@ -140,9 +41,7 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
 
   it('grade() reschedules via the Leitner boxes and logs recall_graded', () => {
     const { db, memory } = setup();
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-    const [{ id }] = memory.candidates('john');
-    memory.promote(id, '2026-07-01');
+    const id = learn(memory, john316, '2026-07-01');
 
     memory.grade(id, 'held', '2026-07-01');
     const due = memory.due('2026-07-04'); // box 2 → +3 days
@@ -156,9 +55,7 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
 
   it('grade() walks the cloze ladder without changing Leitner scheduling', () => {
     const { db, memory } = setup();
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-    const [{ id }] = memory.candidates('john');
-    memory.promote(id, '2026-07-01');
+    const id = learn(memory, john316, '2026-07-01');
     const row = () => db.get<{ rung: number | null; box: number; due_date: string }>('SELECT rung, box, due_date FROM passages WHERE id = ?', [id])!;
     expect(row().rung).toBeNull();
 
@@ -174,9 +71,7 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
 
   it('grade() on a legacy passage derives its rung from the box', () => {
     const { db, memory } = setup();
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-    const [{ id }] = memory.candidates('john');
-    memory.promote(id, '2026-07-01');
+    const id = learn(memory, john316, '2026-07-01');
     db.run('UPDATE passages SET box = 3 WHERE id = ?', [id]); // pre-ladder passage, rung NULL
     memory.grade(id, 'held', '2026-07-01');
     expect(db.get<{ rung: number }>('SELECT rung FROM passages WHERE id = ?', [id])?.rung).toBe(6);
@@ -184,9 +79,7 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
 
   it('grade() is a dead end for lost — back to box 1, due tomorrow', () => {
     const { memory } = setup();
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-    const [{ id }] = memory.candidates('john');
-    memory.promote(id, '2026-07-01');
+    const id = learn(memory, john316, '2026-07-01');
     memory.grade(id, 'held', '2026-07-01'); // box 2
     memory.grade(id, 'lost', '2026-07-04'); // box 1
 
@@ -195,9 +88,7 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
 
   it('retention() counts passages held (box 5) for at least 60 days', () => {
     const { memory } = setup();
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-    const [{ id }] = memory.candidates('john');
-    memory.promote(id, '2026-01-01');
+    const id = learn(memory, john316, '2026-01-01');
     // Fast-forward through boxes 2..5 with 'held' grades.
     memory.grade(id, 'held', '2026-01-01'); // box 2
     memory.grade(id, 'held', '2026-01-05'); // box 3
@@ -206,24 +97,6 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
 
     expect(memory.retention('2026-02-15')).toEqual({ promoted: 1, held60: 0 }); // only 14 days
     expect(memory.retention('2026-04-05')).toEqual({ promoted: 1, held60: 1 }); // 63 days
-  });
-
-  it('marksPerChapter — the E4 secondary metric — divides marks by sealed chapters in range', () => {
-    const { db, log, memory } = setup();
-    // Two sealed chapters in range, three marks in range, one mark outside.
-    db.run(
-      `INSERT INTO days (local_date, sealed, book, chapter, dose) VALUES
-       ('2026-07-01', 1, 'john', 1, 'full_chapter'),
-       ('2026-07-02', 1, 'john', 2, 'full_chapter')`,
-    );
-    const ts = (dateUtcNoon: string) => Date.parse(dateUtcNoon);
-    memory.markCandidate({ book: 'john', chapter: 1, verseStart: 1, verseEnd: 1 }, () => ts('2026-07-01T12:00:00Z'));
-    memory.markCandidate({ book: 'john', chapter: 1, verseStart: 3, verseEnd: 3 }, () => ts('2026-07-01T13:00:00Z'));
-    memory.markCandidate({ book: 'john', chapter: 2, verseStart: 5, verseEnd: 5 }, () => ts('2026-07-02T12:00:00Z'));
-    memory.markCandidate({ book: 'john', chapter: 3, verseStart: 1, verseEnd: 1 }, () => ts('2026-06-01T12:00:00Z')); // outside range
-
-    expect(memory.marksPerChapter('2026-07-01', '2026-07-02')).toBe(1.5); // 3 marks / 2 chapters
-    void log;
   });
 
   it('a failed recall provably touches nothing: seal/streak/weave/dose are byte-identical for held vs lost (§13.5 W6a)', () => {
@@ -241,9 +114,7 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       );
       db.run(`INSERT INTO cue (anchor, place, nudge_hour, set_at, active) VALUES ('coffee', 'chair', 21, 0, 1)`);
 
-      memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-      const [{ id }] = memory.candidates('john');
-      memory.promote(id, '2026-07-01');
+      const id = learn(memory, john316, '2026-07-01');
       memory.grade(id, grade, '2026-07-14');
 
       return OTHER_TABLES.map((t) => db.all(`SELECT * FROM ${t}`));
@@ -265,20 +136,15 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       insertMark(db, 'psalms', 23, 1, 1, 5);
       memory.add({ book: 'psalms', chapter: 23, verseStart: 1, verseEnd: 1 }, '2026-07-14'); // learned in place (S08)
       expect(memory.tidyMarks()).toBe(2);
-      expect(memory.marked().map((p) => `${p.book} ${p.chapter}:${p.verse_start}-${p.verse_end}@${p.marked_at}`).sort()).toEqual([
+      const unlearned = db.all<{ book: string; chapter: number; verse_start: number; verse_end: number; marked_at: number }>(
+        'SELECT * FROM passages WHERE promoted_at IS NULL',
+      );
+      expect(unlearned.map((p) => `${p.book} ${p.chapter}:${p.verse_start}-${p.verse_end}@${p.marked_at}`).sort()).toEqual([
         'john 3:16-16@1',
         'john 3:16-17@4',
       ]);
       expect(memory.learned()).toHaveLength(1);
       expect(memory.tidyMarks()).toBe(0); // idempotent
-    });
-
-    it('markCandidate() does not mark a range that is already being learned', () => {
-      const { db, memory } = setup();
-      memory.add({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 17 }, '2026-07-14');
-      memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 17 }, () => 9);
-      expect(memory.marked()).toHaveLength(0);
-      expect(db.all("SELECT * FROM events WHERE type = 'candidate_marked'")).toHaveLength(0);
     });
   });
 
@@ -322,39 +188,24 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
 
     it('editRange() on a legacy passage derives its rung from the box first', () => {
       const { db, memory } = setup();
-      memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
-      const [{ id }] = memory.candidates('john');
-      memory.promote(id, '2026-07-14');
+      const id = learn(memory, john316, '2026-07-14');
       db.run('UPDATE passages SET box = 4, rung = NULL WHERE id = ?', [id]); // derived rung 7
       memory.editRange(id, 16, 17);
       expect(row(db, id)?.rung).toBe(6);
     });
 
-    it('editRange() on a mark changes only the range; refuses duplicates and bad ranges', () => {
+    it('editRange() refuses duplicates, bad ranges and a leftover unlearned row', () => {
       const { db, memory } = setup();
-      memory.markCandidate({ book: 'psalms', chapter: 23, verseStart: 4, verseEnd: 4 }, () => 1);
-      const [mark] = memory.marked();
-      expect(memory.editRange(mark.id, 4, 6).ok).toBe(true);
-      expect(row(db, mark.id)).toMatchObject({ verse_start: 4, verse_end: 6, rung: null });
+      db.run("INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box) VALUES ('psalms', 23, 4, 4, 1, 1)");
+      const leftover = db.get<{ id: number }>('SELECT id FROM passages WHERE promoted_at IS NULL')!;
+      expect(memory.editRange(leftover.id, 4, 6)).toEqual({ ok: false, reason: 'missing' });
+      expect(row(db, leftover.id)).toMatchObject({ verse_start: 4, verse_end: 4 });
       const a = memory.add(ref(1, 1), '2026-07-14');
       const b = memory.add(ref(2, 2), '2026-07-14');
       if (!a.ok || !b.ok) throw new Error('add failed');
       expect(memory.editRange(b.id, 1, 1)).toEqual({ ok: false, reason: 'duplicate' });
       expect(memory.editRange(b.id, 3, 1)).toEqual({ ok: false, reason: 'invalid' });
       expect(memory.editRange(999, 1, 1)).toEqual({ ok: false, reason: 'missing' });
-    });
-
-    it('learnRange() refuses a duplicate before touching the mark', () => {
-      const { db, memory } = setup();
-      memory.add(ref(1, 2), '2026-07-14');
-      memory.markCandidate({ book: 'psalms', chapter: 23, verseStart: 1, verseEnd: 1 }, () => 1);
-      const [mark] = memory.marked();
-      expect(memory.learnRange(mark.id, 1, 2, '2026-07-14')).toEqual({ ok: false, reason: 'duplicate' });
-      expect(row(db, mark.id)).toMatchObject({ verse_start: 1, verse_end: 1 });
-      expect(db.all("SELECT * FROM events WHERE type = 'passage_edited'")).toHaveLength(0);
-      expect(memory.learnRange(mark.id, 1, 3, '2026-07-14')).toEqual({ ok: true, id: mark.id });
-      expect(row(db, mark.id)).toMatchObject({ verse_start: 1, verse_end: 3, due_date: '2026-07-14' });
-      expect(memory.marked()).toHaveLength(0);
     });
 
     it('reset() starts over: box 1, rung 1, due today, held_since cleared', () => {
@@ -367,29 +218,16 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       expect(db.all("SELECT * FROM events WHERE type = 'passage_reset'")).toHaveLength(1);
     });
 
-    it('remove() deletes a learned passage or a mark, and logs', () => {
+    it('remove() deletes a learned passage or a leftover row, and logs', () => {
       const { db, memory } = setup();
       const r = memory.add(ref(1, 1), '2026-07-14');
-      memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => 1);
+      db.run("INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box) VALUES ('john', 3, 16, 16, 1, 1)");
       if (!r.ok) throw new Error('add failed');
       memory.remove(r.id);
-      memory.remove(memory.marked()[0].id);
+      memory.remove(db.get<{ id: number }>('SELECT id FROM passages WHERE promoted_at IS NULL')!.id);
       memory.remove(12345); // no-op
       expect(db.all('SELECT * FROM passages')).toHaveLength(0);
       expect(db.all("SELECT * FROM events WHERE type = 'passage_deleted'")).toHaveLength(2);
-    });
-
-    it('marked() lists only reading marks; picker adds never count as E4 marks', () => {
-      const { db, log, memory } = setup();
-      memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => Date.parse('2026-07-14T12:00:00Z'));
-      memory.add(ref(1, 3), '2026-07-14', () => Date.parse('2026-07-14T12:00:00Z'));
-      memory.markCandidate({ book: 'psalms', chapter: 23, verseStart: 1, verseEnd: 1 }, () => Date.parse('2026-07-14T12:00:00Z'));
-      memory.remove(memory.learned()[0].id); // drop the picker add, then add it again
-      memory.add(ref(1, 3), '2026-07-14', () => Date.parse('2026-07-14T12:00:00Z'));
-      expect(memory.marked()).toHaveLength(2);
-      db.run("INSERT INTO days (local_date, sealed, dose, book, chapter) VALUES ('2026-07-14', 1, 'full_chapter', 'john', 3)");
-      void log;
-      expect(memory.marksPerChapter('2026-07-14', '2026-07-14')).toBe(2); // 2 reading marks, the add excluded
     });
 
     it('recallCap() defaults to 2, clamps 1..10, persists, and logs a change', () => {
@@ -460,30 +298,25 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
 
     it('no library method nests a transaction, before or after activation', () => {
       for (const activate of [false, true]) {
-        const { memory } = strictSetup(activate);
+        const { db, memory } = strictSetup(activate);
         const a = memory.add(ref(1, 1), TODAY, () => NOW);
         if (!a.ok) throw new Error('add');
-        memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => NOW);
-        const [mark] = memory.marked();
-        expect(memory.learnRange(mark.id, 16, 17, TODAY, () => NOW).ok).toBe(true);
+        db.run("INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box) VALUES ('john', 3, 16, 16, 1, 1)");
+        expect(memory.add({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, TODAY, () => NOW).ok).toBe(true);
         expect(memory.editRange(a.id, 1, 2, () => NOW).ok).toBe(true);
-        expect(memory.promote(a.id, TODAY, () => NOW).ok).toBe(true);
         memory.reset(a.id, TODAY, () => NOW);
         memory.remove(a.id, () => NOW);
         memory.tidyMarks();
       }
     });
 
-    it('add and promote create exactly one new card, due today, in the same transaction', () => {
+    it('add creates exactly one new card, due today, in the same transaction', () => {
       const { db, memory } = strictSetup();
       const a = memory.add(ref(1, 3), TODAY, () => NOW);
       if (!a.ok) throw new Error('add');
       expect(cardOf(db, a.id)).toMatchObject({ mode: 'fsrs', state: 0, card_json: null, due_day: TODAY, cohort: 'new', revision: 0, rung: 1 });
-      memory.markCandidate({ book: 'john', chapter: 3, verseStart: 16, verseEnd: 16 }, () => NOW);
-      const [mark] = memory.marked();
-      expect(memory.promote(mark.id, TODAY, () => NOW).ok).toBe(true);
-      expect(memory.promote(mark.id, TODAY, () => NOW).ok).toBe(true); // again: no second card
-      expect(db.all('SELECT * FROM review_cards')).toHaveLength(2);
+      expect(memory.add(ref(1, 3), TODAY, () => NOW)).toEqual({ ok: false, reason: 'duplicate' }); // again: no second card
+      expect(db.all('SELECT * FROM review_cards')).toHaveLength(1);
       expect(historyOf(db)).toEqual([]); // creation is not a review action
     });
 
@@ -497,17 +330,14 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       expect(memory.add(ref(1, 1), TODAY, () => NOW).ok).toBe(true);
     });
 
-    it('add learns an exact Later mark in place: no second row, its source and E4 count kept', () => {
+    it('add learns a leftover unlearned row of the exact range in place: no second row, its source kept', () => {
       const { db, memory } = strictSetup();
-      memory.markCandidate(ref(4, 6), () => NOW);
-      const [mark] = memory.marked();
-      db.run("INSERT INTO days (local_date, sealed, dose, book, chapter) VALUES (?, 1, 'full_chapter', 'psalms', 23)", [TODAY]);
-      const marksBefore = memory.marksPerChapter(TODAY, TODAY);
+      db.run("INSERT INTO passages (book, chapter, verse_start, verse_end, marked_at, box) VALUES ('psalms', 23, 4, 6, 1, 1)");
+      const mark = db.get<{ id: number }>('SELECT id FROM passages')!;
       const r = memory.add(ref(4, 6), TODAY, () => NOW);
       expect(r).toEqual({ ok: true, id: mark.id });
       expect(db.all('SELECT * FROM passages')).toHaveLength(1);
       expect(db.get<{ source: string | null }>('SELECT source FROM passages WHERE id = ?', [mark.id])?.source).toBeNull();
-      expect(memory.marksPerChapter(TODAY, TODAY)).toBe(marksBefore);
       expect(db.all("SELECT * FROM events WHERE type = 'passage_added'")).toHaveLength(0);
       expect(db.all("SELECT * FROM events WHERE type = 'passage_promoted'")).toHaveLength(1);
       expect(db.all('SELECT * FROM review_cards')).toHaveLength(1);
@@ -516,11 +346,8 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
     it('a duplicate is refused everywhere and writes nothing', () => {
       const { memory, dump } = strictSetup();
       memory.add(ref(1, 2), TODAY, () => NOW);
-      memory.markCandidate({ book: 'psalms', chapter: 23, verseStart: 1, verseEnd: 1 }, () => NOW);
-      const [mark] = memory.marked();
       const before = dump();
       expect(memory.add(ref(1, 2), TODAY, () => NOW)).toEqual({ ok: false, reason: 'duplicate' });
-      expect(memory.learnRange(mark.id, 1, 2, TODAY, () => NOW)).toEqual({ ok: false, reason: 'duplicate' });
       expect(dump()).toBe(before);
     });
 
@@ -565,7 +392,7 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       expect(nextReviewCardId(db)).toBeGreaterThan(gone.card_id);
     });
 
-    it('a stale orphan card on a reused passage id is tombstoned, never inherited; a missing card is healed', () => {
+    it('a stale orphan card on a reused passage id is tombstoned, never inherited', () => {
       const { db, raw, memory } = strictSetup();
       raw.run(
         `INSERT INTO review_cards (card_id, passage_id, revision, mode, state, due_day, paused, introduced_day, cohort, rung, created_at, updated_at)
@@ -578,10 +405,6 @@ describe('Memory (§13.3 /src/memory, §21)', () => {
       expect(card.card_id).toBeGreaterThan(40);
       expect(card).toMatchObject({ revision: 0, rung: 1, cohort: 'new' });
       expect(historyOf(db)).toMatchObject([{ action: 'deleted', card_id: 40 }]);
-
-      raw.run('DELETE FROM review_cards WHERE passage_id = 1'); // a learned passage that lost its card
-      expect(memory.promote(1, TODAY, () => NOW).ok).toBe(true);
-      expect(cardOf(db, 1)).toBeDefined();
     });
 
     it('the Leitner grader and due list are retired once reviews are activated', () => {

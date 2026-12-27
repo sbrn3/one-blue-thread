@@ -1,7 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { Passage } from '../log/types';
 import { bookName, verseReference } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
@@ -39,7 +38,6 @@ interface Props {
   articleFor: (articleId: string) => DictionaryArticle | null;
   /** The dictionary, for "Look up a word". */
   study: StudyProvider;
-  remembered: Passage[];
   preview?: { start: number; end: number } | null;
   /** The verse or selected range is bookmarked. */
   bookmarked: boolean;
@@ -49,15 +47,12 @@ interface Props {
   /** The last action's outcome, with its undo when it has one. */
   status?: { text: string; undo?: () => void } | null;
   onClose: () => void;
-  /** Later: keep it as a reading mark for the end of the book (and Memory's Later). */
-  onLater: () => void;
   onSelectPassage: () => void;
   /** Add to Memory, after the sheet's own preview. */
   onAddToMemory: () => void;
   onToggleBookmark: () => void;
   /** Write a new note (null) or open one by id. */
   onWriteNote: (id: number | null) => void;
-  onRemove: (passage: Passage) => void;
 }
 
 const labels: Record<StudyResource['type'], string> = {
@@ -104,7 +99,7 @@ export function VerseContextSheet(props: Props) {
   const { palette, resolved } = useAppearance();
   const t = useMemo(() => toneFor(palette), [palette]);
   const closeRef = useRef<View>(null);
-  const { verse, verseText, source, resources, bookResources, related, remembered, preview, initialArticleId, notes, status } = props;
+  const { verse, verseText, source, resources, bookResources, related, preview, initialArticleId, notes, status } = props;
   const rootPages = (): StudyPage[] => (initialArticleId ? [{ kind: 'verse' }, { kind: 'article', id: initialArticleId }] : [{ kind: 'verse' }]);
   const [stack, setStack] = useState<StudyPage[]>(rootPages);
   const [query, setQuery] = useState('');
@@ -164,7 +159,7 @@ export function VerseContextSheet(props: Props) {
     <>
       {quoted}
       {status ? (
-        <View style={[styles.remembered, t.soft]} accessibilityLiveRegion="polite">
+        <View style={[styles.statusRow, t.soft]} accessibilityLiveRegion="polite">
           <Text style={[styles.muted, t.ink, styles.grow]}>{status.text}</Text>
           {status.undo ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Undo" style={styles.control} onPress={status.undo}>
@@ -194,24 +189,9 @@ export function VerseContextSheet(props: Props) {
           title={props.bookmarked ? 'Remove bookmark' : 'Save bookmark'}
           accessibilityLabel={props.bookmarked ? `Remove the bookmark on ${what}` : `Bookmark ${what}`}
           onPress={props.onToggleBookmark}
+          style={styles.lastRow}
         />
-        <RuledRow icon="time" title="Later" accessibilityLabel={`Save ${what} for later`} onPress={props.onLater} style={styles.lastRow} />
       </View>
-      {remembered.map((passage) => (
-        <View key={passage.id} style={[styles.remembered, t.soft]}>
-          <Text style={[styles.muted, t.muted]}>
-            Saved for later: verses {passage.verse_start}–{passage.verse_end}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Remove this passage from Later"
-            style={styles.control}
-            onPress={() => props.onRemove(passage)}
-          >
-            <Text style={[styles.controlText, t.accent]}>Remove</Text>
-          </Pressable>
-        </View>
-      ))}
       {notes.length ? <Text style={[styles.section, t.muted]}>Your notes</Text> : null}
       {notes.map((note) => (
         <Pressable
@@ -438,7 +418,7 @@ const styles = StyleSheet.create({
   },
   muted: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20 },
   kicker: { fontFamily: tokens.font.mono, fontSize: 10, textTransform: 'uppercase' },
-  remembered: {
+  statusRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
