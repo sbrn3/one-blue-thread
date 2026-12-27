@@ -842,6 +842,41 @@ describe('stable homes (interface-audit S10)', () => {
     expect(pray).toMatch(/kind="error"[\s\S]*?label: 'Retry'/);
   });
 
+  it('Pray\'s Today list says when each point is prayed, under its words (prayer-repeat S02, mockup frame 4)', () => {
+    const pray = read('src/prayer/Pray.tsx');
+    const today = pray.slice(pray.indexOf('today.map((point)'), pray.indexOf('styles.rows'));
+    expect(today).toMatch(/const when = describe\(point, day\);/);
+    expect(today).toMatch(/<Text style=\{\[styles\.point, t\?\.point\]\}>\{point\.text\}<\/Text>\s*<Text style=\{\[styles\.pointWhen, t\?\.pointWhen\]\}>\{when\}<\/Text>/);
+    expect(today).toMatch(/accessibilityLabel=\{`\$\{point\.text\}, \$\{when\}`\}/);
+    // The same detail type as RuledRow, which All prayer points uses.
+    const detail = /rowDetail: \{\s*fontFamily: tokens\.font\.display,\s*fontSize: 13,\s*lineHeight: 18,/;
+    expect(read('src/ui/controls.tsx')).toMatch(detail);
+    expect(pray).toMatch(/pointWhen: \{\s*fontFamily: tokens\.font\.display,\s*fontSize: 13,\s*lineHeight: 18,/);
+  });
+
+  it('PrayerForm day buttons speak the full day and their state; the last day\'s note is spoken every press (prayer-repeat)', () => {
+    const form = read('src/prayer/PrayerForm.tsx');
+    const row = form.slice(form.indexOf('WEEK_ORDER.map((n)'), form.indexOf('LAST_DAY_NOTE : \'\''));
+    expect(row).toMatch(/label=\{WEEKDAY_NAMES\[n\]\.slice\(0, 1\)\}/);
+    expect(row).toMatch(/accessibilityLabel=\{WEEKDAY_NAMES\[n\]\}/);
+    expect(row).toMatch(/selected=\{\(draft\.weekdays & \(1 << n\)\) !== 0\}/);
+    // seal-flow made ChoiceChip a radio when asked; a plain chip (the weekday buttons) still says selected.
+    expect(read('src/ui/controls.tsx')).toMatch(/accessibilityState=\{role === 'radio' \? \{ checked: selected, disabled \} : \{ selected, disabled \}\}/);
+    expect(form.slice(form.indexOf('WEEK_ORDER.map((n)'), form.indexOf('LAST_DAY_NOTE : \'\''))).not.toMatch(/role="radio"/);
+    expect(form).toContain("const LAST_DAY_NOTE = 'At least one day stays on.';");
+    const press = form.slice(form.indexOf('const pressWeekday'), form.indexOf('const chooseMonth'));
+    expect(press).toMatch(/if \(next === null\) \{\s*setLastDay\(true\);\s*AccessibilityInfo\.announceForAccessibility\(LAST_DAY_NOTE\);/);
+    // Spoken once, by the announcement: the note itself is no live region.
+    expect(form).toMatch(/<Text style=\{\[styles\.note, t\?\.quiet\]\}>\s*\{lastDay \? LAST_DAY_NOTE : ''\}/);
+  });
+
+  it('a refused restore ends its reason with a full stop before "Nothing on this phone was changed."', () => {
+    const backup = read('src/knot/BackupSection.tsx');
+    expect(backup).toMatch(/function asSentence\(text: string\): string \{\s*const t = text\.trim\(\);\s*return \/\[\.!\?\]\$\/\.test\(t\) \? t : `\$\{t\}\.`;/);
+    expect(backup.match(/\$\{asSentence\(errorMessage\(e\)\)\} Nothing on this phone was changed\./g)).toHaveLength(2);
+    expect(backup).not.toMatch(/\$\{errorMessage\(e\)\} Nothing/);
+  });
+
   it('PrayerForm is built from LabelledField, ChoiceChip and ActionBar, with no raw input or Modal (prayer-list S04)', () => {
     const form = read('src/prayer/PrayerForm.tsx');
     for (const part of ['<LabelledField', '<ChoiceChip', '<ActionBar', '<Page', '<PageHeader']) expect(form, part).toContain(part);
@@ -1117,9 +1152,29 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(flow).toMatch(/bookmarksForChapter\(db, session\.book, ch\)/);
     expect(flow).toMatch(/remembered=\{portionBookmarks\}/);
     expect(flow).not.toMatch(/candidatesForChapter|markCandidate|unmarkCandidateById|handleLater/);
-    // Add to Memory previews before it saves; a removed bookmark offers Undo.
-    expect(sheet).toMatch(/push\(\{ kind: 'memory' \}\)/);
+    // Add to Memory saves in one tap; the status line offers Undo (memory-one-tap).
+    expect(sheet).not.toMatch(/push\(\{ kind: 'memory' \}\)/);
     expect(sheet).toMatch(/accessibilityLabel="Undo"/);
+  });
+
+  it('Add to Memory is one tap: no preview page, and the status offers Undo only for a new passage (memory-one-tap)', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).not.toMatch(/memoryPage|kind: 'memory'|page\.kind === 'memory'/);
+    expect(sheet).toMatch(/label="Add to Memory"[\s\S]{0,200}onPress=\{props\.onAddToMemory\}/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/text: 'Added to Memory\.'[\s\S]{0,80}undo: result\.created/);
+    expect(flow).toMatch(/memory\.remove\(id\)[\s\S]{0,120}text: 'Removed from Memory\.'/);
+  });
+
+  it('the verse sheet announces each new status once, with no live region and no focus move (memory-one-tap)', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).toMatch(/if \(status\) AccessibilityInfo\.announceForAccessibility\(status\.text\)/);
+    expect(sheet).not.toMatch(/accessibilityLiveRegion/);
+    expect(sheet).not.toMatch(/statusRef/);
+    // Undo stands off the edge, and the row keeps its height when Undo goes.
+    expect(sheet).toMatch(/style=\{\[styles\.control, styles\.undo\]\}/);
+    expect(sheet).toMatch(/undo: \{ paddingHorizontal: 12 \}/);
+    expect(sheet).toMatch(/statusRow: \{[^}]*minHeight: tokens\.control\.minTarget/);
   });
 
   it('the study sheet drills down in one local stack, and Back pops it before closing', () => {
@@ -1138,9 +1193,9 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(sheet).not.toMatch(/title="Later"/);
     expect(sheet).toMatch(/label="Look up a word"/);
     expect(sheet).toMatch(/push\(\{ kind: 'search' \}\)/);
-    // Every page but the verse and its Add to Memory preview fills the window, in the same Modal.
+    // Every page but the verse fills the window, in the same Modal.
     expect(sheet.match(/<Modal[\s>]/g)).toHaveLength(1);
-    expect(sheet).toMatch(/const onSheet = page\.kind === 'verse' \|\| page\.kind === 'memory';/);
+    expect(sheet).toMatch(/const onSheet = page\.kind === 'verse';/);
     expect(sheet).toMatch(/<Page\b[^>]*tone="reader"/);
     // "Psalm 23:2" comes from the canon helper, not from bookName.
     expect(sheet).toMatch(/const reference = verse \? verseReference\(/);
@@ -3242,7 +3297,7 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(flow).toMatch(/<PaneFocus\.Provider value=\{pageKey === 'journal'\}>/);
     expect(read('src/ui/controls.tsx').match(/focusable=\{ring\.focusable\}/g)).toHaveLength(4);
     expect(read('src/ui/controls.tsx').match(/accessible=\{ring\.focusable\}/g)).toHaveLength(4);
-    expect(read('src/ui/art/Tapestry.tsx')).toMatch(/style=\{\{ width: '100%', height: '100%' \}\}[\s\S]{0,400}?collapsable=\{false\}\s*accessible=\{paneFocusable\}/);
+    expect(read('src/ui/art/Tapestry.tsx')).toMatch(/style=\{\{ width: '100%', height: '100%' \}\}[\s\S]{0,400}?collapsable=\{false\}\s*accessible=\{paneFocusable && accessible\}/);
     for (const f of ['src/flow/SealZone.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx']) {
       const src = read(f);
       expect(src.match(/<Pressable\b/g)?.length, f).toBe(src.match(/focusable=\{paneFocusable(?: && [^}]+)?\}/g)?.length);
@@ -3503,5 +3558,43 @@ describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
     expect(zone).toMatch(/\{ width: sheetWidth, alignSelf: 'center' \},/);
     expect(zone).toMatch(/const sheetWidth = offerSheetWidth\(windowWidth\);\s*const thumb = offerThumbSize\(sheetWidth\);/);
     expect(zone).toMatch(/width=\{thumb\.width\}\s*height=\{thumb\.height\}/);
+  });
+});
+
+describe('tapestry-art pre-release accessibility fixes (S14 TalkBack items 1 and 4)', () => {
+  /** Source with CRLF normalised, so the pins hold on either line ending. */
+  const src = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
+  const slice = (code: string, from: string, to: string) => {
+    const start = code.indexOf(from);
+    expect(start, `${from} not found`).toBeGreaterThan(-1);
+    const end = code.indexOf(to, start + from.length);
+    expect(end, `${to} not found after ${from}`).toBeGreaterThan(-1);
+    return code.slice(start, end);
+  };
+
+  it('a cloth whose surrounding control owns focus is one stop: the inner picture is not a second accessible node', () => {
+    const tapestry = src('src/ui/art/Tapestry.tsx');
+    const fn = slice(tapestry, 'export function Tapestry({', '\n}\n');
+    expect(fn).toMatch(/accessible = true,\n\}: TapestryProps\)/);
+    // Default (no outer owner): the picture is an image, or a button when it has its own action.
+    expect(fn).toMatch(/accessible=\{paneFocusable && accessible\}\n\s*accessibilityRole=\{!accessible \? undefined : onActivate \? 'button' : 'image'\}/);
+    expect(fn).toMatch(/accessibilityLabel=\{!accessible \? undefined : onActivate \? `\$\{activateLabel\} \$\{accessibilityLabel\}` : accessibilityLabel\}/);
+    // The journal: when the Enlarge Pressable owns focus, the cloth inside it is silent.
+    const zone = src('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/accessible=\{paneFocusable && enlargeOwnsFocus\}\n\s*accessibilityRole=\{enlargeOwnsFocus \? 'button' : undefined\}\n\s*accessibilityLabel=\{enlargeOwnsFocus && weave \? `Enlarge \$\{weave\.label\}` : undefined\}/);
+    expect(zone).toMatch(/onActivate=\{enlargeable && !enlargeOwnsFocus \? enlarge : undefined\}\n\s*accessible=\{!enlargeOwnsFocus\}/);
+    // My tapestries: the row button speaks for its thumbnail; the thumbnail has no label of its own.
+    const library = src('src/library/Library.tsx');
+    const row = slice(library, '<TapestryPieceThumbnail', '/>');
+    expect(row).not.toMatch(/accessibilityLabel/);
+    const thumb = src('src/ui/art/PieceThumbnail.tsx');
+    expect(thumb).toMatch(/accessible=\{accessibilityLabel !== undefined\}\n\s*accessibilityRole=\{accessibilityLabel !== undefined \? 'image' : undefined\}/);
+  });
+
+  it('the Library tab strip wraps at large text instead of running off the edge, keeping 44 dp tabs', () => {
+    const library = src('src/library/Library.tsx');
+    const tabs = slice(library, '  tabs: {\n', '\n  },');
+    expect(tabs).toMatch(/flexDirection: 'row',\n\s*flexWrap: 'wrap',\n\s*columnGap: tokens\.space\[4\],\n\s*justifyContent: 'space-between',/);
+    expect(library).toMatch(/ {2}tab: \{ minHeight: tokens\.control\.minTarget,/);
   });
 });

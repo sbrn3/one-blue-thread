@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { chapterBookName, verseReference } from '../src/text/canon';
 import { resourceTitle, sourceLine, studyReferenceLabel } from '../src/study/labels';
 
-// edition-fidelity F4: the verse sheet, Study notes, the review card and the
-// Add to Memory confirm name a reference as the reader does.
+// edition-fidelity F4: the verse sheet, Study notes and the review card name a
+// reference as the reader does.
 
 describe('reference naming', () => {
   it('names a single psalm in the singular and every other book as it is', () => {

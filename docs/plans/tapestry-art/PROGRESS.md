@@ -172,3 +172,23 @@ Gate: 1704 passed, 2 todo; typecheck clean.
 - 2e was recorded on f68ec24, before 4846bde (revealOver). `.device/s14/recheck.md` row 2 at 4846bde already PASSES: j-last sheet opened ≈5.8 s after the hold. No code change.
 - Added test/session.test.ts "a book-ending seal keeps the sealed reading and its id on screen, then and after a relaunch". session + tapestryS14Device: 66 passed; typecheck clean.
 - Orchestrator 2026-12-26: Jude 1 book end shows no verse offer — EXPECTED (emulator, .device/jude-offer): the stars scene has no water for 13 waves, no free terrace for 7 village (cypresses, off-ground feet), and autumn is FAMILY_OMITTED. James 5 book-end auto-open (device 2e) was already fixed at 4846bde (recheck row 2 PASS); added a session test that a book-ending seal keeps the reading id.
+- Orchestrator 2026-12-26 · S14 speed list addition (found by the page-transitions checks): on a cold start, the screen freezes for about 1–2 s around the moment the Read header engraving first draws, and taps in that window get no response (emulator, release-like bundle). Time it on the phone at S14.
+
+### Owner review and release decision (2026-12-27)
+- Owner review page (artifact "Tapestry review", 44 items): all 32 accepted departures **accepted**, none sent back. Both plan judgements **yes**: the engraved landscape is still recognisable in the finished hanging, and a quiet week away reads well as linen and they still like the piece.
+- Owner decision: **skip the 10 phone checks** (speed, smoothness, TalkBack, large text) and release. The owner uses the app normally as the speed check; anything slow becomes a follow-up. The orchestrator checks the TalkBack reading order on the emulator instead (verbose TalkBack log); result to be added here.
+- Open risks from the emulator (slow PC, release-like bundle, one sample each), each **skipped by owner, watch in use**:
+  - first list thumbnail in Library › Tapestries ≈ 6 s on first open (5.2 s release-like);
+  - enlarged Ecclesiastes cloth ≈ 2.5 s after its page opens;
+  - seal → "Weave a verse in?" sheet ≈ 6 s (5.8 s release-like);
+  - replay jerky (84–88% janky frames, max frame 1.8 s);
+  - brief blank rows (0.1–0.5 s) during fast flings through My tapestries;
+  - first-open pause: the first draw of a panel after launch replays its picks (one cloth per pick-owning seal);
+  - launch engraving freeze: 1–2 s around the first Read header engraving draw, taps ignored.
+- Also not checked on a phone (skipped by owner): TalkBack on the journal, the verse sheet and My tapestries; large text on the phone.
+- Release: v0.14.8. Gate 1805 passed, 2 todo; typecheck clean. Outcome in OUTCOME.md.
+
+### Builder — pre-release accessibility fixes from the emulator TalkBack/large-text check (2026-12-27)
+- `.device/s14/talkback.md` item 1 (FAIL low): the journal's cloth was two TalkBack stops with the same words ("Enlarge Acts tapestry, … Button" then "… Image"). The Enlarge Pressable owns focus when the cloth has no linen (enlargeOwnsFocus), and Tapestry's inner View stayed accessible. Fix: Tapestry takes `accessible` (default true); DismissalZone passes `accessible={!enlargeOwnsFocus}`, so one stop with the button role and "Enlarge …" label. With linen (onActivate) and on the enlarged page (plain image) nothing changes. Same pattern in My tapestries: the row button already says the piece, so the thumbnail's label is dropped and PieceThumbnail is accessible only when given a label (the offer sheet's TapestryThumbnail keeps its distinct "Stones set on the ground" labels). The enlarged page's side scroller says a different sentence ("…enlarged. Scroll sideways…"), so not a duplicate; left.
+- Item 4 (FAIL): at font_scale 2.0 the Library tab strip ran off the right edge ("Tapestr…"). Fix: the app's existing pattern, Memory's tab row: `flexWrap: 'wrap'` + `columnGap: tokens.space[4]`, keeping `space-between`. At 1.0 the four labels fit on one line with room over the gaps, so the layout is unchanged; at 2.0 the last tab(s) wrap onto a second line. Tabs keep the 44 dp minHeight. Not re-checked on the emulator (no device work in this slice).
+- Pinned in test/ui-contracts.test.ts ("tapestry-art pre-release accessibility fixes"), CRLF-normalised; tapestryS14Device item-2 pin updated to the new label expression. Gate: 1807 passed, 2 todo; typecheck clean.

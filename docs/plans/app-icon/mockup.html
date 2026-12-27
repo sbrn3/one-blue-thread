@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App icon studies · One Blue Thread</title>
+<style>
+@font-face{font-family:Newsreader;src:url('../../../assets/fonts/static/NewsreaderDisplay-Medium.ttf')}
+@font-face{font-family:Newsreader;src:url('../../../assets/fonts/static/NewsreaderDisplay-Italic.ttf');font-style:italic}
+@font-face{font-family:Schibsted;src:url('../../../assets/fonts/static/SchibstedGrotesk-Regular.ttf')}
+@font-face{font-family:Schibsted;src:url('../../../assets/fonts/static/SchibstedGrotesk-SemiBold.ttf');font-weight:600}
+@font-face{font-family:JetBrains;src:url('../../../assets/fonts/static/JetBrainsMono-Regular.ttf')}
+:root{--page:#faf5e8;--linen:#f4f1e9;--ink:#171c27;--ink2:#575347;--line:#cdc5b1;--blue:#162e76;--rust:#b2321b;--foil:#ffd489}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 Schibsted,Arial,sans-serif}
+h1,h2,h3,p,figure,fieldset{margin:0}
+h1,h2,h3,.brand{font:normal 2rem/1.07 Newsreader,Georgia,serif;letter-spacing:-.037em;text-wrap:balance}
+button,select,input{font:inherit;color:inherit}
+a{color:var(--blue);text-underline-offset:.22em}
+button,summary,select,label{cursor:pointer}
+button,fieldset{border:0;padding:0;background:none;min-width:0}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,label:has(input:focus-visible){outline:3px solid var(--rust);outline-offset:3px}
+svg,img{display:block;width:100%}
+main{width:min(94%,1380px);margin:0 auto}
+header,.bar,.switches,fieldset,.brand,.old,.minis,.options,footer{display:flex;align-items:center}
+header,.bar,footer{justify-content:space-between;gap:16px}
+header{padding:18px 0;border-bottom:1px solid var(--blue);color:var(--blue)}
+.brand{gap:10px;font-size:clamp(1.42rem,2.2vw,2rem)}
+.brand span{padding-top:5px}
+.brand svg{width:1.35em}
+.old{gap:12px;color:var(--ink2);font-size:.88rem}
+.old svg{background:var(--linen);width:44px;border-radius:50%;border:1px solid var(--line)}
+.bar{padding:30px 0 22px;flex-wrap:wrap}
+h1{font-size:clamp(2.3rem,4.3vw,4.2rem);padding-top:7px;line-height:1}
+.switches{gap:16px;flex-wrap:wrap}
+fieldset{border:1px solid #857d6f;border-radius:5px}
+.switches label{font-size:.9rem;line-height:1.25;display:flex;align-items:center;justify-content:center;min-height:44px;min-width:46px;padding:8px 16px}
+label+label{border-left:1px solid #857d6f}
+label:first-child{border-radius:4px 0 0 4px}
+label:last-child{border-radius:0 4px 4px 0}
+label:hover{background:#e7e9f4}
+label:has(input:checked){background:var(--blue);color:var(--page);box-shadow:0 0 0 1px var(--blue)}
+label input[type=radio]{position:absolute;width:1px;height:1px;clip-path:inset(50%);margin:0}
+.shape label{padding-inline:11px}
+.shape svg{width:20px}
+#gallery{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-block:1px solid var(--line);padding:26px 0 23px}
+article{display:flex;align-items:center;flex-direction:column;min-width:0;text-align:center;padding-inline:clamp(9px,1.2vw,22px)}
+article+article{border-left:1px solid var(--line)}
+.badge{border-radius:50%;overflow:hidden;position:relative;display:block;aspect-ratio:1}
+[data-shape="square"] .badge{border-radius:23%}
+.badge.linen{box-shadow:inset 0 0 0 1px #cdc5b1}
+.badge.tiny{border-radius:2px}
+.main-art{width:min(93%,208px);margin:4px 0 23px;display:block}
+.main-art:hover .badge,.main-art:focus-visible .badge{outline:1px solid var(--blue);outline-offset:4px}
+.letter,.kicker,.number,.minis figcaption{font:normal .71rem/1.4 JetBrains,monospace;letter-spacing:.065em}
+.letter,.kicker,.number{color:var(--rust);text-transform:uppercase}
+.letter{font-size:.86rem;display:flex;align-items:center;gap:8px}
+.letter::before,.letter::after{content:"";width:18px;height:1px;background:var(--line)}
+h3{font-size:clamp(1.45rem,2.15vw,2rem);margin:8px 0 7px}
+article p{font-size:.875rem;line-height:1.45;max-width:25ch;text-wrap:pretty;color:var(--ink2);margin-bottom:22px}
+.minis{width:100%;max-width:224px;margin-top:auto;justify-content:space-around;gap:4px;color:var(--ink2)}
+.minis figure{display:grid;justify-items:center;grid-template-rows:48px auto;gap:9px;align-items:center}
+.minis figcaption{letter-spacing:0;font-size:.68rem}
+.notes{margin:16px auto 36px;color:var(--ink2);font-size:.85rem}
+#opening{border-block:1px solid var(--line);padding:32px 0;display:grid;grid-template-columns:1.2fr .8fr 1fr 1fr;column-gap:clamp(16px,3vw,48px);align-items:center}
+h2{font-size:clamp(2rem,3.2vw,3.2rem);margin:12px 0}
+#opening p:not(.kicker){font-size:.94rem;color:var(--ink2);max-width:41ch}
+.options{flex-direction:column;align-items:stretch}
+.options button, .options .pick{font-weight:600;text-align:left;min-height:48px;padding:8px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;font-size:.92rem}
+.options button:first-child{border-top:1px solid var(--line)}
+.options button[aria-pressed=true]{color:var(--blue);background:#e7e9f4}
+.options button[aria-pressed=true]::after{content:"✓";margin-left:auto}
+.options button:hover{color:var(--rust)}
+.phone{width:min(100%,177px);aspect-ratio:9/17;border-radius:24px;box-shadow:0 0 0 2px var(--ink);display:grid;place-items:center;position:relative;margin:auto;overflow:hidden}
+.phone::before,.phone::after{content:"";position:absolute;display:block;left:50%;transform:translateX(-50%);border-radius:10px}
+.phone::before{top:7px;width:6px;height:6px;background:var(--ink)}
+.phone::after{bottom:6px;width:30%;height:2px;background:currentColor}
+.phone.keep svg{width:51.28%}
+.phone svg{width:32.31%}
+#opening figcaption{font-size:.88rem;text-align:center;margin-top:14px;color:var(--ink2)}
+#opening .keep{background:var(--linen)}
+#palette-note{min-height:2.8em;margin-top:12px}
+details{padding:16px 0 24px;color:var(--ink2);font-size:.94rem}
+summary{padding:12px 0;color:var(--blue);font-weight:600}
+details p{max-width:78ch;padding:6px 0}
+footer{padding:16px 0 24px;border-top:1px solid var(--line);font-size:.8rem;color:var(--ink2);flex-wrap:wrap}
+@media(max-width:1150px){
+  #gallery{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:32px}
+  article:nth-child(4){border:0}
+  #opening{grid-template-columns:1fr 1fr 1fr;row-gap:24px}
+  #opening .intro{grid-column:1/-1}
+  #opening p:not(.kicker){max-width:65ch}
+}
+@media(max-width:720px){
+  main{width:92%}
+  header{padding:12px 0}
+  .old span{font-size:.75rem}
+  .old{gap:6px}
+  .old img{width:36px}
+  .bar{padding:20px 0 18px;gap:14px}
+  .switches{gap:10px;width:100%;justify-content:space-between}
+  .switches label{padding:6px 10px;font-size:.83rem}
+  .shape label{padding-inline:6px;min-width:44px}
+  #gallery{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}
+  article:nth-child(odd){border:0}
+  article:nth-child(even){border-left:1px solid var(--line)}
+  article p{font-size:.81rem}
+  .main-art{max-width:164px}
+  .minis{max-width:192px;gap:1px}
+  article:last-child{grid-column:1/-1}
+  article:last-child .main-art{width:calc(46% - 9px)}
+  #opening{grid-template-columns:1fr 1fr}
+  .options{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,1fr)}
+  .options button{border-top:1px solid var(--line);border-bottom:0}
+  .phone{width:min(92%,165px)}
+}
+@media(max-width:430px){
+  .switches label{padding-inline:7px}
+  .minis{gap:0;display:grid;grid-template-columns:repeat(2,1fr);row-gap:12px}
+  .minis{max-width:144px}
+  .brand{gap:4px}
+  .old span{max-width:7ch}
+}
+@media(max-width:345px){
+  #gallery{grid-template-columns:1fr}
+  article:nth-child(even){border:0}
+  .options{grid-template-columns:1fr}
+  .brand svg{display:none}
+  article:last-child .main-art{width:93%}
+}
+@media print{
+  @page{size:A4 landscape;margin:9mm}
+  *{print-color-adjust:exact}
+  main{width:100%}
+  .switches,details,footer,#opening,.notes{display:none}
+  #gallery{grid-template-columns:repeat(5,1fr)}
+  .minis{gap:0}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand" id="brand"></div>
+  <div class="old"><span>Original icon</span><svg viewBox="0 0 512 512" role="img" aria-label="Original woven icon"><defs><clipPath id="old0-b0"><rect x="-80" y="128" width="680" height="128"/></clipPath><clipPath id="old0-b1"><rect x="-80" y="256" width="680" height="148"/></clipPath><mask id="old0-wm" maskUnits="userSpaceOnUse" x="-80" y="-80" width="680" height="680"><rect x="-80" y="-80" width="680" height="680" fill="#fff"/><g clip-path="url(#old0-b0)"><path d="M256 80 C 236 200, 274 320, 252 442" fill="none" stroke="#000" stroke-width="62" stroke-linecap="round"/></g><g clip-path="url(#old0-b1)"><path d="M160 92 C 140 200, 178 314, 156 430" fill="none" stroke="#000" stroke-width="62" stroke-linecap="round"/><path d="M352 90 C 332 200, 370 316, 348 432" fill="none" stroke="#000" stroke-width="62" stroke-linecap="round"/></g></mask></defs><g transform="translate(256,256) rotate(-7) scale(0.8) translate(-283,-261)"><path d="M160 92 C 140 200, 178 314, 156 430" fill="none" stroke="#8F8779" stroke-width="46" stroke-linecap="round"/><path d="M256 80 C 236 200, 274 320, 252 442" fill="none" stroke="#8F8779" stroke-width="46" stroke-linecap="round"/><path d="M352 90 C 332 200, 370 316, 348 432" fill="none" stroke="#8F8779" stroke-width="46" stroke-linecap="round"/><g mask="url(#old0-wm)"><path d="M70 200 C 170 168, 300 214, 404 188" fill="none" stroke="#2E3A8C" stroke-width="50" stroke-linecap="round"/><path d="M70 330 C 180 302, 340 348, 496 262" fill="none" stroke="#2E3A8C" stroke-width="50" stroke-linecap="round"/></g></g></svg></div>
+</header>
+<div class="bar">
+  <h1>App icon studies</h1>
+  <div class="switches">
+    <fieldset aria-label="Icon colour">
+      <label><input type="radio" name="palette" value="blue">Deep blue</label>
+      <label><input type="radio" name="palette" value="linen" checked>Linen</label>
+      <label><input type="radio" name="palette" value="themed">Themed</label>
+    </fieldset>
+    <fieldset class="shape" aria-label="Launcher shape">
+      <label title="Circle"><input type="radio" name="mask" value="circle" aria-label="Circle" checked><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></label>
+      <label title="Rounded square"><input type="radio" name="mask" value="square" aria-label="Rounded square"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></label>
+    </fieldset>
+  </div>
+</div>
+<section id="gallery" aria-label="Compare five designs"></section>
+<p class="notes"><strong>Chosen design · A on linen.</strong> Select any icon to preview it on launch. The small icons show the 48 px launcher and a 16 px browser tab. Android sets the themed colour.</p>
+<section id="opening" aria-labelledby="splashTitle">
+  <div class="intro">
+    <p class="kicker">Launch preview</p>
+    <h2 id="splashTitle">When you open the app</h2>
+    <p>The chosen splash shows the swallow on linen. Compare it with the original weave. The woven loading screen that follows stays the same.</p>
+    <p id="palette-note" aria-live="polite"></p>
+  </div>
+  <div class="options" role="group" aria-label="Preview a splash screen"></div>
+  <figure aria-live="polite" aria-atomic="true"><div class="phone" id="new-splash"></div><figcaption id="new-caption"></figcaption></figure>
+  <figure><div class="phone keep"><svg viewBox="0 0 512 512" role="img" aria-label="Original woven icon"><defs><clipPath id="old1-b0"><rect x="-80" y="128" width="680" height="128"/></clipPath><clipPath id="old1-b1"><rect x="-80" y="256" width="680" height="148"/></clipPath><mask id="old1-wm" maskUnits="userSpaceOnUse" x="-80" y="-80" width="680" height="680"><rect x="-80" y="-80" width="680" height="680" fill="#fff"/><g clip-path="url(#old1-b0)"><path d="M256 80 C 236 200, 274 320, 252 442" fill="none" stroke="#000" stroke-width="62" stroke-linecap="round"/></g><g clip-path="url(#old1-b1)"><path d="M160 92 C 140 200, 178 314, 156 430" fill="none" stroke="#000" stroke-width="62" stroke-linecap="round"/><path d="M352 90 C 332 200, 370 316, 348 432" fill="none" stroke="#000" stroke-width="62" stroke-linecap="round"/></g></mask></defs><g transform="translate(256,256) rotate(-7) scale(0.62) translate(-283,-261)"><path d="M160 92 C 140 200, 178 314, 156 430" fill="none" stroke="#8F8779" stroke-width="46" stroke-linecap="round"/><path d="M256 80 C 236 200, 274 320, 252 442" fill="none" stroke="#8F8779" stroke-width="46" stroke-linecap="round"/><path d="M352 90 C 332 200, 370 316, 348 432" fill="none" stroke="#8F8779" stroke-width="46" stroke-linecap="round"/><g mask="url(#old1-wm)"><path d="M70 200 C 170 168, 300 214, 404 188" fill="none" stroke="#2E3A8C" stroke-width="50" stroke-linecap="round"/><path d="M70 330 C 180 302, 340 348, 496 262" fill="none" stroke="#2E3A8C" stroke-width="50" stroke-linecap="round"/></g></g></svg></div><figcaption>Original splash</figcaption></figure>
+</section>
+<details>
+  <summary>Earlier sketches and the illustrated edition</summary>
+  <p>The original studies tried a <a href="../aesthetic-thread-textile/mockup-a-sampler.html">cross-stitch</a>, a <a href="../aesthetic-thread-textile/mockup-b-impression.html">running stitch</a> and the <a href="../aesthetic-thread-textile/mockup-c-loom.html">loom</a>. The <a href="../one-blue-thread-rebrand/mockup.html">rebrand</a> kept the loom. It was the release icon when this study began.</p>
+  <p>The <a href="../interface-audit/edition/mockup.html">illustrated edition</a> put the knot beside the name, on the seal button and at the centre of the welcome illustration. Its swallows, sunlit landscapes and woven bookmark inspired the other drawings.</p>
+  <p>These are browser previews. The phone controls the final crop and tint. Choosing a design here only changes the preview.</p>
+</details>
+<footer><span>One Blue Thread &nbsp;·&nbsp; Illustrated edition</span><a href="https://github.com/sbrn3/one-blue-thread/issues/94">App icon job #94</a></footer>
+</main>
+<script>
+
+// Draw in a 200-unit visible launcher mask. The favicon and themed masks have their own cuts.
+// "ground" is a knockout in a future transparent layer, never a white ink.
+const inks = {
+  blue:   ['#162E76', '#FFF8E8', '#FFD489'],
+  linen:  ['#F4F1E9', '#203989', '#B2321B'],
+  themed: ['#D7DEF2', '#101E42', '#101E42']
+};
+function drawing(key, scheme, size) {
+  const [ground,ink,spot] = inks[scheme];
+  const mono = scheme === 'themed', tiny = size <= 24, fine = !tiny && !mono;
+  const many = (n, draw) => Array.from({length:n}, (_, i) => draw(i)).join('');
+  const fill = (d,c=ink) => '<path d="'+d+'" fill="'+c+'"/>';
+  const cut = (d,w=1,c=ground) => '<path d="'+d+'" stroke="'+c+'" stroke-width="'+w+'" fill="none"/>';
+  const circle = (x,y,r,c=ink) => '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>';
+  const group = (tr,s) => '<g transform="'+tr+'">'+s+'</g>';
+  const reflect = s => s + group('translate(200 0) scale(-1 1)',s);
+  const radial = (n,fn) => many(n,i=>group('rotate('+(i*360/n)+' 100 100)',fn(i)));
+  const star = (x,y,s,c=spot) => group('translate('+x+' '+y+') scale('+s+')',fill('M0-1Q.13-.13.86 0Q.13.13 0 1Q-.13.13-.86 0Q-.13-.13 0-1Z',c));
+  function book(){
+    // A low sun above a valley. Each bank is the fore-edge of a page.
+    const sun = (tiny ? '' : many(fine?35:11,i=>{
+      const a = fine ? i*6-102 : i*18-90;
+      const l = fine ? [49,55,43,47,51,57,46][i%7] : (i%2?46:53);
+      return group('rotate('+a+' 100 79)',fill(fine?
+        'M98.9 52L100 '+(79-l)+'L101.1 52Z' : 'M97 52L100 '+(79-l)+'L103 52Z',spot));
+    })) + circle(100,79,tiny?28:21,spot)
+       + (fine?many(6, i=>cut('M'+(80+i*.68)+' '+(80+2.7*i)+'h'+(40-i*1.36),.7+i*.18)):  '');
+    const board = fill('M23 81Q64 73 100 109Q136 73 177 81L183 141C151 135 127 143 111 154Q100 164 89 154C73 143 49 135 17 141Z');
+    const side = fill('M20 77C50 73 76 80 100 105V150C74 134 51 128 16 134Z',ground)
+       + fill('M27 77C55 74 79 85 98 103L98 143C75 130 53 126 23 131Z')
+       + (fine ? many(4,i=>cut('M26 '+(118+i*3.65)+'Q61 '+(111+i*3.9)+' 98 '+(136+i*2.7),1.15)) : '')
+       + fill('M23 66C54 61 80 71 100 98V143C77 127 59 121 20 126Z', ground);
+    let leaf = fill('M31 63C58 60 80 71 97 91L97 136Q69 114 26 118Z');
+    if(fine){
+      leaf += fill('M29 86Q63 76 97 112V136Q69 114 26 118Z',ground)
+          + fill('M29 90Q60 80 97 116V135Q66 112 26 116Z')
+          + many(7,i=>fill('M32 '+(94+3*i)+' Q61 '+(84+4.4*i)+' 94 '+(116+2.6*i)+' Q61 '+(87+4.25*i)+' 32 '+(95+3*i)+'Z',ground))
+          + many(4,i=>fill('M'+(37+i*4)+' '+(68+3*i)+' Q71 '+(64+4*i)+' 94 '+(92+4*i)+' Q72 '+(66+4*i)+' '+(37+i*4)+' '+(69+3*i)+'Z',ground))
+          + fill('M33 65L35 65L31 116H29Z',ground);
+    } else if(!tiny) {
+      leaf += fill('M32 85Q62 78 95 114Q61 87 32 92Z', ground);
+    }
+    const ribbon = fill('M94 103Q86 123 86 153L85 173L98 165L110 173Q106 143 103 105Z',ground)
+      + fill('M99 96C92 121 92 144 90 166L99 159L107 166C104 132 104 116 101 96Z',spot)
+      + (fine ? cut('M99 114L94 158M101 118L104 158',.95) : '');
+    const clear = fill('M18 57C61 51 81 64 100 85C119 64 139 51 182 57L177 117H23Z',ground);
+    return group('translate(0 -6)',sun) + clear + board + reflect(side) + reflect(leaf) + ribbon;
+  }
+
+  function swallow() {
+    const accent = scheme==='linen' ? '#203989' : spot;
+    const body = scheme==='linen' ? '#171C27' : ink;
+    const cord = cut(tiny?'M168 78C193 144 104 120 63 154':'M168 78C189 134 100 122 107 150C113 174 152 144 122 138C104 134 83 166 54 160',fine?5.4:tiny?10:6.7,accent);
+    const far = fill('M99 99C113 84 103 50 137 24Q130 41 134 57L131 55L134 66L131 65L131 77L107 98Z',body)
+       + (fine?fill('M111 84Q126 45 134 29Q126 52 117 85ZM119 82Q126 59 130 48L123 81ZM125 81L129 63L128 79Z',ground):'');
+    const bird = fill('M23 106Q44 112 66 104C75 101 81 96 86 91C102 80 122 83 135 73C145 65 157 66 164 73L179 76L162 82C150 89 152 109 123 116C109 120 89 113 75 118Q56 124 26 143Q45 123 55 116Q38 115 23 106Z',body);
+    const near = fill('M90 105C77 85 55 92 39 73Q50 76 56 75Q39 72 32 60Q39 64 50 64Q38 59 29 46Q43 53 52 54L34 32C83 45 96 54 119 88L101 102Z',body);
+    const incisions = fine ? fill(
+      'M39 36Q86 53 106 81Q85 57 39 36Z M43 45Q78 57 99 84Q76 60 43 45Z M37 52Q75 63 90 87Q70 65 37 52Z M41 65Q65 69 82 86Q61 71 41 65Z M47 76Q61 78 77 86Q60 80 47 76Z '+
+      'M64 70Q78 71 80 80Q77 75 64 70Z M86 69Q99 75 102 86Q95 76 86 69Z M96 65Q109 78 111 87Q104 73 96 65Z M102 67Q111 78 124 76L116 83Z '+
+      'M33 138L72 111L68 116Z M36 110L73 107L62 112Z M65 107L89 97L76 105Z M74 109L88 102L83 107Z '+
+      'M86 112Q123 121 145 93Q126 124 86 112Z M89 108Q110 112 125 105Q112 114 89 108Z M142 86Q150 80 161 80Q149 83 142 86Z',ground)
+       + many(10,i=>group('translate('+(81+i*4)+' '+(82+i%3*3+i*.7)+') rotate('+(i*4)+')',fill('M-1 0Q2 2 4 7Q1 5 -1 0Z',ground)))
+       : fill('M41 41Q89 57 100 90Q79 62 41 41Z M97 61L115 81L127 77L119 63L114 57Z',ground);
+    const eye = tiny?'':circle(154,76,fine?2.45:3.7,ground)+(fine?circle(154.7,75.4,.78,body):'');
+    return group('translate(0 1)',cord+far+bird+near+incisions+eye);
+  }
+  // Directly from logo() in interface-audit/edition/mockup.html. The same
+  // four curves sit inside frontispiecePaths() in src/ui/art/geometry.ts.
+  function knot(scale=3.86, color=ink, width=2.1) {
+    const path='M7 20Q-2 10 7 5Q12 2 17 7L33 23M9 22Q3 15 7 11Q10 7 15 12L27 24';
+    return radial(4,()=>group('translate(100 100) scale('+scale+') translate(-20 -20)',cut(path,width,color)));
+  }
+  function plate() {
+    const gold = scheme==='linen' ? ink : spot;
+    if(tiny) return knot(3.85,gold,3.15);
+    // The frontispiece in the edition has 24 petals. Widen the cuts on
+    // this smaller plate and give its centre more room.
+    const edge = radial(fine?20:12,()=>{
+      if(!fine) return fill('M100 12C91 21 94 27 100 32C106 27 109 21 100 12Z',gold);
+      return fill('M100 40C91 30 90 24 100 14C110 24 109 30 100 40Z',gold)
+         + fill('M100 36Q91 25 100 18Q109 25 100 36Z',ground)
+         + fill('M100 34Q96 28 100 21Q104 28 100 34Z',gold);
+    });
+    const ring = fine ? cut('M100 11a89 89 0 1 1-.01 0M100 14a86 86 0 1 1-.01 0M100 46a54 54 0 1 1-.01 0M100 44a56 56 0 1 1-.01 0',1.1,gold)
+        + radial(20,i=>group('rotate(9 100 100)',star(100,25,i%2?2.5:4,gold)+circle(100,34,1.1,gold))) : '';
+    return edge + ring + knot(fine?2.33:2.54,ink,fine?2.24:2.55);
+  }
+
+  function bookmark(){
+    const gold=scheme==='blue'?spot:ground;
+    const color=scheme==='blue'?ground:ink;
+    const field=fill('M53 31H147V157H53Z',scheme==='blue'?gold:ink)+fill('M57 35H143V153H57Z',color);
+    const hem = y=>group('translate(0 '+y+')',
+       cut('M56 0H144M56 14H144',fine?1.6:3.6,gold)
+       + (fine ? many(7,i=>group('translate('+(64+i*12)+' 7)',cut('M-6 0L0-5L6 0L0 5Z',1.2,gold)+circle(0,0,1.45,gold))) :
+         many(5,i=>group('translate('+(68+i*16)+' 7)',fill('M-6 0L0-4L6 0L0 4Z',gold)))));
+    const fringe = many(fine?24:9,i=>{
+      const x = fine?54+i*4:56+i*11;
+      return cut('M'+x+' 156q0 7 '+((i%3)-2)+' '+(11+i%4*1.7),fine?2.6:6.4,scheme==='blue'?gold:ink);
+    });
+    const hills = fill('M59 104L83 80L99 94L114 76L141 99V134H59Z',gold)
+      + fill('M64 101L83 82L77 93L84 89L90 95L81 92ZM90 106L114 79L110 91L116 87L119 95L111 92Z',color)
+      + fill('M58 97Q78 111 111 98Q130 91 142 95V105Q125 97 110 102Q75 118 58 103Z',color);
+    const rays=fine?many(19,i=>group('rotate('+(i*10-90)+' 96 78)',fill('M95.2 65L96 '+(54+i%4*2)+'L96.8 65Z',gold))):'';
+    const river = fill('M105 101C93 107 125 104 125 112C125 119 94 116 91 122Q90 124 115 134H85C58 117 92 115 109 113C131 110 87 108 105 101Z',color);
+    const texture = fine ? many(7,i=>cut('M61 '+(111+i*3)+'l'+[30,22,10,9,13,16,19][i]+' 0M140 '+(107+i*4)+'l-'+[15,11,13,27,35,24,22][i]+' 0',.9,color))+
+      cut('M60 53H140V134H60ZM63 56H137V131H63Z',1.05,gold)+
+      many(3,i=>group('translate('+(67+i*6)+' '+[78,70,84][i]+')',fill('M0 0Q-8 27 0 28Q8 27 0 0Z',gold)+cut('M0 13V28',.8,color))) : '';
+    if(tiny) return fill('M50 27H150V178L100 151L50 178Z',scheme==='blue'?gold:ink)+star(100,89,45,ground);
+    const art = field + hem(36) + hem(138) + fringe + rays + circle(96,78,10,gold)
+       + hills + river + texture;
+    const silhouette=fill('M51 29H149V157H51Z',ink)+fringe
+      +cut('M59 44H141M59 141H141',6)+circle(96,73,12,ground)
+      +fill('M55 117L82 87L98 102L117 81L145 113L117 97L99 115L83 102Z',ground)+cut('M87 126H113',5);
+    return group('rotate(9 100 100)', mono?silhouette:art);
+  }
+  const marks = {swallow,book,bookmark,plate,knot:()=>knot(3.72,ink,tiny?3.6:2.1)};
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+marks[key]()+'</svg>';
+}
+
+const designs = [
+  ['swallow','The swallow','A swallow carries a loose thread in its beak.'],
+  ['book','Daybreak','The sun rises over an open book with a ribbon marker.'],
+  ['bookmark','River cloth','A river winds through a woven bookmark.'],
+  ['plate','Bookplate','The welcome page’s knot framed by engraved petals.'],
+  ['knot','Edition knot','The original four loops from the illustrated edition.']
+];
+const $ = selector => document.querySelector(selector);
+const letter = i => 'ABCDE'[i];
+let selection = 0, ground = 'linen';
+function badge(key,colour,size=0){
+  return '<span class="badge '+colour+(size===16?' tiny':'')+'" style="background:'+inks[colour][0]+';width:'+(size?size+'px':'100%')+'">'+drawing(key,colour,size||200)+'</span>';
+}
+function launch(){
+  const [key,name] = designs[selection];
+  const frame = $('#new-splash');
+  frame.style.background=inks[ground][0];
+  frame.style.color=inks[ground][1];
+  frame.innerHTML=drawing(key,ground,133);
+  $('#new-caption').textContent=letter(selection)+' · '+name;
+  $('#palette-note').textContent=$('input[name=palette]:checked').value==='themed'?
+    'Themed icons only change the launcher. This preview keeps the last full-colour splash.':
+    'The matching splash uses the '+(ground==='blue'?'deep blue':'linen')+' background.';
+  document.querySelectorAll('.options button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===selection)));
+}
+function gallery(){
+  const pal=$('input[name=palette]:checked').value;
+  if(pal!=='themed')ground=pal;
+  $('#gallery').dataset.shape=$('input[name=mask]:checked').value;
+  $('#gallery').innerHTML=designs.map(([key,name,description],i)=>{
+    const minis=[['blue','Blue'],['linen','Linen'],['themed','Themed'],[ground,'Tab']];
+    return '<article><button type="button" class="main-art" data-id="'+i+'" aria-label="Preview '+name+' on launch" title="See on the splash screen">'+badge(key,pal)+'</button>'+
+      '<span class="letter">'+letter(i)+'</span><h3>'+name+'</h3><p>'+description+'</p>'+
+      '<div class="minis">'+minis.map(([c,label])=>'<figure>'+badge(key,c,label==='Tab'?16:48)+'<figcaption>'+label+'</figcaption></figure>').join('')+'</div></article>';
+  }).join('');
+  launch();
+}
+$('#brand').innerHTML=drawing('knot','linen',44)+'<span>One <i>Blue</i> Thread</span>';
+$('.options').innerHTML=designs.map(([,name],i)=>'<button type="button" data-id="'+i+'"><span class="number">'+letter(i)+'</span>'+name+'</button>').join('');
+$('.switches').addEventListener('change',gallery);
+$('main').addEventListener('click',event=>{
+  const b=event.target.closest('button[data-id]');
+  if(!b)return;
+  selection=Number(b.dataset.id);
+  launch();
+  if(b.classList.contains('main-art')){
+    $('.options button[aria-pressed=true]').focus({preventScroll:true});
+    $('#opening').scrollIntoView({block:'center'});
+  }
+});
+gallery();
+</script>
+</body>
+</html>

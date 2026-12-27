@@ -981,9 +981,22 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   const handleAddToMemory = useCallback(() => {
     if (!contextRef) return;
     const result = memory.add(contextRef, today);
-    if (result.ok) bumpMemory();
+    if (!result.ok) {
+      setVerseStatus({ text: result.reason === 'duplicate' ? 'Already in Memory.' : 'Not added. Try again.' });
+      return;
+    }
+    bumpMemory();
+    // Undo only a passage this tap created: one learned from an earlier mark stays.
+    const { id } = result;
     setVerseStatus({
-      text: result.ok ? 'Added to Memory.' : result.reason === 'duplicate' ? 'Already in Memory.' : 'Not added. Try again.',
+      text: 'Added to Memory.',
+      undo: result.created
+        ? () => {
+            memory.remove(id);
+            bumpMemory();
+            setVerseStatus({ text: 'Removed from Memory.' });
+          }
+        : undefined,
     });
   }, [contextRef, memory, today, bumpMemory]);
   const handleToggleBookmark = useCallback(() => {

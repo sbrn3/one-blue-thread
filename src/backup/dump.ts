@@ -275,23 +275,26 @@ function checkPrayerPoints(rows: Row[]): void {
     switch (p.timing) {
       case 'daily':
         unset('end_day', 'length', 'event_day', 'lead_days', 'month_day');
+        if (isSet(p.weekdays) && (!Number.isInteger(p.weekdays) || (p.weekdays as number) < 1 || (p.weekdays as number) > 126)) {
+          fail(`${row} has bad weekdays`);
+        }
         break;
       case 'monthly':
         if (!Number.isInteger(p.month_day) || (p.month_day as number) < 1 || (p.month_day as number) > 31) {
           fail(`${row} has a bad month day`);
         }
-        unset('end_day', 'length', 'event_day', 'lead_days');
+        unset('end_day', 'length', 'event_day', 'lead_days', 'weekdays');
         break;
       case 'length':
         if (!(LENGTHS as readonly unknown[]).includes(p.length)) fail(`${row} has a bad length`);
         if (!isDay(p.end_day) || p.end_day < (p.start_day as string)) fail(`${row} ends before it starts`);
-        unset('event_day', 'lead_days', 'month_day');
+        unset('event_day', 'lead_days', 'month_day', 'weekdays');
         break;
       case 'date':
         if (!isDay(p.event_day)) fail(`${row} has no event day`);
         if (!(LEADS as readonly unknown[]).includes(p.lead_days)) fail(`${row} has a bad lead`);
         if (p.end_day !== p.event_day) fail(`${row} does not end on its event day`);
-        unset('length', 'month_day');
+        unset('length', 'month_day', 'weekdays');
         break;
     }
   });
