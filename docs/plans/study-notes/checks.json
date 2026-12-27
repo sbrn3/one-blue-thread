@@ -1,0 +1,10 @@
+[
+  {"id": "C1", "kind": "auto", "ask": "A verse's own note leads, then background articles, then passage notes from narrowest to widest; a verse with none points to the next that has one", "expect": "Tests pass", "test": "test/verseNotes.test.ts"},
+  {"id": "C2", "kind": "auto", "ask": "The verse at the reading line is found correctly at the start, the end and across merged chapters", "expect": "Tests pass", "test": "test/verseNotes.test.ts"},
+  {"id": "C3", "kind": "auto", "ask": "The seal still needs the end of the reading to be seen above the sheet, and Library notes log no reading", "expect": "Tests pass", "test": "test/ui-contracts.test.ts"},
+  {"id": "C4", "kind": "auto", "ask": "The word \"the\" is never a dictionary word, and dictionary search still works", "expect": "Tests pass", "test": "test/study.test.ts"},
+  {"id": "C5", "kind": "auto", "ask": "Reading options keeps every stored choice and follows the reading light", "expect": "Tests pass", "test": "test/appearancePalette.test.ts"},
+  {"id": "C6", "kind": "auto", "ask": "The gate", "expect": "Tests pass", "test": "npm test"},
+  {"id": "C7", "kind": "you", "ask": "Read a chapter on your phone. Tap a verse you wonder about, then keep scrolling with the note open", "expect": "The note arrives in one press and keeps up without getting in the way", "why": "Only you can say whether it helps or distracts while you read", "pass": "You get the context and carry on reading", "fail": "The sheet covers too much, changes too soon or too late, or pulls your eye from the text"},
+  {"id": "C8", "kind": "you", "ask": "Read a chapter without tapping anything, with the marks on", "expect": "The marks tell you where notes are and stay quiet", "why": "How noticeable a mark should be is a matter of taste", "pass": "You notice them when you want them", "fail": "You can't see them, or they distract you"}
+]

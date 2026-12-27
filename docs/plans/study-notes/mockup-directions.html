@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study notes while reading</title>
+<meta name="claude:search" content="Three clickable phone mockups comparing ways to reach Bible study notes while reading John 4: a half-height sheet that follows scrolling, notes that unfold between verses, and a strip that follows the reader. Each has its design reasoning, costs and a live press counter. Linen, indigo and madder palette with serif Scripture. A design options comparison.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Schibsted+Grotesk:wght@400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F4F1E9,#0F182F);--paper:light-dark(#FAF5E8,#141F3A);--ink:light-dark(#171C27,#F5EFD9);--mute:light-dark(#575347,#C1C8D9);--rule:light-dark(#CDC5B1,#414B63);--edge:light-dark(#857D6F,#989DAD);--acc:light-dark(#203989,#F3D391);--on:light-dark(#FAF5E8,#142345);--soft:light-dark(#E7E9F4,#293959);--red:light-dark(#B2321B,#FFAE79);--deep:light-dark(#162E76,#101E42)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.ser{font-family:Newsreader,Georgia,serif;font-weight:500;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,50px)}h2{font-size:clamp(30px,4vw,42px)}
+h3{font-size:17px;margin:0 0 4px}p{margin:0;max-width:66ch}
+.band{padding:clamp(32px,5vw,64px) max(5vw,16px)}.in{max-width:1120px;margin:auto}
+header .in{display:grid;gap:18px}header p{font-size:18px}
+.links{display:flex;flex-wrap:wrap;gap:10px}.links a{min-height:44px;display:flex;align-items:center;padding:0 16px;border:1px solid var(--edge);border-radius:4px;color:var(--acc);text-decoration:none;font-weight:600}
+.opt{border-top:1px solid var(--rule)}.opt .in{display:grid;grid-template-columns:376px minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:start}
+.opt:nth-of-type(even) .in{grid-template-columns:minmax(0,1fr) 376px}.opt:nth-of-type(even) .side{order:2}
+.why{display:grid;gap:22px}.why>p{font-size:18px}.why dl{margin:0;display:grid;gap:16px}.why dt{font-weight:700}.why dd{margin:2px 0 0;color:var(--mute);max-width:62ch}
+.try{background:var(--soft);padding:16px 18px;border-radius:4px}.try ul{margin:6px 0 0;padding-left:20px}
+.cost{border-top:1px solid var(--rule);padding-top:18px}
+.end{background:#162E76;color:#FFF8E8}.end .in{display:grid;gap:22px}.end p{font-size:18px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:12px 14px 12px 0;border-bottom:1px solid #6478ae;vertical-align:top}.end tr>*:nth-child(2){color:#FFD489;font-weight:700}
+footer{font-size:14px;color:var(--mute)}footer p{max-width:90ch}
+/* phone */
+.side{display:grid;gap:10px}.ph{position:relative;height:740px;background:var(--paper);border:8px solid light-dark(#22252c,#05080f);border-radius:38px;overflow:hidden;display:flex;flex-direction:column}
+.ph button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 4px 20px}.top b{font:500 23px Newsreader,serif}.top b i{color:var(--red);font-style:normal}
+.ph .ic{width:44px;height:44px;display:grid;place-items:center;flex:none}.ph .ic.aa{font:italic 500 23px Newsreader,serif}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sc{flex:1;overflow-y:auto;padding:6px 18px 420px 8px;overscroll-behavior:contain}
+.v{display:flex!important;width:100%;min-height:44px;margin-top:10px;padding:2px 4px!important;border-radius:4px}
+.v.on{background:var(--soft)!important}
+.no{width:26px;margin-right:8px;text-align:right;color:var(--red);font:500 13px/33px "Schibsted Grotesk";flex:none}
+.no span{display:inline-block;line-height:17px;padding-bottom:3px;border-bottom:3px solid transparent}.mk .no span{border-color:var(--acc)}
+.tx{font:400 21px/31px Newsreader,serif}.term{color:var(--acc)}
+.tabs{display:flex;justify-content:space-between;padding:12px 22px 16px;border-top:1px solid var(--rule);font:500 16px Newsreader,serif;color:var(--mute);background:var(--paper)}.tabs b{color:var(--acc)}
+.sheet{position:absolute;inset:auto 0 0;max-height:62%;background:var(--paper);border-top:3px solid var(--acc);border-radius:7px 7px 0 0;display:flex;flex-direction:column;z-index:3;box-shadow:0 -1px 0 var(--rule)}
+.ph[data-d=A] .sc{padding-bottom:660px}.sheet.low{max-height:218px}
+.hd{display:flex;align-items:center;padding:6px 8px 0 20px}.hd b{flex:1;font:500 25px/1.1 Newsreader,serif}
+.bd{overflow-y:auto;padding:4px 20px 14px;display:grid;gap:14px;overscroll-behavior:contain}
+.n h4{font-size:14px;margin:0 0 3px;color:var(--acc)}.n p{font-size:16px;line-height:1.5}.n p+p{margin-top:8px}.n.r p{color:var(--mute)}
+.row{display:flex!important;align-items:center;gap:10px;min-height:48px;border-top:1px solid var(--rule)!important;width:100%;font-size:15px!important}.row span{flex:1}.row small{color:var(--mute);font-size:13px}
+.act{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--rule);padding:4px 8px 10px;background:var(--paper)}.act button{display:grid;justify-items:center;gap:2px;padding:7px 0;font-size:13px;min-height:52px}
+.fold{margin:2px 0 8px 38px;padding:12px 14px 4px;background:var(--soft);border-radius:4px;display:grid;gap:10px}.fold .act{background:none;padding:2px 0;margin:0 -6px}.fold .row,.fold .act{border-color:var(--edge)!important}
+.strip{border-top:3px solid var(--acc);background:var(--paper);display:flex;flex-direction:column;max-height:58%}
+.peek{display:flex!important;gap:12px;padding:12px 18px 12px 20px!important;align-items:flex-start;width:100%;height:104px}.peek b{font:500 21px/1.2 Newsreader,serif;width:44px;flex:none}.peek span{flex:1;font-size:15px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pan{position:absolute;inset:0;background:rgba(26,26,23,.45);z-index:5;display:flex;align-items:flex-end}.pan>div{background:var(--paper);width:100%;padding:8px 20px 26px;border-top:3px solid var(--acc)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--edge);border-radius:4px;margin:8px 0}.seg button{min-height:44px;text-align:center;font-size:14px}.seg [aria-pressed=true]{background:var(--acc);color:var(--on)}
+.pan p{font-size:14px;color:var(--mute);min-height:44px}
+.toast{position:absolute;left:16px;right:16px;bottom:74px;background:var(--ink);color:var(--paper);padding:12px 16px;border-radius:4px;font-size:14px;z-index:9}
+.cnt{display:flex;align-items:center;justify-content:space-between;font-size:15px;gap:10px}.cnt button{font:inherit;font-weight:600;color:var(--acc);background:none;border:0;min-height:44px;cursor:pointer}
+@media(max-width:860px){.opt .in,.opt:nth-of-type(even) .in{grid-template-columns:minmax(0,1fr)}.opt:nth-of-type(even) .side{order:0}.side{width:100%;max-width:376px;margin:auto}}
+@media(max-width:600px){table{font-size:14px}th,td{padding-right:9px}}
+</style></head><body>
+<header class="band"><div class="in">
+<h1>Three ways to reach the study notes</h1>
+<p>All three tell you when a verse has a note, and all open it in one press or none. They differ in where the note appears: over the page, inside it, or beside it. Every phone below works, so tap the verses, the arrows and Aa.</p>
+<nav class="links"><a href="#sheet">A. Half sheet</a><a href="#unfold">B. Unfold in place</a><a href="#follow">C. Follow along</a><a href="#compare">Compare</a></nav>
+</div></header>
+<main>
+<section class="band opt" id="sheet"><div class="in"><div class="side"><div class="ph" data-d="A"></div></div><div class="why">
+<h2>A. Half sheet that follows you</h2>
+<p>Tap a verse and its note rises over the lower half of the page. The verse stays in view above it. Leave it open and keep reading: the note changes to the verse you have reached.</p>
+<div class="try"><h3>Try it</h3><ul><li>Scroll the text above the sheet, then pause.</li><li>Press the up arrow to raise the sheet again.</li><li>Go to verse 5, which has no note of its own.</li><li>Go to verse 10 and open “Background: Living Water”.</li></ul></div>
+<dl>
+<div><dt>The note comes first, the actions second</dt><dd>Today the sheet opens on Add to Memory and a menu. You tap a verse because you wonder about it, so the answer now fills the sheet and the four actions share one row.</dd></div>
+<div><dt>Context runs from near to far</dt><dd>The note on this verse, then any background article, then the notes on the passage around it, then the book. You can stop as soon as your question is answered.</dd></div>
+<div><dt>The note follows your scrolling, once you pause</dt><dd>This is the best part of C. The tint moves with you, but the words change only when you stop, so nothing flickers while you read. Today the next verse’s note takes four presses; here it takes none.</dd></div>
+<div><dt>The sheet drops lower while you read</dt><dd>At full height it leaves only a few lines of text. Scrolling lowers it to the first lines of the note; one press raises it.</dd></div>
+<div><dt>It follows only after you open it</dt><dd>Until you tap a verse the page shows only Scripture and its small marks, so C’s constant strip never appears. The arrows stay for anyone who would rather press than scroll.</dd></div>
+<div><dt>Background articles stay in the sheet</dt><dd>Some passages have an article on a theme or a people, such as living water or the Samaritans. A label between the verses could pass for a Bible heading, so the page holds only Scripture and one kind of mark.</dd></div>
+<div><dt>A blue stitch marks a verse with its own note</dt><dd>Nearly every verse is covered by some note, so marking them all would say nothing. Marking only a verse’s own note picks out about a third across the Bible. This passage is denser than most, with 9 of 15 marked.</dd></div>
+</dl>
+<div class="cost"><h3>What it costs</h3><p>Part of the page is covered while notes are open, and there is still something to close. The sheet has to be rebuilt so the text behind it can scroll, which today’s can’t. Add to Memory is no longer the largest button.</p></div>
+</div></div></section>
+
+<section class="band opt" id="unfold"><div class="in"><div class="side"><div class="ph" data-d="B"></div></div><div class="why">
+<h2>B. Unfold in place</h2>
+<p>Tap a verse and the note opens beneath it, on the page itself. Tap again to fold it away.</p>
+<div class="try"><h3>Try it</h3><ul><li>Open verses 10 and 11 together.</li><li>Press “More context” inside a note.</li><li>In Aa, choose “All open”.</li></ul></div>
+<dl>
+<div><dt>Nothing covers the page</dt><dd>The note sits where your eye already is. There is no window to open or close, so you can carry on reading straight past it.</dd></div>
+<div><dt>Several notes can stay open</dt><dd>You can compare the notes on neighbouring verses, which one sheet can’t do.</dd></div>
+<div><dt>Only the nearest note shows at first</dt><dd>A long theme article would push the next verse off the screen, so wider context waits behind one more press.</dd></div>
+<div><dt>Notes look unlike Scripture</dt><dd>They are smaller, in the app’s plain typeface and on a blue tint, so commentary is never mistaken for the text.</dd></div>
+</dl>
+<div class="cost"><h3>What it costs</h3><p>The text moves each time a note opens, and Scripture is broken up by commentary. It is also the riskiest to build: the app remembers your place from where verses sit on the page, and here they shift.</p></div>
+</div></div></section>
+
+<section class="band opt" id="follow"><div class="in"><div class="side"><div class="ph" data-d="C"></div></div><div class="why">
+<h2>C. Follow along</h2>
+<p>A strip above the tabs always shows the note for the verse you have reached. It changes as you scroll.</p>
+<div class="try"><h3>Try it</h3><ul><li>Scroll slowly and watch the strip.</li><li>Tap the strip to open the full note.</li><li>Tap any verse to bring its note up.</li></ul></div>
+<dl>
+<div><dt>No press at all for the first lines</dt><dd>You see that there is commentary, and what it is about, without asking. This is the strongest answer to “is there something to know here?”</dd></div>
+<div><dt>The verse being followed is tinted</dt><dd>The app can only guess your place from the scroll position, so it shows its guess.</dd></div>
+<div><dt>With no verse note, it shows the passage note</dt><dd>The strip never goes blank or jumps in height while you read.</dd></div>
+<div><dt>You can put it away</dt><dd>Aa turns the strip off, and tapping a verse still opens its note.</dd></div>
+</dl>
+<div class="cost"><h3>What it costs</h3><p>It takes about a seventh of the screen, always. Words that change at the edge of your eye pull you away from Scripture, which works against a quiet place to read.</p></div>
+</div></div></section>
+</main>
+<section class="band end" id="compare"><div class="in"><h2>Recommendation: A, following your scroll</h2>
+<p>You usually read a verse and then wonder about it. A answers that in one press, has room for the wider context, and leaves the page plain until you ask. Once open, it keeps up as you read on.</p>
+<div class="scroll"><table><thead><tr><th>Presses</th><th>A. Sheet</th><th>B. Unfold</th><th>C. Follow</th><th>Today</th></tr></thead><tbody>
+<tr><td>See one verse’s note</td><td>1</td><td>1</td><td>0 for the first lines, 1 for all</td><td>2</td></tr>
+<tr><td>Go on to the next verse’s note</td><td>0, just scroll</td><td>1</td><td>0, just scroll</td><td>4</td></tr>
+<tr><td>Return to plain reading</td><td>1</td><td>0, or 1 to fold</td><td>0, or 1 to shrink</td><td>2</td></tr>
+<tr><td>Read five verses’ notes in a row</td><td>1, then scroll</td><td>5</td><td>1, then scroll</td><td>18</td></tr></tbody></table></div>
+<p>On options: each phone’s Aa panel holds one notes setting and a switch for dictionary words. I would ship one direction with that setting, not all three as choices, because three layouts would each need building and testing on every reading screen.</p>
+</div></section>
+<footer class="band"><div class="in"><p>Mockup, John 4:1–15. The opening illustration is left out, and the coloured dictionary words are examples. Scripture: World English Bible, public domain. Notes adapted from Tyndale Open Study Notes © 2022 Tyndale House Publishers, CC BY-SA 4.0, from tyndaleopenresources.com. Some long articles are shortened.</p></div></footer>
+<script>
+{
+const D={"verses":[{"v":1,"t":"Therefore when the Lord knew that the Pharisees had heard that Jesus was making and baptizing more disciples than John"},{"v":2,"t":"(although Jesus himself didn’t baptize, but his disciples),"},{"v":3,"t":"he left Judea and departed into Galilee."},{"v":4,"t":"He needed to pass through Samaria."},{"v":5,"t":"So he came to a city of Samaria, called Sychar, near the parcel of ground that Jacob gave to his son, Joseph."},{"v":6,"t":"Jacob’s well was there. Jesus therefore, being tired from his journey, sat down by the well. It was about the sixth hour."},{"v":7,"t":"A woman of Samaria came to draw water. Jesus said to her, “Give me a drink.”"},{"v":8,"t":"For his disciples had gone away into the city to buy food."},{"v":9,"t":"The Samaritan woman therefore said to him, “How is it that you, being a Jew, ask for a drink from me, a Samaritan woman?” (For Jews have no dealings with Samaritans.)"},{"v":10,"t":"Jesus answered her, “If you knew the gift of God, and who it is who says to you, ‘Give me a drink,’ you would have asked him, and he would have given you living water.”"},{"v":11,"t":"The woman said to him, “Sir, you have nothing to draw with, and the well is deep. So where do you get that living water?"},{"v":12,"t":"Are you greater than our father, Jacob, who gave us the well and drank from it himself, as did his children and his livestock?”"},{"v":13,"t":"Jesus answered her, “Everyone who drinks of this water will thirst again,"},{"v":14,"t":"but whoever drinks of the water that I will give him will never thirst again; but the water that I will give him will become in him a well of water springing up to eternal life.”"},{"v":15,"t":"The woman said to him, “Sir, give me this water, so that I don’t get thirsty, neither come all the way here to draw.”"}],"notes":[{"a":1,"b":42,"t":"At a historic well in Samaria, Jesus offered himself as living water. Jesus engaged and confronted people with the revelation of God, and they either followed or fell away. • The Samaritan woman contrasted with Nicodemus at every turn: a woman (not a man), a Samaritan (not a Jew), a sinner (not righteous), and an outcast (not one of Israel’s rabbis). While Nicodemus fell silent and never responded to Jesus’ challenges (3:1-21), this woman acknowledged Jesus as Lord, remained in the light, and exhibited signs of discipleship (see 1:35-51)."},{"a":2,"b":2,"t":"Jesus himself didn’t baptize anyone but left water baptism to his disciples. After his glorification on the cross (7:37-39), Jesus baptized people in the Holy Spirit (1:33; Acts 2:4)."},{"a":3,"b":3,"t":"After John the Baptist had been imprisoned (see Mark 6:14-29), Jesus left Judea (cp. Mark 1:14)."},{"a":4,"b":6,"t":"In going north to Galilee, Jesus took the less-preferred route through Samaria. Samaria had a long history of tension with Judea (see 2 Kgs 17:24-41; Ezra 4:1-5; Neh 4; 6:1-19). In Jesus’ day, harsh racial and cultural conflict existed between Jews and Samaritans. Jews normally avoided Samaria by first going east to Jericho, then following the Jordan Valley north. • Sychar was probably in the region of Shechem. Jesus had come to Jacob’s well; Jacob had owned land near Shechem (Gen 33:18-19)."},{"a":7,"b":7,"t":"Due to the heat, it was customary for the women to draw water in early morning or evening. However, this woman lived in isolation, separated from her community. Jesus was compassionate toward outcasts."},{"a":9,"b":9,"t":"The woman was surprised because social taboos would keep a Jewish teacher like Jesus from speaking to her (4:18). However, Jesus did not let social taboos constrain him from giving her what she truly needed."},{"a":10,"b":10,"t":"Shechem had no rivers and thus no living water (see “Living Water” Theme Note). However, Jesus was speaking symbolically: This gift from God was the Holy Spirit (7:37-39)."},{"a":11,"b":11,"t":"Jacob’s well was more than 100 feet (30 meters) deep and required a long rope for drawing water. The woman misunderstood Jesus’ words because she was still in darkness."},{"a":12,"b":12,"t":"our ancestor Jacob: The Samaritan woman appealed with reverence to the sacred traditions attached to the well rather than to the presence of God before her."},{"a":14,"b":14,"t":"The notion of a fresh, bubbling spring was a powerful image in the dry climate of Israel. Those who come to God will neither hunger nor thirst (see Isa 49:10; 55:1-3; Jer 2:13)."},{"a":15,"b":15,"t":"The woman asked Jesus for this water, but she did not grasp the spiritual implications of his words. To overcome the spiritual barrier, Jesus addressed her sin (4:16-18)."}],"themes":[{"id":"LivingWater","kind":"Theme","title":"Living Water","a":10,"b":14,"p":["In Israel, a land that frequently experienced drought, people were keenly aware of water sources and water quality. Springs and rivers that ran all year were few, so the people relied on cisterns to catch and store the winter rains and wells to tap underground water tables. In Jewish culture, “dead water” referred to standing or stored water. “Living water” referred to moving water, as in rivers, springs, and rainfall. Such water was precious because it was fresh. And because it came directly from God, it was used for ritual washings (see Lev 14:5-6, 50-51; 15:13; Num 19:17-19).","The distinction between “dead” and “living” water helps explain why the woman of Samaria was so perplexed when Jesus offered her living water (John 4:12). Samaria has no permanent river. If Jacob had to dig a well there, how could Jesus offer superior water?"]},{"id":"Samaritans","kind":"Profile","title":"Samaritans","a":7,"b":9,"p":["Samaria was a geographic region north of Judea centered around the ancient city of Shechem (Sychar in the New Testament was located at or near the site of Shechem). After Israel was conquered in 722 BC and the cities of Samaria and Shechem were destroyed, this region was repopulated with people from throughout the Assyrian empire (2 Kgs 17:21-41). These inhabitants introduced countless pagan practices, making the religious impurity of the land infamous. In time, the monotheism of Judaism prevailed, but with significant modifications: The Samaritan scriptures were limited to the Pentateuch, and their worship was centered on a new temple on Mount Gerizim above Shechem.","The Samaritans also had a long history of conflict with the Jews, beginning after the Jews’ return from exile (see Ezra 4:1-5; Neh 4:1-23). Alexander the Great and later Greek generals made Shechem an important base, knowing that they could find sympathetic, anti-Jewish allies there. The Jews destroyed Shechem in 128 BC and burned the Samaritan temple on Mount Gerizim. The Samaritans returned the favor in AD 6–9 when they desecrated the Jerusalem Temple by scattering human bones from a cemetery during one Passover. By Jesus’ day, smoldering tension existed between Judea and Samaria."]}]};
+const I={close:'M5 5l14 14M19 5 5 19',next:'m9 5 7 7-7 7',back:'m15 5-7 7 7 7',down:'m6 9 6 6 6-6',up:'m6 15 6-6 6 6',memory:'M5 6.5h13.5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2ZM6 3.3h11.5M12 10.2c.4 2.3 1 3 3.4 3.4-2.4.4-3 1-3.4 3.4-.4-2.4-1-3-3.4-3.4 2.4-.4 3-1.1 3.4-3.4Z',range:'M8 3H4v18h4M16 3h4v18h-4M8 12h8',pen:'M4.1 15 17 2.2l4.8 4.7L8.9 19.6 2 22Zm10-10 4.8 4.6M3.6 15.6l4.8 4.1',save:'M6 3.5Q6 2 7.5 2h9Q18 2 18 3.5V22l-6-4.8L6 22z',info:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M12 11v6M12 7v.6',library:'M3 3h4v18H3zM11 4v17M15 5l3.7-1L23 20l-3.8 1zM3 7h4M3 17h4'};
+const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+const TERMS=['Pharisees','Samaria','Jacob'];
+const LV={A:[['Off','Plain Scripture. Tapping a verse still opens its note.'],['Marks','A blue stitch under verses with their own note.']],
+B:[['Off','Plain Scripture. Tapping a verse still opens its note.'],['Marks','A blue stitch under verses with their own note.'],['All open','Every verse’s own note is already unfolded, like a printed study Bible.']],
+C:[['Off','No strip. Tapping a verse opens its note.'],['Follow','The strip shows the note for the verse you have reached.']]};
+const own=v=>D.notes.filter(n=>n.a==v&&n.b==v), pass=v=>D.notes.filter(n=>n.a!=n.b&&n.a<=v&&n.b>=v).sort((x,y)=>(x.b-x.a)-(y.b-y.a)), wide=v=>D.themes.filter(t=>t.a<=v&&t.b>=v);
+const near=v=>own(v)[0]||pass(v)[0];
+const rng=n=>n.a==n.b?'4:'+n.a:`4:${n.a}–${n.b}`;
+const note=(n,h,r)=>`<div class="n ${r?'r':''}"><h4>${h}</h4><p>${n.t}</p></div>`;
+const bg=v=>wide(v).map(t=>`<button class="row" data-a="theme" data-v="${t.id}">${ic('info')}<span>Background: ${t.title}<br><small>Article on ${rng(t)}</small></span>${ic('next')}</button>`).join('');
+const about=()=>`<button class="row" data-a="toast" data-v="Opens the introduction to John, as today">${ic('library')}<span>About John</span>${ic('next')}</button>`;
+const acts=()=>`<div class="act">${[['memory','Memorise','Added to Memory'],['range','Passage','Tap the last verse of your passage'],['pen','Write','Opens your own note, as today'],['save','Bookmark','Bookmarked']].map(x=>`<button data-a="toast" data-v="${x[2]}">${ic(x[0])}${x[1]}</button>`).join('')}</div>`;
+const full=v=>{const o=own(v),p=pass(v),f=o.length?o:p.slice(0,1);return f.map(n=>note(n,o.length?'This verse':'This passage, '+rng(n))).join('')+(wide(v).length?`<div>${bg(v)}</div>`:'')+p.filter(n=>!f.includes(n)).map(n=>note(n,'This passage, '+rng(n),1)).join('')+`<div>${about()}</div>`};
+const themeBody=id=>{const t=D.themes.find(x=>x.id==id);return `<div class="n">${t.p.map(p=>`<p>${p}</p>`).join('')}</div>`};
+const btn=(a,n,l,x='')=>`<button class="ic" data-a="${a}" aria-label="${l}" ${x}>${ic(n)}</button>`;
+
+for(const el of document.querySelectorAll('.ph')){
+ const d=el.dataset.d, s={open:null,theme:null,pan:false,lv:1,dict:true,un:new Set,more:new Set,big:false,low:false,cur:9,n:0,toast:''};
+ if(d=='A'){s.open=9;s.n=1} if(d=='B'){s.un.add(9);s.n=1}
+ const cnt=document.createElement('div');cnt.className='cnt';el.after(cnt);
+ el.innerHTML=`<div class="top"><b>John <i>4</i></b><button class="ic aa" data-a="aa" aria-label="Reading options">Aa</button></div><div class="sc"></div><div class="slot"></div><div class="tabs"><b>Read</b><span>Memory</span><span>Pray</span><span>Library</span></div><div class="over"></div>`;
+ const sc=el.querySelector('.sc'),slot=el.querySelector('.slot'),over=el.querySelector('.over');slot.style.display='contents';
+ const words=t=>s.dict?t.replace(new RegExp(`(${TERMS.join('|')})`,'g'),'<span class="term">$1</span>'):t;
+ const isOpen=v=>s.un.has(v)||(d=='B'&&s.lv==2&&own(v).length>0&&!s.un.has(-v));
+ const text=()=>D.verses.map(({v,t})=>{
+  const m=own(v).length&&s.lv>0, on=d=='A'?s.open==v:d=='C'?(s.lv>0||s.big)&&s.cur==v:false;
+  let f='';if(d=='B'&&isOpen(v)){const o=own(v).length,n=near(v),mr=s.more.has(v);f=`<div class="fold">${note(n,o?'This verse':'This passage, '+rng(n))}${mr?pass(v).filter(x=>x!=n).map(x=>note(x,'This passage, '+rng(x),1)).join('')+`<div>${bg(v)}${about()}</div>`:`<button class="row" data-a="more" data-v="${v}"><span>More context</span>${ic('down')}</button>`}${s.lv==2&&!mr?'':acts()}</div>`}
+  return `<button class="v ${m?'mk':''} ${on?'on':''}" data-a="verse" data-v="${v}" ${d=='B'?`aria-expanded="${isOpen(v)}"`:''}><span class="no"><span>${v}</span></span><span class="tx">${words(t)}</span></button>`+f}).join('');
+ const chrome=()=>{
+  let o='',k='';
+  if(s.theme){const t=D.themes.find(x=>x.id==s.theme);o=`<div class="sheet"><div class="hd">${s.open||s.big?btn('untheme','back','Back'):''}<b>${t.title}</b>${btn('close','close','Close')}</div><div class="bd">${themeBody(s.theme)}</div></div>`}
+  else if(d=='A'&&s.open)o=`<div class="sheet ${s.low?'low':''}"><div class="hd"><b>John 4:${s.open}</b>${s.low?btn('raise','up','Raise the notes'):btn('step','back','Previous verse','data-v="-1"')+btn('step','next','Next verse','data-v="1"')}${btn('close','close','Close')}</div><div class="bd">${full(s.open)}</div>${s.low?'':acts()}</div>`;
+  if(d=='C'&&(s.lv||s.big)){const n=near(s.cur);k=s.big?`<div class="strip"><div class="hd"><b>John 4:${s.cur}</b>${btn('big','down','Shrink the notes')}</div><div class="bd">${full(s.cur)}</div>${acts()}</div>`:`<div class="strip"><button class="peek" data-a="big" aria-label="Open the note on 4:${s.cur}"><b>4:${s.cur}</b><span>${n.t}</span>${ic('up')}</button></div>`}
+  if(s.pan)o+=`<div class="pan"><div><div class="hd" style="padding:0"><b>Reading options</b>${btn('aa','close','Close')}</div><h3 style="margin-top:10px">Notes while reading</h3><div class="seg">${LV[d].map((l,i)=>`<button data-a="lv" data-v="${i}" aria-pressed="${s.lv==i}">${l[0]}</button>`).join('')}</div><p>${LV[d][s.lv][1]}</p><h3>Dictionary words</h3><div class="seg"><button data-a="dict" data-v="1" aria-pressed="${s.dict}">Coloured</button><button data-a="dict" data-v="" aria-pressed="${!s.dict}">Plain</button></div></div></div>`;
+  if(s.toast)o+=`<div class="toast" role="status">${s.toast}</div>`;
+  slot.innerHTML=k;over.innerHTML=o;
+  cnt.innerHTML=`<span>Presses so far: <b>${s.n}</b></span><button data-r>Start again</button>`;cnt.querySelector('button').onclick=()=>{Object.assign(s,{open:null,theme:null,pan:false,lv:1,dict:true,big:false,low:false,n:0,toast:''});s.un.clear();s.more.clear();draw();to(7)}};
+ const draw=()=>{const a=document.activeElement,k=el.contains(a)&&a.dataset.a?`[data-a="${a.dataset.a}"]`+(a.dataset.v!=null?`[data-v="${a.dataset.v}"]`:''):0,y=sc.scrollTop;sc.innerHTML=text();sc.scrollTop=y;chrome();if(k)el.querySelector(k)?.focus({preventScroll:true})};
+ const line=()=>d=='C'?90:20;
+ const to=v=>{const b=sc.querySelector(`.v[data-v="${v}"]`);sc.scrollTop+=b.getBoundingClientRect().top-sc.getBoundingClientRect().top-line()};
+ let tm,fl;
+ el.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;s.n++;s.toast='';clearTimeout(fl);clearTimeout(tm);
+  const say=m=>{s.toast=m;tm=setTimeout(()=>{s.toast='';chrome()},2200)};
+  if(e.target.closest('.term'))say('Opens the Bible dictionary, as today');
+  else if(a=='verse'){const n=+v;if(d=='A'){s.open=n;s.theme=null;s.low=false}else if(d=='B'){if(isOpen(n)){s.un.delete(n);s.un.add(-n);s.more.delete(n)}else{s.un.delete(-n);s.un.add(n)}}else{s.cur=n;s.big=true;s.theme=null}}
+  else if(a=='step')s.open=Math.min(15,Math.max(1,s.open+ +v));
+  else if(a=='raise')s.low=false; else if(a=='theme')s.theme=v; else if(a=='untheme')s.theme=null;
+  else if(a=='close'){s.open=null;s.theme=null}
+  else if(a=='aa')s.pan=!s.pan; else if(a=='lv'){s.lv=+v;s.un.clear();s.more.clear();s.big=false}
+  else if(a=='dict')s.dict=!!v; else if(a=='big')s.big=!s.big; else if(a=='more')s.more.add(+v); else if(a=='toast')say(v);
+  draw();if(d=='A'&&s.open&&(a=='verse'||a=='step'||a=='raise'))to(s.open);if(d=='C'&&a=='verse')to(s.cur)});
+ if(d=='C')sc.addEventListener('scroll',()=>{let c=1;const t=sc.getBoundingClientRect().top+100;for(const b of sc.querySelectorAll('.v'))if(b.getBoundingClientRect().top<=t)c=+b.dataset.v;if(c!=s.cur){s.cur=c;sc.querySelectorAll('.v').forEach(b=>b.classList.toggle('on',(s.lv>0||s.big)&&+b.dataset.v==c));chrome()}});
+ // A follows the text: the tint moves at once, the note changes when the scroll pauses.
+ if(d=='A')sc.addEventListener('scroll',()=>{if(!s.open||s.theme)return;let c=1;const t=sc.getBoundingClientRect().top+60;for(const b of sc.querySelectorAll('.v'))if(b.getBoundingClientRect().top<=t)c=+b.dataset.v;
+  sc.querySelectorAll('.v').forEach(b=>b.classList.toggle('on',+b.dataset.v==c));clearTimeout(fl);if(c!=s.open)fl=setTimeout(()=>{if(!s.open||s.theme)return;s.open=c;s.low=true;chrome()},180)});
+ draw();to(9);document.fonts?.ready.then(()=>to(9));
+}
+}
+</script></body></html>
