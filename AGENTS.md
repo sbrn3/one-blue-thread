@@ -113,7 +113,7 @@ node scripts/device/rec.mjs seal 4 --hold "Hold to seal" 1900 --crop 600:110:0:1
 `--crop w:h:x:y` (in 600×1334 recording pixels) zooms in on one area, such as
 the seal row. A recording stops early once the screen stops changing. A dev
 bundle's cold start includes about 8 s of bundle loading; time release-speed
-behaviour with `APP_VARIANT=development npx expo start --dev-client --no-dev --minify --lan`.
+behaviour with `EXPO_NO_METRO_LAZY=1 APP_VARIANT=development npx expo start --dev-client --no-dev --minify --lan`. Without `EXPO_NO_METRO_LAZY=1` a `--no-dev` bundle splits dynamic imports into chunks it cannot load on native, so Memory grading fails with "That wasn't saved" (ts-fsrs model). Release APKs are not affected.
 **One session drives the phone at a time.** Before you relaunch or force-stop
 the dev app, run `adb reverse --list`. A tunnel to a port that isn't yours means
 another session is mid-test on it: check the `Phone:` line on the Build queue

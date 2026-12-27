@@ -1,4 +1,4 @@
-import { memo, type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type MutableRefObject, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, FlatList, InteractionManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
@@ -18,6 +18,8 @@ import { useAppearance } from '../ui/Appearance';
 import { TapestryPieceThumbnail } from '../ui/art/PieceThumbnail';
 import { Tapestry, skiaAvailable } from '../ui/art/Tapestry';
 import { useMotion } from '../ui/motion';
+import { MovingRule, PressThread, SlideLayer, SlideMoving, SlideSection, StackSlide, usePageSlide } from '../ui/PageSlide';
+import { ruleTarget, type Span } from '../ui/pageMotion';
 import type { StudyProvider } from '../study';
 import { BookIntroductions, DictionaryArticle, DictionarySearch, StudySources } from '../study/DictionaryLibrary';
 import { bundledChapterCount, bundledPassage, bundledVerseIds, UNLABELLED_SOURCE } from '../text';
@@ -78,6 +80,10 @@ import {
 // and opening the saved anchor always goes to Read: a chapter opened here only browses.
 
 const LAYOUT_KEY = 'library_layout';
+// page-transitions S02: the sections slide in their own order, the direction of travel along the row.
+const SECTION_KEYS = ['0', '1', '2', '3'] as const;
+// A reading's own page can hold its headnote editor: it never leaves as an image (exec S02 inert exit rule).
+const leavesAsImage = (frame: Frame) => !(frame.key === 'chapter' && parseChapterFrame(frame.id ?? '')?.mode === 'history');
 // tapestry-art S13: Tapestries is the fourth section (plate screen-library), never a fifth tab.
 const TABS = ['Books', 'Headnotes', 'Saved', 'Tapestries'] as const;
 type TabIndex = 0 | 1 | 2 | 3;
@@ -139,13 +145,15 @@ export function Library(props: LibraryProps) {
   }, [sectionKey, sectionPiece]);
   // change-book: Settings › Change book and "Read another book" both land on the Books shelf,
   // whichever sub-tab was left open. The value at mount is already Books (tab starts at 0).
-  const shelfSeen = useRef(props.shelfSignal ?? 0);
-  useEffect(() => {
-    const signal = props.shelfSignal ?? 0;
-    if (shelfSeen.current === signal) return;
-    shelfSeen.current = signal;
+  // page-transitions S03 device fix 4: applied while rendering, so Books is
+  // chosen in the same commit as the tab change that shows the Library (an
+  // effect made it one commit later: the tab slide carried a blank Library
+  // with the rule still under the old section).
+  const [shelfSeen, setShelfSeen] = useState(props.shelfSignal ?? 0);
+  if ((props.shelfSignal ?? 0) !== shelfSeen) {
+    setShelfSeen(props.shelfSignal ?? 0);
     setTab(0);
-  }, [props.shelfSignal]);
+  }
   // My tapestries is read on each visit and shared by the list and an enlarged piece.
   const wantsTapestries = tab === TAPESTRIES || stack.some((f) => f.key === 'tapestry');
   const tapestries = useTapestries(db, props.active && wantsTapestries);
@@ -159,17 +167,9 @@ export function Library(props: LibraryProps) {
   }, [db]);
 
   return (
-    <View style={styles.fill}>
-      {stack.map((frame, i) => {
-        const top = i === stack.length - 1;
-        return (
-          <View
-            key={`${i}:${frame.key}:${frame.id ?? ''}`}
-            style={[styles.layer, t?.layer]}
-            pointerEvents={top ? 'auto' : 'none'}
-            accessibilityElementsHidden={!top}
-            importantForAccessibility={top ? 'auto' : 'no-hide-descendants'}
-          >
+    // page-transitions S02: the stack slides (StackSlide): only the top page owns touch and speech.
+    <StackSlide frames={stack} active={props.active} exitable={leavesAsImage} pageStyle={[styles.layer, t?.layer]}>
+      {(frame, i, top) => (
             <LibraryPage
               {...props}
               frame={frame}
@@ -186,10 +186,8 @@ export function Library(props: LibraryProps) {
               notice={notice}
               setNotice={setNotice}
             />
-          </View>
-        );
-      })}
-    </View>
+      )}
+    </StackSlide>
   );
 }
 
@@ -319,6 +317,27 @@ function LibraryHome(p: PageProps) {
   useEffect(() => {
     if (!seen[tab]) setSeen((s) => ({ ...s, [tab]: true }));
   }, [tab, seen]);
+  // page-transitions S02: a section change slides the lists below the row, in its direction,
+  // only while this page is the Library's top and on screen; under an outer slide it lands.
+  const blocked = useContext(SlideMoving);
+  // Just shown (S03 device fix 4): a section changed in the commit that shows
+  // the Library lands under the tab slide, which starts after this layer's own effects.
+  const wasActive = useRef(p.active);
+  const still = !p.active || !wasActive.current || !top;
+  // A section's first visit mounts in the commit that selects it (review L1), and its
+  // slide then starts two frames later, after the native mount, as S01's first-visit tabs.
+  const mountedSections = useRef<Set<number>>(new Set([tab]));
+  const sections = usePageSlide(String(tab), SECTION_KEYS, !still, !mountedSections.current.has(tab), blocked);
+  useLayoutEffect(() => {
+    mountedSections.current.add(tab);
+    wasActive.current = p.active;
+  });
+  const shows = (i: TabIndex) => seen[i] || tab === i;
+  // The rule travels between the measured labels; the static selected line stays until they are measured.
+  const [spans, setSpans] = useState<(Span | undefined)[]>([]);
+  const measureTab = (i: number, span: Span) =>
+    setSpans((s) => (s[i]?.x === span.x && s[i]?.width === span.width ? s : Object.assign([...s], { [i]: span })));
+  const rule = ruleTarget(spans, tab);
 
   return (
     <Page scroll={false} contentStyle={styles.flush}>
@@ -359,20 +378,22 @@ function LibraryHome(p: PageProps) {
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected }}
+              onLayout={(e) => measureTab(i, { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width })}
               style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
             >
               <Text style={[styles.tabLabel, t?.tabLabel, selected && [styles.tabSelected, t?.tabSelected]]}>{label}</Text>
-              <View style={[styles.underline, selected && [styles.underlineSelected, t?.underlineSelected]]} />
+              <View style={[styles.underline, selected && !rule && [styles.underlineSelected, t?.underlineSelected]]} />
             </Pressable>
           );
         })}
+        <MovingRule slide={sections} spans={spans} selected={tab} color={t?.underlineSelected.backgroundColor ?? tokens.color.thread} />
       </View>
-      <View style={styles.fill}>
-        <View style={[styles.fill, tab !== 0 && styles.gone]}>
+      <SlideLayer slide={sections} style={styles.fill} ribbon={false}>
+        <SlideSection slide={sections} id="0" shown={tab === 0} style={styles.sectionPane}>
           <Shelf {...p} />
-        </View>
-        {seen[1] ? (
-          <View style={[styles.fill, tab !== 1 && styles.gone]}>
+        </SlideSection>
+        {shows(1) ? (
+          <SlideSection slide={sections} id="1" shown={tab === 1} style={styles.sectionPane}>
             <EntryList
               db={db}
               kinds={['headnote', 'note']}
@@ -380,10 +401,10 @@ function LibraryHome(p: PageProps) {
               empty="Write a headnote from a verse or a sealed reading."
               onOpen={(e) => openEntry(p, e)}
             />
-          </View>
+          </SlideSection>
         ) : null}
-        {seen[2] ? (
-          <View style={[styles.fill, tab !== 2 && styles.gone]}>
+        {shows(2) ? (
+          <SlideSection slide={sections} id="2" shown={tab === 2} style={styles.sectionPane}>
             <EntryList
               db={db}
               kinds={['bookmark']}
@@ -391,14 +412,14 @@ function LibraryHome(p: PageProps) {
               empty="Select a verse in Read and tap Save bookmark."
               onOpen={(e) => openEntry(p, e)}
             />
-          </View>
+          </SlideSection>
         ) : null}
-        {seen[TAPESTRIES] ? (
-          <View style={[styles.fill, tab !== TAPESTRIES && styles.gone]}>
+        {shows(TAPESTRIES) ? (
+          <SlideSection slide={sections} id="3" shown={tab === TAPESTRIES} style={styles.sectionPane}>
             <TapestryList {...p} />
-          </View>
+          </SlideSection>
         ) : null}
-      </View>
+      </SlideLayer>
     </Page>
   );
 }
@@ -642,7 +663,13 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
               accessibilityState={{ selected: current }}
               style={({ pressed }) => [styles.cell, t?.cell, { width: cellWidth, height: Math.max(CELL, Math.min(cellWidth, CELL * 1.25)) }, current && [styles.cellCurrent, t?.cellCurrent], pressed && styles.pressed]}
             >
-              <Text style={[styles.cellText, t?.cellText, current && [styles.cellTextCurrent, t?.cellTextCurrent]]}>{c}</Text>
+              {({ pressed }) => (
+                <>
+                  <Text style={[styles.cellText, t?.cellText, current && [styles.cellTextCurrent, t?.cellTextCurrent]]}>{c}</Text>
+                  {/* page-transitions S02: the contact thread under a pressed cell; selection is unchanged. */}
+                  {current ? null : <PressThread pressed={pressed} />}
+                </>
+              )}
             </Pressable>
           );
         })}
@@ -664,6 +691,8 @@ function ChapterFramePage(
   p: PageProps & { id: string; openChapter: (target: Place, replace?: boolean) => void; openArticle: (id: string) => void },
 ) {
   const { id, db, refreshKey } = p;
+  // page-transitions S05: the chapter's loading is seen only while the Library is
+  // on screen and this page is its top.
   const frame = parseChapterFrame(id);
   const reference = useMemo<ChapterReference | null>(() => {
     if (!frame) return null;
@@ -692,6 +721,7 @@ function ChapterFramePage(
       onOpenArticle={p.openArticle}
       onNext={(next) => p.openChapter(next, true)}
       backRef={p.top ? p.backRef : undefined}
+      visible={p.active && p.top}
     />
   );
 }
@@ -1202,6 +1232,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: tokens.color.paper },
   gone: { display: 'none' },
+  // page-transitions S02: each section fills the viewport, so two can slide side by side.
+  sectionPane: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   flush: { paddingHorizontal: 0 },
   gutter: { paddingHorizontal: tokens.reading.gutter },
   pressed: { opacity: 0.8 },

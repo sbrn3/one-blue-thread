@@ -98,6 +98,8 @@ In order. Each item says what blocks it and where the details live.
 
 Keep this list and `docs/plans/README.md` in sync. The live build order is the pinned Build queue issue #84 (AGENTS.md → Orchestration).
 
+- **save-merge**: ✅ built, waiting to merge after tapestry-art. Later is now Bookmark (S01–S06, `feat/save-merge`, stacked on `feat/tapestry`); ships in the tapestry release. See `docs/plans/save-merge/OUTCOME.md`.
+- [**page-transitions**](docs/plans/page-transitions/plan.html) — ✅ shipped v0.14.12 (#104, C3). Slide, tap feedback and swallow loading progress. S01–S05 await their turn in #84.
 - **save-merge**: ✅ shipped v0.14.9. Later is now Bookmark (S01–S06, `feat/save-merge`, stacked on `feat/tapestry`); ships in the tapestry release. See `docs/plans/save-merge/OUTCOME.md`.
 - [**app-icon**](docs/plans/app-icon/plan.html) — ✅ shipped v0.14.6 (#94, C3). The swallow on linen for the launcher, splash and browser tabs.
 - **agent-neutral-orchestration**: 🔨 building, first in the queue. The queue and the orchestration rules move out of Claude's memory into issue #84 and AGENTS.md, so Codex or Antigravity can take over. C2, docs and scripts only.

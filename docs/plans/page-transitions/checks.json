@@ -1,0 +1,81 @@
+[
+  {
+    "id": "A01",
+    "kind": "auto",
+    "ask": "Switch tabs, interrupt a slide and reselect.",
+    "expect": "Only accepted destinations move. The selected pane owns input and the prior completion cannot change it.",
+    "test": "test/pageMotion.test.ts"
+  },
+  {
+    "id": "A02",
+    "kind": "auto",
+    "ask": "Go Back through stacks and Settings with a draft.",
+    "expect": "The draft holds navigation until the chosen action. An anchor update cannot start a slide.",
+    "test": "test/pageMotion.test.ts"
+  },
+  {
+    "id": "A03",
+    "kind": "auto",
+    "ask": "Request reduced motion.",
+    "expect": "Every motion duration resolves to zero. No timed movement starts under reduction.",
+    "test": "test/motionTokens.test.ts and test/flight.test.ts"
+  },
+  {
+    "id": "A04",
+    "kind": "auto",
+    "ask": "Compare a real session load with and without progress observation.",
+    "expect": "The cursor and events agree. A stale or failed attempt cannot complete the latest reading.",
+    "test": "test/session.test.ts"
+  },
+  {
+    "id": "A05",
+    "kind": "auto",
+    "ask": "Hold one phase, then skip a phase or retry.",
+    "expect": "The loop follows confirmed steps only. The bill stays on the thread and a failure leaves the line unfinished.",
+    "test": "test/flight.test.ts"
+  },
+  {
+    "id": "A06",
+    "kind": "auto",
+    "ask": "Complete chapter requests out of order and fall back to WEB.",
+    "expect": "The active attempt owns the text, attribution and status.",
+    "test": "test/flight.test.ts and test/text.test.ts"
+  },
+  {
+    "id": "A07",
+    "kind": "auto",
+    "ask": "Inspect launch, Retry and What's new ordering.",
+    "expect": "The native splash is released, the watchdog remains available and readiness has no animation timer.",
+    "test": "test/ui-contracts.test.ts"
+  },
+  {
+    "id": "I01",
+    "kind": "in_use",
+    "ask": "Compare page changes at two widths and both motion settings.",
+    "expect": "No blank flash, extra route, lost verse or missed Back.",
+    "observe": "Record completed journeys and exceptions by width and motion setting, including a rapid return."
+  },
+  {
+    "id": "I02",
+    "kind": "in_use",
+    "ask": "Open quick, deferred and failed readings with the dev app.",
+    "expect": "The bird stays connected to the line. No wait for a pose. Retry remains available.",
+    "observe": "Report attempts per case, observed stages and startup marks. A simulated wait cannot establish live network timing."
+  },
+  {
+    "id": "I03",
+    "kind": "in_use",
+    "ask": "Use TalkBack, enlarged type, Night and hidden artwork.",
+    "expect": "A single destination takes focus. Spoken progress stays intelligible without the illustration.",
+    "observe": "Count focus returns, repeated announcements, clips and mistaps by setting, with the sample size."
+  },
+  {
+    "id": "Y01",
+    "kind": "you",
+    "ask": "On the dev app, switch tabs and open a slower reading.",
+    "expect": "You can follow the destination and see the swallow carry the thread forward.",
+    "why": "Only you can judge the character of the flight alongside the tapestries.",
+    "pass": "The movement feels graceful and you can tell when the reading advances.",
+    "fail": "The flight feels mechanical, the loop is confusing or the movement distracts from reading."
+  }
+]

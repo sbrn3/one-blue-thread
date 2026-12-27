@@ -87,10 +87,32 @@ export interface SessionState {
   /** True whenever the queue is empty — persists across sessions until the user actually picks (§04). */
   nextBookNeeded: boolean;
 
-  load(db: SqlDb, log: Log, text: TextProvider, today: string): Promise<void>;
+  /**
+   * `observe` (page-transitions S04) hears the load's real steps, read-only:
+   * finding on entry, opening once the cursor is known, preparing once this
+   * load's nonempty portion has resolved. Ready and error stay with `status`.
+   */
+  load(db: SqlDb, log: Log, text: TextProvider, today: string, observe?: LoadObserver): Promise<void>;
   /** Seals the reading on screen once. Pass `expected` from the screen so a reading that changed underneath is refused. */
   seal(db: SqlDb, log: Log, text: TextProvider, today: string, expected?: { readingId: string }): Promise<SealResult>;
   pickNextBook(db: SqlDb, bookId: string): void;
+}
+
+/** A load's real steps, in order (page-transitions S04). Ready and error are `status`. */
+export type LoadStage = 'finding' | 'opening' | 'preparing';
+export type LoadObserver = (stage: LoadStage) => void;
+
+/**
+ * Tell the observer a step, only while this load is still the newest one. A
+ * throwing observer is the drawing's problem, never the load's: it is swallowed.
+ */
+function tell(observe: LoadObserver | undefined, generation: number, stage: LoadStage): void {
+  if (!observe || generation !== loadGeneration) return;
+  try {
+    observe(stage);
+  } catch {
+    // decoration only: the reading loads whatever the observer does
+  }
 }
 
 function loadPortion(text: TextProvider, book: string, chapter: number): Promise<DailyPortion> {
@@ -223,10 +245,11 @@ export const useSession = create<SessionState>((set, get) => ({
   justFinishedBook: null,
   nextBookNeeded: false,
 
-  async load(db, log, text, today) {
+  async load(db, log, text, today, observe) {
     const generation = ++loadGeneration;
     bound = { db, log, text };
     set({ status: 'loading', error: null });
+    tell(observe, generation, 'finding');
 
     // S14 — a sealed day keeps the reading it sealed: the latest seal today.
     const todays = log.eventsOn(today);
@@ -259,6 +282,7 @@ export const useSession = create<SessionState>((set, get) => ({
     let verses: Verse[];
     let chapters: number[];
     let chapterSources: ChapterSource[];
+    tell(observe, generation, 'opening');
     try {
       const portion = await loadPortion(text, book, chapter);
       ({ chapters, chapterSources } = portion);
@@ -269,6 +293,7 @@ export const useSession = create<SessionState>((set, get) => ({
       return;
     }
     if (generation !== loadGeneration) return; // superseded by a newer load()/retry
+    if (verses.length > 0) tell(observe, generation, 'preparing');
 
     // match-the-mockup S01 — lay the chapter out around the reader's verse.
     const size = sittingSize(db);

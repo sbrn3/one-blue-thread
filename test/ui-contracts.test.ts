@@ -642,11 +642,129 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).toMatch(/importantForAccessibility: shown \? 'auto' : 'no-hide-descendants'/);
     expect(root).toMatch(/accessibilityElementsHidden: !shown/);
     expect(root).toMatch(/pointerEvents: shown \? 'auto' : 'none'/);
-    expect(root).toMatch(/translateX: shown \? 0 : width/);
+    // page-transitions S01: the fixed 0-or-width transform gave way to the Slide.
+    // Every pane is placed by one shared position keyed by the committed tab;
+    // touch and the screen reader still follow the committed tab alone.
+    expect(root).not.toMatch(/translateX: shown \? 0 : width/);
+    expect(root).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, /);
+    expect(root).toMatch(/<SlideLayer slide=\{slide\} style=\{styles\.panes\}/);
+    for (const tab of ['read', 'memory', 'pray', 'library']) {
+      expect(root).toContain(`<SlidePane slide={slide} id="${tab}" {...themedPane('${tab}')}>`);
+    }
+    expect(root).not.toMatch(/<View \{\.\.\.themedPane\(/);
+    // The Library is mounted offscreen once the reading is up and the JS thread idle, so its first tap only slides.
+    expect(root).toMatch(/InteractionManager\.runAfterInteractions\(/);
+    expect(root).toMatch(/if \(!launched \|\| warm\) return;/);
+    expect(root).toMatch(/if \(warm\) seen\.current\.library = true;/);
+    // S01 recheck D: it yields to taps. It waits for a quiet with no touch, renders as a
+    // transition, and a tap there first mounts it on that tap instead.
+    expect(root).toMatch(/warmWait\(Date\.now\(\), lastTouch\.current, WARM_QUIET_MS\)/);
+    expect(root).toMatch(/startTransition\(\(\) => setWarm\(true\)\)/);
+    expect(root).toMatch(/if \(seen\.current\.library\) return;/);
+    expect(root).toMatch(/onStartShouldSetResponderCapture=\{noteTouch\}/);
+    expect(root).toMatch(/markTouch\(\);\s*return false;/);
+    // A first visit's slide waits for the new pane's mount.
+    expect(root).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, true, fresh\)/);
     // Read is always mounted; Memory and Library mount on first visit and then stay.
     expect(root).toMatch(/<Flow services=\{services\} active=\{/);
     expect(root).toMatch(/visited\.memory &&/);
     expect(root).toMatch(/visited\.library &&/);
+  });
+
+  it('the Slide moves two whole panes from one shared value in one clipped viewport, and its decoration is inert (page-transitions S01)', () => {
+    const slide = read('src/ui/PageSlide.tsx');
+    // S02: a nested viewport also lands while an outer one slides (`blocked`).
+    expect(slide).toMatch(/export function usePageSlide\(\s*key: string,\s*order: readonly string\[\],\s*enabled: boolean,\s*fresh = false,\s*blocked: \(\) => boolean = NEVER,\s*\)/);
+    expect(slide).toMatch(/still\.current \|\| blocked\(\) \|\| AppState\.currentState === 'background'/);
+    // Both panes read the same phase; the outgoing and incoming offsets come from pageMotion.
+    expect(slide).toMatch(/placeAt\(me, r, w, progressAt\(phase\.value, r\)\)/);
+    const pure = read('src/ui/pageMotion.ts');
+    expect(pure).toMatch(/offset\('out', r\.sign, width, t\)/);
+    expect(pure).toMatch(/offset\('in', r\.sign, width, t\)/);
+    // The run carries its start, so a run seen before its phase draws its first frame.
+    expect(slide).toMatch(/gen: g, start: next\.start \}/);
+    expect(slide).toMatch(/viewport: \{ overflow: 'hidden' \}/);
+    // An unplaced pane waits a width away, laid out and mounted (test/pageMotion.test.ts placeAt).
+    expect(pure).toMatch(/if \(me === r\.settled\) return 0;\s*return width;/);
+    // Completions are guarded by generation, and nothing navigates from one.
+    expect(slide).toMatch(/if \(finished\) runOnJS\(finish\)\(g\)/);
+    expect(slide).toMatch(/if \(!tracker\.done\(gen\)\) return;/);
+    expect(slide).not.toMatch(/dispatch|onSelect|onPress=/);
+    // Cancelled on background, resize, reduction and unmount.
+    expect(slide).toMatch(/AppState\.addEventListener\('change', \(\) => settle\(\)\)/);
+    // The OS setting settles straight from its event; settle always poses the committed key.
+    expect(slide).toMatch(/if \(osMotion\.get\(\)\) settle\(\);/);
+    expect(slide).toMatch(/run\.value = at\(tracker\.key\);\s*repose\(\);/);
+    // Every commit of the panes at rest re-sends their poses (device check HIGH).
+    expect(slide).toMatch(/if \(!moving\.get\(\)\) repose\(\);/);
+    expect(slide).toMatch(/\+ pose\.value \* POSE_NUDGE/);
+    // A fresh destination starts its full slide two frames later, from its start pose.
+    expect(slide).toMatch(/if \(freshRef\.current && next\.start === 0\)/);
+    expect(slide).toMatch(/if \(tracker\.run\?\.gen !== g\) return;/);
+    expect(slide).toMatch(/dropPending\(\);\s*if \(tracker\.run\)/);
+    expect(slide).toMatch(/if \(measured\.current > 0 && w !== measured\.current\) settle\(\)/);
+    expect(slide).toMatch(/if \(reduced \|\| !enabled\) settle\(\)/);
+    expect(slide).toMatch(/cancelAnimation\(phase\);\s*tracker\.settle\(\);/);
+    expect(slide).toMatch(/ms\('pageSlideMs'\)/);
+    // The seam and ribbon thread take no touch, say nothing and go with the artwork.
+    expect(slide).toMatch(/\{artwork \? <SlideEdge /);
+    expect(slide).toMatch(/pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/);
+    expect(slide).not.toMatch(/Math\.random/);
+    // As the mockup draws it: the cloth is the tapestries' shared top band, the
+    // bindings keep fixed offsets from its edges, the stitch travels and the
+    // ribbon thread dips 3 pt. All static vectors moved only by transforms.
+    expect(slide).toMatch(/from '\.\.\/tapestry\/scene'/);
+    expect(slide).toMatch(/const TILE: number = P\.tile;/);
+    expect(read('src/ui/tokens.ts')).toMatch(/tile: 230,/);
+    expect(slide).toMatch(/x \+ l \/ 2 - 1 : x - l \/ 2 - SIDE \+ 1/);
+    expect(read('src/ui/tokens.ts')).toMatch(/stitch: \{ dash: 2\.4, gap: 2, travel: 32 \}/);
+    expect(read('src/ui/tokens.ts')).toMatch(/ribbon: \{ stroke: 1\.6, dip: 3, alpha: 0\.72 \}/);
+    expect(slide).toMatch(/const RIBBON = ribbonCurve\(RIBBON_BASE, RIBBON_DIP\);/);
+    expect(slide).toMatch(/const SeamCloth = memo\(/);
+    expect(slide).not.toMatch(/useAnimatedProps/);
+  });
+
+  it('a drag on a page sliding under a still finger fails at touch-down, so the tap reaches what is drawn (S01 recheck E)', () => {
+    const slide = read('src/ui/PageSlide.tsx');
+    // S02: a nested viewport gives its gestures the outer run while that slides, else its own.
+    expect(slide).toMatch(/<SlideRun\.Provider value=\{run\}>/);
+    expect(slide).toMatch(/<SlideRun\.Provider value=\{nestedRun\}>/);
+    expect(slide).toMatch(/useDerivedValue<RunShape>\(\(\) => \(outer !== null && outer\.value\.from >= 0 \? outer\.value : own\.value\)\)/);
+    expect(slide).toMatch(/export function isSliding\(run: SharedValue<RunShape> \| null\): boolean \{\s*'worklet';/);
+    for (const path of ['src/library/BookShelf.tsx', 'src/flow/ArrivalZone.tsx']) {
+      const code = read(path);
+      expect(code, path).toMatch(/const sliding = useContext\(SlideRun\);/);
+      expect(code, path).toMatch(/\.onTouchesDown\(\(_e, manager\) => \{\s*if \(isSliding\(sliding\)\) manager\.fail\(\);/);
+    }
+  });
+
+  it('a pressed tab tints and draws its contact thread from its own pressed state, and selection stays immediate (page-transitions S01)', () => {
+    const tabs = read('src/ui/ThreadTabs.tsx');
+    const slide = read('src/ui/PageSlide.tsx');
+    expect(tabs).toMatch(/<PressThread pressed=\{pressed\} \/>/);
+    expect(tabs).not.toMatch(/opacity: 0\.7/);
+    expect(tabs).toMatch(/pressed: \{ backgroundColor: p\.soft \}/);
+    // One responder: onPress only, no press-in handler, delay or long press.
+    expect(tabs).not.toMatch(/onPressIn|onPressOut|delayLongPress|unstable_pressDelay|onLongPress/);
+    expect(tabs).toMatch(/onPress=\{onPress\}/);
+    // The ribbon follows the committed selection, never the press.
+    expect(tabs).toMatch(/\{selected \? <Ribbon /);
+    // Release or cancel clears the thread at once; reduction and hidden artwork draw none.
+    expect(slide).toMatch(/const on = pressed && artwork && !reduced;/);
+    expect(slide).toMatch(/cancelAnimation\(drawn\);\s*drawn\.value = 0;/);
+    // S03: the local palette decides its colour; a fixed ground (palette null) draws none.
+    expect(slide).toMatch(/if \(!artwork \|\| reduced \|\| palette === null\) return null;/);
+    expect(slide).toMatch(/ms\('contactMs'\)/);
+    expect(slide).toMatch(/setLength\(contactLength\(e\.nativeEvent\.layout\.width\)\)/);
+  });
+
+  it('useMotion follows the OS setting live through one shared listener, seeded by the launch value (page-transitions S01)', () => {
+    const motion = read('src/ui/motion.ts');
+    expect(motion).toMatch(/addEventListener\('reduceMotionChanged', fn\)/);
+    expect(motion).toMatch(/isReduceMotionEnabled\(\)/);
+    expect(motion).toMatch(/const live = useSyncExternalStore\(osMotion\.subscribe, osMotion\.get\);/);
+    expect(motion).toMatch(/const osReduced = live \?\? seed;/);
+    expect(motion).toMatch(/const reduced = osReduced \|\| localReduced;/);
   });
 
   it('the ribbon reads Read · Memory · Pray · Library, with the badge for Memory only (prayer-list S03)', () => {
@@ -685,8 +803,9 @@ describe('stable homes (interface-audit S10)', () => {
     const pray = read('src/prayer/Pray.tsx');
     expect(pray).not.toMatch(/<(?:Modal|Sheet)\b/);
     expect(pray).not.toMatch(/<Pressable\b|<TextInput\b/);
-    expect(pray).toMatch(/stack\.map\(\(frame, i\) =>/);
-    expect(pray).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
+    // page-transitions S02: the stack host is StackSlide; its lanes keep touch and speech on the top page only.
+    expect(pray).toMatch(/<StackSlide frames=\{stack\} active=\{active\} exitable=\{leavesAsImage\}/);
+    expect(read('src/ui/PageSlide.tsx')).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
     expect(pray).toMatch(/useReaderPalette\(\)/);
     expect(pray).toMatch(/label="Add a prayer point"/);
     expect(pray).toMatch(/kind="error"[\s\S]*?label: 'Retry'/);
@@ -967,7 +1086,9 @@ describe('the reader (interface-audit S11)', () => {
     expect(launch).toMatch(/if \(done\) onDismissed\(\)/);
     expect(launch).toMatch(/releaseSplash\(\)/);
     expect(launch).toMatch(/STALL_MS/);
-    expect(launch).toMatch(/<OpeningMark/);
+    // page-transitions S04: the swallow replaces the loom and the bookmark.
+    expect(launch).not.toMatch(/<OpeningMark|<LaunchRow|from '\.\/loom'/);
+    expect(launch).toMatch(/<SwallowFlight values=\{flight\} width=\{box\.width\} still=\{reducedMotion\} active=\{active\} \/>/);
     expect(launch).toMatch(/useMotion\(\)/);
     expect(launch).not.toMatch(RAW_INTERACTIVE);
   });
@@ -1138,9 +1259,296 @@ describe('the Library (interface-audit S13)', () => {
     expect(handler.indexOf('libraryBack.current')).toBeGreaterThan(-1);
     expect(handler.indexOf('libraryBack.current')).toBeLessThan(handler.indexOf('onBack('));
     const library = read('src/library/Library.tsx');
-    expect(library).toMatch(/stack\.map\(\(frame, i\) =>/);
-    expect(library).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
+    // page-transitions S02: the stack host is StackSlide; every page below the top stays mounted in its lane.
+    expect(library).toMatch(/<StackSlide frames=\{stack\} active=\{props\.active\} exitable=\{leavesAsImage\}/);
+    expect(read('src/ui/PageSlide.tsx')).toMatch(/importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
     expect(library).toMatch(/backRef=\{p\.top \? p\.backRef : undefined\}/);
+  });
+});
+
+// page-transitions S02 — Library and Pray slide their stacks and sections.
+// Source-walking pins; test/pageMotion.test.ts drives the decisions through the real reducer.
+describe('Library and Pray slides (page-transitions S02)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('a removed page leaves only as an inert image: its lane takes no touch and says nothing, in the commit that removes it', () => {
+    const slide = read('src/ui/PageSlide.tsx');
+    const host = slide.slice(slide.indexOf('export function StackSlide'), slide.indexOf('export function MovingRule'));
+    // One non-collapsable viewport; each depth has two lanes, and only the top page's lane is live.
+    expect(host).toMatch(/style=\{\[styles\.stack, styles\.viewport\]\} onLayout=\{onLayout\} collapsable=\{false\}/);
+    expect(host).toMatch(/const top = here !== undefined && i === frames\.length - 1;/);
+    expect(host).toMatch(/pointerEvents=\{top \? 'box-none' : 'none'\}\s*accessibilityElementsHidden=\{!top\}\s*importantForAccessibility=\{top \? 'auto' : 'no-hide-descendants'\}/);
+    expect(host).toMatch(/collapsable=\{false\}\s*pointerEvents=/);
+    // The image is a keyed Reanimated exit that reads the shared run, never a timer, snapshot or second copy.
+    expect(host).toMatch(/<StackPage\s+key=\{slot\.serial\}/);
+    // S03 recheck Q: the change is decided in render; the top is born where the change puts it.
+    expect(host).toMatch(/born=\{top \? topBorn : 1\}/);
+    expect(host).toMatch(/const topBorn = topBornFor\.current\.serial === top \? topBornFor\.current\.born : change === null \? 0 : change\.sign;/);
+    expect(slide).toMatch(/exiting=\{exiting\}/);
+    expect(slide).toMatch(/leaves \? leaveWithRun\(serial, run, phase, width\) : undefined/);
+    // While the keyboard is up no page keeps an exit (review M1); a typing change blurs the field.
+    expect(slide).toMatch(/const leaves = exit && !keyboardUp;/);
+    expect(host).toMatch(/const typing = typingNow\(keyboard\.get\(\), focused\);/);
+    expect(host).toMatch(/if \(typing && focused\?\.isConnected === true\) TextInput\.State\.blurTextInput/);
+    // The image waits only until its run is rewritten (review L2); a mounted page's slide starts after its native mount.
+    expect(slide).toMatch(/sameRun\(r, a\.began as RunShape\)/);
+    expect(host).toMatch(/if \(change\.kind !== 'pop' && start === 0\) \{/);
+    expect(host).toMatch(/if \(current\.current\?\.gen !== g\) return;\s*phase\.value = withTiming/);
+    expect(slide).toMatch(/defineAnimation<AnimationObject<number>>/);
+    expect(slide).not.toMatch(/captureRef|makeImageFromView|snapshot\(/);
+    // Only the top page, on screen, with motion and an editor-free page, may leave as an image.
+    expect(host).toMatch(/exit=\{top && active && !reduced && canExit\(here\)\}/);
+    // A focused field, reduction, background, an outer slide, a hidden or just-shown stack: the change lands.
+    expect(host).toMatch(/TextInput\.State\.currentlyFocusedInput\(\)/);
+    expect(host).toMatch(/blocked: outerMoving\(\),/);
+    expect(host).toMatch(/reduce: reduced \|\| AppState\.currentState === 'background',/);
+    expect(host).toMatch(/if \(reduced \|\| !active\) settle\(\);/);
+    expect(host).toMatch(/AppState\.addEventListener\('change', \(\) => settle\(\)\)/);
+    expect(host).toMatch(/if \(osMotion\.get\(\)\) settle\(\);/);
+    // Settle poses the committed top and re-sends the poses; completions are guarded by generation.
+    expect(host).toMatch(/run\.value = rest\(settled\.current\);\s*repose\(\);/);
+    expect(host).toMatch(/if \(current\.current\?\.gen !== g\) return;/);
+    expect(host).toMatch(/if \(!flag\.get\(\)\) repose\(\);/);
+    expect(host).not.toMatch(/dispatch|onPress=/);
+    expect(slide).not.toMatch(/Math\.random/);
+    // The stack's gestures fail under its own slide or an outer one.
+    expect(host).toMatch(/<SlideRun\.Provider value=\{nestedRun\}>/);
+  });
+
+  it('Library and Pray use the stack host; editors never leave as an image', () => {
+    const library = read('src/library/Library.tsx');
+    const pray = read('src/prayer/Pray.tsx');
+    expect(library).toMatch(/const leavesAsImage = \(frame: Frame\) => !\(frame\.key === 'chapter' && parseChapterFrame\(frame\.id \?\? ''\)\?\.mode === 'history'\);/);
+    expect(pray).toMatch(/const leavesAsImage = \(frame: Frame\) => frame\.key !== 'prayer';/);
+    for (const code of [library, pray]) expect(code).not.toMatch(/stack\.map\(/);
+    // Top-only refs and targets, as before.
+    expect(library).toMatch(/backRef=\{p\.top \? p\.backRef : undefined\}/);
+    expect(library).toMatch(/const titled = top \? titleRef : undefined;/);
+    expect(pray).toMatch(/targets=\{top \? targets\.current : null\}/);
+    // Save, discard and delete stay the form's own handlers, never animation callbacks.
+    const slide = read('src/ui/PageSlide.tsx');
+    expect(slide).not.toMatch(/savePoint|stopPoint|discard\(|deletePoint/);
+  });
+
+  it('the sections slide under a fixed header and row; the rule travels between measured labels', () => {
+    const library = read('src/library/Library.tsx');
+    const home = library.slice(library.indexOf('function LibraryHome'), library.indexOf('/** A headnote opens the sealed day'));
+    expect(home).toMatch(/const sections = usePageSlide\(String\(tab\), SECTION_KEYS, !still, !mountedSections\.current\.has\(tab\), blocked\);/);
+    // A first visit mounts in the commit that selects it (review L1).
+    expect(home).toMatch(/const shows = \(i: TabIndex\) => seen\[i\] \|\| tab === i;/);
+    for (const i of ['1', '2', 'TAPESTRIES']) expect(home).toContain(`{shows(${i}) ? (`);
+    expect(home).toMatch(/const still = !p\.active \|\| !wasActive\.current \|\| !top;/);
+    expect(home).toMatch(/<SlideLayer slide=\{sections\} style=\{styles\.fill\} ribbon=\{false\}>/);
+    for (const id of ['0', '1', '2', '3']) expect(home).toContain(`<SlideSection slide={sections} id="${id}"`);
+    // Selection stays immediate on the Pressable; the static line shows until the labels are measured.
+    expect(home).toMatch(/onPress=\{\(\) => select\(i as TabIndex\)\}/);
+    expect(home).toMatch(/accessibilityState=\{\{ selected \}\}/);
+    expect(home).toMatch(/selected && !rule && \[styles\.underlineSelected/);
+    expect(home).toMatch(/<MovingRule slide=\{sections\} spans=\{spans\} selected=\{tab\}/);
+    expect(library).toMatch(/tab: \{ minHeight: tokens\.control\.minTarget/);
+    expect(library).toMatch(/tabSelected: \{ fontFamily: tokens\.font\.display, color: tokens\.color\.thread, fontWeight: '700' \}/);
+    const slide = read('src/ui/PageSlide.tsx');
+    // A section is laid out only while shown or named by the running pair.
+    // The section being left stays laid out in the change commit (review M2).
+    expect(slide).toMatch(/const laidOut = shown \|\| sliding \|\| wasShown\.current;/);
+    expect(slide).toMatch(/style=\{\[style, !laidOut && styles\.gone\]\}/);
+    // The rule rides the section slide's own progress, between the latest measures (device item 1).
+    expect(slide).toMatch(/r\.from >= 0 \? ruleAt\(at\(r\.from\), at\(r\.to\), progressAt\(phase\.value, r\)\) : at\(r\.settled\)/);
+    expect(slide).toMatch(/pointerEvents="none"\s*accessibilityElementsHidden\s*importantForAccessibility="no-hide-descendants"\s*\/>/);
+  });
+
+  it('chapter cells take the contact thread from their own pressed state, without changing selection', () => {
+    const library = read('src/library/Library.tsx');
+    const grid = library.slice(library.indexOf('<View style={styles.grid}'), library.indexOf('<RuledRow icon="info"'));
+    expect(grid).toMatch(/onPress=\{\(\) => p\.openChapter\(\{ book, chapter: c \}\)\}/);
+    expect(grid).toMatch(/accessibilityState=\{\{ selected: current \}\}/);
+    expect(grid).toMatch(/\{current \? null : <PressThread pressed=\{pressed\} \/>\}/);
+    expect(grid).not.toMatch(/onPressIn|onPressOut|onLongPress/);
+  });
+});
+
+// page-transitions S03 — Settings and Memory replace one page with the next
+// inside one window; navigation rows, Back and the gear draw a contact thread.
+describe('Settings and Memory pages (page-transitions S03)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+  const knot = () => read('src/knot/Knot.tsx');
+
+  it('one transparent modal moved by Android\'s own animation; the window rests in place (the single native route)', () => {
+    const k = knot();
+    expect(k.match(/<Modal\s/g)).toHaveLength(1);
+    expect(k).toMatch(/<Modal\s+visible=\{mounted\}\s+animationType=\{reduced \? 'none' : 'slide'\}\s+transparent\s+onRequestClose=\{requestBack\}\s+onShow=\{shown\}\s+onDismiss=\{dismissed\}\s*>/);
+    // One route, no switch: the worklet window slide and its driver are gone.
+    expect(k).not.toMatch(/WINDOW_SLIDE|NATIVE|WINDOW_ORDER|SHOW_FALLBACK_MS|windowSlide|useWindowSlide|SlideLayer|SlidePane/);
+    expect(read('src/ui/PageSlide.tsx')).not.toMatch(/useWindowSlide|WindowSlide\b|knownHeight/);
+    // Latency fix: the Modal mounts in the opening commit (no effect step).
+    expect(k).toMatch(/const \[mounted, setMounted\] = useState\(open\);\s*if \(open && !mounted\) setMounted\(true\);/);
+    expect(k).not.toMatch(/setWindowKey|usePageSlide\(/);
+    expect(k).toMatch(/const MemoIndex = memo\(SettingsIndex\);/);
+    expect(k).toMatch(/<MemoIndex\s/);
+    // The gesture root, status bar, one safe-area owner (the Page) and the modal flag stay inside the window.
+    const inWindow = k.slice(k.indexOf('<GestureHandlerRootView'), k.indexOf('</GestureHandlerRootView>'));
+    expect(inWindow).toMatch(/<StatusBar /);
+    expect(inWindow).toMatch(/pointerEvents=\{open \? 'auto' : 'none'\}/);
+    expect(inWindow).toMatch(/importantForAccessibility=\{open \? 'auto' : 'no-hide-descendants'\}/);
+    expect(inWindow).toMatch(/\{windowBody\}/);
+    const body = k.slice(k.indexOf('const windowBody = ('), k.indexOf('return (\n    // One window'.replace('\n', k.includes('\r\n') ? '\r\n' : '\n')));
+    expect(body).toMatch(/accessibilityViewIsModal/);
+    expect(body).toMatch(/<Page[\s>]/);
+    expect(body).toMatch(/<PageSwap /);
+    expect(k).not.toMatch(/useSafeAreaInsets/);
+    // onShow starts nothing: it only moves focus to the title.
+    expect(k).toMatch(/const shown = useCallback\(\(\) => \{\s*focusOn\(titleRef\);\s*\}, \[\]\);/);
+  });
+
+  it('the close from the index hides the Modal at once; its bookkeeping runs once on dismiss or its fallback', () => {
+    const k = knot();
+    expect(k).toMatch(/const DISMISS_FALLBACK_MS = 400;/);
+    expect(k).toMatch(/departing\.current = true;\s*exitBack\.hold\(\);\s*setMounted\(false\);\s*const late = setTimeout\(dismissed, DISMISS_FALLBACK_MS\);\s*return \(\) => clearTimeout\(late\);/);
+    expect(k).toMatch(/const dismissed = useCallback\(\(\) => \{\s*if \(departing\.current && !settingsRef\.current\.open\) closed\(\);/);
+    // A reopen during the exit drops the hand-off and gives Back back to Settings.
+    expect(k).toMatch(/if \(departing\.current\) \{\s*\/\/[^\n]*\n\s*departing\.current = false;\s*handOff\.current = null;\s*exitBack\.release\(\);/);
+    // closed() still runs the hand-off once (departing is cleared first).
+    expect(k).toMatch(/const closed = useCallback\(\(\) => \{\s*departing\.current = false;\s*exitBack\.release\(\);/);
+  });
+
+  it('device FAIL B4: hardware Back during the exit is swallowed, by a listener held only for the exit', () => {
+    const k = knot();
+    expect(k).toMatch(/exitBackRef\.current \?\?= exitBackGuard\(BackHandler\);/);
+    // Held at the departure only; released by closed(), a reopen and unmount.
+    expect(k.match(/exitBack\.hold\(\)/g)).toHaveLength(1);
+    expect(k.match(/exitBack\.release\(\)/g)).toHaveLength(3);
+    expect(k).toMatch(/useEffect\(\(\) => \(\) => exitBack\.release\(\), \[exitBack\]\);/);
+    const motion = read('src/ui/pageMotion.ts');
+    expect(motion).toMatch(/sub = source\.addEventListener\('hardwareBackPress', \(\) => true\);/);
+  });
+
+  it('closing runs the hand-off, the attention refresh and the scroll unlock exactly once, after the window has gone', () => {
+    const k = knot();
+    const closed = k.slice(k.indexOf('const closed = useCallback('), k.indexOf('const wasOpen = useRef(false);'));
+    expect(closed).toMatch(/setMounted\(false\);/);
+    expect(closed).toMatch(/setScrollEnabled\(true\);/);
+    expect(closed).toMatch(/refreshOpenerAttention\(\);/);
+    expect(closed).toMatch(/const next = handOff\.current;\s*handOff\.current = null;[\s\S]*?if \(next\) requestAnimationFrame\(next\);/);
+    expect(k.match(/requestAnimationFrame\(next\)/g)).toHaveLength(1);
+    // Review L1: a restore's flag never outlives the visit.
+    expect(closed).toMatch(/restoring\.current = false;/);
+    // Only an ordinary close from the index departs; the departure ends on dismiss (or its fallback).
+    expect(k).toMatch(/const departs = windowDeparts\(lastOpen\.current, \{/);
+    expect(k).toMatch(/restoring: restoring\.current/);
+    // A reopen during the departure drops the pending hand-off: no stale action after it.
+    expect(k).toMatch(/if \(departing\.current\) \{[\s\S]{0,200}handOff\.current = null;/);
+    // change-book and appearance still hand off through the same once-after-close path.
+    expect(k).toMatch(/const toChangeBook = useCallback\(\(\) => \{\s*handOff\.current = onChangeBook;\s*close\(\);/);
+    expect(k).toMatch(/onRestored=\{restored\}/);
+    // Still one knot_open per visit, logged on show, never by motion.
+    expect(k.match(/type: 'knot_open'/g)).toHaveLength(1);
+  });
+
+  it('device fixes: Back belongs to the opening window, every entrance slides, the index keeps its place, a tap clears before the page leaves', () => {
+    const k = knot();
+    // Fix 5: until Android shows the window, Back reaches the activity; Settings' listener takes it first.
+    expect(k).toMatch(/if \(!open && !mounted\) return;\s*const sub = BackHandler\.addEventListener\('hardwareBackPress', \(\) => \{\s*requestBack\(\);\s*return true;/);
+    // Fix 3: a fresh entrance resets `instant`, so onShow or the fallback, whichever is first, slides.
+    expect(k).not.toMatch(/instant\.current/);
+    // Fix 6: the index's scroll is kept across a page and back.
+    expect(k).toMatch(/onScroll=\{settings\.page === null \? onIndexScroll : undefined\}/);
+    expect(k).toMatch(/initialScroll=\{settings\.page === null \? indexScroll\.current : 0\}/);
+    const page = read('src/ui/Page.tsx');
+    expect(page).toMatch(/own\.current\?\.scrollTo\(\{ y: start\.current, animated: false \}\)/);
+    // Fix 7 (recheck T): the row lets its press go, then acts two frames later; Settings' go is immediate.
+    expect(k).toMatch(/const go = useCallback\(\(page: SettingsPage\) => dispatch\(\{ type: 'open', page \}\), \[\]\);/);
+    const controls = read('src/ui/controls.tsx');
+    expect(controls).toMatch(/setReleased\(true\);\s*requestAnimationFrame\(\(\) =>\s*requestAnimationFrame\(\(\) => \{\s*busy\.current = false;\s*setReleased\(false\);\s*latest\.current\(\);/);
+    expect(controls).toMatch(/const pressed = held && !press\.released;/);
+    // Review L2: no render-time writes of the last open state or summary.
+    expect(k).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(open\) lastOpen\.current = settings;/);
+    expect(k).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(openSummary\) lastSummary\.current = openSummary;/);
+    // Review L6: the night thread by palette name.
+    expect(read('src/ui/PageSlide.tsx')).toMatch(/paletteName\(palette\) === 'night'/);
+  });
+
+  it('index and destination replace each other from accepted reduceSettings values; private pages and drafts leave no image', () => {
+    const k = knot();
+    expect(k).toMatch(/const page = settingsPageAt\(settings\);/);
+    expect(k).toMatch(/<PageSwap pageKey=\{page\.key\} depth=\{page\.depth\} active=\{open\} leaves=\{settingsLeaves\(settings\)\}>/);
+    // Dirty Back, Keep editing and Discard stay in this window, as reducer actions.
+    expect(k).toMatch(/dispatch\(\{ type: 'stay' \}\)/);
+    expect(k).toMatch(/dispatch\(\{ type: 'discard' \}\)/);
+    const motion = read('src/ui/pageMotion.ts');
+    expect(motion).toMatch(/export const PRIVATE_SETTINGS: readonly SettingsPage\[\] = \['translation', 'backup', 'reset', 'support'\];/);
+    expect(motion).toMatch(/return nav\.open && !nav\.dirty && nav\.confirm === null && \(nav\.page === null \|\| !PRIVATE_SETTINGS\.includes\(nav\.page\)\);/);
+    // No settings write in motion code: the page host and window slide only read state.
+    const slide = read('src/ui/PageSlide.tsx');
+    const swap = slide.slice(slide.indexOf('export function PageSwap'), slide.indexOf('export function MovingRule'));
+    expect(swap).toMatch(/^export function PageSwap/);
+    for (const code of [swap, motion]) expect(code).not.toMatch(/meta\.set|log\.write|dispatch\(|setSittingLength/);
+  });
+
+  it('the page host keeps one live page; the page left goes from React at once and only its image leaves', () => {
+    const slide = read('src/ui/PageSlide.tsx');
+    const swap = slide.slice(slide.indexOf('export function PageSwap'), slide.indexOf('export function MovingRule'));
+    expect(swap.match(/<StackPage /g)).toHaveLength(1);
+    expect(swap).toMatch(/<StackPage key=\{serial\} serial=\{serial\} motion=\{motion\} pose=\{pose\} exit=\{exit\} born=\{born\}>/);
+    // Review M1: two lanes; only the live page's takes touch and speech, the other holds only a leaving image.
+    expect(swap).toMatch(/const lane = swapLane\(serial\);/);
+    expect(swap).toMatch(/pointerEvents=\{l === lane \? 'box-none' : 'none'\}/);
+    expect(swap).toMatch(/accessibilityElementsHidden=\{l !== lane\}/);
+    expect(swap).toMatch(/importantForAccessibility=\{l === lane \? 'auto' : 'no-hide-descendants'\}/);
+    expect(swap).toMatch(/\{l === lane \? \(\s*<StackPage /);
+    // Device fix 2: the change is decided in the render that draws the new page, which sits at rest when it lands.
+    expect(swap).toMatch(/const sign = changing\s*\? pageChange\(/);
+    // Latency fix: the page host's seam mounts with its first sliding change, not with the window.
+    expect(swap).toMatch(/const edgeOn = edgeShown\.current \|\| sign !== null;/);
+    expect(swap).toMatch(/\{artwork && edgeOn \? <SlideEdge /);
+    expect(slide).toMatch(/born === undefined \? placeAt\(serial, r, width\.value, t\) : swapPlaceAt\(serial, r, width\.value, t, born\)/);
+    expect(swap).toMatch(/const exit = active && !reduced && leaves;/);
+    // The serial is derived from the committed page (pure), committed in a layout effect.
+    expect(swap).toMatch(/const serial = pageKey === committed\.current\.key \? committed\.current\.serial : committed\.current\.serial \+ 1;/);
+    // Lands on: hidden, just shown, an outer slide, reduction or the background, typing, a page that may not leave, no width.
+    expect(swap).toMatch(/blocked: outerMoving\(\),/);
+    expect(swap).toMatch(/reduce: reduced \|\| AppState\.currentState === 'background',/);
+    expect(swap).toMatch(/leaves: lastExit\.current,/);
+    // New pages start two frames after their commit; settle on reduction, hiding, background and unmount.
+    expect(swap).toMatch(/requestAnimationFrame\(\(\) => \{\s*pending\.current = requestAnimationFrame\(go\);/);
+    expect(swap).toMatch(/if \(reduced \|\| !active\) settle\(\);/);
+    expect(swap).toMatch(/AppState\.addEventListener\('change', \(\) => settle\(\)\)/);
+    expect(swap).toMatch(/<SlideMoving\.Provider value=\{anyMoving\}>/);
+  });
+
+  it('Memory derives its page from the committed screen, keeps one go, its focus, Back and the review isolated', () => {
+    const m = read('src/knot/MemoryModal.tsx');
+    expect(m).toMatch(/const at = memoryPageAt\(/);
+    expect(m.match(/<PageSwap /g)).toHaveLength(1);
+    expect(m).toMatch(/<PageSwap pageKey=\{at\.key\} depth=\{at\.depth\} active=\{active\} leaves=\{at\.depth !== null\}>/);
+    // The reviewers sit inside the same host, so leaving for one leaves no image over it.
+    expect(m.indexOf('<PageSwap ')).toBeLessThan(m.indexOf("{screen.kind === 'review' || screen.kind === 'early' ? ("));
+    expect(m.match(/const go = useCallback\(/g)).toHaveLength(1);
+    expect(m).toMatch(/backRef\.current = back;/);
+    expect(m).toMatch(/AccessibilityInfo\.setAccessibilityFocus\(handle\)/);
+    expect(m).toMatch(/if \(fromReview\.current && screen\.kind === 'home'\)/);
+    const motion = read('src/ui/pageMotion.ts');
+    expect(motion).toMatch(/case 'browse':\s*return \{ key: 'browse', depth: 1 \};/);
+  });
+
+  it('navigation rows, Back and the gear tint at contact and draw the thread; disabled and danger controls draw none', () => {
+    const controls = read('src/ui/controls.tsx');
+    const row = controls.slice(controls.indexOf('export function RuledRow'), controls.indexOf('interface LabelledFieldProps'));
+    const icon = controls.slice(controls.indexOf('export function IconButton'), controls.indexOf('interface RuledRowProps'));
+    expect(row).toMatch(/\{pressed && !disabled && !danger \? <PressThread pressed \/> : null\}/);
+    expect(icon).toMatch(/\{pressed && !disabled \? <PressThread pressed \/> : null\}/);
+    expect(row).toMatch(/pressed && !press\.released && !disabled && \[styles\.rowPressed, t\?\.pressed\]/);
+    expect(icon).toMatch(/pressed && !disabled && \(t \? t\.pressed : styles\.iconButtonPressed\)/);
+    expect(controls).toMatch(/pressed: \{ backgroundColor: p\.soft \}/);
+    // No new handler, delay or responder: the thread follows Pressable's own pressed state.
+    for (const code of [row, icon]) {
+      expect(code).not.toMatch(/onPressIn|onPressOut|delayLongPress|unstable_pressDelay|onLongPress/);
+      expect(code.match(/onPress=\{/g)).toHaveLength(1);
+    }
+    // The row's one handler lets the press go, then calls the caller's (S03 recheck T).
+    expect(row).toMatch(/onPress=\{press\.onPress\}/);
+    expect(icon).toMatch(/onPress=\{onPress\}/);
+    // The header Back is an IconButton, so it carries the same contact.
+    expect(read('src/ui/Page.tsx')).toMatch(/<IconButton accessibilityLabel=\{backLabel\} onPress=\{onBack\}>/);
   });
 });
 
@@ -1316,7 +1724,8 @@ describe('finishing a reading (interface-audit S14)', () => {
     // Device check item 6: every shelf request lands on the Books sub-tab, whichever was left open.
     expect(root).toMatch(/const openShelf = useCallback\(\(\) => \{[\s\S]{0,240}setShelfHome\(\(n\) => n \+ 1\);/);
     expect(root).toMatch(/<Library[\s\S]*?onShelf=\{openShelf\}\s*shelfSignal=\{shelfHome\}/);
-    expect(library).toMatch(/if \(shelfSeen\.current === signal\) return;\s*shelfSeen\.current = signal;\s*setTab\(0\);/);
+    // page-transitions S03: applied while rendering, in the same commit as the tab change.
+    expect(library).toMatch(/if \(\(props\.shelfSignal \?\? 0\) !== shelfSeen\) \{\s*setShelfSeen\(props\.shelfSignal \?\? 0\);\s*setTab\(0\);/);
     // TalkBack lands on the confirm's question, deferred so the question is mounted first.
     const action = read('src/knot/MakeReadingAction.tsx');
     expect(action).toMatch(/if \(change\.step !== 'confirm'\) return;\s*const task = InteractionManager\.runAfterInteractions\(\(\) => focusOn\(titleRef\)\);\s*return \(\) => task\.cancel\(\);/);
@@ -1334,7 +1743,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(index).toMatch(/referenceLabel\(\{ book: currentBook/);
     // The modal closes first; the shelf opens behind it through the hand-off.
     const knot = read('src/knot/Knot.tsx');
-    expect(knot).toMatch(/const toChangeBook = \(\) => \{\s*handOff\.current = onChangeBook;\s*close\(\);/);
+    expect(knot).toMatch(/const toChangeBook = useCallback\(\(\) => \{\s*handOff\.current = onChangeBook;\s*close\(\);/);
     expect(knot).toMatch(/onChangeBook=\{toChangeBook\}/);
     const root = read('src/ui/EditionRoot.tsx');
     expect(root).toMatch(/<Knot[\s\S]*?onChangeBook=\{openShelf\}[\s\S]*?\/>/);
@@ -1371,8 +1780,10 @@ describe('Settings and private actions (interface-audit S15)', () => {
     // The Practice group is retired (match-the-mockup S07).
     expect(m).not.toMatch(/label="Practice"/);
     expect(m).not.toMatch(/AdaptiveSection|PartnerSection|SealModeSection|lab\/profile/);
-    // The modal's hardware Back is the settings Back: a page first, then the index.
-    expect(k).toMatch(/onRequestClose=\{back\}/);
+    // The modal's hardware Back is the settings Back: a page first, then the index
+    // (page-transitions S03: guarded, so Back while the window slides away is swallowed).
+    expect(k).toMatch(/onRequestClose=\{requestBack\}/);
+    expect(k).toMatch(/const requestBack = useCallback\(\(\) => \{\s*if \(settingsRef\.current\.open\) back\(\);/);
   });
 
   it('history, memory and study live in their own destinations: no second modal in Settings', () => {
@@ -1430,7 +1841,8 @@ describe('Settings and private actions (interface-audit S15)', () => {
     const m = more();
     // A <Page> inside the one modal, which owns the insets and follows the reading light.
     expect(k).toMatch(/<Page[\s>]/);
-    expect(k.indexOf('<Page')).toBeGreaterThan(k.indexOf('<GestureHandlerRootView'));
+    expect(k.indexOf('{windowBody}')).toBeGreaterThan(k.indexOf('<GestureHandlerRootView'));
+    expect(k.indexOf('<Page')).toBeGreaterThan(k.indexOf('const windowBody = ('));
     expect(k).toMatch(/accessibilityViewIsModal/);
     expect(k).toMatch(/scrollEnabled=\{scrollEnabled\}/);
     // The sheet, its selvedge, heading weft, mini cloth and mono Close are retired.
@@ -2185,6 +2597,179 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(tapestry).toMatch(/weaving=\{animating \? active\.weaving : null\}/);
   });
 
+});
+
+// page-transitions S04 — the swallow follows the real launch steps. The
+// reading always wins: nothing here may hold onLaunched, a tap, focus, the
+// saved place or an error for the art.
+describe('the launch swallow (page-transitions S04)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('session.load takes an optional read-only observer, told only for the current generation and isolated from faults', () => {
+    const session = read('src/state/session.ts');
+    expect(session).toMatch(/load\(db: SqlDb, log: Log, text: TextProvider, today: string, observe\?: LoadObserver\): Promise<void>;/);
+    expect(session).toMatch(/if \(!observe \|\| generation !== loadGeneration\) return;\s*try \{\s*observe\(stage\);\s*\} catch/);
+    expect(session).toMatch(/tell\(observe, generation, 'opening'\);\s*try \{\s*const portion = await loadPortion/);
+    expect(session).toMatch(/if \(generation !== loadGeneration\) return; \/\/ superseded[^\n]*\n\s*if \(verses\.length > 0\) tell\(observe, generation, 'preparing'\);/);
+    expect(session.match(/tell\(observe, generation/g)).toHaveLength(3);
+  });
+
+  it('Flow gives each launch load its own guarded observer and retires it on supersession and cleanup', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/launchBook/);
+    expect(flow).toMatch(/if \(attempt !== loadAttempt\.current \|\| !launching\.current\) return;/);
+    expect(flow).toMatch(/void session\.load\(db, log, text, today, observe\);/);
+    expect(flow).toMatch(/return \(\) => \{\s*loadAttempt\.current\+\+;/);
+    expect(flow).toMatch(/const handleRetryLoad = useCallback\(\(\) => \{\s*startLoad\(\);/);
+    expect(flow.match(/session\.load\(/g)).toHaveLength(1);
+    // The error screen still replaces the launch and releases the splash.
+    expect(flow).toMatch(/if \(session\.status === 'error'\) releaseSplash\(\)/);
+  });
+
+  it('the departing swallow is decided at dismissal and never delays the reading', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/mark\('launchDismissed'\);\s*handOff\.current\(\);/);
+    // Per attempt: the clock at the attempt's start, and the attempt the line was drawn for.
+    expect(flow).toMatch(/attemptStartMs\.current = flight\.clock\.value;\s*setFlightState\(beginAttempt\(attempt\)\);/);
+    expect(flow).toMatch(/clockMs: flight\.clock\.value,\s*attemptStartMs: attemptStartMs\.current,/);
+    expect(flow).toMatch(/resolvedAttempt: loadAttempt\.current,[^\n]*\n?\s*drawnAttempt: flightState\.attempt,/);
+    expect(flow).toMatch(/if \(plays\) setDeparture\(\{ from: flight\.progress\.value \}\);/);
+    expect(flow).toMatch(/if \(!active \|\| reducedMotion \|\| !appearance\.artwork\) setDeparture\(null\);/);
+    expect(flow).toMatch(/\{departure \? \(\s*<SwallowDeparture /);
+    const flight = read('src/ui/flight.ts');
+    expect(flight).toMatch(/export const HANDOFF_AFTER_MS = 1050;/);
+    expect(flight).toMatch(/attemptVisibleMs\(c\.clockMs, c\.attemptStartMs\) >= HANDOFF_AFTER_MS/);
+    expect(flight).toMatch(/c\.resolvedAttempt === c\.drawnAttempt/);
+    // The departing page carries S01's woven seam on its trailing edge, from the same shift.
+    const art = read('src/ui/SwallowFlight.tsx');
+    expect(art).toMatch(/<SeamCloth height=\{height\} \/>/);
+    expect(art).toMatch(/translateX: width \* \(1 - shift\) - SEAM_PEAK \/ 2/);
+    expect(art).toMatch(/translateX: -width \* departureAt\(t\.value, 0\)\.shift/);
+  });
+
+  it('SwallowFlight is decoration only: no words, no touch, hidden from TalkBack, nothing without artwork', () => {
+    const art = read('src/ui/SwallowFlight.tsx');
+    expect(art).not.toMatch(/<Text\b|<Pressable|onPress|accessibilityLabel/);
+    expect(art).toMatch(/if \(!artwork \|\| width <= 0\) return null;/);
+    expect(art.match(/pointerEvents="none"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(art.match(/importantForAccessibility="no-hide-descendants"/g)?.length).toBeGreaterThanOrEqual(2);
+    // S05: the chapter drawing is the top 760 × 458 of the same box.
+    expect(art).toMatch(/const viewH = small \? CHAPTER_VIEW_H : VIEW_H;/);
+    expect(art).toMatch(/viewBox=\{`0 0 \$\{VIEW_W\} \$\{viewH\}`\}/);
+  });
+
+  it('the flight runs on the UI thread: no JS frame loop, clocks cancelled when hidden, reduced, backgrounded or removed', () => {
+    const art = read('src/ui/SwallowFlight.tsx');
+    expect(art).not.toMatch(/requestAnimationFrame|setInterval|setTimeout|Math\.random/);
+    expect(art).toMatch(/useFlightClock\(values\.clock, artwork && !still && active, startAt\);/);
+    // Resumes from where it stopped: the run starts from the clock's current value.
+    expect(art).toMatch(/const from = clock\.value;\s*clock\.value = withTiming\(CLOCK_SPAN_MS, \{ duration: Math\.max\(0, CLOCK_SPAN_MS - from\)/);
+    // Hidden Read stops the launch clock.
+    expect(read('src/ui/LaunchWeave.tsx')).toMatch(/still=\{reducedMotion\} active=\{active\} \/>/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/stage=\{flightState\}\s*active=\{active\}/);
+    expect(art).toMatch(/if \(state === 'active'\) go\(\);\s*else cancelAnimation\(clock\);/);
+    expect(art).toMatch(/if \(still\) \{\s*cancelAnimation\(progress\);\s*progress\.value = target;/);
+    expect(art).toMatch(/if \(state !== 'active'\) end\(\);/);
+    expect(art).toMatch(/const frame = useDerivedValue\(/);
+    // Recheck: every run on the drawing's shared values is cancelled in the commit that
+    // unmounts it (layout-effect cleanups), and nothing can start a run after cleanup.
+    expect(art).not.toMatch(/\buseEffect\(/);
+    expect(art).toMatch(/function useFlightClock[\s\S]*?useLayoutEffect\(\(\) => \{[\s\S]*?const go = \(\) => \{\s*if \(!alive\) return;[\s\S]*?return \(\) => \{\s*alive = false;\s*sub\.remove\(\);\s*cancelAnimation\(clock\);/);
+    expect(art).toMatch(/progress\.value = withTiming\(target[^\n]*\n\s*return \(\) => cancelAnimation\(progress\);/);
+    expect(art).toMatch(/return \(\) => \{\s*ended = true;[^\n]*\n\s*sub\.remove\(\);\s*cancelAnimation\(t\);/);
+    expect(art.match(/withTiming\(/g)).toHaveLength(3); // clock, line, departure: each cancelled above
+    expect(art).not.toMatch(/withRepeat/);
+  });
+
+  it('LaunchWeave keeps one polite status per real step, the static alternative and the stall Retry', () => {
+    const launch = read('src/ui/LaunchWeave.tsx');
+    expect(launch).toMatch(/'Finding your place…', 'Opening the chapter…', 'Preparing the page…'/);
+    expect(launch.match(/accessibilityLiveRegion="polite"/g)).toHaveLength(1);
+    expect(launch).toMatch(/STATUS\[Math\.min\(stage\.stop, STATUS\.length - 1\)\]/);
+    expect(launch).toMatch(/\{artwork \? \(/); // hidden artwork keeps the words alone
+    expect(launch).toMatch(/useThreadProgress\(flight\.progress, amountOf\(stage\), reducedMotion, stage\.attempt\);/);
+    expect(launch).toMatch(/\{stalled && !done \? <ActionButton label="Retry" onPress=\{onRetry\} \/> : null\}/);
+    expect(launch).toMatch(/mark\('weaveFirstFrame'\);\s*releaseSplash\(\);/);
+    // Each attempt arms its own watchdog and clears the last stall, so a Retry's steps show again.
+    expect(launch).toMatch(/useEffect\(\(\) => \{\s*setStalled\(false\);\s*const stall = setTimeout\(\(\) => setStalled\(true\), STALL_MS\);\s*return \(\) => clearTimeout\(stall\);\s*\}, \[stage\.attempt\]\);/);
+  });
+});
+
+// page-transitions S05 — the smaller swallow follows a chapter's real request.
+// The text, its source and every action win over the art; a covered page
+// neither animates nor announces.
+describe('the chapter swallow (page-transitions S05)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('the Library passes visibility (active and top) to its chapter page; the sheet keeps the default', () => {
+    const library = read('src/library/Library.tsx');
+    const page = library.slice(library.indexOf('function ChapterFramePage('), library.indexOf('// ── Search'));
+    expect(page).toMatch(/backRef=\{p\.top \? p\.backRef : undefined\}\s*visible=\{p\.active && p\.top\}\s*\/>/);
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).toMatch(/backRef, visible = true \}: ChapterPageProps\)/);
+    expect(viewer).toMatch(/<ChapterPage reference=\{\{ mode: 'history', entry \}\} text=\{text\} db=\{db\} backRef=\{inner\} \/>/);
+  });
+
+  it('the loop takes the current attempt\'s real steps only, and the request keeps its stale-result guard', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).not.toMatch(/ActivityIndicator/);
+    expect(viewer).toMatch(/const mine = \+\+request\.current;/);
+    expect(viewer).toMatch(/current: \(\) => mine === request\.current,/);
+    expect(viewer).toMatch(/resolve: \(\) => resolveChapter\(text, book, chapter\),/);
+    expect(viewer).toMatch(/setFlight\(\(s\) => flightStage\(s, attempt, event, ref\)\)/);
+    expect(viewer).toMatch(/return \(\) => \{\s*request\.current\+\+;\s*\};\s*\}, \[load\]\);/);
+    expect(viewer.match(/resolveChapter\(/g)).toHaveLength(1);
+    // Preparing only for a result that really is this chapter.
+    expect(viewer).toMatch(/valid: \(r\) => r\.book === book && r\.chapter === chapter && r\.verses\.length > 0 && r\.verses\.every\(\(v\) => v\.book === book && v\.chapter === chapter\),/);
+    // The verses and their own notice, from the result: never the provider's current notice.
+    expect(viewer).toMatch(/attribution=\{state\.result\.attribution\}/);
+    expect(viewer).not.toMatch(/text\.attribution\(\)/);
+    const flight = read('src/ui/flight.ts');
+    expect(flight).toMatch(/if \(attempt === prev\.attempt && \(ref \?\? ''\) !== \(prev\.ref \?\? ''\)\) return prev;/);
+    expect(flight).toMatch(/if \(!a\.current\(\)\) return;\s*if \(a\.valid\(result\)\) a\.step\(a\.attempt, a\.ref, 'preparing'\);/);
+  });
+
+  it('hides the drawing for 150 ms, says one current line politely only while seen, and keeps the error and Retry', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).toMatch(/setTimeout\(\(\) => setShownFor\(attempt\), CHAPTER_SHOW_MS\)/);
+    expect(viewer).toMatch(/artwork && !reduced \? CHAPTER_SPEAK_MS : CHAPTER_SHOW_MS/);
+    expect(viewer).toMatch(/const said = speaking && visible \? chapterStatus\(flight\) : '';/);
+    // M1: nothing shows or speaks before a real attempt's own timer (first render is attempt 0).
+    expect(viewer).toMatch(/const \[shownFor, setShownFor\] = useState\(-1\);\s*const \[speakingFor, setSpeakingFor\] = useState\(-1\);/);
+    expect(viewer).toMatch(/if \(!loading \|\| flight\.attempt <= 0\) return;/);
+    expect(viewer).toMatch(/const real = loading && flight\.attempt > 0;\s*const shown = real && shownFor === flight\.attempt;\s*const speaking = real && speakingFor === flight\.attempt;/);
+    // L4: the empty status keeps its height but is hidden from TalkBack.
+    expect(viewer).toMatch(/importantForAccessibility=\{said \? 'auto' : 'no-hide-descendants'\}\s*accessibilityElementsHidden=\{!said\}/);
+    // L5: the request's callback depends only on what it loads.
+    expect(viewer).toMatch(/\}, \[text, book, chapter\]\);/);
+    expect(viewer.match(/accessibilityLiveRegion=\{visible \? 'polite' : 'none'\}/g)).toHaveLength(2);
+    expect(viewer).not.toMatch(/accessibilityLiveRegion="polite"/);
+    expect(viewer).toMatch(/Couldn&apos;t load this chapter\.[\s\S]{0,80}<ActionButton label="Retry" onPress=\{load\}/);
+    // A covered page's clock stops and its line jumps: nothing animates under the top.
+    expect(viewer).toMatch(/still=\{reduced\}\s*active=\{visible\}\s*small\s*startAt=\{CHAPTER_SHOW_MS\}/);
+    expect(viewer).toMatch(/useThreadProgress\(flightValues\.progress, amountOf\(flight\), reduced \|\| !visible \|\| !loading, flight\.attempt\);/);
+    // Ready-only controls, unchanged.
+    expect(viewer).toMatch(/\{state\.status === 'ready' && \(\s*<MakeReadingAction/);
+    expect(viewer).toMatch(/\{state\.status === 'ready' && next && onNext \? \(/);
+    expect(read('src/ui/flight.ts')).toMatch(/'Finding the chapter…', 'Opening the text…', 'Preparing the page…'/);
+  });
+
+  it('no departure for chapter loads: the drawing leaves in the ready commit and the verses appear in one cut', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).not.toMatch(/SwallowDeparture|setDeparture|handsOff|drawnAttempt|onScroll/);
+    // Ready commits the verses at once; the drawing renders only while loading.
+    expect(viewer).toMatch(/ready: \(result\) => setState\(\{ status: 'ready', result \}\),/);
+    expect(viewer).toMatch(/const shown = real && shownFor === flight\.attempt;/);
+    expect(viewer).toMatch(/\{loading && \(/);
+    // The launch keeps S04's departure.
+    expect(read('src/flow/Flow.tsx')).toMatch(/<SwallowDeparture /);
+    expect(read('src/ui/SwallowFlight.tsx')).toMatch(/const at = launchBox\(width, height\);/);
+    // L1: only the chapter drawing mounts the fade mapper; the launch's is a plain View.
+    const art = read('src/ui/SwallowFlight.tsx');
+    expect(art).toMatch(/return small \? \(\s*<ChapterFade clock=\{clock\} still=\{still\}>/);
+    expect(art.match(/useAnimatedStyle\(\(\) => \(\{ opacity: chapterReveal/g)).toHaveLength(1);
+    expect(art).toMatch(/function ChapterFade\(/);
+  });
 });
 
 describe('tapestry-art pre-release accessibility fixes (S14 TalkBack items 1 and 4)', () => {

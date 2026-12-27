@@ -15,6 +15,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.12',
+    lines: ['Pages now slide as you move between them, and buttons show when you press them.', 'While the app opens, the swallow carries the loading.'],
+  },
+  {
     id: 'v0.14.11',
     lines: ["Switch books from a book's page in the Library, or from Settings › Change book."],
   },

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { PressThread } from './PageSlide';
 import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
@@ -10,6 +11,7 @@ const readerTone = byPalette((p) => ({
   labelSelected: { color: p.accent },
   badge: { color: p.mark },
   focused: { outlineColor: p.focus },
+  pressed: { backgroundColor: p.soft },
   ribbon: p.mark,
 }));
 
@@ -73,13 +75,21 @@ function Tab({ label, selected, badge, onPress }: TabProps) {
       accessibilityRole="tab"
       accessibilityLabel={spoken}
       accessibilityState={{ selected }}
-      style={({ pressed }) => [styles.tab, pressed && styles.pressed, focused && [styles.focused, t?.focused]]}
+      style={({ pressed }) => [styles.tab, pressed && [styles.pressed, t?.pressed], focused && [styles.focused, t?.focused]]}
     >
-      <View style={styles.ribbonSlot}>{selected ? <Ribbon color={t?.ribbon ?? tokens.color.madder} /> : null}</View>
-      <View style={styles.labelRow}>
-        <Text style={[styles.label, t?.label, selected && [styles.labelSelected, t?.labelSelected]]}>{label}</Text>
-        {badge !== null ? <Text style={[styles.badge, t?.badge]}>{badge}</Text> : null}
-      </View>
+      {({ pressed }) => (
+        <>
+          {/* Selection stays with the committed tab: a press only tints its target and draws the contact thread. */}
+          <View style={styles.ribbonSlot}>{selected ? <Ribbon color={t?.ribbon ?? tokens.color.madder} /> : null}</View>
+          <View style={styles.labelRow}>
+            <Text style={[styles.label, t?.label, selected && styles.labelSelected, (selected || pressed) && [styles.labelPressed, t?.labelSelected]]}>
+              {label}
+            </Text>
+            {badge !== null ? <Text style={[styles.badge, t?.badge]}>{badge}</Text> : null}
+          </View>
+          <PressThread pressed={pressed} />
+        </>
+      )}
     </Pressable>
   );
 }
@@ -106,7 +116,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-start',
   },
-  pressed: { opacity: 0.7 },
+  // Contact (page-transitions S01, mockup `.touch`): the weft's soft tint at once, no fade.
+  pressed: { backgroundColor: tokens.color.dyeSoft },
   focused: {
     outlineWidth: 2,
     outlineStyle: 'solid',
@@ -128,6 +139,7 @@ const styles = StyleSheet.create({
     color: tokens.color.thread,
     fontWeight: '600',
   },
+  labelPressed: { color: tokens.color.thread },
   badge: {
     fontFamily: tokens.font.display,
     fontWeight: '700',

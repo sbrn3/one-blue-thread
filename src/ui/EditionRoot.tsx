@@ -1,7 +1,7 @@
 import type React from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
+import { startTransition, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { AppState, BackHandler, InteractionManager, StyleSheet, Text, View, type ViewProps } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../errors/ErrorBoundary';
 import { Flow } from '../flow/Flow';
@@ -22,6 +22,8 @@ import { latestReleaseId, RELEASES, unseenReleases, WHATS_NEW_SEEN_KEY, type Rel
 import { Appearance, ReaderTone, useAppearance } from './Appearance';
 import { ActionButton } from './controls';
 import { focusOn, Page } from './Page';
+import { TAB_ORDER, warmWait } from './pageMotion';
+import { SlideLayer, SlidePane, usePageSlide } from './PageSlide';
 import { SheetHost } from './Sheet';
 import { ThreadTabs } from './ThreadTabs';
 import { WhatsNewPopup } from './WhatsNewPopup';
@@ -57,7 +59,6 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   const navRef = useRef(nav);
   navRef.current = nav;
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
 
   // A new logical day: work started on the old one can no longer route.
   useEffect(() => {
@@ -66,17 +67,78 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
 
   // Memory, Pray and Library mount on their first visit and then stay.
   const seen = useRef<Record<Tab, boolean>>({ read: true, memory: false, pray: false, library: false });
+  // A tab mounted by this very change: its slide waits for the mount (PageSlide `fresh`).
+  const firstVisit = useRef<Tab | null>(null);
+  const shownTab = useRef(nav.tab);
+  if (shownTab.current !== nav.tab) {
+    firstVisit.current = seen.current[nav.tab] ? null : nav.tab;
+    shownTab.current = nav.tab;
+  }
   seen.current[nav.tab] = true;
-  const visited = seen.current;
+  // page-transitions S01: mounting the Library (shelf, covers, tapestry pages)
+  // on the tap that opens it held that tap ~750 ms and ate half the Slide on the
+  // device. So the Library is mounted ahead of time, offscreen, inactive,
+  // untouchable and silent like any hidden pane. It reads only (its one write
+  // is a layout toggle the reader makes). It must never get in a tap's way
+  // (S01 recheck D): it waits until the reading is up, the JS thread is idle and
+  // no touch has landed for WARM_QUIET_MS (every touch pushes it back,
+  // pageMotion `warmWait`); it renders as a transition, which React slices and
+  // drops for any tap; and a first tap on the Library before then simply
+  // mounts it on that tap, as before.
+  const [launched, setLaunched] = useState(false);
+  const [warm, setWarm] = useState(false);
+  const lastTouch = useRef(0);
+  const markTouch = useCallback(() => {
+    lastTouch.current = Date.now();
+  }, []);
+  useEffect(() => {
+    if (!launched || warm) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let idle: { cancel: () => void } | null = null;
+    const check = () => {
+      timer = null;
+      if (seen.current.library) return; // a tap got there first: mounted on that tap
+      const wait = warmWait(Date.now(), lastTouch.current, WARM_QUIET_MS);
+      if (wait > 0) {
+        timer = setTimeout(check, wait);
+        return;
+      }
+      idle = InteractionManager.runAfterInteractions(() => {
+        idle = null;
+        if (seen.current.library || warmWait(Date.now(), lastTouch.current, WARM_QUIET_MS) > 0) {
+          timer = setTimeout(check, WARM_QUIET_MS);
+          return;
+        }
+        startTransition(() => setWarm(true));
+      });
+    };
+    lastTouch.current = Math.max(lastTouch.current, Date.now());
+    timer = setTimeout(check, WARM_QUIET_MS);
+    return () => {
+      idle?.cancel();
+      if (timer) clearTimeout(timer);
+    };
+  }, [launched, warm]);
+  // Read from state, never written into `seen` during render: a transition
+  // render React drops for a tap must leave nothing behind for that tap to mount.
+  const visited = warm && !seen.current.library ? { ...seen.current, library: true } : seen.current;
+  useEffect(() => {
+    if (warm) seen.current.library = true;
+  }, [warm]);
+  const fresh = firstVisit.current === nav.tab;
 
   const ribbon = nav.review === null;
   // The ribbon carries the bottom inset, so the panes above it take none.
   const paneInsets = useMemo(() => ({ ...insets, bottom: 0 }), [insets]);
 
+  // Where a pane sits is the Slide's (page-transitions S01, PageSlide.tsx): at
+  // rest the shown pane is at 0 and the rest wait a width away. Who owns touch
+  // and the screen reader is decided here, from the committed tab alone, so the
+  // destination has them from the first frame of a slide.
   const pane = (tab: Tab): ViewProps => {
     const shown = nav.tab === tab;
     return {
-      style: [StyleSheet.absoluteFill, styles.pane, { transform: [{ translateX: shown ? 0 : width }] }],
+      style: [StyleSheet.absoluteFill, styles.pane],
       pointerEvents: shown ? 'auto' : 'none',
       accessibilityElementsHidden: !shown,
       importantForAccessibility: shown ? 'auto' : 'no-hide-descendants',
@@ -238,7 +300,6 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
   // shown once the launch weave has gone. Onboarding sets the marker, so a new
   // reader sees none; Settings › What's new shares the same marker.
   const [whatsNew, setWhatsNew] = useState(() => unseenReleases(RELEASES, meta.get(db, WHATS_NEW_SEEN_KEY)));
-  const [launched, setLaunched] = useState(false);
   const onLaunched = useCallback(() => setLaunched(true), []);
   const closeWhatsNew = useCallback(() => {
     const latest = latestReleaseId(RELEASES);
@@ -268,6 +329,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             pane={pane}
             ribbon={ribbon}
             visited={visited}
+            fresh={fresh}
+            markTouch={markTouch}
             badge={badge}
             select={select}
             back={back}
@@ -324,6 +387,8 @@ function EditionShell({
   pane,
   ribbon,
   visited,
+  fresh,
+  markTouch,
   badge,
   select,
   back,
@@ -370,6 +435,8 @@ function EditionShell({
   pane: (tab: Tab) => ViewProps;
   ribbon: boolean;
   visited: Record<Tab, boolean>;
+  fresh: boolean;
+  markTouch: () => void;
   badge: number | undefined;
   select: (tab: Tab) => void;
   back: () => void;
@@ -413,11 +480,19 @@ function EditionShell({
     const p = pane(tab);
     return { ...p, style: [p.style, { backgroundColor: palette.paper }] };
   };
+  // One Slide for the four panes, keyed by the committed tab (page-transitions S01).
+  const slide = usePageSlide(nav.tab, TAB_ORDER, true, fresh);
+  const noteTouch = useCallback(() => {
+    markTouch();
+    return false;
+  }, [markTouch]);
   return (
-    <View style={[styles.root, { backgroundColor: palette.paper }]}>
+    // Any touch, anywhere, pushes the Library's offscreen mount back: asked of the
+    // root first on every touch, it records the time and never takes the touch.
+    <View style={[styles.root, { backgroundColor: palette.paper }]} onStartShouldSetResponderCapture={noteTouch}>
       <ReaderStatusBar review={nav.review !== null} reading={nav.tab === 'read'} />
-      <View style={styles.panes}>
-        <View {...themedPane('read')}>
+      <SlideLayer slide={slide} style={styles.panes} padLeft={tokens.space[3] + insets.left} padRight={tokens.space[3] + insets.right}>
+        <SlidePane slide={slide} id="read" {...themedPane('read')}>
           <SafeAreaInsetsContext.Provider value={paneInsets}>
             <Flow services={services} active={nav.tab === 'read'} day={day}
               topSignal={readTop}
@@ -431,10 +506,10 @@ function EditionShell({
               onLaunched={onLaunched}
             />
           </SafeAreaInsetsContext.Provider>
-        </View>
+        </SlidePane>
 
         {visited.memory && (
-          <View {...themedPane('memory')}>
+          <SlidePane slide={slide} id="memory" {...themedPane('memory')}>
             <SafeAreaInsetsContext.Provider value={ribbon ? paneInsets : insets}>
               {/* A Memory fault stays in Memory: reading keeps working. */}
               <ErrorBoundary>
@@ -454,11 +529,11 @@ function EditionShell({
                 />
               </ErrorBoundary>
             </SafeAreaInsetsContext.Provider>
-          </View>
+          </SlidePane>
         )}
 
         {visited.pray && (
-          <View {...themedPane('pray')}>
+          <SlidePane slide={slide} id="pray" {...themedPane('pray')}>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
               {/* A Pray fault stays in Pray: reading keeps working. */}
               <ErrorBoundary>
@@ -482,11 +557,11 @@ function EditionShell({
                 />
               </ErrorBoundary>
             </SafeAreaInsetsContext.Provider>
-          </View>
+          </SlidePane>
         )}
 
         {visited.library && (
-          <View {...themedPane('library')}>
+          <SlidePane slide={slide} id="library" {...themedPane('library')}>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
               <Library
                 db={db}
@@ -510,9 +585,9 @@ function EditionShell({
                 backRef={libraryBack}
               />
             </SafeAreaInsetsContext.Provider>
-          </View>
+          </SlidePane>
         )}
-      </View>
+      </SlideLayer>
 
       <Knot
         services={services}
@@ -584,6 +659,9 @@ function ReaderStatusBar({ review }: { review: boolean; reading?: boolean }) {
   const { resolved } = useAppearance();
   return <StatusBar style={review || resolved === 'night' ? 'light' : 'dark'} />;
 }
+
+/** The quiet, with no touch, the Library's offscreen mount waits for once the reading is up. */
+const WARM_QUIET_MS = 1500;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.color.paper },

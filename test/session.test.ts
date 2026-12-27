@@ -920,3 +920,138 @@ describe('sitting length and the verse position (match-the-mockup S01)', () => {
     expect(range()).toMatchObject({ index: 0, first: 1 });
   });
 });
+
+// page-transitions S04 — the launch swallow hears load's real steps through an
+// optional, read-only fifth argument. It never changes what load does.
+describe('load observer (page-transitions S04)', () => {
+  function gate() {
+    const pending: Array<{ resolve: (v: Verse[]) => void; reject: (e: Error) => void }> = [];
+    const provider: TextProvider = {
+      getChapter: () => new Promise<Verse[]>((resolve, reject) => pending.push({ resolve, reject })),
+      attribution: () => null,
+    };
+    const verse = (text: string): Verse[] => [{ book: 'genesis', chapter: 1, verse: 1, text }];
+    return { provider, pending, verse };
+  }
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const snapshot = (db: ReturnType<typeof setup>['db']) => ({
+    events: db.all('SELECT type, book, chapter FROM events ORDER BY id'),
+    cursor: cursorOf(db),
+    verse: meta.get(db, 'current_verse'),
+  });
+
+  it('hears finding, then opening before the request, then preparing; ready stays with status', async () => {
+    const { db, log } = setup();
+    const g = gate();
+    const heard: string[] = [];
+    const done = useSession.getState().load(db, log, g.provider, '2026-07-14', (s) => {
+      heard.push(`${s}:${useSession.getState().status}:${g.pending.length}`);
+    });
+    await flush();
+    // opening is told after the cursor is known and before the chapter is asked for.
+    expect(heard).toEqual(['finding:loading:0', 'opening:loading:0']);
+    expect(g.pending).toHaveLength(1);
+    g.pending[0].resolve(g.verse('In the beginning'));
+    await done;
+    expect(heard).toEqual(['finding:loading:0', 'opening:loading:0', 'preparing:loading:1']);
+    expect(useSession.getState().status).toBe('ready');
+  });
+
+  it('a rejected request ends at opening: preparing is never told and error stays with status', async () => {
+    const { db, log } = setup();
+    const heard: string[] = [];
+    await useSession.getState().load(db, log, rejectingText('offline'), '2026-07-14', (s) => heard.push(s));
+    expect(heard).toEqual(['finding', 'opening']);
+    expect(useSession.getState().status).toBe('error');
+  });
+
+  it('an empty portion is never told preparing', async () => {
+    const { db, log } = setup();
+    const heard: string[] = [];
+    const empty: TextProvider = { getChapter: async () => [], attribution: () => null };
+    await useSession.getState().load(db, log, empty, '2026-07-14', (s) => heard.push(s)).catch(() => undefined);
+    expect(heard).not.toContain('preparing');
+  });
+
+  it('a throwing observer changes nothing: same log, cursor and state as with no observer', async () => {
+    const a = setup();
+    place(a.db, 'james', 3);
+    await useSession.getState().load(a.db, a.log, versesText(12), '2026-07-14');
+    const plain = { ...snapshot(a.db), reading: useSession.getState().readingId, status: useSession.getState().status };
+
+    const b = setup();
+    place(b.db, 'james', 3);
+    let calls = 0;
+    await useSession.getState().load(b.db, b.log, versesText(12), '2026-07-14', () => {
+      calls++;
+      throw new Error('drawing failed');
+    });
+    expect(calls).toBe(3);
+    expect({ ...snapshot(b.db), reading: useSession.getState().readingId, status: useSession.getState().status }).toEqual(plain);
+  });
+
+  it('the first-ever load writes the same book_start with or without an observer', async () => {
+    const a = setup();
+    await useSession.getState().load(a.db, a.log, fakeText(), '2026-07-14');
+    const b = setup();
+    await useSession.getState().load(b.db, b.log, fakeText(), '2026-07-14', () => undefined);
+    expect(snapshot(b.db)).toEqual(snapshot(a.db));
+  });
+
+  it('a superseded load tells nothing more, even when its late first result arrives after a retry', async () => {
+    const { db, log } = setup();
+    const g = gate();
+    const first: string[] = [];
+    const second: string[] = [];
+    const one = useSession.getState().load(db, log, g.provider, '2026-07-14', (s) => first.push(s));
+    await flush();
+    const two = useSession.getState().load(db, log, g.provider, '2026-07-14', (s) => second.push(s));
+    await flush();
+    expect(first).toEqual(['finding', 'opening']);
+    expect(second).toEqual(['finding', 'opening']);
+
+    g.pending[0].resolve(g.verse('STALE')); // the first attempt's late answer
+    await one;
+    expect(first).toEqual(['finding', 'opening']); // stale: no preparing
+    expect(useSession.getState().status).toBe('loading');
+
+    g.pending[1].resolve(g.verse('FRESH'));
+    await two;
+    expect(second).toEqual(['finding', 'opening', 'preparing']);
+    expect(useSession.getState().sittings[0]?.[0]?.text).toBe('FRESH');
+  });
+
+  it('a superseded load that rejects late tells nothing and leaves the retry ready', async () => {
+    const { db, log } = setup();
+    const g = gate();
+    const first: string[] = [];
+    const one = useSession.getState().load(db, log, g.provider, '2026-07-14', (s) => first.push(s));
+    await flush();
+    const two = useSession.getState().load(db, log, g.provider, '2026-07-14');
+    await flush();
+    g.pending[1].resolve(g.verse('FRESH'));
+    await two;
+    g.pending[0].reject(new Error('late failure'));
+    await one;
+    expect(first).toEqual(['finding', 'opening']);
+    expect(useSession.getState().status).toBe('ready');
+    expect(useSession.getState().error).toBeNull();
+  });
+
+  it('a new logical day supersedes the launch load; the old observer hears nothing more', async () => {
+    const { clock, db, log } = clocked();
+    place(db, 'james', 3);
+    const g = gate();
+    const launch: string[] = [];
+    const one = useSession.getState().load(db, log, g.provider, '2026-07-14', (s) => launch.push(s));
+    await flush();
+    clock.now = NOON_15;
+    const two = useSession.getState().load(db, log, versesText(12), '2026-07-15');
+    await two;
+    g.pending[0].resolve(g.verse('STALE'));
+    await one;
+    expect(launch).toEqual(['finding', 'opening']);
+    expect(useSession.getState().day).toBe('2026-07-15');
+    expect(cursorOf(db)).toEqual(['james', '3', '0']);
+  });
+});

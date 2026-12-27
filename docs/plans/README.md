@@ -8,6 +8,9 @@ Created by `/plan`; retained by `/save-plan`.
 
 | Slug | Intent | Status | Next action |
 |------|--------|--------|-------------|
+| [tapestry-art](tapestry-art/plan.html) | Weave reading history, undyed linen and optional verse details into book landscapes. | Approved 2026-12-21 | C4. Follow issue #84 for build order and [exec.md](tapestry-art/exec.md) for the 14 slices. |
+| [save-merge](save-merge/plan.html) | Later merges into Bookmark: one Save bookmark, Later verses move to bookmarks at launch, no book-end learning offer | ✅ built, waiting to merge after tapestry-art | C4, issue #95. Stacked on `feat/tapestry`; ships in the tapestry release. See [OUTCOME.md](save-merge/OUTCOME.md). |
+| [page-transitions](page-transitions/plan.html) | Slide between pages, show tap feedback and let the swallow carry the loading progress thread | ✅ shipped v0.14.12 | C3, #104. Build S01–S05 in the order set by #84. [Reference images](page-transitions/references/README.md). |
 | [tapestry-art](tapestry-art/plan.html) | Weave reading history, undyed linen and optional verse details into book landscapes. | ✅ shipped v0.14.8 | C4, S01–S14, no schema change. Phone speed and TalkBack checks skipped by the owner; follow-ups in [OUTCOME.md](tapestry-art/OUTCOME.md). |
 | [app-icon](app-icon/plan.html) | An ink swallow carrying a blue thread on linen for the launcher, splash and browser tabs | ✅ shipped v0.14.6 | C3, #94. S01–S03 built and checked on the emulator 2026-12-26. |
 | [save-merge](save-merge/plan.html) | Later merges into Bookmark: one Save bookmark, Later verses move to bookmarks at launch, no book-end learning offer | ✅ shipped v0.14.9 | C4, issue #95. Stacked on `feat/tapestry`; ships in the tapestry release. See [OUTCOME.md](save-merge/OUTCOME.md). |

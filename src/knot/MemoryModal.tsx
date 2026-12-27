@@ -17,6 +17,8 @@ import { RecallRosette } from '../ui/art/Binding';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
 import { FlowArrow, LineIcon } from '../ui/LineIcon';
 import { focusOn, PageHeader } from '../ui/Page';
+import { PageSwap } from '../ui/PageSlide';
+import { memoryPageAt } from '../ui/pageMotion';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { PassagePicker, type PickerMode } from './PassagePicker';
@@ -551,9 +553,17 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
   );
   const today = logicalToday();
   const words = current && pageText?.key === currentKey ? pageText.text : null;
+  // page-transitions S03: the page for motion, from the committed screen only
+  // (home 0, Browse 1, a card 2, its preview 3). The Browse filter, timers,
+  // confirmations and content keep the key; the picker takes no part.
+  const at = memoryPageAt(screen.kind === 'passage' || screen.kind === 'preview' ? { kind: screen.kind, id: screen.id } : screen);
 
   return (
     <View style={styles.fill}>
+      {/* One page host for every screen, the reviewers included: a change to or
+          from them lands at once (they take no part), and the page left behind
+          leaves no image over them. */}
+      <PageSwap pageKey={at.key} depth={at.depth} active={active} leaves={at.depth !== null}>
       {screen.kind === 'review' || screen.kind === 'early' ? (
         // The reviewer is a full Page, the one safe-area owner, so it skips the library's padding.
         <View style={[styles.full, { backgroundColor: reviewGround }]} accessibilityViewIsModal>
@@ -801,6 +811,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
         )}
       </View>
       )}
+      </PageSwap>
     </View>
   );
 }
