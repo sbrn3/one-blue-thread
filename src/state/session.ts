@@ -4,7 +4,7 @@ import type { Log } from '../log/log';
 import type { SqlDb } from '../log/db';
 import type { AppEvent } from '../log/types';
 import { daysBetweenInclusive, logicalDate } from '../log/time';
-import { bookName, CANON, chapterBookName, nextBook } from '../text/canon';
+import { bookName, CANON, chapterBookName } from '../text/canon';
 import { bundledChapterCount } from '../text';
 import type { ChapterSource, TextProvider } from '../text/provider';
 import type { Verse } from '../text/provider';
@@ -19,18 +19,21 @@ import {
   type SittingLength,
 } from '../text/sittings';
 
-// §04 — one book at a time. Onboarding (§05) requires picking both a
-// current book and a next one before it can complete, so by the time
-// this ever runs, current_book/next_book are already set — the
-// Genesis/canon-order fallbacks below are a defensive backstop for
-// onboarding-bypassed states (tests), not the primary path.
+// §04 — one book at a time. Onboarding (§05) sets current_book (and an older
+// version queued next_book); the Genesis fallback below is a defensive
+// backstop for onboarding-bypassed states (tests), not the primary path. The
+// session never chooses a next book: a finish waits for the reader (end-of-book S01).
 //
 // interface-audit S14 — the cursor in meta is always the NEXT reading. On a
 // sealed day the screen keeps the reading that was sealed (read back from
 // today's seal event), and only the next logical day opens the cursor. A
 // seal commits its event, the day row and the next cursor in one transaction.
 
-export type SessionStatus = 'loading' | 'ready' | 'error';
+// end-of-book S01 — a finish with nothing chosen waits: the cursor stays on the
+// finished book and `awaiting_next_book` names it until a choice opens. While it
+// waits, an unsealed day is 'choosing': Read asks "What will you read next?" and
+// loads no text, logs no reading and cannot seal.
+export type SessionStatus = 'loading' | 'ready' | 'choosing' | 'error';
 
 /** A chapter to read: the target of "Make this my reading". */
 export interface ReadingTarget {
@@ -40,6 +43,9 @@ export interface ReadingTarget {
 
 /** meta key for a reading staged for the next logical day: JSON { book, chapter, stagedOn }. */
 export const PENDING_READING_KEY = 'pending_reading';
+
+/** meta key (end-of-book S01): the id of a finished book whose next one hasn't been chosen, or ''. */
+export const AWAITING_NEXT_BOOK_KEY = 'awaiting_next_book';
 
 export type SealFailure = 'busy' | 'not-ready' | 'stale-day' | 'stale-reading' | 'already-sealed' | 'day-changed' | 'failed';
 export type SealResult = { ok: true; finishedBook: string | null } | { ok: false; reason: SealFailure; message: string };
@@ -84,7 +90,7 @@ export interface SessionState {
   startedOn: string;
   /** The book today's seal finished, kept for the whole sealed day (S14). */
   justFinishedBook: string | null;
-  /** True whenever the queue is empty — persists across sessions until the user actually picks (§04). */
+  /** A finished book waits for its next one and nothing is staged (end-of-book S01). */
   nextBookNeeded: boolean;
 
   /**
@@ -95,7 +101,6 @@ export interface SessionState {
   load(db: SqlDb, log: Log, text: TextProvider, today: string, observe?: LoadObserver): Promise<void>;
   /** Seals the reading on screen once. Pass `expected` from the screen so a reading that changed underneath is refused. */
   seal(db: SqlDb, log: Log, text: TextProvider, today: string, expected?: { readingId: string }): Promise<SealResult>;
-  pickNextBook(db: SqlDb, bookId: string): void;
 }
 
 /** A load's real steps, in order (page-transitions S04). Ready and error are `status`. */
@@ -195,21 +200,39 @@ function startedOn(db: SqlDb, book: string, beforeId: number, fallback: string):
 }
 
 /**
- * Points the cursor at `target` (no transaction of its own). A new book starts
- * today with a book_start; a queued book it uses is taken off the queue (the
- * preview disclosed it). Events and days are never touched: history stays.
+ * The finished book still waiting for its next one, or null (end-of-book S01).
+ * Valid only while the cursor is still on that book: a cursor that moved on
+ * (an older build sealed past it) leaves the key stale, and it is ignored.
+ */
+function awaitedBook(db: SqlDb): string | null {
+  const awaited = meta.get(db, AWAITING_NEXT_BOOK_KEY);
+  return awaited && awaited === meta.get(db, 'current_book') ? awaited : null;
+}
+
+/** A choice is awaited and nothing is staged to answer it. */
+function needsNextBook(db: SqlDb): boolean {
+  return awaitedBook(db) !== null && readPending(db) === null;
+}
+
+/**
+ * Points the cursor at `target` (no transaction of its own). A new book, or
+ * any book chosen after a finish (a reread starts afresh), starts today with a
+ * book_start. It answers a waiting choice and uses up any leftover queued book
+ * (the preview disclosed it). Events and days are never touched: history stays.
  */
 function commitTarget(db: SqlDb, log: Log, target: ReadingTarget, today: string): void {
   const current = meta.get(db, 'current_book');
+  const awaited = awaitedBook(db) !== null;
   meta.set(db, 'current_book', target.book);
   meta.set(db, 'current_chapter', String(target.chapter));
   meta.set(db, 'current_sitting', '0');
   meta.set(db, 'current_verse', '');
-  if (current !== target.book) {
+  if (current !== target.book || awaited) {
     meta.set(db, 'book_started_local_date', today);
     log.write({ type: 'book_start', book: target.book, chapter: target.chapter });
   }
-  if (meta.get(db, 'next_book') === target.book) meta.set(db, 'next_book', '');
+  meta.set(db, AWAITING_NEXT_BOOK_KEY, '');
+  meta.set(db, 'next_book', '');
   meta.set(db, PENDING_READING_KEY, '');
 }
 
@@ -258,6 +281,34 @@ export const useSession = create<SessionState>((set, get) => ({
     const sealed = seal?.book && seal.chapter != null ? seal : null;
     const staged = readPending(db);
     const applying = !sealedToday && staged && staged.stagedOn < today ? staged : null;
+
+    // end-of-book S01: a finish with nothing chosen. The day waits on the
+    // question: no chapter opens, no text loads and nothing is logged.
+    const awaited = !sealedToday && !applying ? awaitedBook(db) : null;
+    if (awaited) {
+      if (generation !== loadGeneration) return;
+      const started = meta.get(db, 'book_started_local_date') ?? today;
+      set({
+        status: 'choosing',
+        error: null,
+        day: today,
+        book: awaited,
+        chapter: Number(meta.get(db, 'current_chapter') ?? '1') || 1,
+        sittingIndex: 0,
+        sittings: [],
+        portionChapters: [],
+        portionSources: [],
+        readingId: '',
+        sealedToday: false,
+        attribution: null,
+        daysInBook: daysBetweenInclusive(started, today),
+        startedOn: started,
+        justFinishedBook: null,
+        nextBookNeeded: staged === null,
+        pendingReading: staged ? { book: staged.book, chapter: staged.chapter } : null,
+      });
+      return;
+    }
 
     // §05 onboarding-bypassed backstop (see module comment above) — staged in
     // memory only; committed to meta/the log below, and only after the
@@ -380,7 +431,7 @@ export const useSession = create<SessionState>((set, get) => ({
       daysInBook: daysBetweenInclusive(bookStarted, today),
       startedOn: bookStarted,
       justFinishedBook,
-      nextBookNeeded: !meta.get(db, 'next_book'),
+      nextBookNeeded: needsNextBook(db),
       pendingReading: pending ? { book: pending.book, chapter: pending.chapter } : null,
     });
   },
@@ -426,8 +477,8 @@ export const useSession = create<SessionState>((set, get) => ({
         let nextChapter = chapter;
         let nextSittingIndex = sittingIndex;
         let nextVerse = '';
-        let nextBookId = book;
-        let bookStarted = meta.get(db, 'book_started_local_date') ?? today;
+        const nextBookId = book;
+        const bookStarted = meta.get(db, 'book_started_local_date') ?? today;
         finishedBook = null;
         staged = null;
 
@@ -450,9 +501,8 @@ export const useSession = create<SessionState>((set, get) => ({
             staged = readPending(db);
           }
           if (finishedBook && staged) {
-            // A reading chosen for the next day opens instead of the queue
-            // (S14): the queued book stays queued, and starts only when it
-            // actually starts. A reread of the finished book starts afresh.
+            // A reading chosen before the finish opens on the next day: no
+            // question (S14, end-of-book story 7). A reread starts afresh.
             commitTarget(db, log, staged, today);
             if (staged.book === book) {
               meta.set(db, 'book_started_local_date', today);
@@ -461,20 +511,11 @@ export const useSession = create<SessionState>((set, get) => ({
             return;
           }
           if (finishedBook) {
-            // §05 onboarding queues the next book one deep; consume it
-            // here. Canon order is only a defensive fallback for the
-            // onboarding-bypassed case (see module comment above) — it is
-            // NOT re-applied automatically after this: the queue is left
-            // empty and nextBookNeeded is set, so the user picks the next
-            // one themselves (§04) instead of the app silently choosing.
-            const queued = meta.get(db, 'next_book');
-            const next = queued || nextBook(book)?.id || null;
-            nextBookId = next ?? book; // stays on the last book if the canon is exhausted
-            nextChapter = 1;
-            nextSittingIndex = 0;
-            bookStarted = today;
-            meta.set(db, 'next_book', ''); // consumed — the queue is empty until the user re-fills it
-            if (next) log.write({ type: 'book_start', book: nextBookId, chapter: 1 });
+            // end-of-book S01: the app never chooses. The cursor stays on the
+            // finished book and the choice waits, in this same transaction; the
+            // next book's book_start is written when it opens (commitTarget).
+            meta.set(db, AWAITING_NEXT_BOOK_KEY, book);
+            return;
           }
         }
 
@@ -493,14 +534,9 @@ export const useSession = create<SessionState>((set, get) => ({
       sealing: false,
       sealedToday: true,
       justFinishedBook: finishedBook,
-      nextBookNeeded: finishedBook !== null ? !meta.get(db, 'next_book') : get().nextBookNeeded,
+      nextBookNeeded: needsNextBook(db),
     });
     return { ok: true, finishedBook };
-  },
-
-  pickNextBook(db, bookId) {
-    meta.set(db, 'next_book', bookId);
-    set({ nextBookNeeded: false });
   },
 }));
 
@@ -532,39 +568,21 @@ export function readingLoggable(s: Pick<SessionState, 'sealedToday' | 'day'>, to
   return !(s.sealedToday && s.day === today);
 }
 
-/** What would open after today's reading if it were sealed: its next sitting, next chapter or the next book. */
-function nextAfterToday(s: SessionState, db: SqlDb): { target: ReadingTarget; label: string; queuedBook: string | null } {
-  if (s.sittingIndex + 1 < s.sittings.length) {
-    return {
-      target: { book: s.book, chapter: s.chapter },
-      label: `${labelOf(s)}, sitting ${s.sittingIndex + 2}`,
-      queuedBook: null,
-    };
-  }
-  const last = s.portionChapters[s.portionChapters.length - 1] ?? s.chapter;
-  if (last < bundledChapterCount(s.book)) {
-    const target = { book: s.book, chapter: last + 1 };
-    return { target, label: labelOf(target), queuedBook: null };
-  }
-  const queued = meta.get(db, 'next_book') || null;
-  const target = { book: queued ?? nextBook(s.book)?.id ?? s.book, chapter: 1 };
-  return { target, label: labelOf(target), queuedBook: queued };
-}
-
 /**
- * True when today's seal finished a book and started the queued one, which a
- * staged choice would otherwise push out of the queue: it goes back in.
+ * What would open after today's reading if it were sealed: its next sitting or
+ * next chapter. Null at a book's end: the reader chooses then (end-of-book S01).
  */
-function requeuesOnStage(s: SessionState, db: SqlDb, target: ReadingTarget): string | null {
-  const cursorBook = meta.get(db, 'current_book');
-  if (!s.sealedToday || !s.justFinishedBook || !cursorBook || cursorBook === target.book) return null;
-  if (meta.get(db, 'next_book') || meta.get(db, 'current_chapter') !== '1' || meta.get(db, 'current_sitting') !== '0') return null;
-  return cursorBook;
+function nextAfterToday(s: SessionState): string | null {
+  if (s.sittingIndex + 1 < s.sittings.length) return `${labelOf(s)}, sitting ${s.sittingIndex + 2}`;
+  const last = s.portionChapters[s.portionChapters.length - 1] ?? s.chapter;
+  if (last < bundledChapterCount(s.book)) return labelOf({ book: s.book, chapter: last + 1 });
+  return null;
 }
 
 function assess(target: ReadingTarget): ReadingChangePreview {
   const s = useSession.getState();
-  if (!bound || s.status !== 'ready' || !s.day) {
+  const choosing = s.status === 'choosing';
+  if (!bound || (s.status !== 'ready' && !choosing) || !s.day) {
     return { ok: false, message: 'Today’s reading isn’t open yet. Try again in a moment.' };
   }
   if (logicalDate(clockNow()) !== s.day) {
@@ -574,22 +592,25 @@ function assess(target: ReadingTarget): ReadingChangePreview {
   const { db, log } = bound;
   const label = labelOf(target);
   // Before any reading_start the day is still open; once started or sealed, the change waits for the next day.
-  const begun = s.sealedToday || log.eventsOn(s.day).some((e) => e.type === 'reading_start' || e.type === 'seal');
+  // A day waiting on the question has no reading to start or seal: the choice opens today.
+  const begun = !choosing && (s.sealedToday || log.eventsOn(s.day).some((e) => e.type === 'reading_start' || e.type === 'seal'));
   const when = begun ? 'next' : 'today';
   const pending = readPending(db);
   const current = { book: s.book, chapter: s.chapter };
   const cursorBook = meta.get(db, 'current_book');
   const cursor = cursorBook ? { book: cursorBook, chapter: Number(meta.get(db, 'current_chapter') ?? '1') } : null;
+  // end-of-book S01: a finished book waits for its next one. It has no next chapter to replace, and it doesn't stop anywhere.
+  const awaited = awaitedBook(db);
   const same = (a: ReadingTarget | null) => !!a && a.book === target.book && a.chapter === target.chapter;
 
-  if (when === 'today' && same(current)) return { ok: false, message: `${label} is already today’s reading.` };
-  if (when === 'next' && (same(pending) || (!pending && s.sealedToday && same(cursor)))) {
+  if (when === 'today' && !choosing && same(current)) return { ok: false, message: `${label} is already today’s reading.` };
+  if (when === 'next' && (same(pending) || (!pending && !awaited && s.sealedToday && same(cursor)))) {
     return { ok: false, message: `${label} is already your next reading.` };
   }
 
   const effects: string[] = [];
   if (when === 'today') {
-    effects.push(`Today’s reading becomes ${label} instead of ${labelOf(current)}.`);
+    effects.push(choosing ? `Today’s reading becomes ${label}.` : `Today’s reading becomes ${label} instead of ${labelOf(current)}.`);
   } else {
     effects.push(
       s.sealedToday
@@ -597,21 +618,24 @@ function assess(target: ReadingTarget): ReadingChangePreview {
         : `You’ve started today’s reading, so it stays as it is. ${label} opens on your next reading day.`,
     );
     if (pending) effects.push(`It replaces your earlier choice, ${labelOf(pending)}.`);
-    else if (cursor && s.sealedToday) effects.push(`It replaces ${labelOf(cursor)}, which was next.`);
+    else if (awaited) {
+      // Nothing was next: the finished book was waiting for this choice.
+    } else if (cursor && s.sealedToday) effects.push(`It replaces ${labelOf(cursor)}, which was next.`);
     else {
-      const after = nextAfterToday(s, db);
-      effects.push(`It replaces ${after.label}, which would have come next.`);
-      if (after.queuedBook && after.queuedBook !== target.book) effects.push(`${bookName(after.queuedBook)} stays queued.`);
+      const after = nextAfterToday(s);
+      if (after) effects.push(`It replaces ${after}, which would have come next.`);
     }
-    const requeued = requeuesOnStage(s, db, target);
-    if (requeued) effects.push(`${bookName(requeued)} goes back in the queue.`);
   }
   const leaving = cursorBook ?? s.book;
-  if (leaving !== target.book) effects.push(`${bookName(leaving)} stops where it is. Your readings of it stay in your history.`);
+  if (leaving !== target.book && leaving !== awaited) {
+    effects.push(`${bookName(leaving)} stops where it is. Your readings of it stay in your history.`);
+  }
+  // A leftover queued book (an older version's) is used up by any change: said either way.
   const queued = meta.get(db, 'next_book');
   if (queued === target.book) effects.push(`${bookName(queued)} was queued next. This takes it off the queue.`);
+  else if (queued) effects.push(`${bookName(queued)} is no longer queued next.`);
 
-  const token = JSON.stringify([s.day, s.readingId, begun, pending, cursor, queued, target.book, target.chapter]);
+  const token = JSON.stringify([s.day, s.status, s.readingId, begun, pending, cursor, awaited, queued, target.book, target.chapter]);
   return { ok: true, when, label, effects, token };
 }
 
@@ -637,18 +661,14 @@ export async function makeReading(target: ReadingTarget, token: string): Promise
   const failed = { ok: false as const, message: `Couldn’t make ${preview.label} your reading. Nothing was changed.` };
 
   if (preview.when === 'next') {
-    const requeued = requeuesOnStage(useSession.getState(), db, target);
     try {
-      db.tx(() => {
-        meta.set(db, PENDING_READING_KEY, JSON.stringify({ book: target.book, chapter: target.chapter, stagedOn: day }));
-        if (requeued) meta.set(db, 'next_book', requeued); // disclosed: the queued book is never lost
-      });
+      meta.set(db, PENDING_READING_KEY, JSON.stringify({ book: target.book, chapter: target.chapter, stagedOn: day }));
     } catch {
       return failed;
     }
     useSession.setState({
       pendingReading: { book: target.book, chapter: target.chapter },
-      nextBookNeeded: !meta.get(db, 'next_book'),
+      nextBookNeeded: needsNextBook(db),
     });
     return { ok: true, when: 'next' };
   }
@@ -689,8 +709,9 @@ export async function makeReading(target: ReadingTarget, token: string): Promise
     attribution: portionAttribution(portion.chapterSources),
     daysInBook: daysBetweenInclusive(meta.get(db, 'book_started_local_date') ?? day, day),
     startedOn: meta.get(db, 'book_started_local_date') ?? day,
+    sealedToday: false,
     justFinishedBook: null,
-    nextBookNeeded: !meta.get(db, 'next_book'),
+    nextBookNeeded: needsNextBook(db),
     pendingReading: null,
     changing: false,
   });

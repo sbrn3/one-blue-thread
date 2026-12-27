@@ -37,6 +37,10 @@ import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { readingLoggable, useSession, type LoadObserver } from '../state/session';
+import { resumeChapter } from '../library/search';
+import { IconButton } from '../ui/controls';
+import { LineIcon } from '../ui/LineIcon';
+import { NextBook } from './NextBook';
 import { chapterBookName, verseReference } from '../text/canon';
 import { bundledChapterCount, bundledVerseIds } from '../text';
 import { loadJournal, type Canon, type JournalSnapshot } from '../tapestry/history';
@@ -256,7 +260,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   // re-plans notifications (interface-audit S10).
   const syncedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (session.status !== 'ready' || syncedFor.current === today) return;
+    // end-of-book S01: a day waiting on "What will you read next?" is still today's, unread.
+    if ((session.status !== 'ready' && session.status !== 'choosing') || syncedFor.current === today) return;
     syncedFor.current = today;
     notifier.sync(today).catch((e: unknown) => logErrorOncePerLaunch(db, 'notification sync failed', e));
   }, [session.status, notifier, today, db]);
@@ -1069,12 +1074,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     handleOpenVerse({ book: first.book, chapter: first.chapter, verse: first.verse });
   }, [sittingVerses, leaveJournal, scrollToOpening, handleOpenVerse]);
 
-  const handlePickNextBook = useCallback(
-    (bookId: string) => {
-      session.pickNextBook(db, bookId);
-    },
-    [session, db],
-  );
+  // end-of-book S01: where a chosen book continues, read from the log (change-book's resumeChapter).
+  const resumeAt = useCallback((book: string) => resumeChapter(db, book), [db]);
 
   // interface-audit S09/S11: review lives in Memory. Read neither grades nor
   // lists due passages.
@@ -1280,13 +1281,34 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
       <LaunchWeave
         width={windowWidth}
         height={windowHeight}
-        done={session.status === 'ready'}
+        done={session.status === 'ready' || session.status === 'choosing'}
         onDismissed={dismissLaunch}
         onRetry={handleRetryLoad}
         flight={flight}
         stage={flightState}
         active={active}
       />
+    );
+  }
+
+  // end-of-book S01: a finished book waits for its next one. Read's page is the
+  // question: no passage, so no reading_start, place, prewarm or seal runs.
+  // The choice opens at once; the page changes with no motion of its own.
+  if (session.status === 'choosing') {
+    return (
+      <Page>
+        <View style={styles.choosingTop}>
+          {/* As ChapterOpening's gear: the same Read path (a new Settings visit) and attention dot. */}
+          <IconButton
+            accessibilityLabel={settingsAttention ? 'Open settings — needs attention' : 'Open settings'}
+            onPress={() => openSettingsFromRead()}
+          >
+            <LineIcon name="gear" color={palette.ink} />
+            {settingsAttention ? <View style={[styles.attentionDot, { backgroundColor: palette.mark }]} /> : null}
+          </IconButton>
+        </View>
+        <NextBook asPage finishedBook={session.book} resumeAt={resumeAt} />
+      </Page>
     );
   }
 
@@ -1463,7 +1485,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
                 onTapestries={onTapestries}
                 justFinishedBook={session.justFinishedBook}
                 needsNextBookPick={session.nextBookNeeded}
-                onPickNextBook={handlePickNextBook}
+                resumeAt={resumeAt}
                 terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
                 canWriteHeadnote={headnoteSeal !== null}
                 headnote={headnote}
@@ -1556,6 +1578,8 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   pages: { flex: 1 },
   scroll: { flex: 1 },
+  choosingTop: { flexDirection: 'row', justifyContent: 'flex-end' },
+  attentionDot: { position: 'absolute', top: 8, right: 8, width: 9, height: 9, borderRadius: 5 },
   // The seal row closes the passage page (seal-flow S03).
   sealStage: { alignSelf: 'stretch', paddingBottom: 40 },
   journalContent: { flexGrow: 1 },

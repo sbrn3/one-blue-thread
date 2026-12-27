@@ -23,7 +23,7 @@ import { CLOTH_BLEED, ZONE_GUTTER, journalClothWidth, offerSheetWidth, offerThum
 import { hasCloth, panelProgress } from '../tapestry/valley';
 import { PANEL_CHAPTERS, clothKey, holdDetails, panelOf, type SceneRepair, type WeaveSnapshot } from '../tapestry/scene';
 import { pieceKey } from '../tapestry/collection';
-import { BookPicker } from '../ui/BookPicker';
+import { NextBook } from './NextBook';
 import { Contents } from '../ui/Contents';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
 import { PageHeader } from '../ui/Page';
@@ -82,9 +82,10 @@ interface DismissalZoneProps {
    */
   onTapestries?: (piece?: string) => void;
   justFinishedBook: string | null;
-  /** The next-book queue is empty (§04). Offered only at a book's end (justFinishedBook), never mid-book. */
+  /** end-of-book S01: the finished book waits for its next one and nothing is staged. Asked only at a book's end. */
   needsNextBookPick: boolean;
-  onPickNextBook: (bookId: string) => void;
+  /** The chapter a chosen book continues at (resumeChapter). */
+  resumeAt: (book: string) => number;
   /** §04 zone 5 — see dismissalReadiness.ts. Only once true does the journal lead on to Memory. */
   terminalReady: boolean;
   /** Today's seal exists, so a headnote can be offered (docs/plans/bibleproject-book-videos). Optional: it never gates terminalReady. */
@@ -506,7 +507,7 @@ export function DismissalZone({
   onTapestries,
   justFinishedBook,
   needsNextBookPick,
-  onPickNextBook,
+  resumeAt,
   terminalReady,
   canWriteHeadnote,
   headnote,
@@ -540,7 +541,8 @@ export function DismissalZone({
   const journal = sealed ? journalProp : null;
   const pickState = sealed ? pickStateProp : null;
   const label = [styles.promoteLabel, { color: palette.muted }];
-  const [pending, setPending] = useState<string | null>(null);
+  // end-of-book S01: "Change" reopens the question once a next reading is staged.
+  const [rechoosing, setRechoosing] = useState(false);
   // The sealed book's own coverage, through the day's seal (S01), when it has a
   // woven hanging: James, Ecclesiastes and (S04, S05) every family book, a long
   // one by the panel of twenty that holds the sealed chapter. A history the
@@ -1073,21 +1075,27 @@ export function DismissalZone({
               {justFinishedBook && !finishedContents && onContents ? (
                 <ActionButton label={`Contents of ${bookName(justFinishedBook)}`} variant="link" onPress={onContents} style={styles.centerLink} />
               ) : null}
-              {pendingReading ? (
-                <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
+              {pendingReading && !rechoosing ? (
+                <View style={styles.pendingRow}>
+                  <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
+                  {justFinishedBook !== null ? (
+                    <ActionButton
+                      label="Change"
+                      variant="link"
+                      accessibilityLabel={`Change your next reading, ${pendingReading}`}
+                      onPress={() => setRechoosing(true)}
+                    />
+                  ) : null}
+                </View>
               ) : null}
 
-              {justFinishedBook !== null && needsNextBookPick && (
+              {/* end-of-book S01: the finish asks; the app never chooses. Staged, it says so and can change. */}
+              {justFinishedBook !== null && (needsNextBookPick || rechoosing) && (
                 <View style={styles.queueBlock}>
-                  <Text style={label}>What&apos;s next, after {bookName(justFinishedBook)}?</Text>
-                  <BookPicker excludeId={justFinishedBook} selected={pending} onSelect={setPending} />
-                  {pending && (
-                    <ActionButton
-                      label={`Queue ${bookName(pending)}`}
-                      onPress={() => onPickNextBook(pending)}
-                      style={styles.queueBtn}
-                    />
-                  )}
+                  <NextBook finishedBook={justFinishedBook} resumeAt={resumeAt} onChosen={() => setRechoosing(false)} />
+                  {rechoosing && pendingReading ? (
+                    <ActionButton label="Keep my choice" variant="link" onPress={() => setRechoosing(false)} style={styles.queueBtn} />
+                  ) : null}
                 </View>
               )}
 
@@ -1353,6 +1361,7 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 8,
   },
+  pendingRow: { alignItems: 'center', gap: tokens.space[1] },
   queueBtn: {
     marginTop: 8,
     alignSelf: 'center',

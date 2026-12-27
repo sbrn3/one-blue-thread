@@ -24,7 +24,7 @@ import { Notifier, type NotificationsLike } from '../src/notify';
 import { savePoint } from '../src/prayer/store';
 import { ReminderService } from '../src/reminder';
 import { useSealRehearsal } from '../src/state/sealRehearsal';
-import { setSessionClock, useSession } from '../src/state/session';
+import { makeReading, previewReadingChange, setSessionClock, useSession } from '../src/state/session';
 import { eligibleChoices, type VerseChoice } from '../src/tapestry/choices';
 import { clearWovenCloths } from '../src/tapestry/clothCache';
 import { loadCollection, pieceDetail } from '../src/tapestry/collection';
@@ -475,9 +475,16 @@ async function runJourney(): Promise<Journey> {
     const [plus, h, m] = HOURS[i % HOURS.length];
     clock.now = at(nextDay(day, plus), h, m);
     expect(d.today()).toBe(day);
-    if (seals.length === 5) useSession.getState().pickNextBook(db, 'jonah'); // queue the book after Ecclesiastes
     notes.scheduled.add(`nudge-${day}`);
     sessionReset();
+    // end-of-book S01: a finish waits for the reader; the next day's question opens the next book at once.
+    await useSession.getState().load(db, d.log, d.text, day);
+    if (useSession.getState().status === 'choosing') {
+      const next = useSession.getState().book === 'james' ? 'ecclesiastes' : 'jonah';
+      const preview = previewReadingChange({ book: next, chapter: 1 });
+      expect(preview, `${day} choose ${next}`).toMatchObject({ ok: true, when: 'today' });
+      expect(await makeReading({ book: next, chapter: 1 }, preview.ok ? preview.token : '')).toEqual({ ok: true, when: 'today' });
+    }
     const s = await sealNow(d);
     seals.push(s);
     await notifier.cancelToday(day);

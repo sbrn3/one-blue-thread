@@ -6,6 +6,7 @@ import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
 import type { Log } from '../log/log';
 import { meta } from '../log/log';
+import { AWAITING_NEXT_BOOK_KEY } from '../state/session';
 import { referenceLabel } from '../library/search';
 import { MAX_RECALL_CAP } from '../memory/leitner';
 import type { Services } from '../services';
@@ -156,7 +157,8 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
         ? 'Cards only'
         : formatReminderHour(reminderHour);
   // change-book S02 (mockup frame 4): where the reader is, e.g. "James 4"; no detail before a first reading.
-  const currentBook = meta.get(db, 'current_book');
+  // end-of-book S01: a finished book waiting for the next one is nobody's place.
+  const currentBook = meta.get(db, AWAITING_NEXT_BOOK_KEY) === meta.get(db, 'current_book') ? null : meta.get(db, 'current_book');
   const currentChapter = Number(meta.get(db, 'current_chapter'));
   const place = currentBook
     ? referenceLabel({ book: currentBook, chapter: Number.isInteger(currentChapter) && currentChapter > 0 ? currentChapter : null })

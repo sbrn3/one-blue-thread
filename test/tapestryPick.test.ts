@@ -372,7 +372,7 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     const sealsBefore = sealCount(f.db);
     const daysBefore = f.log.daysBetween('2026-12-01', '2026-12-05');
 
-    // Note: session.seal writes book_finish and book_start AFTER the seal.
+    // Note: session.seal writes book_finish AFTER the seal (end-of-book S01: the next book_start waits for a choice).
     // Picks must still attach to the latest seal across book_finish!
     const eventsAfterSeal = f.log.eventsOn('2026-12-05');
     expect(eventsAfterSeal.some((e) => e.type === 'book_finish')).toBe(true);

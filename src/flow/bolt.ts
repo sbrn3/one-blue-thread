@@ -25,17 +25,19 @@ export interface BoltWindow {
  * the same way and are now the two callers of WeaveZone.
  *
  * The current book and its start come from `meta`/the log rather than from the
- * session store. On a book-finish day the store still shows the finished
- * reading while meta already names the next book.
+ * session store. Since end-of-book S01 a finish leaves meta on the finished
+ * book until the reader's choice opens; an older finish named the next book.
  *
  * `days` is derived and sparse — a day with no activity at all has no row — so
  * membership is tested against dates generated from the calendar, not against
  * the rows that came back. An absent row and a `sealed = 0` row both fall
  * through to `false`, which is exactly the gap that should be shown.
  *
- * A finish logs the seal, book_finish and the next reading's book_start on the
- * same day. That day's row is the finished book's last, so a cloth whose start
- * day holds a seal from before its own book_start begins the day after (S14).
+ * A finish logs the seal and book_finish; since end-of-book S01 the next book's
+ * book_start is written when the reader's choice opens (the next reading day, or
+ * later). Older finishes, and a reading staged before the finish, logged it the
+ * same day. Then that day's row is the finished book's last, so a cloth whose
+ * start day holds a seal from before its own book_start begins the day after (S14).
  */
 export function deriveBolt(db: SqlDb, log: Log, today: string, window?: BoltWindow): Bolt {
   const book = window?.book ?? meta.get(db, 'current_book') ?? '';

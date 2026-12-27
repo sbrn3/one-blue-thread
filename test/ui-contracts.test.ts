@@ -1061,7 +1061,8 @@ describe('the reader (interface-audit S11)', () => {
     expect(root).toMatch(/<WhatsNewPopup/);
     expect(root).toMatch(/unseenReleases\(RELEASES, meta\.get\(db, WHATS_NEW_SEEN_KEY\)\)/);
     expect(root.match(/meta\.set\(db, WHATS_NEW_SEEN_KEY/g)).toHaveLength(1);
-    expect(root).toMatch(/launched && session\.status === 'ready' &&/);
+    // end-of-book S01: the question page is launched too.
+    expect(root).toMatch(/launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) &&/);
   });
 
   it('Flow reports the launch weave gone through onLaunched', () => {
@@ -1622,7 +1623,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(flow).toMatch(/const passageLive = active && pageKey === 'passage';/);
     expect(flow).toMatch(/const competingSheetOpen = headnoteOpen \|\| contextVerse !== null \|\| translationOpen;/);
     expect(read('src/ui/Appearance.tsx')).toMatch(/pickerOpen: picker !== null,/);
-    expect(read('src/ui/EditionRoot.tsx')).toMatch(/overlayOpen=\{launched && session\.status === 'ready' && whatsNew\.length > 0\}/);
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/overlayOpen=\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && whatsNew\.length > 0\}/);
     expect(flow).toMatch(/onSettings=\{\(\) => openSettingsFromRead\(\)\}/);
     // The choice is a ruled Settings row after Sitting length, showing the current value.
     expect(more.indexOf('page="sealGesture"')).toBeGreaterThan(more.indexOf("rowRef={row('length')}"));
@@ -1687,7 +1688,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     // The clutter the mockup has none of.
     expect(zone).not.toMatch(/% through|Now close the app|chapterCount/);
     // The next book only when a book was finished; the book end offers no verses (save-merge S03).
-    expect(zone).toMatch(/\{justFinishedBook !== null && needsNextBookPick && \(/);
+    expect(zone).toMatch(/\{justFinishedBook !== null && \(needsNextBookPick \|\| rechoosing\) && \(/);
     expect(zone).not.toMatch(/bookEndOffer/);
     // Psalm, never Psalms, in the journal and Read again.
     const flow = read('src/flow/Flow.tsx');
@@ -3503,5 +3504,57 @@ describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
     expect(zone).toMatch(/\{ width: sheetWidth, alignSelf: 'center' \},/);
     expect(zone).toMatch(/const sheetWidth = offerSheetWidth\(windowWidth\);\s*const thumb = offerThumbSize\(sheetWidth\);/);
     expect(zone).toMatch(/width=\{thumb\.width\}\s*height=\{thumb\.height\}/);
+  });
+});
+
+describe('end-of-book S01 — finish a book and choose the next one', () => {
+  const read = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
+
+  it('Read’s page while a choice waits is the question, after every hook, with the launch released', () => {
+    const flow = read('src/flow/Flow.tsx');
+    const branch = flow.indexOf("if (session.status === 'choosing') {");
+    expect(branch).toBeGreaterThan(flow.indexOf('if (showLaunch) {'));
+    // No hook runs after the early return.
+    expect(flow.slice(branch)).not.toMatch(/\buse[A-Z]\w*\(/);
+    expect(flow.slice(branch, flow.indexOf('const canSeal', branch))).toMatch(/<NextBook asPage finishedBook=\{session\.book\} resumeAt=\{resumeAt\} \/>/);
+    expect(flow).toMatch(/done=\{session\.status === 'ready' \|\| session\.status === 'choosing'\}/);
+    expect(flow).toMatch(/session\.status !== 'ready' && session\.status !== 'choosing'\) \|\| syncedFor\.current === today/);
+    // Reading, place, prewarm, journal and warm-up stay 'ready'-only.
+    expect(flow).toMatch(/ready: session\.status === 'ready'/);
+    expect(flow).toMatch(/if \(!active \|\| showLaunch \|\| session\.status !== 'ready'\) return;/);
+    expect(flow).toMatch(/const journalReady = session\.status === 'ready' &&/);
+    const gear = flow.slice(branch, flow.indexOf('const canSeal', branch));
+    expect(gear).toMatch(/onPress=\{\(\) => openSettingsFromRead\(\)\}/);
+    expect(gear).toMatch(/\{settingsAttention \? <View style=\{\[styles\.attentionDot, \{ backgroundColor: palette\.mark \}\]\} \/> : null\}/);
+    expect(flow).toMatch(/const resumeAt = useCallback\(\(book: string\) => resumeChapter\(db, book\), \[db\]\);/);
+  });
+
+  it('one write path: the question goes through previewReadingChange and makeReading, and nothing writes next_book', () => {
+    const next = read('src/flow/NextBook.tsx');
+    expect(next).toMatch(/const preview = previewReadingChange\(target\);/);
+    expect(next).toMatch(/makeReading\(target, preview\.token\)/);
+    expect(next).toMatch(/excludeId=\{finishedBook\}/);
+    // Chosen, the list gives way to the action in place, which takes TalkBack focus.
+    expect(next).toMatch(/\{selected \? \([\s\S]*?<ActionButton ref=\{actionRef\} label=\{nextBookLabel\(selected, chapter\)\}[\s\S]*?\) : \([\s\S]*?<BookPicker/);
+    expect(next).toMatch(/focusOn\(actionRef\)/);
+    expect(next).toMatch(/accessibilityLiveRegion="polite"/);
+    expect(next).toMatch(/announceForAccessibility/);
+    expect(next).toMatch(/`Continue \$\{bookName\(book\)\} at chapter \$\{chapter\}` : `Start \$\{bookName\(book\)\}`/);
+    for (const file of ['src/flow/Flow.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/NextBook.tsx', 'src/state/session.ts']) {
+      const src = read(file);
+      expect(src, file).not.toMatch(/pickNextBook|requeuesOnStage/);
+      expect(src, file).not.toMatch(/meta\.set\(db, 'next_book', (?!'')/);
+    }
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/Next reading: \{pendingReading\}, as you chose\./);
+    expect(zone).toMatch(/label="Change"/);
+    expect(zone).toMatch(/<NextBook finishedBook=\{justFinishedBook\} resumeAt=\{resumeAt\}/);
+  });
+
+  it('while choosing, no book is the current reading in the Library or Settings, and What’s new can open', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/!choosing && session\.book && session\.chapter \?/);
+    expect(root).toMatch(/\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && <WhatsNewPopup/);
+    expect(read('src/knot/MoreSection.tsx')).toMatch(/meta\.get\(db, AWAITING_NEXT_BOOK_KEY\) === meta\.get\(db, 'current_book'\) \? null/);
   });
 });

@@ -238,7 +238,9 @@ describe('the journal snapshot (Requirement 1, 4, 12, 13)', () => {
     await useSession.getState().load(db, log, text, '2026-07-06');
     expect(useSession.getState().chapter).toBe(5);
     expect((await useSession.getState().seal(db, log, text, '2026-07-06')).ok).toBe(true);
-    expect(meta.get(db, 'current_book')).toBe('philemon'); // the queue handed off
+    // end-of-book S01: the finish waits for a choice; the cursor stays on the finished book.
+    expect(meta.get(db, 'current_book')).toBe('james');
+    expect(meta.get(db, 'awaiting_next_book')).toBe('james');
 
     // Restart on the same day: the journal is the finished book, not the queued one.
     useSession.setState({ status: 'loading', book: 'genesis', chapter: 1, day: null, sealedToday: false });

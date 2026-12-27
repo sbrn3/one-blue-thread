@@ -5,6 +5,7 @@
   "src/flow/ArrivalZone.tsx": ["behavioural-fact", "attributed-human-commentary", "operation-consent-error"],
   "src/flow/ChapterOpening.tsx": ["scripture", "operation-consent-error"],
   "src/flow/DismissalZone.tsx": ["operation-consent-error", "behavioural-fact", "attributed-human-commentary", "reader-owned", "scripture"],
+  "src/flow/NextBook.tsx": ["operation-consent-error"],
   "src/flow/Flow.tsx": ["operation-consent-error"],
   "src/flow/HeadnoteSheet.tsx": ["reader-owned", "operation-consent-error"],
   "src/flow/PickRetry.tsx": ["operation-consent-error"],
