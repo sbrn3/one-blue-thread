@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan — Sealing a reading</title>
+<style>
+@font-face{font-family:"Schibsted Grotesk";font-weight:400;font-style:normal;src:url(../../../assets/fonts/static/SchibstedGrotesk-Regular.ttf)}
+@font-face{font-family:"Schibsted Grotesk";font-weight:500;font-style:normal;src:url(../../../assets/fonts/static/SchibstedGrotesk-Medium.ttf)}
+@font-face{font-family:"Schibsted Grotesk";font-weight:600;font-style:normal;src:url(../../../assets/fonts/static/SchibstedGrotesk-SemiBold.ttf)}
+@font-face{font-family:"Schibsted Grotesk";font-weight:700;font-style:normal;src:url(../../../assets/fonts/static/SchibstedGrotesk-Bold.ttf)}
+@font-face{font-family:"Newsreader";font-weight:400;font-style:normal;src:url(../../../assets/fonts/static/NewsreaderDisplay-Regular.ttf)}
+@font-face{font-family:"Newsreader";font-weight:500;font-style:normal;src:url(../../../assets/fonts/static/NewsreaderDisplay-Medium.ttf)}
+@font-face{font-family:"Newsreader";font-weight:400;font-style:italic;src:url(../../../assets/fonts/static/NewsreaderDisplay-Italic.ttf)}
+@font-face{font-family:"JetBrains Mono";font-weight:400;font-style:normal;src:url(../../../assets/fonts/static/JetBrainsMono-Regular.ttf)}
+
+/* Plan document styles — One Blue Thread identity, mirrors docs/index.html; not the app's RN tokens */
+:root {
+  --bg:            #FBFAF7;
+  --surface:       #ffffff;
+  --card-bg:       #ffffff;
+  --border:        #E6E5E1;
+  --border-strong: #d8d7d2;
+  --text:          #16161A;
+  --text-2:        #5E5D66;
+  --text-muted:    #9C9BA3;
+  --primary:       #1F3FFF;
+  --primary-dark:  #1732cc;
+  --primary-tint:  #EEF0FF;
+  --success:       #155724;
+  --success-bg:    #d4edda;
+  --warning:       #856404;
+  --warning-bg:    #fff3cd;
+  --danger:        #c0392b;
+  --danger-bg:     #fde8e8;
+  --font-head:     'Newsreader', Georgia, serif;
+  --font-body:     'Schibsted Grotesk', system-ui, -apple-system, sans-serif;
+  --radius:        12px;
+  --shadow:        0 4px 6px rgba(0,0,0,0.1);
+  --shadow-lg:     0 8px 32px rgba(0,0,0,0.2);
+}
+* { box-sizing: border-box; }
+body {
+  font-family: var(--font-body);
+  background:
+    radial-gradient(600px 400px at 0% -5%, var(--glow), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  line-height: 1.65;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 2.2rem 1.6rem 4rem;
+}
+h1 { font-family: var(--font-head); font-size: 2rem; font-weight: 400; margin: 0 0 .3rem; letter-spacing: .01em; }
+h2 { font-family: var(--font-head); font-size: 1.25rem; font-weight: 400; color: var(--primary); margin: 1.8rem 0 .8rem; }
+h3 { font-size: .95rem; font-weight: 600; color: var(--text); margin: 1.3rem 0 .4rem; }
+a { color: var(--primary); }
+code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: .85em; color: var(--primary-dark); background: var(--primary-tint); padding: .1em .4em; border-radius: 5px; }
+.meta { font-size: .82rem; color: var(--text-muted); margin-bottom: 1.6rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.badge { display: inline-block; padding: .25em .7em; border-radius: 999px; font-size: .74rem; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
+.badge.navy   { color: var(--primary); border-color: var(--primary); background: var(--primary-tint); }
+.badge.green  { color: var(--success); background: var(--success-bg); border-color: var(--border-ok); }
+.badge.yellow { color: var(--warning); background: var(--warning-bg); border-color: var(--border-warn); }
+.badge.red    { color: var(--danger);  background: var(--danger-bg);  border-color: var(--border-bad); }
+/* Tabs */
+.tabs { display: flex; gap: .4rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 1.6rem; }
+.tab { padding: .5rem 1rem; border: none; background: none; cursor: pointer; font-family: var(--font-body); font-size: .87rem; color: var(--text-2); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--text); background: var(--primary-tint); }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; background: var(--primary-tint); }
+.panel { display: none; animation: fade .25s ease; }
+.panel.active { display: block; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* Checklist */
+.checklist { list-style: none; padding: 0; margin: .5rem 0; }
+.checklist li { display: flex; align-items: flex-start; gap: .6rem; padding: .4rem 0; font-size: .9rem; border-bottom: 1px solid var(--border); }
+.checklist li:last-child { border-bottom: none; }
+.checklist input { margin-top: .3rem; flex-shrink: 0; accent-color: var(--primary); width: 16px; height: 16px; }
+.checklist input:checked + span { color: var(--text-muted); text-decoration: line-through; }
+/* Notes / callouts */
+.note { background: var(--warning-bg); border: 1px solid var(--border-warn); border-radius: var(--radius); padding: .7rem 1rem; font-size: .86rem; margin: .8rem 0; color: var(--text); }
+.mockup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap: .9rem; margin: 1rem 0; }
+.mockup-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; box-shadow: var(--shadow); }
+.mockup-card.chosen { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), var(--shadow-lg); }
+.mockup-card h3 { margin-top: 0; }
+.requirements { font-size: .92rem; line-height: 2; padding-left: 1.3rem; }
+.evidence-table { width: 100%; border-collapse: collapse; margin: .8rem 0 1.2rem; font-size: .84rem; }
+.evidence-table th, .evidence-table td { border: 1px solid var(--border); padding: .55rem .65rem; text-align: left; vertical-align: top; }
+.evidence-table th { background: var(--primary-tint); color: var(--primary); }
+/* Overview */
+.progress-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; align-items: baseline; }
+.progress-count { font-family: var(--font-head); font-size: 1.5rem; color: var(--primary); }
+.progress-now { font-size: .88rem; color: var(--text-2); }
+.progress-bar { display: flex; gap: 3px; margin: .6rem 0 .5rem; }
+.progress-bar span { flex: 1; height: 14px; background: var(--border); }
+.progress-bar span:first-child { border-radius: 7px 0 0 7px; }
+.progress-bar span:last-child { border-radius: 0 7px 7px 0; }
+.progress-bar .done { background: var(--success); }
+.progress-bar .active { background: repeating-linear-gradient(45deg, var(--primary), var(--primary) 5px, #4f77a3 5px, #4f77a3 10px); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .78rem; color: var(--text-2); margin: 0 0 1.2rem; padding: 0; list-style: none; }
+.phase { margin-top: 1.5rem; }
+.phase h2 { margin: 0; }
+.phase-goal { margin: .1rem 0 .7rem; font-size: .88rem; color: var(--text-2); }
+.stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: .75rem; list-style: none; margin: 0; padding: 0; }
+.stage-card { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius); padding: .75rem .85rem; box-shadow: var(--shadow); }
+.stage-card.done { border-left-color: var(--success); }
+.stage-card.active { border-left-color: var(--primary); }
+.stage-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.stage-no { font-size: .74rem; font-weight: 600; color: var(--text-muted); }
+.stage-state { font-size: .7rem; font-weight: 600; padding: .1em .55em; border-radius: 999px; background: var(--bg); color: var(--text-2); white-space: nowrap; }
+.done .stage-state { background: var(--success-bg); color: var(--success); }
+.active .stage-state { background: var(--primary-tint); color: var(--primary); }
+.stage-card h3 { margin: .25rem 0 .2rem; font-size: .98rem; }
+.stage-card p { margin: 0; font-size: .84rem; line-height: 1.45; color: var(--text-2); }
+.stage-card .stage-get { margin-top: .4rem; color: var(--text); }
+.stage-card:has(details[open]) { grid-column: 1 / -1; }
+.stage-card details { margin-top: .4rem; font-size: .84rem; line-height: 1.5; color: var(--text-2); }
+.stage-card summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.stage-card details div { margin-top: .3rem; }
+/* How it works tab */
+#how {
+  --ink: #1d2733; --soft: #5b6775; --line: #9aa7b5; --bg: #f5f7fa; --card: #fff;
+  --code: #2f6db5; --code-bg: #e8f1fb;
+  --ai: #7b4fb5; --ai-bg: #f1eafa;
+  --you: #b5651d; --you-bg: #fdf0e3;
+  --o1: #2c7a4b; --o1-bg: #e6f4ec;
+  --o2: #4a5a6b; --o2-bg: #e9edf1;
+  --o3: #0f7f86; --o3-bg: #e1f4f5;
+  --o4: #b53a3a; --o4-bg: #fbe9e9;
+}
+#how h2 { font-size: 1.2rem; margin: 2.6rem 0 .6rem; }
+#how .lead { color: var(--soft); margin: 0 0 1.2rem; font-size: 1.05rem; }
+#how .state { display: inline-block; font-size: .78rem; font-weight: 700; padding: .15em .7em; border-radius: 999px; margin-bottom: .8rem; }
+#how .state.planned { background: var(--plan-bg); color: var(--plan-fg); }
+#how .state.built { background: var(--o1-bg); color: var(--o1); }
+#how .who-legend { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: 1.6rem; font-size: .9rem; }
+#how .who-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+#how .dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+#how .flow { display: flex; flex-direction: column; align-items: center; }
+#how .box { width: min(560px, 100%); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: .75rem 1rem; }
+#how .box h3 { margin: 0 0 .15rem; font-size: 1rem; }
+#how .box p { margin: 0; font-size: .92rem; color: var(--soft); }
+#how .who { float: right; font-size: .72rem; font-weight: 700; letter-spacing: .03em; margin-left: .6rem; }
+#how .code { border-color: var(--code); background: var(--code-bg); }
+#how .code .who { color: var(--code); }
+#how .ai { border-color: var(--ai); background: var(--ai-bg); }
+#how .ai .who { color: var(--ai); }
+#how .you { border-color: var(--you); background: var(--you-bg); }
+#how .you .who { color: var(--you); }
+#how .arrow { width: 2px; height: 26px; background: var(--line); position: relative; }
+#how .arrow::after { content: ""; position: absolute; left: -6px; bottom: -1px; border: 7px solid transparent; border-top: 9px solid var(--line); border-bottom: 0; }
+#how .ask { width: min(560px, 100%); background: var(--code-bg); border: 2px dashed var(--code); border-radius: 12px; padding: .7rem 1rem; text-align: center; font-weight: 600; }
+#how .fork { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: .6rem; }
+#how .fork .path { display: flex; flex-direction: column; align-items: center; }
+#how .tag { font-size: .8rem; font-weight: 700; color: var(--soft); margin-bottom: .2rem; }
+#how .fork .box { width: 100%; }
+#how .outcomes { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .8rem; margin-top: .4rem; }
+#how .out { border-radius: 12px; border: 2px solid; padding: .7rem .8rem; background: var(--card); }
+#how .out h3 { margin: 0 0 .3rem; font-size: 1rem; }
+#how .out .means { font-size: .87rem; margin: 0 0 .5rem; }
+#how .out .then { font-size: .85rem; margin: 0; padding-top: .45rem; border-top: 1px solid var(--hair); }
+#how .o1 { border-color: var(--o1); background: var(--o1-bg); }
+#how .o1 h3 { color: var(--o1); }
+#how .o2 { border-color: var(--o2); background: var(--o2-bg); }
+#how .o2 h3 { color: var(--o2); }
+#how .o3 { border-color: var(--o3); background: var(--o3-bg); }
+#how .o3 h3 { color: var(--o3); }
+#how .o4 { border-color: var(--o4); background: var(--o4-bg); }
+#how .o4 h3 { color: var(--o4); }
+#how table { width: 100%; border-collapse: collapse; background: var(--card); font-size: .92rem; }
+#how th, #how td { border: 1px solid var(--tbl-line); padding: .5rem .65rem; text-align: left; vertical-align: top; }
+#how th { background: var(--tbl-head); }
+#how .ex { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .8rem; }
+#how .ex .out p { font-size: .9rem; margin: .25rem 0; }
+#how .ex q { quotes: none; font-style: italic; }
+#how .note { font-size: .85rem; color: var(--soft); }
+@media (max-width: 520px) { #how .fork { grid-template-columns: 1fr; } }
+#how { color: var(--ink); }
+#how h2 { margin-top: 0; }
+#how .who-legend { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: 1.6rem; font-size: .9rem; }
+
+/* Theme: light default; dark by system setting or the toggle */
+:root{color-scheme:light;--border-ok:#c3e6cb;--border-warn:#ffeeba;--border-bad:#f5c6cb;--glow:rgba(26,58,92,0.06);--tbl-line:#d8dfe6;--tbl-head:#eef2f6;--plan-bg:#fff6d6;--plan-fg:#8a6a00;--hair:rgba(0,0,0,.14);--mini-bg:#fff;--mini-line:#c8c8c8;--mini-fg:#6b6b6b;--mini-warn-bg:#fff1dc;--mini-warn-line:#9a5400;--built:#6fae7f;}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;--hair:rgba(255,255,255,.18);--mini-bg:#2f2f31;--mini-line:#5c5c5c;--mini-fg:#a6a6a6;--mini-warn-bg:#47361c;--mini-warn-line:#ffb454;--built:#4f9a62;}:root:not([data-theme="light"]) #how{--ink:#e8ecf1;--soft:#b6c0cb;--line:#66727f;--bg:#2c2c2c;--card:#363636;--code:#6ea8ff;--code-bg:#243449;--ai:#b9a2f0;--ai-bg:#352d4a;--you:#ffb454;--you-bg:#47361c;--o1:#6fcf7c;--o1-bg:#1f3a27;--o2:#b8c3cf;--o2-bg:#33383e;--o3:#4fd1d8;--o3-bg:#1b3a3d;--o4:#ff8a80;--o4-bg:#4a2624;}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;--hair:rgba(255,255,255,.18);--mini-bg:#2f2f31;--mini-line:#5c5c5c;--mini-fg:#a6a6a6;--mini-warn-bg:#47361c;--mini-warn-line:#ffb454;--built:#4f9a62;}:root[data-theme="dark"] #how{--ink:#e8ecf1;--soft:#b6c0cb;--line:#66727f;--bg:#2c2c2c;--card:#363636;--code:#6ea8ff;--code-bg:#243449;--ai:#b9a2f0;--ai-bg:#352d4a;--you:#ffb454;--you-bg:#47361c;--o1:#6fcf7c;--o1-bg:#1f3a27;--o2:#b8c3cf;--o2-bg:#33383e;--o3:#4fd1d8;--o3-bg:#1b3a3d;--o4:#ff8a80;--o4-bg:#4a2624;}
+
+.theme-toggle{position:fixed;top:.6rem;right:.6rem;z-index:50;font:600 .75rem system-ui,sans-serif;padding:.3em .8em;border-radius:999px;border:1px solid var(--border,var(--line,#c8c8c8));background:var(--surface,var(--panel,var(--card,#fff)));color:var(--text,var(--ink,#1f1f1f));cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.theme-toggle:hover{border-color:var(--primary,var(--blue,#2f7ae5))}
+
+:root{--primary:#203989;--primary-dark:#132961;--primary-tint:#e7ebfa;--text-muted:#5e6270;--bg:#faf7ee;--text:#162039;--shadow:none;--glow:transparent}
+body{background:var(--bg);max-width:1100px}
+h1{font-size:clamp(36px,5vw,57px);letter-spacing:-.04em;line-height:1.1}
+h2{font-size:30px;letter-spacing:-.025em}
+.theme-toggle{position:absolute}
+.tab{min-height:44px}
+.spread{background:#101e39;color:#faf5e8;padding:clamp(18px,3vw,36px);display:grid;grid-template-columns:1fr 1.08fr;align-items:center;gap:32px;margin:0 0 28px}
+.folio,.journey small{font:12px "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:#ffd489}
+.story h2{font-size:clamp(36px,5vw,59px);line-height:1.03;margin:18px 0 12px;color:inherit;letter-spacing:-.04em}
+.story p{max-width:39ch;font-size:16px;color:#d8e2f5}
+.actions,.links,.pair,.comparison{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.links{margin-top:28px;gap:20px}.story a{color:inherit}.story .film{font-size:14px;color:#ffda97;text-underline-offset:4px}
+.actions{margin:22px 0 14px}.actions a{min-height:44px;display:flex;align-items:center;padding:8px 13px;border-radius:4px;border:1px solid #94a3bf;font-size:14px;font-weight:600;text-decoration:none}.actions .primary{background:#faf5e8;color:#101e39;border-color:transparent}
+.pair,.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.pair img,.comparison img,.journey img{display:block;width:100%;outline:1px solid #b9a984}
+.comparison{grid-template-columns:repeat(3,minmax(0,1fr));max-width:750px;margin-block:26px}
+.stage-grid{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.journey{list-style:none;margin:0;padding:0}.journey li{display:grid;grid-template-columns:142px 1fr;align-items:center;gap:36px;padding:22px 0;border-top:1px solid var(--border)}.journey small{color:var(--primary)}
+#how .journey h3{font:500 27px/1.1 var(--font-head);margin:12px 0 6px}.journey p{max-width:62ch}
+@media(max-width:760px){body{padding:3.5rem 1rem 2rem}.spread{grid-template-columns:1fr;gap:20px}.pair{max-width:410px}.journey li{gap:18px;grid-template-columns:100px 1fr;align-items:start}.tab{padding-inline:.48rem}.tabs{gap:0}.story p{font-size:15px}.journey p{font-size:14px}.comparison{gap:7px}.stage-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.panel.active{animation:none}}
+
+</style>
+<script>try{var t=localStorage.getItem('plan-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Colour theme: Auto, Light or Dark">Theme: Auto</button>
+
+<!-- This page is for the owner. Models work from exec.md, so plain language here, and no recipes, stories or live detail.
+     Only a Check tab is used during a build. Delete any block marked "only". -->
+
+<h1>Sealing a reading</h1>
+<div class="meta">
+  22 December 2026
+  <span class="badge navy">C3</span>
+  <span class="badge navy">5 commits</span>
+  <span class="badge yellow">~3–5 days</span>
+  <span class="badge navy">Approved 22 December 2026</span>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="overview" onclick="show('overview')">Overview</button>
+  <button class="tab" data-tab="how" onclick="show('how')">How it works</button>
+  <button class="tab" data-tab="why" onclick="show('why')">Why</button>
+  <!-- Only when the owner has something to judge -->
+  <button class="tab" data-tab="check" onclick="show('check')">Try it</button>
+</div>
+
+<div id="overview" class="panel active">
+  <div class="spread">
+    <div class="story"><div class="folio">Read &nbsp; / &nbsp; James 3</div><h2>From the last verse<br>to the <i>cloth.</i></h2><p>One button ends the reading. As you hold it, the swallow draws a blue thread across the page. Once the reading is saved, the next band appears in your journal.</p>
+    <div class="actions"><a href="mockup.html" class="primary">Try the seal</a><a href="pictures.html#B02">50 reference pictures ↗</a></div>
+    <a class="film" href="motion.mp4">Watch the 9-second sequence →</a></div>
+    <div class="pair"><a href="pictures.html#B02"><img src="plates/B02.png" alt="One filled Hold to seal button below the swallow"></a><a href="pictures.html#D03"><img src="plates/D03.png" alt="A sailing ship in the third band of James"></a></div>
+  </div>
+  <div class="progress-head"><div class="progress-count" id="progress-count"></div><div class="progress-now" id="progress-now"></div></div>
+  <div class="progress-bar" id="progress-bar" aria-hidden="true"></div>
+  <div id="stage-map"></div>
+  <noscript>Enable JavaScript for the five build steps.</noscript>
+  <p class="links"><a href="exec.md">Builder’s instructions</a><a href="pictures.html#contact">Picture index</a><a href="PROGRESS.md">Build log</a></p>
+</div>
+<div id="stage-details" hidden>
+  <div data-stage="1">Two taps replaces Hold on the page. The second tap confirms in place. Cancel appears only after the first tap. The app remembers the choice between readings. <a href="pictures.html#A01">See the settings</a>.</div>
+  <div data-stage="2">The 1.2-second hold moves the line above your thumb. A short press or slip draws it back. The button remains ready for another try. <a href="pictures.html#B05">See the halfway point</a>.</div>
+  <div data-stage="3">The passage slides away only once the save succeeds. The ribbon stays still. The woven edge waits until the journal is in view. <a href="pictures.html#C03">See the transition</a>.</div>
+  <div data-stage="4">Choose a detail from this sitting or skip it. The caption lets you change it later. Your headnote stays close, and Read again stays last on an ordinary day. <a href="pictures.html#D01">See the invitation</a>.</div>
+  <div data-stage="5">Check each picture on the dev app, with particular attention to large type, spoken controls, dim light and safe retries. <a href="pictures.html#E06">See the narrow layout</a>.</div>
+</div>
+<div id="how" class="panel">
+  <span class="badge yellow">Planned</span>
+  <h2>What happens when I seal?</h2>
+  <p>Imagine you’ve read the first two chapters of James. Today you reach the end of chapter three.</p>
+  <ol class="journey">
+  <li><a href="pictures.html#B02"><img loading="lazy" src="plates/B02.png" alt="Hold to seal"></a><div><small>You · At the last verse</small><h3>Choose when you’re ready</h3><p>The button becomes available once the last verse is in view. If the whole passage fits, you can use it without scrolling.</p><p>Prefer tapping? Pick Two taps in Settings → Reading → Seal gesture. Tap once to see Confirm seal, then confirm or cancel.</p></div></li>
+  <li><a href="pictures.html#B05"><img loading="lazy" src="plates/B05.png" alt="Thread halfway across the page"></a><div><small>You · During the hold</small><h3>Follow the thread</h3><p>Hold for 1.2 seconds. Lift early or slide away and the thread returns. Nothing is saved. With TalkBack or reduced motion, the default action takes a single activation.</p><p>While the app saves the reading, another press has no effect.</p></div></li>
+  <li><a href="pictures.html#C03"><img loading="lazy" src="plates/C03.png" alt="Read and journal share one edge"></a><div><small>App · After saving</small><h3>Open the journal</h3><p>The page slides across in just over half a second. Two bands stay still while the third grows over 1.65 seconds. With reduced motion the result appears immediately.</p><p>If the save fails, the passage stays open for a retry. If only the picture fails, James 3 stays sealed and you can reload the picture.</p></div></li>
+  <li><a href="pictures.html#D01"><img loading="lazy" src="plates/D01.png" alt="Four illustrations with a Skip action"></a><div><small>You · Optional</small><h3>Keep a verse or leave the scene as it is</h3><p>Choose James 3:4 to add the ship, or tap Skip to keep the open sea. Both leave three chapters woven. If there’s no matching detail or artwork is off, the invitation stays closed.</p><p>Try a different verse later by tapping the caption. A failed choice never undoes your reading.</p></div></li>
+  <li><a href="pictures.html#D07"><img loading="lazy" src="plates/D07.png" alt="Reading sealed link"></a><div><small>You · Later</small><h3>Come back without sealing twice</h3><p>Back returns to the sealed row. Read again opens the passage at the top. Replaying the cloth won’t ask you to pick another verse. A new reading day starts at 4 am.</p><p>This work follows the tapestry and page transition builds.</p></div></li>
+  </ol>
+</div>
+<div id="why" class="panel">
+<h2>Why one button?</h2><p>The italic label looked like a caption. The filled button should make the gesture easier to discover. The bird moves above your thumb, where you can follow the thread.</p>
+<div class="comparison"><a href="pictures.html#A01"><img loading="lazy" src="plates/A01.png" alt="Reading settings with Seal gesture"></a><a href="pictures.html#A03"><img loading="lazy" src="plates/A03.png" alt="Two taps selected"></a><a href="pictures.html#A05"><img loading="lazy" src="plates/A05.png" alt="Confirmation after the first tap"></a></div>
+<h3>A choice you rarely change</h3><p>Hold stays the default. The gesture setting sits after Sitting length. Removing the daily link leaves a single decision at the end of the passage.</p>
+<h3>Where the cloth belongs</h3><p>This plan moves the in-progress tapestry preview off the reading page. The swallow shows how long to hold. The journal shows what the reading added. Memory appears only if cards are due, and the daily Learn a passage row goes away. Book-end choices stay intact.</p>
+<h3>Not doing</h3><p>No new artwork collection, changes to what counts as a reading, reminder schedule, backup format or book-end redesign. The desktop preview controls stay out of the app. A failed or cancelled attempt cannot add a band.</p>
+<h3>Before building</h3><p>Before starting, the builder checks the final tapestry and page transition code and reconciles any changes to the daily ending. <a href="exec.md">See the implementation plan</a>.</p>
+</div>
+<div id="check" class="panel"><h2>Try the ending</h2>
+<p><a href="mockup.html">Open the browser study</a> or <a href="motion.mp4">watch the short film</a>. The sample reading uses the World English Bible. Only the gesture preference is remembered in the browser.</p>
+<h3>After the native build</h3><p>12 automatic checks, 4 observations in use and 1 judgement for you.</p>
+<ul class="checklist"><li><input id="owner" type="checkbox"><label for="owner">At the end of James 3 in the dev app, try sealing the reading without the demo beside it. <strong>The action is clear at a glance and the reading feels complete before the optional verse appears.</strong> Leave this open if the button still looks decorative, the page rushes past or the verse feels required.</label></li></ul>
+<h3>What’s verified so far</h3><p>The browser prototype supports cancellation, both gestures, the journal and changing a detail. Some reference pictures stage a failure or an example layout. Native gestures, assistive technology, persistence, timing and first-use recognition still need evidence.</p>
+<p class="links"><a href="checks.json">Check definitions</a><a href="PROGRESS.md">Build log</a></p></div>
+<script>
+// While building, change only a step's state (done, active or planned) and NOW.
+const UNIT = 'slice'; // Programme plans use 'stage'.
+const NOW = 'Approved by the owner on 22 December 2026. Awaiting a build slot in #84.';
+const GROUPS = [
+  {
+    "title": "At the end of the passage",
+    "goal": "Make the action clear and keep it safe to cancel.",
+    "steps": [
+      {
+        "no": "1",
+        "name": "Remember the gesture",
+        "state": "planned",
+        "does": "Move the two-tap choice into Reading settings.",
+        "get": "One action below the last verse."
+      },
+      {
+        "no": "2",
+        "name": "Carry the thread",
+        "state": "planned",
+        "does": "Give the swallow and button one press area.",
+        "get": "Immediate feedback and a safe retry."
+      }
+    ]
+  },
+  {
+    "title": "After the reading is saved",
+    "goal": "Show what changed, then let the reader decide when to leave.",
+    "steps": [
+      {
+        "no": "3",
+        "name": "Open the journal",
+        "state": "planned",
+        "does": "Keep the ribbon fixed as the page turns.",
+        "get": "The new band grows in view."
+      },
+      {
+        "no": "4",
+        "name": "Offer a verse",
+        "state": "planned",
+        "does": "Keep each illustration optional and editable.",
+        "get": "The reading stays sealed either way."
+      },
+      {
+        "no": "5",
+        "name": "Check the result",
+        "state": "planned",
+        "does": "Compare the build to all 50 pictures.",
+        "get": "A record of what passed and what still needs work."
+      }
+    ]
+  }
+];
+const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function renderOverview() {
+  const steps = GROUPS.flatMap(group => group.steps);
+  const done = steps.filter(step => step.state === 'done').length;
+  document.getElementById('progress-count').textContent = `${done} of ${steps.length} ${UNIT}s done`;
+  document.getElementById('progress-now').textContent = NOW;
+  document.getElementById('progress-bar').append(...steps.map(step => make('span', step.state)));
+  document.getElementById('stage-map').append(...GROUPS.map(group => {
+    const section = make('section', 'phase');
+    const list = make('ol', 'stage-grid');
+    list.append(...group.steps.map(step => {
+      const card = make('li', `stage-card ${step.state}`);
+      const top = make('div', 'stage-top');
+      top.append(make('span', 'stage-no', `${UNIT[0].toUpperCase()}${UNIT.slice(1)} ${step.no}`), make('span', 'stage-state', STATES[step.state]));
+      card.append(top, make('h3', '', step.name), make('p', '', step.does), make('p', 'stage-get', step.get));
+      const more = make('details');
+      more.append(make('summary', '', 'More detail'), document.querySelector(`[data-stage="${step.no}"]`));
+      card.append(more);
+      return card;
+    }));
+    section.append(make('h2', '', group.title), make('p', 'phase-goal', group.goal), list);
+    return section;
+  }));
+}
+renderOverview();
+
+function show(id){
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === id));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === id));
+}
+if (document.getElementById(location.hash.slice(1))?.classList.contains('panel')) show(location.hash.slice(1));
+// Persist checklist state per plan file
+const KEY = 'plan-checks-' + location.pathname;
+document.querySelectorAll('.checklist input[type=checkbox]').forEach((cb, i) => {
+  try{cb.checked = localStorage.getItem(KEY + i) === '1'}catch{}
+  cb.addEventListener('change', () => {try{localStorage.setItem(KEY + i, cb.checked ? '1' : '0')}catch{}});
+});
+</script>
+<script>(function(){var b=document.getElementById('theme-toggle'),r=document.documentElement,o=['auto','light','dark'];function g(){try{var t=localStorage.getItem('plan-theme');return o.indexOf(t)>0?t:'auto'}catch(e){return'auto'}}function s(t){if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);b.textContent='Theme: '+t.charAt(0).toUpperCase()+t.slice(1)}s(g());b.addEventListener('click',function(){var t=o[(o.indexOf(g())+1)%3];try{if(t==='auto')localStorage.removeItem('plan-theme');else localStorage.setItem('plan-theme',t)}catch(e){}s(t)})})();</script></body>
+</html>

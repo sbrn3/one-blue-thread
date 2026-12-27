@@ -14,6 +14,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { FlowArrow, LineIcon, type LineIconName } from './LineIcon';
 import { PressThread } from './PageSlide';
+import { usePaneFocusable } from './paneFocus';
 import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
@@ -65,7 +66,8 @@ const readerTone = byPalette((p) => ({
 /** Keyboard and switch-access focus, drawn as an outline ring. */
 function useFocusRing() {
   const [focused, setFocused] = useState(false);
-  return { focused, onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
+  const focusable = usePaneFocusable();
+  return { focused, focusable, onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
 }
 
 function Glyph({ d, color, size = 16 }: { d: string; color: string; size?: number }) {
@@ -137,6 +139,8 @@ export function ActionButton({
       ref={ref}
       onPress={onPress}
       onFocus={ring.onFocus}
+      focusable={ring.focusable}
+      collapsable={false} accessible={ring.focusable}
       onBlur={ring.onBlur}
       disabled={isDisabled}
       hitSlop={hitSlop ? HIT_SLOP : undefined}
@@ -172,22 +176,26 @@ interface ChoiceChipProps {
   accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
+  /** `radio` inside a radiogroup: said as checked rather than selected. Defaults to a button, as every other caller. */
+  role?: 'button' | 'radio';
 }
 
 /** A single choice in a row of mutually exclusive options — grade/Likert/weekday rows. */
-export function ChoiceChip({ label, onPress, selected = false, disabled = false, accessibilityLabel, accessibilityHint, style }: ChoiceChipProps) {
+export function ChoiceChip({ label, onPress, selected = false, disabled = false, accessibilityLabel, accessibilityHint, style, role = 'button' }: ChoiceChipProps) {
   const ring = useFocusRing();
   const t = readerTone(useReaderPalette());
   return (
     <Pressable
       onPress={onPress}
       onFocus={ring.onFocus}
+      focusable={ring.focusable}
+      collapsable={false} accessible={ring.focusable}
       onBlur={ring.onBlur}
       disabled={disabled}
-      accessibilityRole="button"
+      accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={role === 'radio' ? { checked: selected, disabled } : { selected, disabled }}
       style={({ pressed }) => [
         styles.chip,
         t?.chip,
@@ -236,6 +244,8 @@ export function IconButton({
       ref={ref}
       onPress={onPress}
       onFocus={ring.onFocus}
+      focusable={ring.focusable}
+      collapsable={false} accessible={ring.focusable}
       onBlur={ring.onBlur}
       disabled={disabled}
       hitSlop={HIT_SLOP}
@@ -324,6 +334,8 @@ export function RuledRow({ title, detail, onPress, icon, tone = 'default', disab
       ref={ref}
       onPress={press.onPress}
       onFocus={ring.onFocus}
+      focusable={ring.focusable}
+      collapsable={false} accessible={ring.focusable}
       onBlur={ring.onBlur}
       disabled={disabled}
       accessibilityRole="button"

@@ -171,6 +171,43 @@ export function placeAt(me: number, r: RunShape, width: number, t: number): numb
 }
 
 /**
+ * seal-flow S04 carry-in 1 — a pair of pages kept mounted and hidden at rest by
+ * a plain style (Read's passage and journal, `restStyle` opacity 0): every page
+ * at rest sits at the origin, so the pose any page was mounted with is the
+ * right one for it whenever it is the page shown. A commit that re-applies a
+ * pane's mount-time animated style (seen on the device under a stalled UI
+ * thread) can no longer move the shown page off the viewport; only a running
+ * pair is placed by the shared position.
+ */
+export function restingPlaceAt(me: number, r: RunShape, width: number, t: number): number {
+  'worklet';
+  return r.from < 0 ? 0 : placeAt(me, r, width, t);
+}
+
+/**
+ * seal-flow S04 carry-in 1 — whether pane `id` of a kept pair is drawn (not
+ * hidden by its rest style). `key` is the committed page, `previous` the page
+ * shown before this commit's layout effects (the outgoing page stays drawn in
+ * the commit that changes the key, before its pair exists), `pair` the running
+ * pair (`from>to`, '' at rest) and `started` the pair whose frames have begun.
+ * With `holdIncoming` (pages resting at the origin), a page arriving from
+ * hidden is drawn only once its pair's frames have begun, so it can never be
+ * drawn at its resting origin over the page it replaces; the outgoing page
+ * stays drawn meanwhile.
+ */
+export function paneDrawn(
+  id: string,
+  o: { key: string; previous: string | null; pair: string; started: string; holdIncoming: boolean },
+): boolean {
+  if (o.pair !== '') {
+    const [from, to] = o.pair.split('>');
+    if (id === from) return true;
+    if (id === to) return !o.holdIncoming || o.started === o.pair;
+  }
+  return id === o.key || id === o.previous;
+}
+
+/**
  * The bookkeeping of one sliding viewport, apart from the animation itself
  * (PageSlide drives the frames). Each accepted key change gets a new
  * generation; a completion from an older one is ignored. A change back to the

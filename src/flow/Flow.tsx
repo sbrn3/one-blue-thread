@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { isLoaded as fontLoaded } from 'expo-font';
-import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppState, ScrollView, StyleSheet, View, useWindowDimensions, type Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedRef, runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { contentsFor, getHeadnote, headnoteRange, latestSeal, removeHeadnote, type Headnote } from '../headnote';
@@ -21,18 +21,16 @@ import {
 import { meta } from '../log/log';
 import {
   clearPickReplayMemo,
-  loadOpenClothSteps,
   loadSealPickState,
+  readWeaveEvents,
   savePick,
   type ExpectedSeal,
-  type OpenClothState,
   type SavePickResult,
   type SealPickState,
 } from '../log/tapestry';
 import { addDays } from '../log/time';
 import { pickFailureReloads } from './pickFailure';
 import { logErrorQuietly } from '../errors';
-import { runSteps, type StepScheduler } from '../tapestry/steps';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
@@ -41,7 +39,7 @@ import { useSealRehearsal } from '../state/sealRehearsal';
 import { readingLoggable, useSession, type LoadObserver } from '../state/session';
 import { chapterBookName, verseReference } from '../text/canon';
 import { bundledChapterCount, bundledVerseIds } from '../text';
-import { loadJournal, sealTime, type Canon, type JournalSnapshot, type SealTime } from '../tapestry/history';
+import { loadJournal, type Canon, type JournalSnapshot } from '../tapestry/history';
 import type { Verse } from '../text/provider';
 import { TranslationSection, translationName } from '../knot/TranslationSection';
 import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
@@ -49,9 +47,31 @@ import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './
 import { StudyHint } from './StudyHint';
 import { SealZone } from './SealZone';
 import { DismissalZone } from './DismissalZone';
+import { journalClothWidth } from './journalLayout';
+import { markSeal, sinceSeal } from './sealTiming';
+import { peekHeldCloth, releaseHeldCloth } from '../ui/art/heldCloth';
 import { readingTitle, sittingCount } from './readingTitle';
 import { deferJournalLoad, pickGenerationOf } from './sealHandoff';
-import { afterFirstFrame } from '../ui/frames';
+import {
+  SEAL_PAGES,
+  holdsPriorBands,
+  initialSealPage,
+  journalVisible,
+  mountsJournal,
+  priorCoverage,
+  reduceSealPage,
+  sameLive,
+  sealPageKey,
+  sealRowFrozen,
+  type HeldPrior,
+  type ReturnIntent,
+  type SealPageEvent,
+  type SealPageState,
+} from './sealPage';
+import { afterDrawnFrame, afterFirstFrame } from '../ui/frames';
+import { SlideLayer, SlideMoving, SlideSection, usePageSlide } from '../ui/PageSlide';
+import { PaneFocus } from '../ui/paneFocus';
+import type { WeaveSnapshot } from '../tapestry/scene';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
 import { isDismissalReady } from './dismissalReadiness';
@@ -79,8 +99,9 @@ import { SwallowDeparture, useFlightValues } from '../ui/SwallowFlight';
 import { useAppearance } from '../ui/Appearance';
 import { BookCloth } from '../ui/art/Binding';
 import { clearTapestryPictures } from '../ui/art/Tapestry';
+import { holdPriorImage, warmPrior } from './warmPrior';
 import { useMotion } from '../ui/motion';
-import { Page, PageHeader } from '../ui/Page';
+import { Page, PageHeader, focusOn } from '../ui/Page';
 import { Sheet } from '../ui/Sheet';
 import { tokens } from '../ui/tokens';
 import { sourceLine } from '../study/labels';
@@ -109,27 +130,35 @@ interface FlowProps {
   settingsAttention?: boolean;
   /** The route reducer's hold on an unsaved headnote or note draft (interface-audit S12). */
   draftGuard?: DraftGuard;
-  /** The reading journal's "→ Go to Memory": the Memory tab. */
+  /** The reading journal's Memory link (D11) and a book end's "→ Go to Memory": the Memory tab. */
   onMemory?: () => void;
+  /** seal-flow S04: Memory's due count, the ribbon badge's own (undefined while unknown). */
+  dueCount?: number;
   /** tapestry-art S13: the journal's My tapestries (the Library's section), or one piece enlarged by its detail key. */
   onTapestries?: (piece?: string) => void;
   /** The launch weave has gone: the host may now show what's new (whats-new-popup S01). */
   onLaunched?: () => void;
+  /** seal-flow S01 fix: a shell overlay (What's new) is over Read. */
+  overlayOpen?: boolean;
+  /**
+   * seal-flow S03: hardware Back on a clean Read tab (EditionRoot asks only
+   * after its overlays, review, drafts and confirmations). True when Read took
+   * it: the journal slides back to the sealed passage.
+   */
+  backRef?: MutableRefObject<(() => boolean) | null>;
+  /** seal-flow S05: whether Read is sealing, sliding or revealing, for the shell's offscreen Library mount to wait. */
+  busyRef?: MutableRefObject<(() => boolean) | null>;
 }
 
 /** The canon the journal counts against: the bundled WEB's own verse ids. */
 const JOURNAL_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledChapterCount };
-/** One step of stepped work per idle callback (S14 re-review M1). */
-const onIdle: StepScheduler = (fn) => {
-  const id = requestIdleCallback(fn);
-  return () => cancelIdleCallback(id);
-};
 
 // §04 — one flow, no navigation: Arrival → Recall (if due) →
 // Scripture → Seal → Weave → Dismissal, one continuous scroll. Weave
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
-export function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, onTapestries, onLaunched }: FlowProps) {
+// seal-flow S05: memoised, so a shell render (the Library's offscreen mount) never re-renders Read mid-seal.
+export const Flow = memo(function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, dueCount, onTapestries, onLaunched, overlayOpen = false, backRef, busyRef }: FlowProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -155,9 +184,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const activeRef = useRef(active);
   activeRef.current = active;
   const onScreen = useSharedValue(active);
+  // seal-flow S03: set again below once the passage page's ownership is known.
   useEffect(() => {
-    onScreen.value = active;
-  }, [active, onScreen]);
+    onScreen.value = activeRef.current;
+  });
 
   // Plain mirrors of the measured heights (see checkFitsOnScreen below).
   const viewportHeightRef = useRef(0);
@@ -206,8 +236,10 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   }, [services.reminder]);
 
   const yesterday = addDays(today, -1);
+  // seal-flow S03 stall cut: the return link shows only before today's seal, so a sealed
+  // render (the seal's own commit included) never scans every day row for it.
   const earlierSealed = useMemo(
-    () => log.daysBetween('0000-01-01', yesterday).filter((d) => d.sealed === 1),
+    () => (session.sealedToday ? [] : log.daysBetween('0000-01-01', yesterday).filter((d) => d.sealed === 1)),
     [log, yesterday, session.sealedToday],
   );
   const returnLink: 'set' | 'change' | null = showReturnLink({
@@ -287,7 +319,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
     return boxes;
   }, [sittingVerses]);
   const savePlace = useCallback(
-    (y?: number) => {
+    (y?: number, leaving = false) => {
+      // seal-flow S05: the place is Read's own: never written while Read is hidden, save the leave itself.
+      if (!activeRef.current && !leaving) return;
       if (!canPersistPlace({ ready: session.status === 'ready', restored: restoredFor.current === placeKey })) return;
       if (__DEV__ && useSealRehearsal.getState().phase !== 'off') return;
       const boxes = contentBoxes();
@@ -354,7 +388,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const savePlaceRef = useRef(savePlace);
   savePlaceRef.current = savePlace;
   useEffect(() => {
-    if (!active) savePlace();
+    if (!active) savePlace(undefined, true);
     // Only the change of tab: savePlace itself changes with every reading.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
@@ -443,12 +477,9 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // interface-audit S14: why the last seal failed, shown under the line until the next try.
   const [sealError, setSealError] = useState<string | null>(null);
   useEffect(() => setSealError(null), [today]);
-  // S08 seal handoff (plates e-return0…2): the open cloth over the seal, kept
-  // for the journal so the cloth stays on screen until the sealed one is woven.
-  const [sealedFrom, setSealedFrom] = useState<{ day: string; cloth: OpenClothState } | null>(null);
-  const sealedFromRef = useRef(sealedFrom);
-  sealedFromRef.current = sealedFrom;
-  const openClothRef = useRef<OpenClothState | null>(null);
+  // seal-flow S02: Read no longer shows the open cloth over the seal (the swallow
+  // shows the hold; the journal shows what the reading added), so there is no
+  // pre-seal cloth to carry into the journal: S03 holds the prior bands instead.
   // Seal handoff variant A: the seal moves over the journal as it commits, so
   // its SealZone mounts again; set before the commit, it fades in from the hold.
   // `held`: by the hold, so the pill keeps the hold's words as it fades.
@@ -456,16 +487,85 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // The seal line's Y within the stage, and the stage's in the scroll content.
   const sealStageY = useRef(0);
   const sealLineInStage = useRef<number | null>(null);
-  const handleSeal = useCallback(async (held: boolean): Promise<boolean> => {
+  // S09: stable DB identity so a restore or replacement invalidates caches and generation.
+  const dbIdsRef = useRef(new WeakMap<object, number>());
+  const nextDbIdRef = useRef(1);
+  const dbId = useMemo(() => {
+    let id = dbIdsRef.current.get(db);
+    if (!id) {
+      id = nextDbIdRef.current++;
+      dbIdsRef.current.set(db, id);
+    }
+    return id;
+  }, [db]);
+  // seal-flow S03: the cloth as it stands before today's seal, read while Read is idle
+  // (never shown on Read: plate B02), so a fresh seal's journal holds it from the slide's first frame.
+  // Keyed on the visit, the reading and the picks: a pick change (savePick) bumps
+  // warmEpoch, so a prior woven before it is never handed to the journal.
+  const warmPriorRef = useRef<{ key: string; prior: HeldPrior } | null>(null);
+  const [warmEpoch, setWarmEpoch] = useState(0);
+  // The held image is built at the journal cloth's own size (DismissalZone journalClothWidth).
+  const { width: frameWidth } = useWindowDimensions();
+  const clothWidth = journalClothWidth(frameWidth, insets.right);
+  const warmFor = `${dbId}|${today}|${session.readingId}|${warmEpoch}|${Math.round(clothWidth)}`;
+  // seal-flow S03 — Read's two pages, the passage and the reading's journal
+  // (src/flow/sealPage.ts). The model lives in a ref so a seal's await can
+  // read the attempt it began; each accepted change re-renders once.
+  const pageRef = useRef<SealPageState | null>(null);
+  const [, setPageTick] = useState(0);
+  const dispatchPage = useCallback((e: SealPageEvent) => {
+    const cur = pageRef.current;
+    if (!cur) return;
+    const next = reduceSealPage(cur, e);
+    if (next === cur) return;
+    pageRef.current = next;
+    setPageTick((n) => n + 1);
+  }, []);
+  const handleSeal = useCallback(async (held: boolean): Promise<boolean | 'already'> => {
     if (!activeRef.current) return false;
+    // S03: the visit and reading this seal belongs to, and the cloth as it stands now
+    // (the journal's held bands, C02–C04), captured before the await from the warm read
+    // (woven while Read was idle, picture recorded). Cold (no warm read yet): no full-log
+    // read here; the journal reads its prior after the seal, as before (accepted departure).
+    const prior: HeldPrior | null = warmPriorRef.current?.key === warmFor ? warmPriorRef.current.prior : null;
+    const cold = prior === null && appearance.artwork;
+    // Warm, but its image not built yet: the journal holds a paper box of the cloth's size instead.
+    const noImage = prior !== null && appearance.artwork && peekHeldCloth(prior.imageKey) === null;
+    markSeal();
+    // One reading, one seal: only a begin the model accepts goes on to the commit.
+    const before = pageRef.current;
+    dispatchPage({ type: 'begin', prior });
+    const began = pageRef.current;
+    const attempt = began !== before ? (began?.attempt ?? null) : null;
+    if (!attempt) return false;
     setSealError(null);
-    // Taken before the seal commits: the journal mounts in the same render that shows it sealed.
-    if (openClothRef.current) setSealedFrom({ day: today, cloth: openClothRef.current });
     setSealedHere({ day: today, held });
-    const result = await session.seal(db, log, text, today, { readingId: session.readingId });
+    const t0 = performance.now();
+    let result: Awaited<ReturnType<typeof session.seal>>;
+    try {
+      result = await session.seal(db, log, text, today, { readingId: session.readingId });
+    } catch (e) {
+      dispatchPage({ type: 'result', token: attempt.token, live: attempt.live, outcome: 'refused' });
+      throw e;
+    }
+    // S03 stall check (seal-timing.md): the commit with its sealed render, then the wait for the next frame.
+    if (DEBUG_TIMING) {
+      const t1 = performance.now();
+      afterFirstFrame(() => console.log('[seal] commit+sealed render', Math.round(t1 - t0), 'ms · to next frame', Math.round(performance.now() - t1), 'ms'));
+    }
+    const outcome = result.ok ? 'ok' : result.reason === 'already-sealed' ? 'already' : 'refused';
+    const settle = () => dispatchPage({ type: 'result', token: attempt.token, live: attempt.live, outcome });
+    // S03 stall cut: the frozen "Reading sealed" row paints first; the journal page mounts
+    // (and its slide starts) on the next frame. The attempt keeps the row frozen meanwhile,
+    // and its token makes the late result a no-op if the reading changed in between.
+    if (outcome === 'ok') afterFirstFrame(settle);
+    else settle();
+    // The cold case is worth knowing about: its held cloth is woven while the slide runs.
+    if (outcome === 'ok' && cold) logErrorQuietly(db, 'seal-flow: no warm prior at seal', null);
+    else if (outcome === 'ok' && noImage) logErrorQuietly(db, 'seal-flow: held image not ready', null);
     if (!result.ok) {
-      // Already sealed (another route got there first) is shown as sealed, not as a failure.
-      if (result.reason === 'already-sealed') return true;
+      // Already sealed (another route got there first) is shown as the settled sealed row, not as a failure.
+      if (result.reason === 'already-sealed') return 'already';
       setSealError(result.message);
       return false;
     }
@@ -479,7 +579,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       setPickOfferArmed(true);
     }
     return true;
-  }, [session, db, log, text, today, notifier]);
+  }, [session, db, log, text, today, notifier, dispatchPage, warmFor, appearance.artwork]);
 
   // Dev builds only — "Replay the seal" (knot). The seal and rail show their
   // unsealed look; a completed hold finishes the rehearsal instead of sealing,
@@ -578,19 +678,35 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   const journalRef = useRef<JournalSnapshot | null>(null);
   journalRef.current = journal;
   const [pickState, setPickState] = useState<SealPickState | null>(null);
+  // seal-flow S03: the bands before a fresh seal, held while its journal slides in.
+  const [prior, setPrior] = useState<HeldPrior | null>(null);
   const [journalEpoch, setJournalEpoch] = useState(0);
-  // S09: stable DB identity so a restore or replacement invalidates caches and generation.
-  const dbIdsRef = useRef(new WeakMap<object, number>());
-  const nextDbIdRef = useRef(1);
-  const dbId = useMemo(() => {
-    let id = dbIdsRef.current.get(db);
-    if (!id) {
-      id = nextDbIdRef.current++;
-      dbIdsRef.current.set(db, id);
-    }
-    return id;
-  }, [db]);
   const pickGeneration = pickGenerationOf({ dbId, day: today, readingId: session.readingId, active });
+  // seal-flow S01: each opening of Settings from Read is a new visit; with the
+  // database, day and reading it names the seal's live identity, so a pending
+  // second tap is dropped when any of them changes.
+  const [settingsVisit, setSettingsVisit] = useState(0);
+  const openSettingsFromRead = useCallback(
+    (page?: SettingsPage) => {
+      setSettingsVisit((n) => n + 1);
+      onOpenSettings(page);
+    },
+    [onOpenSettings],
+  );
+  const sealIdentity = `${dbId}|${today}|${session.readingId}|${settingsVisit}`;
+  // seal-flow S03: the page model follows the reading on screen. A new database,
+  // day or reading starts over on the passage with a new visit token, in this
+  // very render, so nothing stale can be shown or acted on for one frame.
+  const sealLive = useMemo(() => ({ dbId, day: today, readingId: session.readingId }), [dbId, today, session.readingId]);
+  if (pageRef.current === null) pageRef.current = initialSealPage(sealLive);
+  else if (!sameLive(pageRef.current.live, sealLive)) pageRef.current = reduceSealPage(pageRef.current, { type: 'live', live: sealLive });
+  const page = pageRef.current;
+  const pageKey = sealPageKey(page);
+  // Reading events, the seal and the scroll worklet belong to the passage only while it owns Read.
+  const passageLive = active && pageKey === 'passage';
+  activeRef.current = passageLive;
+  const sealingHere = page.attempt !== null || page.fresh !== null;
+  const pageView = page.view;
   const livePickGenRef = useRef(pickGeneration);
   livePickGenRef.current = pickGeneration;
   useEffect(() => {
@@ -604,68 +720,83 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   useEffect(() => {
     setPickOfferArmed(false);
   }, [today, session.readingId]);
+  const warmReady = session.status === 'ready' && !session.sealedToday && session.day === today && !rehearsing && appearance.artwork;
+  useEffect(() => {
+    if (!warmReady || !active) return;
+    // seal-flow S05: the held image is released when Read is left (below); coming back to a
+    // prior already read, only its image is built again, never the log read.
+    const warmed = warmPriorRef.current;
+    if (warmed?.key === warmFor) {
+      if (peekHeldCloth(warmed.prior.imageKey) !== null) return;
+      return holdPriorImage(warmed.prior, session.chapter, clothWidth, (e) => logErrorQuietly(db, 'seal-flow: held image failed', e));
+    }
+    // S14 re-review M1: stepped, one placement per idle callback (src/flow/warmPrior.ts).
+    return warmPrior(
+      db,
+      JOURNAL_CANON,
+      { day: today, book: session.book, chapter: session.chapter },
+      clothWidth,
+      (prior) => {
+        warmPriorRef.current = { key: warmFor, prior };
+      },
+      (e) => logErrorQuietly(db, 'seal-flow: warm prior failed', e),
+    );
+  }, [warmReady, active, db, today, session.book, session.chapter, warmFor, clothWidth]);
+  // The one held image goes when Read is left or the warm key changes (heldCloth.ts).
+  useEffect(() => {
+    if (!active) releaseHeldCloth();
+  }, [active]);
+  useEffect(() => () => releaseHeldCloth(), [warmFor]);
   useEffect(() => {
     if (!journalReady) {
       setJournal(null);
       setPickState(null);
+      setPrior(null);
       return;
     }
     if (!active) return;
     const target = { day: today, book: session.book, chapter: session.chapter };
+    // seal-flow S03: a seal made in this visit, known from the page model. justSealedOn is set
+    // only after the await, but the session's own set() renders the sealed day first, so keyed
+    // on it this effect ran the whole journal load (the pick weave) inside the seal's commit.
+    const fresh = sealingHere || justSealedOn === today;
+    // That journal loads once its page is at rest (the slide settled), never in the seal's
+    // commit and never over the slide's frames; the held image covers the wait (C02–C04).
+    if (fresh && journalRef.current === null && pageView !== 'journal') return;
     // S14: like the open cloth and the collection, a failed pick read only hides the picker
     // (re-review L2: and its reason is kept in error_log).
     const load = () => {
+      const t0 = DEBUG_TIMING ? performance.now() : 0;
       setJournal(loadJournal(db, target, JOURNAL_CANON));
+      // seal-flow S03: only a fresh seal's reveal weaves over the bands it had before.
+      // A prior captured at begin (warm) is already on the page; only the cold case reads it here.
+      if (fresh && pageRef.current?.prior == null) {
+        try {
+          const weave = priorCoverage(readWeaveEvents(db), target, JOURNAL_CANON);
+          setPrior(weave ? { weave } : null);
+        } catch (e) {
+          setPrior(null); // the reveal falls back to the timeline's own earlier frame
+          logErrorQuietly(db, 'tapestry: priorCoverage failed', e);
+        }
+      }
       try {
         setPickState(loadSealPickState(db, JOURNAL_CANON, target));
       } catch (e) {
         setPickState(null);
         logErrorQuietly(db, 'tapestry: loadSealPickState failed', e);
       }
+      if (DEBUG_TIMING && fresh) console.log('[seal] journal load', Math.round(performance.now() - t0), 'ms');
     };
-    // S08 seal handoff: while the open cloth just sealed stands in for the
-    // journal, load after its first frame (sealHandoff.ts): the pick state
-    // weaves the sealed cloth, which used to hold that frame back.
-    if (deferJournalLoad({ handoff: sealedFromRef.current?.day === today, loaded: journalRef.current !== null })) {
-      return afterFirstFrame(load);
+    // seal-flow S02 fix 1: on a fresh seal, load after the sealed frame has painted, so the
+    // journal's reads and the sealed cloth's weave never stall the seal moment itself.
+    // S03: one frame later still, so the page slide (two frames after the journal page
+    // mounts) has started on the UI thread before this JS work runs.
+    if (deferJournalLoad({ handoff: fresh, loaded: journalRef.current !== null })) {
+      return afterDrawnFrame(load);
     }
     load();
-  }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch]);
+  }, [journalReady, active, db, today, session.book, session.chapter, session.readingId, justSealedOn, journalEpoch, sealingHere, pageView]);
   const retryJournal = useCallback(() => setJournalEpoch((n) => n + 1), []);
-  // fidelity (plate screen-open): before the seal, the book's cloth as it stands
-  // over the seal, read once the reading is idle. Read-only; artwork off or a
-  // failed read shows nothing, never a blocked seal.
-  const openClothReady =
-    session.status === 'ready' && !session.sealedToday && session.day === today && !rehearsing && appearance.artwork;
-  const [openCloth, setOpenCloth] = useState<OpenClothState | null>(null);
-  // fidelity (plate screen-open): the heading over the open cloth shows the
-  // light and time now, read once with the cloth (never a log stamp).
-  const [openNow, setOpenNow] = useState<SealTime | null>(null);
-  openClothRef.current = openCloth;
-  useEffect(() => {
-    if (!openClothReady) {
-      setOpenCloth(null);
-      return;
-    }
-    if (!active) return;
-    const book = session.book;
-    const chapter = session.chapter;
-    // S14 re-review M1: the panel's replay runs a placement per idle callback
-    // (loadOpenClothSteps), so a cold, dense panel never weaves in one task.
-    return runSteps(
-      () => loadOpenClothSteps(db, JOURNAL_CANON, { day: today, book, chapter }),
-      onIdle,
-      (cloth) => {
-        setOpenCloth(cloth);
-        setOpenNow(sealTime(Date.now(), -new Date().getTimezoneOffset()));
-      },
-      (e) => {
-        setOpenCloth(null);
-        logErrorQuietly(db, 'tapestry: loadOpenCloth failed', e);
-      },
-    );
-  }, [openClothReady, active, db, today, session.book, session.chapter, session.readingId]);
-  const handlePickOfferConsumed = useCallback(() => setPickOfferArmed(false), []);
   const handleSavePick = useCallback(
     (
       expectedSeal: ExpectedSeal,
@@ -681,6 +812,11 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       });
       // S14 re-review L2: past the pre-checks these mean a code fault, not a stale sheet: keep a trace.
       if (!res.ok && (res.reason === 'ineligible' || res.reason === 'unplaceable')) logErrorQuietly(db, `tapestry: savePick ${res.reason}`, null);
+      // seal-flow S03: any pick change makes the warm prior stale.
+      if (res.ok ? res.status !== 'noop' : pickFailureReloads(res.reason)) {
+        warmPriorRef.current = null;
+        setWarmEpoch((n) => n + 1);
+      }
       if (res.ok && res.status !== 'noop') {
         // S09 speed: a pick only changes the details, which are part of every
         // picture's key, so the cached cloth, its earlier pictures and the
@@ -911,15 +1047,39 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   // The end of a reading's links (S14): back to the sealed reading's top, and
   // learning a passage through the verse sheet (Add to Memory; Save bookmark is
   // there too, but a bookmark is not learning).
-  const handleReadAgain = useCallback(() => {
+  const scrollToOpening = useCallback(() => {
     scrollRef.current?.scrollTo({ y: Math.max(0, scriptureTopRef.current - 24), animated: !reducedMotion });
   }, [scrollRef, reducedMotion]);
+  // seal-flow S03: Back, Read again and a Read reselect leave the journal by the
+  // same reverse slide; once it has landed, Read again opens the passage at its
+  // opening, a reselect at its top, and Back on its sealed row (D07, D08).
+  const afterReturn = useRef<'readAgain' | 'top' | null>(null);
+  const leaveJournal = useCallback(
+    (to: ReturnIntent = 'sealed', after: 'readAgain' | 'top' | null = null): boolean => {
+      const view = pageRef.current?.view;
+      if (view !== 'journal' && view !== 'entering') return false;
+      afterReturn.current = after;
+      dispatchPage({ type: 'back', to });
+      return true;
+    },
+    [dispatchPage],
+  );
+  // D08: Read again lands on the page's top (date row, heading, engraving): the passage,
+  // still hidden, is set there before it slides back in, and again once landed.
+  const handleReadAgain = useCallback(() => {
+    if (pageRef.current?.view !== 'journal' && pageRef.current?.view !== 'entering') {
+      scrollToOpening();
+      return;
+    }
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    leaveJournal('opening', 'readAgain');
+  }, [leaveJournal, scrollToOpening, scrollRef]);
   const handleLearn = useCallback(() => {
     const first = sittingVerses[0];
     if (!first) return;
-    handleReadAgain();
+    if (!leaveJournal('opening', 'readAgain')) scrollToOpening();
     handleOpenVerse({ book: first.book, chapter: first.chapter, verse: first.verse });
-  }, [sittingVerses, handleReadAgain, handleOpenVerse]);
+  }, [sittingVerses, leaveJournal, scrollToOpening, handleOpenVerse]);
 
   const handlePickNextBook = useCallback(
     (bookId: string) => {
@@ -995,11 +1155,13 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
 
   // The selected Read tab pressed again: back to the opening.
   const lastTop = useRef(topSignal);
+  const scrollToTop = useCallback(() => scrollRef.current?.scrollTo({ y: 0, animated: !reducedMotion }), [scrollRef, reducedMotion]);
   useEffect(() => {
     if (lastTop.current === topSignal) return;
     lastTop.current = topSignal;
-    scrollRef.current?.scrollTo({ y: 0, animated: !reducedMotion });
-  }, [topSignal, reducedMotion, scrollRef]);
+    // seal-flow S03: from the journal, back to the passage first, then its top.
+    if (!leaveJournal('opening', 'top')) scrollToTop();
+  }, [topSignal, leaveJournal, scrollToTop]);
 
   // The translation selector under the title: the same switch as Settings.
   const [translationOpen, setTranslationOpen] = useState(false);
@@ -1009,6 +1171,112 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   useEffect(() => {
     if (competingSheetOpen) setPickOfferArmed(false);
   }, [competingSheetOpen]);
+
+  // seal-flow S03 — the paired page slide between the passage and the journal:
+  // the shipped 570 ms Slide (page-transitions), one shared phase, nested under
+  // the tabs' own (an outer slide makes it land). The journal page mounts with
+  // the change that first shows it, so its slide starts two frames later.
+  const outerMoving = useContext(SlideMoving);
+  const pages = usePageSlide(pageKey, SEAL_PAGES, active, page.view === 'entering', outerMoving, true);
+  // Once the pair is at rest (its slide ended, or it landed at once: reduced
+  // motion, Read hidden, an outer slide), this visit's page is settled.
+  useEffect(() => {
+    const check = () => {
+      const cur = pageRef.current;
+      if (cur && !pages.moving.get()) dispatchPage({ type: 'settled', token: cur.token });
+    };
+    check();
+    return pages.moving.subscribe(check);
+  }, [pageKey, pages.moving, dispatchPage]);
+  // Tab loss, a sheet over Read, What's new or the background lands the slide and drops the offer.
+  useEffect(() => {
+    if (!active || competingSheetOpen || overlayOpen) dispatchPage({ type: 'interrupt' });
+  }, [active, competingSheetOpen, overlayOpen, dispatchPage]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') return;
+      // exec S03: an interruption clears the one-shot offer (and lands the slide).
+      setPickOfferArmed(false);
+      dispatchPage({ type: 'interrupt' });
+    });
+    return () => sub.remove();
+  }, [dispatchPage]);
+  // Hardware Back (EditionRoot): the journal slides back to the sealed passage.
+  useEffect(() => {
+    if (!backRef) return;
+    // While the journal slides back, Back is swallowed: the passage is already on its way.
+    const fn = () => {
+      if (!active) return false;
+      if (pageRef.current?.view === 'returning') return true;
+      return leaveJournal('sealed');
+    };
+    backRef.current = fn;
+    return () => {
+      if (backRef.current === fn) backRef.current = null;
+    };
+  }, [backRef, active, leaveJournal]);
+  // seal-flow S05: Read is busy from the seal's hold (its scroll lock) until the journal's band
+  // has grown: the shell holds the Library's offscreen mount and its priming meanwhile.
+  const holdLocked = useRef(false);
+  const busyNow = useRef(false);
+  busyNow.current = session.sealing || page.attempt !== null || page.view === 'entering' || page.view === 'returning' || page.revealPending;
+  useEffect(() => {
+    if (!busyRef) return;
+    const fn = () => holdLocked.current || busyNow.current || pages.moving.get();
+    busyRef.current = fn;
+    return () => {
+      if (busyRef.current === fn) busyRef.current = null;
+    };
+  }, [busyRef, pages]);
+  // The journal page is kept once shown, for this reading only.
+  const journalFor = `${dbId}|${today}|${session.readingId}`;
+  const [journalKept, setJournalKept] = useState<string | null>(null);
+  useEffect(() => {
+    if (pageKey === 'journal') setJournalKept(journalFor);
+  }, [pageKey, journalFor]);
+  // A: from the seal's begin, so the journal page's native views are made under the
+  // frozen row while the seal commits; no canvas until the page is at rest (DismissalZone).
+  const journalMounted = !rehearsing && mountsJournal(page, session.sealedToday, journalKept === journalFor);
+  useLayoutEffect(() => {
+    if (DEBUG_TIMING && journalMounted) console.log('[seal] journal mount', sinceSeal(), 'ms since begin');
+  }, [journalMounted]);
+  const journalScrollRef = useRef<ScrollView>(null);
+  const journalTitleRef = useRef<Text>(null);
+  const sealLinkRef = useRef<View>(null);
+  const openJournal = useCallback(() => {
+    if (!activeRef.current) return;
+    journalScrollRef.current?.scrollTo({ y: 0, animated: false });
+    dispatchPage({ type: 'open' });
+  }, [dispatchPage]);
+  // Focus follows the settled page: the journal's title on arrival; back on the
+  // passage, the sealed row, or its opening or top once there.
+  const lastView = useRef(page.view);
+  useEffect(() => {
+    const was = lastView.current;
+    lastView.current = page.view;
+    if (was === page.view) return;
+    if (page.view === 'journal') {
+      requestAnimationFrame(() => focusOn(journalTitleRef));
+      return;
+    }
+    if (page.view !== 'passage' || was !== 'returning') return;
+    const after = afterReturn.current;
+    afterReturn.current = null;
+    if (after === 'readAgain') scrollRef.current?.scrollTo({ y: 0, animated: false });
+    else if (after === 'top') scrollToTop();
+    else requestAnimationFrame(() => focusOn(sealLinkRef));
+  }, [page.view, scrollToTop, scrollRef]);
+  const onReveal = useCallback(
+    (mode: 'seal' | 'replay') => {
+      const fresh = pageRef.current?.fresh ?? null;
+      if (mode === 'seal' && fresh) dispatchPage({ type: 'revealed', seal: fresh });
+    },
+    [dispatchPage],
+  );
+  const consumeOffer = useCallback(() => {
+    setPickOfferArmed(false);
+    dispatchPage({ type: 'offerConsumed' });
+  }, [dispatchPage]);
 
   if (session.status === 'error') {
     return (
@@ -1035,6 +1303,17 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
   }
 
   const canSeal = hasReachedEnd;
+  // seal-flow S03: a page off screen is inert: no touch, no screen reader, no focus
+  // (keyboard focus through PaneFocus: Android has no subtree-wide block).
+  const pagePane = (id: 'passage' | 'journal') => {
+    const shown = pageKey === id;
+    return {
+      style: [StyleSheet.absoluteFill, { backgroundColor: palette.paper }],
+      pointerEvents: shown ? ('auto' as const) : ('none' as const),
+      accessibilityElementsHidden: !shown,
+      importantForAccessibility: shown ? ('auto' as const) : ('no-hide-descendants' as const),
+    };
+  };
   // The sealed reading's title, for the journal and Read again: "Psalm 23", never "Psalms 23".
   const sealedLabel = readingTitle(session);
 
@@ -1050,94 +1329,102 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
         checkFitsOnScreen();
       }}
     >
-      <Animated.ScrollView
-        ref={scrollRef}
-        style={styles.scroll}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        scrollEnabled={scrollEnabled}
-        onContentSizeChange={(_, h) => (contentHeight.value = h)}
-      >
-        <ArrivalZone
-          today={today}
-          returnLink={returnLink}
-          book={session.book}
-          chapter={session.chapter}
-          verses={sittingVerses}
-          sittingIndex={session.sittingIndex}
-          sittingsTotal={sittingCount(session.sittings)}
-          daysInBook={session.daysInBook}
-          translation={provider ? provider.toUpperCase() : 'WEB'}
-          translationName={translationName(provider)}
-          onChapters={() => onChapters?.(session.book)}
-          onSettings={() => onOpenSettings()}
-          settingsAttention={settingsAttention}
-          onTranslation={() => setTranslationOpen(true)}
-          onReminder={() => onOpenSettings('reminder')}
-          onHeadingLayout={(bottom) => {
-            headingBottom.value = bottom;
-          }}
-        />
-        {/* About tapping verses, so it sits right above them. */}
-        {sittingVerses.length > 0 && !studyHintSeen && (
-          <StudyHint onDismiss={handleDismissStudyHint} />
-        )}
-        <ScriptureZone
-          ref={scriptureRef}
-          verses={sittingVerses}
-          attribution={session.attribution}
-          onLayout={(y, height) => {
-            scriptureTop.value = y;
-            scriptureBottom.value = y + height;
-            scriptureBottomRef.current = y + height;
-            scriptureTopRef.current = y;
-            checkFitsOnScreen();
-            scheduleRestore();
-          }}
-          onVerseLayout={(box) => {
-            verseBoxes.current.set(verseKey(box), box);
-            scheduleRestore();
-          }}
-          onOpenVerse={handleOpenVerse}
-          onOpenTerm={handleOpenTerm}
-          onSelectEndpoint={handleSelectEndpoint}
-          onCancelSelection={() => setRangeAnchor(null)}
-          selectionAnchor={rangeAnchor}
-          remembered={portionBookmarks}
-          // Grouped by chapter above; visibleTermCues only hides them all while selecting.
-          terms={visibleTermCues(termsByChapter, rangeAnchor?.verse ?? null) as ChapterTermCue[]}
-          opening
-          textScale={appearance.textScale}
-          palette={palette}
-          insetLeft={12}
-        />
-        {/* Seal handoff variant A: the open cloth, the seal and the journal are one
-            stage, so the cloth's Canvas is the same element before and after the
-            seal; only the seal moves across it (DismissalZone). */}
-        <DismissalZone
-          book={session.book}
-          chapter={session.chapter}
-          sealed={session.sealedToday}
-          openCloth={session.sealedToday ? null : openCloth}
-          readyToSeal={canSeal || rehearsing}
-          now={openNow}
-          onLayout={(e) => {
-            sealStageY.current = e.nativeEvent.layout.y;
-            if (sealLineInStage.current !== null) sealLineY.value = sealStageY.current + sealLineInStage.current;
-          }}
-          seal={
-            <>
+      {/* seal-flow S03: one retained Read tree, two pages in one clipped viewport under the
+          tabs' ribbon: the passage (with the seal) and the reading's journal. Only the page
+          the slide shows takes touch, focus and reading events. */}
+      <SlideLayer slide={pages} style={styles.pages} ribbon={false}>
+        <SlideSection slide={pages} id="passage" shown={pageKey === 'passage'} restStyle={styles.paneAway} {...pagePane('passage')}>
+          <PaneFocus.Provider value={pageKey === 'passage'}>
+          <Animated.ScrollView
+            focusable={pageKey === 'passage'}
+            ref={scrollRef}
+            style={styles.scroll}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            scrollEnabled={scrollEnabled}
+            onContentSizeChange={(_, h) => (contentHeight.value = h)}
+          >
+            <ArrivalZone
+              today={today}
+              returnLink={returnLink}
+              book={session.book}
+              chapter={session.chapter}
+              verses={sittingVerses}
+              sittingIndex={session.sittingIndex}
+              sittingsTotal={sittingCount(session.sittings)}
+              daysInBook={session.daysInBook}
+              translation={provider ? provider.toUpperCase() : 'WEB'}
+              translationName={translationName(provider)}
+              onChapters={() => onChapters?.(session.book)}
+              onSettings={() => openSettingsFromRead()}
+              settingsAttention={settingsAttention}
+              onTranslation={() => setTranslationOpen(true)}
+              onReminder={() => openSettingsFromRead('reminder')}
+              onHeadingLayout={(bottom) => {
+                headingBottom.value = bottom;
+              }}
+            />
+            {/* About tapping verses, so it sits right above them. */}
+            {sittingVerses.length > 0 && !studyHintSeen && (
+              <StudyHint onDismiss={handleDismissStudyHint} />
+            )}
+            <ScriptureZone
+              ref={scriptureRef}
+              verses={sittingVerses}
+              attribution={session.attribution}
+              onLayout={(y, height) => {
+                scriptureTop.value = y;
+                scriptureBottom.value = y + height;
+                scriptureBottomRef.current = y + height;
+                scriptureTopRef.current = y;
+                checkFitsOnScreen();
+                scheduleRestore();
+              }}
+              onVerseLayout={(box) => {
+                verseBoxes.current.set(verseKey(box), box);
+                scheduleRestore();
+              }}
+              onOpenVerse={handleOpenVerse}
+              onOpenTerm={handleOpenTerm}
+              onSelectEndpoint={handleSelectEndpoint}
+              onCancelSelection={() => setRangeAnchor(null)}
+              selectionAnchor={rangeAnchor}
+              remembered={portionBookmarks}
+              // Grouped by chapter above; visibleTermCues only hides them all while selecting.
+              terms={visibleTermCues(termsByChapter, rangeAnchor?.verse ?? null) as ChapterTermCue[]}
+              opening
+              textScale={appearance.textScale}
+              palette={palette}
+              insetLeft={12}
+            />
+            <View
+              style={styles.sealStage}
+              onLayout={(e) => {
+                sealStageY.current = e.nativeEvent.layout.y;
+                if (sealLineInStage.current !== null) sealLineY.value = sealStageY.current + sealLineInStage.current;
+              }}
+            >
               <SealZone
                 sealed={sealShown}
                 sealedJustNow={sealedHere?.day !== today ? null : sealedHere.held ? 'held' : 'tapped'}
                 reducedMotion={reducedMotion}
                 onSeal={rehearsing ? useSealRehearsal.getState().finish : handleSeal}
                 onHoldCancel={rehearsing ? () => undefined : handleHoldCancel}
-                onScrollLock={(locked) => setScrollEnabled(!locked)}
+                onScrollLock={(locked) => {
+                  holdLocked.current = locked;
+                  setScrollEnabled(!locked);
+                }}
                 busy={session.sealing}
                 error={sealError}
                 canSeal={rehearsing || canSeal}
                 dayLabel={session.daysInBook}
+                identity={sealIdentity}
+                // Any sheet over Read (translation, verse, headnote, Aa/light, What's new) drops a pending second tap.
+                visible={passageLive && !competingSheetOpen && !appearance.pickerOpen && !overlayOpen}
+                // seal-flow S03: the seal's moment held while its journal slides in (C01); then one ruled link to it (D07).
+                frozen={sealRowFrozen(page)}
+                onOpenJournal={rehearsing ? undefined : openJournal}
+                linkRef={sealLinkRef}
                 onLineLayout={(y) => {
                   // The line's Y in the stage; the stage's own Y makes it the scroll content's.
                   sealLineInStage.current = y;
@@ -1151,47 +1438,73 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
                   <BookCloth book={session.book} chapter={session.chapter} animate />
                 </View>
               )}
-            </>
-          }
-          day={today}
-          readingLabel={sealedLabel}
-          animateCloth={justSealedOn === today || (rehearsing && rehearsal === 'sealed')}
-          onMemory={onMemory}
-          onTapestries={onTapestries}
-          justFinishedBook={session.justFinishedBook}
-          needsNextBookPick={session.nextBookNeeded}
-          onPickNextBook={handlePickNextBook}
-          terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
-          canWriteHeadnote={headnoteSeal !== null}
-          headnote={headnote}
-          onWriteHeadnote={handleWriteHeadnote}
-          finishedContents={finishedContents}
-          journal={journal}
-          onRetryJournal={retryJournal}
-          sealedFrom={sealedFrom?.day === today ? sealedFrom.cloth : null}
-          pickState={pickState}
-          pickGeneration={pickGeneration}
-          pickOfferArmed={pickOfferArmed && active && !rehearsing && !competingSheetOpen}
-          onPickOfferConsumed={handlePickOfferConsumed}
-          onSavePick={handleSavePick}
-          activeTranslation={provider}
-          onReadAgain={handleReadAgain}
-          onLearn={handleLearn}
-          onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}
-          pendingReading={session.pendingReading ? `${chapterBookName(session.pendingReading.book)} ${session.pendingReading.chapter}` : null}
-        />
-      </Animated.ScrollView>
-      <RunningTitle
-        scrollY={scrollY}
-        headingBottom={headingBottom}
-        top={insets.top}
-        label={
-          session.portionChapters.length > 1
-            ? `${runningTitle(session.book)} ${session.portionChapters[0]}–${session.portionChapters[session.portionChapters.length - 1]}`
-            : `${runningTitle(session.book)} ${session.chapter}`
-        }
-        palette={palette}
-      />
+            </View>
+          </Animated.ScrollView>
+          <RunningTitle
+            scrollY={scrollY}
+            headingBottom={headingBottom}
+            top={0}
+            label={
+              session.portionChapters.length > 1
+                ? `${runningTitle(session.book)} ${session.portionChapters[0]}–${session.portionChapters[session.portionChapters.length - 1]}`
+                : `${runningTitle(session.book)} ${session.chapter}`
+            }
+            palette={palette}
+          />
+          </PaneFocus.Provider>
+        </SlideSection>
+        <SlideSection slide={pages} id="journal" shown={pageKey === 'journal'} restStyle={styles.paneAway} {...pagePane('journal')}>
+          <PaneFocus.Provider value={pageKey === 'journal'}>
+          {journalMounted ? (
+            <ScrollView ref={journalScrollRef} focusable={pageKey === 'journal'} style={styles.scroll} contentContainerStyle={styles.journalContent}>
+              <DismissalZone
+                book={session.book}
+                chapter={session.chapter}
+                sealed={session.sealedToday}
+                onBack={() => leaveJournal('sealed')}
+                titleRef={journalTitleRef}
+                visible={journalVisible(page, active)}
+                prior={page.prior ?? prior}
+                preloadImageKey={page.attempt?.prior?.imageKey ?? null}
+                day={today}
+                readingLabel={sealedLabel}
+                animateCloth={holdsPriorBands(page)}
+                onReplayComplete={onReveal}
+                onReplayCancel={onReveal}
+                onMemory={onMemory}
+                onTapestries={onTapestries}
+                justFinishedBook={session.justFinishedBook}
+                needsNextBookPick={session.nextBookNeeded}
+                onPickNextBook={handlePickNextBook}
+                terminalReady={isDismissalReady({ sealed: session.sealedToday, mutating: session.sealing || session.changing })}
+                canWriteHeadnote={headnoteSeal !== null}
+                headnote={headnote}
+                onWriteHeadnote={handleWriteHeadnote}
+                finishedContents={finishedContents}
+                journal={journal}
+                onRetryJournal={retryJournal}
+                pickState={pickState}
+                pickGeneration={pickGeneration}
+                // seal-flow S04: armed only for this fresh seal, unconsumed; DismissalZone's offerDecision
+                // waits for the settled journal and spends it on exit, a competing sheet or a stale generation.
+                pickOfferArmed={pickOfferArmed && page.offerPending && !rehearsing}
+                onPickOfferConsumed={consumeOffer}
+                pageView={page.view}
+                offerActive={active}
+                offerCompeting={competingSheetOpen || overlayOpen}
+                dueCount={dueCount}
+                onSavePick={handleSavePick}
+                activeTranslation={provider}
+                onReadAgain={handleReadAgain}
+                onLearn={handleLearn}
+                onContents={onChapters ? () => onChapters(session.justFinishedBook ?? session.book) : undefined}
+                pendingReading={session.pendingReading ? `${chapterBookName(session.pendingReading.book)} ${session.pendingReading.chapter}` : null}
+              />
+            </ScrollView>
+          ) : null}
+          </PaneFocus.Provider>
+        </SlideSection>
+      </SlideLayer>
       {/* S04: the departing swallow, inert over the live reading for one Slide. */}
       {departure ? (
         <SwallowDeparture values={flight} from={departure.from} width={windowWidth} height={windowHeight} onDone={endDeparture} />
@@ -1244,7 +1557,7 @@ export function Flow({ services, active, day, topSignal = 0, onChapters, onTrans
       </Sheet>
     </View>
   );
-}
+});
 
 // Timing logs for device checks: on in dev, or in a release-speed bundle served
 // with EXPO_PUBLIC_DEBUG_STARTUP=1 (docs/plans/reading-screen-and-motion).
@@ -1253,7 +1566,15 @@ const DEBUG_TIMING = __DEV__ || process.env.EXPO_PUBLIC_DEBUG_STARTUP === '1';
 // Symmetric reading gutters across the zones (edition-fidelity F7).
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  pages: { flex: 1 },
   scroll: { flex: 1 },
+  // The seal row closes the passage page (seal-flow S03).
+  sealStage: { alignSelf: 'stretch', paddingBottom: 40 },
+  journalContent: { flexGrow: 1 },
+  // seal-flow S03 recheck: the page not shown, at rest, is out of view by a plain style
+  // (still mounted and laid out: its scroll, state and native views are kept), so a
+  // recommit of the pane's base style while a frame is stalled can never show it.
+  paneAway: { opacity: 0 },
   rehearsalCloth: { paddingHorizontal: tokens.reading.gutter, paddingVertical: tokens.space[4] },
 });
 

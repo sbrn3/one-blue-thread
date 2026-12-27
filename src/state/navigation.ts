@@ -346,6 +346,8 @@ export const SETTINGS_PAGES = [
   'reminder',
   'translation',
   'length',
+  // seal-flow S01: Hold or Two taps, under Reading after Sitting length.
+  'sealGesture',
   'memory',
   'backup',
   'reset',

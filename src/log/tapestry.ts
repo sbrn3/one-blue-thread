@@ -130,7 +130,7 @@ const PICK_MESSAGES: Record<SavePickFailure, string> = {
   unplaceable: 'That detail doesn’t fit the cloth as it stands.',
   'day-changed': 'It’s past 4 AM, so a new day has begun. Your choice wasn’t saved.',
   'write-mismatch': 'Couldn’t confirm that choice. Your reading is still sealed.',
-  failed: 'Your reading is sealed. We couldn’t save the verse.', // plate proposal-retry
+  failed: 'Couldn’t save your choice. Your reading is still sealed.', // seal-flow plate D10
 };
 
 class PickRollbackError extends Error {
@@ -802,7 +802,7 @@ export function savePick(
     if (e instanceof PickRollbackError) {
       return { ok: false, reason: e.reason, message: e.message };
     }
-    const message = v === null ? 'Your reading is sealed. We couldn’t remove the verse.' : PICK_MESSAGES.failed;
+    const message = v === null ? 'Couldn’t remove your choice. Your reading is still sealed.' : PICK_MESSAGES.failed;
     return { ok: false, reason: 'failed', message };
   }
 }

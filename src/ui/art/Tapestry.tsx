@@ -27,8 +27,10 @@ import {
 } from '../../tapestry/replay';
 import { H, PAPER, SHADOW, W, Y0, Y1, clothKey, drawsOf, type Gradient, type Node, type Scene, type SceneRepair, type WeaveSnapshot } from '../../tapestry/scene';
 import { IconButton } from '../controls';
+import { usePaneFocusable } from '../paneFocus';
 import { afterDrawnFrame } from '../frames';
 import { easing, useMotion } from '../motion';
+import type { HeldClothImage } from './heldCloth';
 import { createOwnedPathCache, createPictureCache } from './pictureCache';
 import { clearRowImages, rowImage, type RowImage } from './rowImages';
 import {
@@ -349,6 +351,42 @@ function safePictureFor(snapshot: WeaveSnapshot, chapter: number, details?: read
   }
 }
 
+/**
+ * seal-flow S03: record a cloth's picture ahead of need (Read idle before the
+ * seal), so a fresh seal's journal holds its prior bands from the slide's
+ * first frame. Bounded by the same cache; a failure records nothing.
+ */
+export function prewarmTapestryPicture(snapshot: WeaveSnapshot, chapter: number, details?: readonly ResolvedDetail[]): boolean {
+  return safePictureFor(snapshot, chapter, details) !== null;
+}
+
+/**
+ * seal-flow S03: the whole cloth as one image at the journal's cloth slot
+ * (`widthPts` × H/W points, at most its pixel size), rasterised off screen from
+ * the recorded picture (never rewoven). PNG, so it sits on any reading light.
+ * Null without Skia, a cloth or a CPU surface.
+ */
+export function buildHeldClothImage(
+  snapshot: WeaveSnapshot,
+  chapter: number,
+  details: readonly ResolvedDetail[] | undefined,
+  widthPts: number,
+): HeldClothImage | null {
+  const S = loadSkia();
+  if (!S || !(widthPts > 0)) return null;
+  const drawn = safePictureFor(snapshot, chapter, details);
+  if (!drawn) return null;
+  const width = Math.round(widthPts);
+  const height = Math.round((widthPts * H) / W);
+  const uri = pictureToDataUri(S, drawn.picture, [0, 0, W, H], width, height, PixelRatio.get(), null);
+  return uri ? { uri, width, height } : null;
+}
+
+/** The held image's cache key: the cloth's own key and the slot's width. */
+export function heldClothKeyOf(snapshot: WeaveSnapshot, chapter: number, details: readonly ResolvedDetail[] | undefined, widthPts: number): string {
+  return `${snapshotKey(snapshot, chapter, details)}@${Math.round(widthPts)}`;
+}
+
 /** The accessible name of one tap target: the facts of every repair it opens. */
 export function inspectLabel(repairs: readonly SceneRepair[]): string {
   return repairs
@@ -412,6 +450,11 @@ export interface TapestryProps {
    */
   onClothDrawn?: (e: { cloth: string; drawn: boolean }) => void;
   /**
+   * seal-flow S03: once the held frame (the bands before this seal) is drawn on
+   * screen, or can't be: the journal then lifts its held image and lets the reveal start.
+   */
+  onHeldDrawn?: () => void;
+  /**
    * S08 seal handoff (plates e-return0…2): the cloth that was on screen before
    * this one, the open cloth just sealed. While this cloth's picture is being
    * recorded the earlier picture stays (never a blank box or the fallback), and
@@ -428,6 +471,15 @@ export interface TapestryProps {
   onActivate?: () => void;
   /** What onActivate does, spoken before the label (default "Enlarge"). */
   activateLabel?: string;
+  /**
+   * seal-flow S03 (plates C01–C05): a fresh seal's cloth holds its previously
+   * committed bands while its journal slides in, until the reveal's first
+   * active frame: `before` when given, else the timeline's own previous frame
+   * at the seal's start (runStep's rule, its open-gap step included). Never one
+   * frame of the finished cloth first; nothing is inspectable meanwhile. Under
+   * reduced motion (or once the caller drops it) the cloth settles to the final.
+   */
+  holdBefore?: boolean;
   /**
    * False when a control around the cloth already owns its one screen-reader stop
    * (the journal's Enlarge button): the picture is then not a second stop with the
@@ -726,8 +778,12 @@ export function Tapestry({
   before = null,
   onActivate,
   activateLabel = 'Enlarge',
+  holdBefore = false,
+  onHeldDrawn,
   accessible = true,
 }: TapestryProps) {
+  // seal-flow S03: on a page kept off screen, no view of the cloth takes keyboard focus.
+  const paneFocusable = usePaneFocusable();
   const { reduced } = useMotion();
   // A cloth mounting where another just stood (the seal's handoff to the
   // journal) starts at the last measured column width, so its first frame is
@@ -738,12 +794,34 @@ export function Tapestry({
 
   const key = snapshotKey(snapshot, chapter, details);
   const cloth = clothKey(snapshot, chapter);
-  const needsTimeline = replayHistory !== null || replayStatus !== 'stopped' || replayRunId > 0;
-  const timeline = useMemo(
-    () => (needsTimeline ? (replayHistory ?? replayFromSnapshot(snapshot, chapter)) : null),
+  // seal-flow S03: the held frame, while the journal slides in and until the reveal's first step is set.
+  const waitingSeal = replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;
+  const holdFrame = (holdBefore && !reduced) || waitingSeal;
+  // seal-flow S03: with `before` given the held frame needs no timeline, and a
+  // replay built from the snapshot is woven after the commit, never in render.
+  const needsTimeline = replayHistory !== null || replayStatus !== 'stopped' || replayRunId > 0 || (holdFrame && !before);
+  const lateTimeline = before !== null && replayHistory === null;
+  const syncTimeline = useMemo(
+    () => (needsTimeline && !lateTimeline ? (replayHistory ?? replayFromSnapshot(snapshot, chapter)) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [needsTimeline, replayHistory, key, chapter],
+    [needsTimeline, lateTimeline, replayHistory, key, chapter],
   );
+  const [built, setBuilt] = useState<{ key: string; timeline: ReplayHistory } | null>(null);
+  useEffect(() => {
+    if (!needsTimeline || !lateTimeline || built?.key === key) return;
+    const id = setTimeout(() => {
+      let t: ReplayHistory | null = null;
+      try {
+        t = replayFromSnapshot(snapshot, chapter);
+      } catch {
+        t = null;
+      }
+      if (t && mountedRef.current) setBuilt({ key, timeline: t });
+    }, 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsTimeline, lateTimeline, key, chapter]);
+  const timeline = lateTimeline ? (built?.key === key ? built.timeline : null) : syncTimeline;
 
   // The clock driving the woven clip over cached Skia pictures (reveal.ts stepProgress).
   const clock = useSharedValue(0);
@@ -760,8 +838,8 @@ export function Tapestry({
   activeRef.current = active;
   const runKeyRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
-  const callbacksRef = useRef({ onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn });
-  callbacksRef.current = { onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn };
+  const callbacksRef = useRef({ onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn, onHeldDrawn });
+  callbacksRef.current = { onReplayProgress, onReplayComplete, onReplayCancel, onClothDrawn, onHeldDrawn };
   const modeRef = useRef<'seal' | 'replay'>(replayMode);
   modeRef.current = replayMode;
   const statusRef = useRef<ReplayStatus>(replayStatus);
@@ -791,6 +869,31 @@ export function Tapestry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // seal-flow S03: what the held frame shows. `before` when given (its picture is
+  // built here if it isn't cached yet), else the bands before the seal's own start
+  // on the timeline: the very picture runStep weaves the new band over, so the
+  // old bands never move when the reveal begins.
+  const heldSource = holdFrame
+    ? (before ?? (timeline && timeline.steps.length > 0 ? { snapshot: stepWeave(timeline, sealStart(timeline)).prev, details: undefined } : null))
+    : null;
+  const heldKey = heldSource ? snapshotKey(heldSource.snapshot, chapter, heldSource.details) : null;
+  const [heldBuilt, setHeldBuilt] = useState<{ key: string; drawn: Drawn | null } | null>(null);
+  // Declared before the final picture's build, so the held frame is recorded first.
+  useEffect(() => {
+    if (!heldKey || !heldSource) return;
+    const hit = cachedPictureFor(heldSource.snapshot, chapter, heldSource.details);
+    if (hit) {
+      setHeldBuilt({ key: heldKey, drawn: hit });
+      return;
+    }
+    const id = setTimeout(() => {
+      const drawn = safePictureFor(heldSource.snapshot, chapter, heldSource.details);
+      if (mountedRef.current) setHeldBuilt({ key: heldKey, drawn });
+    }, 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heldKey]);
+
   // Build the final complete picture after the first frame so the reserved box paints first.
   useEffect(() => {
     const id = setTimeout(() => {
@@ -815,7 +918,7 @@ export function Tapestry({
   const beforeDrawn = useMemo(
     () => (before ? cachedPictureFor(before.snapshot, chapter, before.details) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [beforeKey],
+    [beforeKey, heldBuilt],
   );
   const beforeRef = useRef<Drawn | null>(null);
   /** The cloth a fresh seal weaves over, for the whole of its reveal. */
@@ -824,10 +927,26 @@ export function Tapestry({
   const beforeShown = beforeDrawn && w > 0 ? beforeDrawn : null;
   // A fresh seal's reveal weaves over `before`: until its first step is set,
   // the earlier cloth stays (never one frame of the whole new cloth first).
-  const awaitingReveal = beforeShown !== null && replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;
-  const shown = awaitingReveal ? beforeShown : (finalDrawn ?? held ?? beforeShown);
+  // seal-flow S03: while held, the earlier bands or nothing yet, never the finished cloth.
+  // A picture already recorded (prewarmed before the seal) is shown in this very render.
+  const heldPicture =
+    heldBuilt && heldBuilt.key === heldKey ? heldBuilt.drawn : heldSource ? cachedPictureFor(heldSource.snapshot, chapter, heldSource.details) : null;
+  const heldDrawn = heldPicture && w > 0 ? heldPicture : null;
+  const shown = holdFrame ? (heldDrawn ?? beforeShown) : (finalDrawn ?? held ?? beforeShown);
+  // seal-flow S03: the held frame is on screen (or can't be): said once per held cloth.
+  const heldMissing = holdFrame && heldBuilt !== null && heldBuilt.key === heldKey && heldBuilt.drawn === null;
+  const heldOnScreen = holdFrame && shown !== null ? heldKey : null;
+  useEffect(() => {
+    if (heldMissing) {
+      callbacksRef.current.onHeldDrawn?.();
+      return;
+    }
+    if (heldOnScreen === null) return;
+    return afterDrawnFrame(() => callbacksRef.current.onHeldDrawn?.());
+  }, [heldOnScreen, heldMissing]);
 
-  const finished = finalDrawn ? 'drawn' : ready && !ready.drawn ? 'missing' : null;
+  // Said only once the finished cloth itself is on screen (not while the earlier bands are held).
+  const finished = holdFrame ? null : finalDrawn ? 'drawn' : ready && !ready.drawn ? 'missing' : null;
   useEffect(() => {
     if (finished === null) return;
     if (finished === 'missing') {
@@ -996,14 +1115,15 @@ export function Tapestry({
     }
     runStep(replayMode === 'seal' ? sealStart(timeline, groundRef.current?.snapshot) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [replayStatus, replayMode, replayRunId, reduced, key, finalDrawn !== null]);
+  }, [replayStatus, replayMode, replayRunId, reduced, key, finalDrawn !== null, timeline !== null]);
 
   /** The step's two pictures are one (a fresh seal's pause, its open warp already on screen): drawn whole, no wipe. */
   const still = active !== null && active.prevDrawn === active.nextDrawn;
   const animating = active !== null && (replayStatus === 'resumed' || replayStatus === 'paused') && !reduced;
   // S07: each patch of linen is tappable at its own measured place, grown to
   // the 44-point floor; crowded patches share one target that opens them all.
-  const repairs = !animating ? (finalDrawn?.repairs ?? NO_REPAIRS) : NO_REPAIRS;
+  // Never against the finished picture while the earlier bands are held (S03).
+  const repairs = !animating && !holdFrame ? (finalDrawn?.repairs ?? NO_REPAIRS) : NO_REPAIRS;
   const inspectable = !!onInspect;
   const targets = useMemo(
     () => (inspectable && repairs.length ? inspectTargets(repairs.map((r) => r.bounds), w, W, H) : NO_TARGETS),
@@ -1037,7 +1157,12 @@ export function Tapestry({
     >
       <View
         style={{ width: '100%', height: '100%' }}
-        accessible={accessible}
+        // seal-flow S04 carry-in 2: a View whose only reason to exist is `accessible` is
+        // flattened away while its page is hidden; brought back on the reopened journal it
+        // came without its label ("Enlarge James tapestry"). Never flattened, it keeps it.
+        // S14 TalkBack item 1: no stop of its own when an outer control owns it.
+        collapsable={false}
+        accessible={paneFocusable && accessible}
         accessibilityRole={!accessible ? undefined : onActivate ? 'button' : 'image'}
         accessibilityLabel={!accessible ? undefined : onActivate ? `${activateLabel} ${accessibilityLabel}` : accessibilityLabel}
         accessibilityActions={onActivate ? ACTIVATE : undefined}
@@ -1088,7 +1213,8 @@ export function Tapestry({
         <Fragment key={`cover/${c.key}`}>
           {/* What a screen reader finds there: the detail, over the linen it covers. Touch passes through it. */}
           <View
-            accessible
+            collapsable={false}
+            accessible={paneFocusable}
             accessibilityRole="image"
             accessibilityLabel={c.label}
             pointerEvents="none"

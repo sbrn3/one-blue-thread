@@ -622,7 +622,8 @@ describe('review cutover (interface-audit S09)', () => {
     // save-merge S03 (owner 2026-12-25): the book-end learning offer is gone; bookmarks stay bookmarks.
     const dismissal = read('src/flow/DismissalZone.tsx');
     expect(dismissal).not.toMatch(/bookEndOffer|planAdmission|candidates|onPromote|promotionMessage|Learn any of what you marked/);
-    expect(dismissal).toMatch(/<RuledRow icon="memory" title="Learn a passage"/);
+    // seal-flow S04: Learn a passage stays only in a book-ending day's close (sealPage.ts journalRows).
+    expect(dismissal).toMatch(/<RuledRow key=\{row\} icon="memory" title="Learn a passage"/);
     const flow = read('src/flow/Flow.tsx');
     expect(flow).not.toMatch(/book_end_offer_done|handlePromote|summarisePromotions|memory\.candidates\(/);
     expect(read('src/memory/queue.ts')).not.toMatch(/planAdmission|AdmissionPlan/);
@@ -648,9 +649,38 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).not.toMatch(/translateX: shown \? 0 : width/);
     expect(root).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, /);
     expect(root).toMatch(/<SlideLayer slide=\{slide\} style=\{styles\.panes\}/);
+    // seal-flow S04 recheck §3 / S05 C5: D-pad focus left Read's journal for the off-screen
+    // Library (and the other tabs reached and scrolled the hidden Read passage). Android's
+    // focus search skips only an INVISIBLE subtree, which on Fabric is `display: 'none'`
+    // (views and scroll kept), so every tab rests as a SlideSection: laid out only while
+    // shown or named by the running pair.
     for (const tab of ['read', 'memory', 'pray', 'library']) {
-      expect(root).toContain(`<SlidePane slide={slide} id="${tab}" {...themedPane('${tab}')}>`);
+      expect(root).toContain(`<SlideSection slide={slide} id="${tab}" shown={laidOut('${tab}')} {...themedPane('${tab}')}>`);
+      expect(root).not.toContain(`<SlidePane slide={slide} id="${tab}"`);
     }
+    expect(root).toMatch(/const laidOut = \(tab: Tab\) => nav\.tab === tab \|\| \(tab === 'library' && warm && !primed\);/);
+    // The warm Library is laid out for two frames before it rests display:none.
+    expect(root).toMatch(/if \(frames < 2\) \{\s*frame = requestAnimationFrame\(tick\);/);
+    expect(root).not.toMatch(/import \{[^}]*\bSlidePane\b[^}]*\} from '\.\/PageSlide'/);
+    // seal-flow S05 (2): the offscreen Library mount and its priming wait while Read seals, slides or reveals.
+    expect(root).toMatch(/if \(seen\.current\.library\) return;[^\n]*\n\s*\/\/[^\n]*\n\s*if \(readBusy\.current\?\.\(\)\) \{\s*timer = setTimeout\(check, WARM_QUIET_MS\);/);
+    expect(root).toMatch(/if \(seen\.current\.library \|\| readBusy\.current\?\.\(\) \|\| warmWait\(/);
+    expect(root).toMatch(/if \(readBusy\.current\?\.\(\)\) \{\s*timer = setTimeout\(tick, PRIME_RETRY_MS\);\s*return;\s*\}\s*startTransition\(\(\) => setPrimed\(true\)\);/);
+    expect(root).toMatch(/busyRef=\{readBusy\}/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/const fn = \(\) => holdLocked\.current \|\| busyNow\.current \|\| pages\.moving\.get\(\);/);
+    expect(flow).toMatch(/busyNow\.current = session\.sealing \|\| page\.attempt !== null \|\| page\.view === 'entering' \|\| page\.view === 'returning' \|\| page\.revealPending;/);
+    expect(flow).toMatch(/holdLocked\.current = locked;\s*setScrollEnabled\(!locked\);/);
+    // A shell render never re-renders Read: Flow is memoised and the shell hands it no inline arrow.
+    expect(flow).toMatch(/export const Flow = memo\(function Flow\(/);
+    const flowEl = root.slice(root.indexOf('<Flow '), root.indexOf('/>', root.indexOf('<Flow ')));
+    expect(flowEl).not.toMatch(/=\{\s*\([^)]*\)\s*=>/);
+    expect(root).toMatch(/const openMemory = useCallback\(\(\) => select\('memory'\), \[select\]\);/);
+    // seal-flow S05 C5 (b): the reading place is never written while Read is hidden, save the leave itself.
+    expect(flow).toMatch(/\(y\?: number, leaving = false\) => \{\s*\/\/[^\n]*\n\s*if \(!activeRef\.current && !leaving\) return;/);
+    expect(flow).toMatch(/if \(!active\) savePlace\(undefined, true\);/);
+    // SlideSection without a restStyle is the display:none section (ShownSection), not Read's kept pair.
+    expect(root).not.toMatch(/<SlideSection slide=\{slide\}[^>]*restStyle/);
     expect(root).not.toMatch(/<View \{\.\.\.themedPane\(/);
     // The Library is mounted offscreen once the reading is up and the JS thread idle, so its first tap only slides.
     expect(root).toMatch(/InteractionManager\.runAfterInteractions\(/);
@@ -674,10 +704,11 @@ describe('stable homes (interface-audit S10)', () => {
   it('the Slide moves two whole panes from one shared value in one clipped viewport, and its decoration is inert (page-transitions S01)', () => {
     const slide = read('src/ui/PageSlide.tsx');
     // S02: a nested viewport also lands while an outer one slides (`blocked`).
-    expect(slide).toMatch(/export function usePageSlide\(\s*key: string,\s*order: readonly string\[\],\s*enabled: boolean,\s*fresh = false,\s*blocked: \(\) => boolean = NEVER,\s*\)/);
+    expect(slide).toMatch(/export function usePageSlide\(\s*key: string,\s*order: readonly string\[\],\s*enabled: boolean,\s*fresh = false,\s*blocked: \(\) => boolean = NEVER,\s*\/\*\*[^*]*\*\/\s*heldStart = false,\s*\)/);
     expect(slide).toMatch(/still\.current \|\| blocked\(\) \|\| AppState\.currentState === 'background'/);
     // Both panes read the same phase; the outgoing and incoming offsets come from pageMotion.
-    expect(slide).toMatch(/placeAt\(me, r, w, progressAt\(phase\.value, r\)\)/);
+    // seal-flow S04 carry-in 1: a kept pair (Read) rests at the origin; every other pane as before.
+    expect(slide).toMatch(/const t = progressAt\(phase\.value, r\);\s*const x = restAtOrigin \? restingPlaceAt\(me, r, w, t\) : placeAt\(me, r, w, t\);/);
     const pure = read('src/ui/pageMotion.ts');
     expect(pure).toMatch(/offset\('out', r\.sign, width, t\)/);
     expect(pure).toMatch(/offset\('in', r\.sign, width, t\)/);
@@ -829,7 +860,9 @@ describe('stable homes (interface-audit S10)', () => {
     expect(row).toMatch(/label=\{WEEKDAY_NAMES\[n\]\.slice\(0, 1\)\}/);
     expect(row).toMatch(/accessibilityLabel=\{WEEKDAY_NAMES\[n\]\}/);
     expect(row).toMatch(/selected=\{\(draft\.weekdays & \(1 << n\)\) !== 0\}/);
-    expect(read('src/ui/controls.tsx')).toMatch(/accessibilityState=\{\{[^}]*selected/);
+    // seal-flow made ChoiceChip a radio when asked; a plain chip (the weekday buttons) still says selected.
+    expect(read('src/ui/controls.tsx')).toMatch(/accessibilityState=\{role === 'radio' \? \{ checked: selected, disabled \} : \{ selected, disabled \}\}/);
+    expect(form.slice(form.indexOf('WEEK_ORDER.map((n)'), form.indexOf('LAST_DAY_NOTE : \'\''))).not.toMatch(/role="radio"/);
     expect(form).toContain("const LAST_DAY_NOTE = 'At least one day stays on.';");
     const press = form.slice(form.indexOf('const pressWeekday'), form.indexOf('const chooseMonth'));
     expect(press).toMatch(/if \(next === null\) \{\s*setLastDay\(true\);\s*AccessibilityInfo\.announceForAccessibility\(LAST_DAY_NOTE\);/);
@@ -1351,7 +1384,7 @@ describe('Library and Pray slides (page-transitions S02)', () => {
     // A section is laid out only while shown or named by the running pair.
     // The section being left stays laid out in the change commit (review M2).
     expect(slide).toMatch(/const laidOut = shown \|\| sliding \|\| wasShown\.current;/);
-    expect(slide).toMatch(/style=\{\[style, !laidOut && styles\.gone\]\}/);
+    expect(slide).toMatch(/style=\{\[style, !laidOut && \(restStyle \?\? styles\.gone\)\]\}/);
     // The rule rides the section slide's own progress, between the latest measures (device item 1).
     expect(slide).toMatch(/r\.from >= 0 \? ruleAt\(at\(r\.from\), at\(r\.to\), progressAt\(phase\.value, r\)\) : at\(r\.settled\)/);
     expect(slide).toMatch(/pointerEvents="none"\s*accessibilityElementsHidden\s*importantForAccessibility="no-hide-descendants"\s*\/>/);
@@ -1584,23 +1617,81 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(flow).not.toMatch(/deriveBolt|WeaveZone/);
   });
 
-  it('the seal has a visible floor, hold feedback, a cancellation note, two taps, an accessible target and a press guard', () => {
+  it('the seal has a visible floor, hold feedback, a cancellation note, an accessible target and a press guard', () => {
     const seal = read('src/flow/SealZone.tsx');
     expect(seal).toMatch(/The seal opens when you reach the last verse\./);
     expect(seal).toMatch(/Keep holding/);
-    expect(seal).toMatch(/Released early\. Nothing was sealed\./);
-    expect(seal).toMatch(/label="Use two taps instead"/);
+    expect(read('src/flow/sealFlightMath.ts')).toMatch(/Released early\. Nothing was sealed\./);
+    // seal-flow S01: two taps is a remembered choice in Settings, not a daily link.
+    expect(seal).not.toMatch(/Use two taps instead|Seal today"|twoTapConfirmRow|twoTapLink/);
     expect(seal).toMatch(/if \(firing\.current \|\| sealed \|\| busy \|\| !canSeal\) \{\s*if \(!sealed\) unwind\(\);\s*return;/);
     // Success is felt only once the seal resolves true (or a rehearsal finishes), never on a prop change.
-    expect(seal).toMatch(/if \(ok === false\) unwind\(\);\s*else void Haptics\.notificationAsync\(Haptics\.NotificationFeedbackType\.Success\)/);
+    // seal-flow S03: already sealed by another route resolves 'already': the sealed row, no new success signal.
+    expect(seal).toMatch(/if \(ok === false\) unwind\(\);\s*\/\/[^\n]*\n\s*else if \(ok !== 'already'\) void Haptics\.notificationAsync\(Haptics\.NotificationFeedbackType\.Success\)/);
+    expect(seal.match(/Haptics\.notificationAsync/g)).toHaveLength(1);
     expect(seal).not.toMatch(/wasSealed/);
     // The hold pill is itself an accessible button, with a two-tap action.
     const hold = seal.slice(seal.indexOf('<GestureDetector'), seal.indexOf('</GestureDetector>'));
     expect(hold).toMatch(/accessibilityRole="button"/);
     expect(hold).toMatch(/accessibilityLabel="Seal today's reading"/);
-    expect(hold).toMatch(/onAccessibilityAction=/);
-    // A failure is announced and the line unwinds for a retry.
-    expect(seal).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,120}\{error\}/);
+    // seal-flow S01: an accessibility activation (TalkBack, a keyboard) takes the direct route, no timed hold.
+    expect(hold).toMatch(/onAccessibilityAction=\{\(\) => tap\(true\)\}/);
+    // A failure is announced and the line unwinds for a retry (seal-flow S02: one always-mounted feedback line).
+    expect(seal).toMatch(/const feedback = sealed \? '' : error \? error : \(holdNote\(cancelled\) \?\? \(!canSeal \? floorNote : ''\)\);/);
+    expect(seal).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,120}\{feedback\}/);
+  });
+
+  it('seal-flow S01: the remembered gesture picks one labelled target; two taps confirm through the guarded submit', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    const flow = read('src/flow/Flow.tsx');
+    const more = read('src/knot/MoreSection.tsx');
+    // The preference comes from the provider; the face and the tap route are the pure decisions.
+    expect(seal).toMatch(/const \{ palette, sealGesture, artwork \} = useAppearance\(\);/);
+    expect(seal).toMatch(/const face = sealFace\(sealGesture, direct, armed\);/);
+    // The confirm guard reads the arm time from a plain clock (no randomness), kept in a ref.
+    expect(seal).toMatch(/const action = sealAction\(sealGesture, direct \|\| assistive, armed, armed \? Date\.now\(\) - armedAt\.current : undefined\);/);
+    expect(seal).toMatch(/if \(canSeal && !busy && !sealed\) \{\s*armedAt\.current = Date\.now\(\);\s*setArmed\(true\);\s*AccessibilityInfo\.announceForAccessibility\('Confirm seal\. Cancel is below\.'\);\s*\}\s*\} else if \(action === 'submit'\) \{\s*triggerSuccess\(false\);/);
+    expect(seal).toContain("'Confirm seal'");
+    // One labelled target at a time: either the held gesture or a button, never both on one press.
+    expect(seal).toMatch(/const interactive = face !== 'hold';/);
+    expect(seal.match(/accessibilityLabel=\{face === 'confirm' \? 'Confirm seal' : "Seal today's reading"\}/g)).toHaveLength(1);
+    const hold = seal.slice(seal.indexOf('<GestureDetector'), seal.indexOf('</GestureDetector>'));
+    expect(hold).not.toMatch(/onPress=/);
+    // Cancel's room is kept under the face; idle it is a plain spacer, never a hidden control (no keyboard stop).
+    // seal-flow S03: the frozen row keeps the idle spacer, so its height holds while the journal slides in.
+    expect(seal).toMatch(/\(!sealed \|\| frozen\) && sealGesture === 'two' \? \(\s*armed && !sealed \? \(\s*<View style=\{styles\.cancelSlot\}>\s*<ActionButton\s+label="Cancel"/);
+    expect(seal).toMatch(/\) : \(\s*<View style=\{styles\.cancelSlot\} accessible=\{false\} importantForAccessibility="no-hide-descendants" \/>/);
+    expect(seal.match(/label="Cancel"/g)).toHaveLength(1);
+    // After Cancel, focus goes back to the face.
+    expect(seal).toMatch(/setArmed\(false\);\s*\/\/[^\n]*\n\s*requestAnimationFrame\(\(\) => focusOn\(faceRef\)\);/);
+    expect(seal).toMatch(/<Pressable\s+ref=\{faceRef\}/);
+    // A pending second tap is dropped on refusal (the submit clears it), identity, tab, preference and background.
+    expect(seal).toMatch(/setCancelled\(null\);\s*setArmed\(false\);\s*Promise\.resolve\(onSeal\(held\)\)/);
+    // S02 fix 10: the last hold's line goes with them.
+    expect(seal).toMatch(/useEffect\(\(\) => \{\s*setArmed\(false\);\s*setCancelled\(null\);\s*\}, \[identity, visible, sealGesture\]\);/);
+    expect(seal).toMatch(/if \(state !== 'active'\) setArmed\(false\);/);
+    expect(flow).toMatch(/const sealIdentity = `\$\{dbId\}\|\$\{today\}\|\$\{session\.readingId\}\|\$\{settingsVisit\}`;/);
+    // Any sheet over Read (translation, verse, headnote, Aa/light, What's new) counts as hidden.
+    // seal-flow S03: and the journal page over the passage counts as hidden too (passageLive).
+    expect(flow).toMatch(/identity=\{sealIdentity\}[\s\S]{0,160}visible=\{passageLive && !competingSheetOpen && !appearance\.pickerOpen && !overlayOpen\}/);
+    expect(flow).toMatch(/const passageLive = active && pageKey === 'passage';/);
+    expect(flow).toMatch(/const competingSheetOpen = headnoteOpen \|\| contextVerse !== null \|\| translationOpen;/);
+    expect(read('src/ui/Appearance.tsx')).toMatch(/pickerOpen: picker !== null,/);
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/overlayOpen=\{launched && session\.status === 'ready' && whatsNew\.length > 0\}/);
+    expect(flow).toMatch(/onSettings=\{\(\) => openSettingsFromRead\(\)\}/);
+    // The choice is a ruled Settings row after Sitting length, showing the current value.
+    expect(more.indexOf('page="sealGesture"')).toBeGreaterThan(more.indexOf("rowRef={row('length')}"));
+    expect(more.indexOf('page="sealGesture"')).toBeLessThan(more.indexOf('page="reminder"'));
+    // The memoised index reads no context: Knot passes the label, as it does lightLabel.
+    expect(more).toMatch(/page="sealGesture" detail=\{sealGestureLabel\}/);
+    const index = more.slice(more.indexOf('export function SettingsIndex('), more.indexOf('function Group('));
+    expect(index).not.toMatch(/useAppearance\(/);
+    expect(read('src/knot/Knot.tsx')).toMatch(/sealGestureLabel=\{SEAL_GESTURE_LABEL\[appearance\.sealGesture\]\}/);
+    expect(more).toMatch(/sealGesture: 'Seal gesture'/);
+    expect(more).toMatch(/sealGesture: 'check'/);
+    // No retired experiment returns with it.
+    expect(seal).not.toMatch(/\bsealMode\b/);
+    expect(read('src/ui/sealGesture.ts')).not.toMatch(/\bsealMode\b|lab\//);
   });
 
   it('once sealed, the hold pill leaves the tree on a JS timer, not only by an animated fade', () => {
@@ -1610,8 +1701,11 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(seal).toMatch(/const settled = sealed && \(!sealedJustNow \|\| reducedMotion\);/);
     expect(seal).toMatch(/const \[pillGone, setPillGone\] = useState\(settled\)/);
     expect(seal).toMatch(/const sealFade = useSharedValue\(settled \? 1 : 0\);/);
-    expect(seal).toMatch(/if \(reducedMotion\) \{\s*sealFade\.value = 1;\s*leave\(\);\s*return;\s*\}[\s\S]{0,120}afterFirstFrame\(\(\) => \{\s*sealFade\.value = withTiming\(1, \{ duration: FADE_MS \}\);\s*id = setTimeout\(leave, FADE_MS\);/);
+    // seal-flow S03: the journal link replaces the pill at once; only the rehearsal still fades.
+    expect(seal).toMatch(/if \(linked \|\| reducedMotion\) \{\s*sealFade\.value = 1;\s*leave\(\);\s*return;\s*\}[\s\S]{0,120}afterFirstFrame\(\(\) => \{\s*sealFade\.value = withTiming\(1, \{ duration: FADE_MS \}\);\s*id = setTimeout\(leave, FADE_MS\);/);
     expect(seal).toMatch(/\{pillGone \? null : interactive \? \(/);
+    // While frozen, the face stays and the scroll is freed (the gesture is gone).
+    expect(seal).toMatch(/if \(frozen\) \{[\s\S]{0,260}sealFade\.value = 0;\s*setPillGone\(false\);\s*setHolding\(false\);\s*scrollLockRef\.current\(false\);\s*return;/);
     // An unsealed day brings it back.
     expect(seal).toMatch(/if \(!sealed\) \{\s*setPillGone\(false\);/);
   });
@@ -1626,7 +1720,7 @@ describe('finishing a reading (interface-audit S14)', () => {
   });
 
   // edition-fidelity-complete S02 — the mockup's clean Reading journal (js/finish.js).
-  it('the reading journal is date, the singular chapter title, the cloth, three rows and Go to Memory', () => {
+  it('the reading journal is date, the singular chapter title, the cloth and its rows (a book end keeps Learn and Go to Memory)', () => {
     const zone = read('src/flow/DismissalZone.tsx');
     const order = [
       '{journalDate(day)}',
@@ -1657,7 +1751,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(label).toMatch(/readingTitle\(session\)/);
     expect(read('src/flow/readingTitle.ts')).toMatch(/const name = chapterBookName\(r\.book\);/);
     // Go to Memory is the Memory tab, through the same select as the tab bar.
-    expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{\(\) => select\('memory'\)\}/);
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{openMemory\}/);
   });
 
   it('the cloth stitches its closing row only on a fresh seal and prints the seal strand in gold', () => {
@@ -1667,7 +1761,8 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(binding).toMatch(/if \(played\.current \|\| !animate \|\| reduced\)/);
     expect(binding).not.toMatch(/Math\.random/);
     const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/animateCloth=\{justSealedOn === today \|\| \(rehearsing && rehearsal === 'sealed'\)\}/);
+    // seal-flow S03: only a fresh seal's journal visit weaves its band, once (sealPage.ts holdsPriorBands).
+    expect(flow).toMatch(/animateCloth=\{holdsPriorBands\(page\)\}/);
   });
 
   it('dictionary words in Scripture are tinted, never underlined (S02)', () => {
@@ -1784,6 +1879,28 @@ describe('Settings and private actions (interface-audit S15)', () => {
     // (page-transitions S03: guarded, so Back while the window slides away is swallowed).
     expect(k).toMatch(/onRequestClose=\{requestBack\}/);
     expect(k).toMatch(/const requestBack = useCallback\(\(\) => \{\s*if \(settingsRef\.current\.open\) back\(\);/);
+  });
+
+  it('Back from a page returns screen-reader focus to its row only once the page swap has settled (seal-flow S01 fix)', () => {
+    const m = more();
+    const index = m.slice(m.indexOf('export function SettingsIndex('), m.indexOf('function Group('));
+    expect(index).toMatch(/const settled = useSwapSettled\(\);\s*const focusNow = useRef\(focus\);\s*focusNow\.current = focus;\s*useEffect\(\(\) => \{\s*if \(!settled \|\| !focus\?\.startsWith\('settings:'\)\) return;\s*const page = focus\.slice\('settings:'\.length\) as SettingsPage;\s*focusOn\(\{ current: rows\.current\[page\] \?\? null \}\);/);
+    // Re-asserted once ~500 ms later, only while still on the index with the same route; cleared on unmount, close or a new route.
+    expect(m).toMatch(/export const BACK_FOCUS_REASSERT_MS = 500;/);
+    expect(index).toMatch(/focusNow\.current = focus;/);
+    expect(index).toMatch(/const again = setTimeout\(\(\) => \{\s*if \(focusNow\.current !== focus\) return;\s*focusOn\(\{ current: rows\.current\[page\] \?\? null \}\);\s*\}, BACK_FOCUS_REASSERT_MS\);\s*return \(\) => clearTimeout\(again\);\s*\}, \[focus, settled\]\);/);
+    // Close resets focus to null and opening a page replaces it, so the effect's cleanup runs on both.
+    expect(read('src/state/navigation.ts')).toMatch(/closedSettings: SettingsNav = \{ open: false, page: null, dirty: false, confirm: null, focus: null \}/);
+    // Each row's ref is its RuledRow, the focusable control itself.
+    expect(m).toMatch(/<RuledRow\s+ref=\{rowRef\}/);
+    // PageSwap says a page settled at the end of its slide, on settle, or a frame after a landing; per page serial.
+    const swap = read('src/ui/PageSlide.tsx');
+    const body = swap.slice(swap.indexOf('export function PageSwap('), swap.indexOf("The selected section's rule"));
+    expect(body.match(/setSettledSerial\(committed\.current\.serial\);/g)).toHaveLength(2);
+    expect(body).toMatch(/landFrame\.current = requestAnimationFrame\(\(\) => \{\s*landFrame\.current = null;\s*setSettledSerial\(serial\);/);
+    expect(body).toMatch(/<SwapSettled\.Provider value=\{settledSerial === serial\}>\{children\}<\/SwapSettled\.Provider>/);
+    // The route is the reducer's own: Back from a page sets `settings:<page>`.
+    expect(read('src/state/navigation.ts')).toMatch(/if \(s\.page\) return \{ \.\.\.s, page: null, focus: `settings:\$\{s\.page\}` \};/);
   });
 
   it('history, memory and study live in their own destinations: no second modal in Settings', () => {
@@ -2234,7 +2351,10 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   it('the offer is a partial in-tree sheet over the dimmed journal, never a page or a Modal', () => {
     const z = zone();
     expect(z).toMatch(/<Sheet\s+inTree\s+partial\s+visible=\{pickerOpen\}/);
-    expect(z).not.toMatch(/<Modal[\s>]|<Page[\s>]|PageHeader/);
+    expect(z).not.toMatch(/<Modal[\s>]|<Page[\s>]/);
+    // seal-flow S03: the journal page has its own header; the offer sheet itself has none.
+    const offer = z.slice(z.indexOf('<Sheet\n'), z.indexOf('</Sheet>'));
+    expect(offer).not.toMatch(/PageHeader/);
     const sheet = codeOf(join(SRC, 'ui', 'Sheet.tsx'));
     expect(sheet).toMatch(/export const PARTIAL_MAX = 0\.8;/);
     expect(sheet).toMatch(/partial \? \(/);
@@ -2262,7 +2382,8 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     const row = z.slice(z.indexOf('function ChoiceRow('), z.indexOf('export function DismissalZone('));
     expect(row).toMatch(/<Pressable\s+onPress=\{onPress\}/);
     expect(row).toMatch(/accessibilityState=\{\{ selected \}\}/);
-    const order = ['{thumbnail}', 'styles.choiceLabel', '“{c.excerpt}”', 'styles.caps, styles.choiceRef', 'name="check"'];
+    // seal-flow S04 (D04): the tick beside the title.
+    const order = ['{thumbnail}', 'styles.choiceLabel', 'name="check"', '“{c.excerpt}”', 'styles.caps, styles.choiceRef'];
     let at = -1;
     for (const part of order) {
       const next = row.indexOf(part, at + 1);
@@ -2289,7 +2410,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
       '<RuledCaps text={pickerActionLabel} color={palette.accent} rule={palette.accent} chevron />',
       "icon={currentPick ? undefined : 'plus'}",
     ];
-    let at = z.indexOf('<View style={sealed ? styles.cloth : styles.readyCloth}>');
+    let at = z.indexOf('<View style={styles.cloth}>');
     expect(at).toBeGreaterThan(-1);
     for (const part of order) {
       const next = z.indexOf(part, at + 1);
@@ -2308,42 +2429,36 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(tapestry).toMatch(/selected=\{selected\}/);
   });
 
-  it('before the seal, Read shows the cloth as it stands and its count above the seal', () => {
+  // seal-flow S02 (plate B02) supersedes plate screen-open: Read shows no cloth
+  // before the seal. The swallow shows the hold; the journal shows the cloth.
+  it('seal-flow S02: before the seal, the stage holds only the seal (no open cloth, count or "Ready to seal")', () => {
     const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
-    // One stage (seal handoff variant A): the open cloth before the seal, the journal after.
-    expect(flow).toMatch(
-      /<DismissalZone\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}\s+sealed=\{session\.sealedToday\}\s+openCloth=\{session\.sealedToday \? null : openCloth\}\s+readyToSeal=\{canSeal \|\| rehearsing\}\s+now=\{openNow\}/,
-    );
-    expect(flow).not.toMatch(/ReadyToSeal/);
-    // S14 re-review M1: read in steps, one placement per idle callback.
-    expect(flow).toMatch(/return runSteps\(\s*\(\) => loadOpenClothSteps\(db, JOURNAL_CANON, \{ day: today, book, chapter \}\),\s*onIdle,\s*\(cloth\) => \{\s*setOpenCloth\(cloth\);/);
-    expect(flow).toMatch(/const id = requestIdleCallback\(fn\);\s*return \(\) => cancelIdleCallback\(id\);/);
+    // seal-flow S03: the journal is its own page; the seal stays on the passage, never in the zone.
+    expect(flow).toMatch(/<DismissalZone\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}\s+sealed=\{session\.sealedToday\}\s+onBack=/);
+    // seal-flow S03: the pre-seal cloth is read warm only for the journal's held bands (warmPriorRef), never shown on Read.
+    expect(flow).not.toMatch(/ReadyToSeal|openCloth|readyToSeal=|now=\{openNow\}|setOpenNow|sealedFrom/);
     const z = zone();
-    expect(z).not.toMatch(/function ReadyToSeal\(/);
-    // No cloth (artwork off, nothing woven) shows only the seal before it.
-    expect(z).toMatch(/const open = !sealed && artwork && openCloth && hasCloth\(openCloth\.weave\) \? openCloth : null;/);
-    expect(z).toMatch(/\{sealed \|\| open \? \(/);
-    expect(z).toMatch(/const openCount = open \? wovenCount\(open\.chaptersWoven, open\.chapterTotal\) : null;/);
-    // Its status: "Ready to seal" once reached, the count at right; the seal under it all.
-    expect(z).toMatch(/\) : !sealed \? \(\s*readyToSeal \? \(\s*<Text[^>]*>Ready to seal<\/Text>\s*\) : \(\s*<View \/>/);
-    expect(z).toMatch(/\) : !sealed \? \(\s*<Text style=\{\[styles\.statusCount, \{ color: palette\.muted \}\]\}>\{openCount\}<\/Text>/);
+    expect(z).not.toMatch(/function ReadyToSeal\(|Ready to seal|openCount|readyToSeal|readyCloth|\bready: \{/);
+    expect(z).not.toMatch(/const open = /);
     const stage = z.slice(z.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
-    expect(stage.indexOf('{sealed ? null : seal}')).toBeGreaterThan(stage.indexOf('Ready to seal'));
-    // The replay control is the one thing to press here: no linen tap targets, no journal.
-    expect(z).toMatch(/onInspect=\{sealed \? setInspected : undefined\}/);
+    // Unsealed: nothing; the journal waits for the committed seal. The zone has no seal slot (S03).
+    expect(stage).toMatch(/\{sealed \? \(\s*<View style=\{\[styles\.zone, onBack \? styles\.zoneUnderHeader : null\]\}>/);
+    expect(z).not.toMatch(/\{sealed \? null : seal\}|\{sealed \? seal : null\}|seal\?: ReactNode/);
     expect(z).toMatch(/const journal = sealed \? journalProp : null;/);
     expect(z).toMatch(/const pickState = sealed \? pickStateProp : null;/);
+    // The stepped reader stays for its other callers (loadOpenCloth in the tapestry tests).
+    expect(codeOf(join(SRC, 'log', 'tapestry.ts'))).toMatch(/export function\* loadOpenClothSteps\(/);
   });
 
   // Emulator pass 8: the cloth was 88% of the screen; the plates run it past the text to ~95%.
-  it('the cloth runs past the text by the same amount before and after the seal', () => {
+  it('the cloth runs past the text by the plate amount', () => {
     const z = zone();
-    expect(z).toMatch(/const CLOTH_BLEED = tokens\.reading\.gutter - 10;/);
+    // seal-flow S03: the column's constants live in journalLayout.ts (the held image is built from them).
+    expect(codeOf(join(ROOT, 'src/flow/journalLayout.ts'))).toMatch(/export const CLOTH_BLEED = tokens\.reading\.gutter - 10;/);
+    expect(codeOf(join(ROOT, 'src/flow/journalLayout.ts'))).toMatch(/export const ZONE_GUTTER = tokens\.reading\.gutter;/);
     expect(z).toMatch(/\bcloth: \{[^}]*marginHorizontal: -CLOTH_BLEED/);
-    expect(z).toMatch(/\breadyCloth: \{[^}]*marginHorizontal: -CLOTH_BLEED/);
-    // Both stand in the same gutter, so the cloth keeps its width and place across the seal.
-    expect(z).toMatch(/\bzone: \{[^}]*paddingHorizontal: tokens\.reading\.gutter/);
-    expect(z).toMatch(/\bready: \{[^}]*paddingHorizontal: tokens\.reading\.gutter/);
+    // The journal stands in the reading gutter (seal-flow S02: no pre-seal cloth to match).
+    expect(z).toMatch(/\bzone: \{[^}]*paddingHorizontal: ZONE_GUTTER/);
     // The cloth takes the box's measured width (tap targets, reveal and replay follow it): none is passed in.
     const tapestry = z.slice(z.indexOf('<Tapestry\n'), z.indexOf('/>', z.indexOf('onReplayCancel={replay.cancelled}')));
     expect(tapestry).not.toMatch(/\bwidth=/);
@@ -2362,10 +2477,10 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
 
   // Plate audit 2026-12-23 (screen-open FAIL): the plate shows the journal's
   // heading over the open cloth before the seal; the app had none.
-  it('before the seal, the journal heading (date, light and time, title, replay) sits above the open cloth', () => {
+  it('the journal heading (date, light and time, title, replay) sits above the cloth', () => {
     const z = zone();
     const block = z.slice(z.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
-    const order = ['<JournalHeading', 'day={day}', 'title={readingLabel}', 'time={headingTime}', 'control={', '<Tapestry', 'Ready to seal'];
+    const order = ['<JournalHeading', 'day={day}', 'title={readingLabel}', 'time={headingTime}', 'control={', '<Tapestry', 'Reading sealed'];
     let at = -1;
     for (const part of order) {
       const next = block.indexOf(part, at + 1);
@@ -2374,11 +2489,12 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     }
     // The same heading before and after the seal: one element, over the one cloth.
     expect(block.match(/<JournalHeading/g)).toHaveLength(1);
-    expect(block.indexOf('<JournalHeading')).toBeLessThan(block.indexOf('<View style={sealed ? styles.cloth : styles.readyCloth}>'));
+    expect(block.indexOf('<JournalHeading')).toBeLessThan(block.indexOf('<View style={styles.cloth}>'));
     expect(block).toMatch(/timeLabel=\{\(clock\) => \(sealedAt \? `Sealed at \$\{clock\}` : headingTime \? `\$\{clock\}, \$\{headingTime\.light\}` : clock\)\}/);
-    // The date line keeps its clock, and the title its width, from the hold to the loaded journal (device pass 9).
-    expect(z).toMatch(/const headingTime = !sealed \|\| \(journal === null && handoff\) \? now : sealedAt;/);
-    expect(block).toMatch(/controlComing=\{keepsReplayPlace\(\{ sealed, journalLoaded: journal !== null, artwork, reduced \}\)\}/);
+    // seal-flow S02: the clock is the seal's own (no pre-seal "now" any more).
+    expect(z).toMatch(/const headingTime = sealedAt;/);
+    // seal-flow S03: with the page header the control (and its kept place) is the header's.
+    expect(block).toMatch(/controlComing=\{!onBack && keepsReplayPlace\(\{ sealed, journalLoaded: journal !== null, artwork, reduced \}\)\}/);
     expect(z).toMatch(/\) : controlComing \? \(\s*<View style=\{styles\.replayPlace\} \/>\s*\) : null\}/);
     expect(z).toMatch(/replayPlace: \{ flexShrink: 0, minWidth: tokens\.control\.minTarget, minHeight: tokens\.control\.minTarget \}/);
     expect(codeOf(join(SRC, 'ui', 'controls.tsx'))).toMatch(/iconButton: \{\s*minHeight: tokens\.control\.minTarget,\s*minWidth: tokens\.control\.minTarget,/);
@@ -2390,13 +2506,13 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
       expect(next, part).toBeGreaterThan(at);
       at = next;
     }
-    // Flow passes the day, the reading's title and the time now (read once with the cloth).
+    // Flow passes the day and the reading's title.
     const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
-    expect(flow).toMatch(/now=\{openNow\}/);
+    expect(flow).not.toMatch(/now=\{openNow\}|setOpenNow/);
     expect(flow).toMatch(/day=\{today\}\s+readingLabel=\{sealedLabel\}/);
-    expect(flow).toMatch(/setOpenNow\(sealTime\(Date\.now\(\), -new Date\(\)\.getTimezoneOffset\(\)\)\)/);
-    // Under reduced motion there is no replay before the seal either.
-    expect(block).toMatch(/control=\{\(sealed \? hasTapestry : open !== null\) && !reduced \? replayIcon : null\}/);
+    // Under reduced motion there is no replay.
+    expect(block).toMatch(/control=\{!onBack && hasTapestry && !reduced \? replayIcon : null\}/);
+    expect(z).toMatch(/const headerControl =\s*hasTapestry && !reduced && endState \? \(/);
   });
 
   // Device check of f4d2efd (2026-12-23): after the hold the cloth box was
@@ -2406,15 +2522,16 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   // seal; the seal moves over it instead.
   it('sealing keeps the one cloth Canvas: same element path before and after, only the seal moves', () => {
     const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
-    // Exactly one zone, rendered whether or not the day is sealed (never behind a condition).
+    // seal-flow S03 supersedes variant A: the seal stays on the passage page and the
+    // journal (one zone) is the journal page's, kept mounted once shown for the reading.
     expect(flow.match(/<DismissalZone\b/g)).toHaveLength(1);
-    expect(flow).not.toMatch(/&&\s*\(?\s*<DismissalZone/);
-    expect(flow).not.toMatch(/\?\s*\(?\s*<DismissalZone/);
-    // The seal is the zone's slot, not a sibling the cloth crosses.
     expect(flow.match(/<SealZone\b/g)).toHaveLength(1);
-    const dz = flow.slice(flow.indexOf('<DismissalZone'), flow.indexOf('</Animated.ScrollView>'));
-    expect(dz.indexOf('<SealZone')).toBeGreaterThan(dz.indexOf('seal={'));
-    expect(dz.indexOf('seal={')).toBeGreaterThan(-1);
+    const passage = flow.slice(flow.indexOf('<SlideSection slide={pages} id="passage"'), flow.indexOf('<SlideSection slide={pages} id="journal"'));
+    const journalPage = flow.slice(flow.indexOf('<SlideSection slide={pages} id="journal"'), flow.indexOf('</SlideLayer>'));
+    expect(passage).toMatch(/<SealZone\b/);
+    expect(passage).not.toMatch(/<DismissalZone\b/);
+    expect(journalPage).toMatch(/\{journalMounted \? \(\s*<ScrollView ref=\{journalScrollRef\}[^>]*>\s*<DismissalZone\b/);
+    expect(flow).not.toMatch(/seal=\{/);
 
     const z = zone();
     const body = z.slice(z.indexOf('export function DismissalZone('));
@@ -2426,16 +2543,18 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(body.match(/<Tapestry\b/g)).toHaveLength(1);
     const path = [
       '<View style={styles.stage} onLayout={onLayout}>',
-      '{sealed ? seal : null}',
-      '{sealed || open ? (',
-      '<View style={sealed ? styles.zone : undefined}>',
-      '<View style={sealed ? styles.completion : styles.ready}>',
+      '{onBack ? (',
+      '{sealed ? (',
+      '<View style={[styles.zone, onBack ? styles.zoneUnderHeader : null]}>',
+      '<View style={styles.completion}>',
       '<View style={styles.headingBlock}>',
       '<JournalHeading',
-      '<View style={sealed ? styles.cloth : styles.readyCloth}>',
-      '{artwork && clothShown ? (',
+      '<View style={styles.cloth}>',
+      // seal-flow S03: while the slide runs, the held image (or a paper box), no canvas; then the one Tapestry.
+      '{artwork && holding && !canvasNow ? (',
+      ') : artwork && clothShown ? (',
+      'style={{ width: clothWidth }}',
       '<Tapestry',
-      '{sealed ? null : seal}',
     ];
     let at = -1;
     for (const part of path) {
@@ -2447,15 +2566,15 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     const tapAt = stage.indexOf('<Tapestry');
     expect(stage.slice(0, tapAt)).not.toMatch(/\bkey=/);
     expect(stage.slice(tapAt, stage.indexOf('/>', tapAt))).not.toMatch(/\bkey=/);
-    // Before the seal the cloth is the open one; just after, the same snapshot (the
-    // handoff) until the journal loads: the picture is unchanged in the same Canvas.
-    expect(z).toMatch(/const clothShown = open\s*\? \{ snapshot: open\.weave, details: open\.details/);
+    // seal-flow S02: no open cloth before the seal; a handed-off cloth (if a caller gives one) holds until the journal loads.
+    expect(z).toMatch(/const clothShown = weave\s*\? \{ snapshot: weave\.snapshot/);
     expect(z).toMatch(/: journal === null && handoff\s*\? \{ snapshot: handoff\.snapshot, details: handoff\.details/);
     // A replay watched before the seal ends at it, in that render: the journal starts stopped.
     expect(z).toMatch(/if \(phaseShown !== phase\) \{\s*setPhaseShown\(phase\);\s*setReplayStatus\('stopped'\);/);
 
-    // The seal remounts as it moves; a seal made just now fades in from the hold.
-    expect(flow).toMatch(/setSealedHere\(\{ day: today, held \}\);\s*const result = await session\.seal\(/);
+    // seal-flow S03: the seal stays mounted on the passage; its attempt is captured before the one await.
+    expect(flow).toMatch(/dispatchPage\(\{ type: 'begin', prior \}\);[\s\S]{0,200}if \(!attempt\) return false;\s*setSealError\(null\);\s*setSealedHere\(\{ day: today, held \}\);[\s\S]{0,200}await session\.seal\(/);
+    expect(flow.match(/await session\.seal\(/g)).toHaveLength(1);
     expect(flow).toMatch(/sealedJustNow=\{sealedHere\?\.day !== today \? null : sealedHere\.held \? 'held' : 'tapped'\}/);
     // Its line is placed in the scroll content through the stage's own Y.
     expect(flow).toMatch(/sealLineY\.value = sealStageY\.current \+ y;/);
@@ -2484,23 +2603,23 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   // ~0.8 s (the new picture being woven), before the woven cloth returned.
   it('on seal the open cloth stays on screen until the sealed cloth is woven, and the reveal weaves over it', () => {
     const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
-    const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('));
-    // Taken before session.seal resolves, so the first sealed render already has it.
-    expect(seal.indexOf('setSealedFrom({ day: today, cloth: openClothRef.current })')).toBeGreaterThan(-1);
-    expect(seal.indexOf('setSealedFrom({ day: today, cloth: openClothRef.current })')).toBeLessThan(seal.indexOf('await session.seal('));
-    expect(flow).toMatch(/sealedFrom=\{sealedFrom\?\.day === today \? sealedFrom\.cloth : null\}/);
+    // seal-flow S02: Read has no open cloth to hand off, so Flow passes none (S03 holds the prior bands).
+    expect(flow).not.toMatch(/setSealedFrom|sealedFrom=/);
     const z = zone();
-    // While the journal loads, the open cloth takes the cloth's place (not BookCloth), in the same Tapestry.
+    // A handed-off cloth, when a caller gives one, still takes the cloth's place (not BookCloth), in the same Tapestry.
     expect(z).toMatch(/: journal === null && handoff\s*\? \{ snapshot: handoff\.snapshot, details: handoff\.details/);
-    expect(z).toMatch(/\{artwork && clothShown \? \(/);
-    expect(z).toMatch(/snapshot=\{clothShown\.snapshot\}[\s\S]{0,200}before=\{handoff\}/);
+    expect(z).toMatch(/\) : artwork && clothShown \? \(/);
+    // seal-flow S03: or, on a fresh seal, the bands it had before (prior), held while the journal slides in.
+    expect(z).toMatch(/snapshot=\{clothShown\.snapshot\}[\s\S]{0,200}before=\{before\}\s+holdBefore=\{holdBefore\}/);
+    expect(z).toMatch(/handoff \?\?\s*\(animateCloth && !reduced && prior && prior\.weave\.book === book\s*\? prior\.details\s*\? \{ snapshot: prior\.weave, details: prior\.details \}\s*: \{ snapshot: held \? holdDetails\(prior\.weave, held\) : prior\.weave, details: priorDetails \}/);
     const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
     // The earlier picture is only ever read from the cache, never woven for the handoff.
     const cached = tapestry.slice(tapestry.indexOf('function cachedPictureFor('), tapestry.indexOf('function safePictureFor('));
     expect(cached).toMatch(/return pictures\.peek\(snapshotKey\(snapshot, chapter, details\)\) \?\? null;/);
     expect(cached).not.toMatch(/record\(|wovenWithDetails|tapestryCloth/);
     expect(tapestry).toMatch(/const beforeShown = beforeDrawn && w > 0 \? beforeDrawn : null;/);
-    expect(tapestry).toMatch(/const shown = awaitingReveal \? beforeShown : \(finalDrawn \?\? held \?\? beforeShown\);/);
+    // seal-flow S03: held, the earlier bands or nothing yet; never the finished cloth first.
+    expect(tapestry).toMatch(/const shown = holdFrame \? \(heldDrawn \?\? beforeShown\) : \(finalDrawn \?\? held \?\? beforeShown\);/);
   });
 
   // Plate re-audit 2026-12-23 (e-return1 FAIL again): after the hold the cloth
@@ -2513,8 +2632,14 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     const effect = flow.slice(flow.indexOf('const target = { day: today, book: session.book, chapter: session.chapter };'));
     const body = effect.slice(0, effect.indexOf('}, [journalReady, active, db, today'));
     // S14 review fix 2: a failed pick read hides the picker (null), never throws from the frame timer.
-    expect(body).toMatch(/const load = \(\) => \{\s*setJournal\(loadJournal\(db, target, JOURNAL_CANON\)\);\s*try \{\s*setPickState\(loadSealPickState\(db, JOURNAL_CANON, target\)\);\s*\} catch \(e\) \{\s*setPickState\(null\);\s*logErrorQuietly\(db, 'tapestry: loadSealPickState failed', e\);\s*\}\s*\};/);
-    expect(body).toMatch(/if \(deferJournalLoad\(\{ handoff: sealedFromRef\.current\?\.day === today, loaded: journalRef\.current !== null \}\)\) \{\s*return afterFirstFrame\(load\);\s*\}\s*load\(\);/);
+    expect(body).toMatch(/const load = \(\) => \{\s*const t0 = DEBUG_TIMING \? performance\.now\(\) : 0;\s*setJournal\(loadJournal\(db, target, JOURNAL_CANON\)\);[\s\S]{0,700}try \{\s*setPickState\(loadSealPickState\(db, JOURNAL_CANON, target\)\);\s*\} catch \(e\) \{\s*setPickState\(null\);\s*logErrorQuietly\(db, 'tapestry: loadSealPickState failed', e\);\s*\}\s*if \(DEBUG_TIMING && fresh\)[^\n]*\n\s*\};/);
+    // seal-flow S03: only a fresh seal reads its prior bands; a failure falls back quietly.
+    expect(body).toMatch(/if \(fresh && pageRef\.current\?\.prior == null\) \{\s*try \{\s*const weave = priorCoverage\(readWeaveEvents\(db\), target, JOURNAL_CANON\);\s*setPrior\(weave \? \{ weave \} : null\);/);
+    // seal-flow S02 fix 1, S03: keyed on the fresh seal, the load waits until the page slide has started.
+    expect(body).toMatch(/const fresh = sealingHere \|\| justSealedOn === today;/);
+    // seal-flow S03 timing: only once the page is at rest (the held image covers the wait).
+    expect(body).toMatch(/if \(fresh && journalRef\.current === null && pageView !== 'journal'\) return;/);
+    expect(body).toMatch(/if \(deferJournalLoad\(\{ handoff: fresh, loaded: journalRef\.current !== null \}\)\) \{\s*return afterDrawnFrame\(load\);\s*\}\s*load\(\);/);
     // Loaded nowhere else synchronously.
     expect(flow.match(/loadSealPickState\(/g)).toHaveLength(1);
     const tapestry = codeOf(join(SRC, 'ui', 'art', 'Tapestry.tsx'));
@@ -2522,7 +2647,8 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     expect(tapestry).toMatch(/const pictures = createPictureCache<Drawn>\(MAX_PICTURES\);/);
     expect(tapestry).toMatch(/if \(drawn\) pictures\.show\(key, drawn\);\s*setState\(\{ key, cloth, drawn \}\);/);
     // Until the seal's first step is set, the earlier cloth stays (no frame of the whole new cloth).
-    expect(tapestry).toMatch(/const awaitingReveal = beforeShown !== null && replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;/);
+    expect(tapestry).toMatch(/const waitingSeal = replayMode === 'seal' && replayStatus === 'resumed' && active === null && !reduced;/);
+    expect(tapestry).toMatch(/const holdFrame = \(holdBefore && !reduced\) \|\| waitingSeal;/);
     // Its first frame is drawn at the last measured width, not an empty box awaiting layout.
     expect(tapestry).toMatch(/const \[measured, setMeasured\] = useState\(lastMeasured\);/);
     // A fresh seal's steps weave over that same picture; a resumed step is the same step, pictures and all.
@@ -2536,10 +2662,12 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   it('a seal made just now keeps its last words and starts its crossfade after the first sealed frame', () => {
     const seal = codeOf(join(SRC, 'flow', 'SealZone.tsx'));
     expect(seal).toMatch(/const lastWords = sealed && sealedJustNow \? \(sealedJustNow === 'held' \? 'Keep holding…' : 'Sealing…'\) : null;/);
-    expect(seal).toMatch(/const helperText = lastWords \?\? restingText;/);
+    // seal-flow S03: frozen while the journal slides in, the face says "Reading sealed" (C01).
+    expect(seal).toMatch(/const helperText = frozen \? 'Reading sealed' : \(lastWords \?\? restingText\);/);
     // Only the hold is "held"; a tap (screen reader, reduced motion) and the two-tap confirm are not.
     expect(seal.match(/triggerSuccess\(true\)/g)).toHaveLength(1);
-    expect(seal.match(/triggerSuccess\(false\)/g)).toHaveLength(2);
+    // seal-flow S01: every tap face and the second tap share one guarded submit through `tap`.
+    expect(seal.match(/triggerSuccess\(false\)/g)).toHaveLength(1);
     expect(seal).not.toMatch(/onPress=\{triggerSuccess\}/);
     // The fade starts in one place, after the frame, and unmounting cancels it.
     expect(seal.match(/sealFade\.value = withTiming\(/g)).toHaveLength(1);
@@ -2547,7 +2675,10 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
     // The fading pill is no longer a seal to press for a screen reader, in either form, nor dimmed.
     expect(seal.match(/importantForAccessibility=\{sealed \? 'no-hide-descendants' : 'auto'\}/g)).toHaveLength(2);
     expect(seal.match(/accessibilityElementsHidden=\{sealed\}/g)).toHaveLength(2);
-    expect(seal.match(/!canSeal && !sealed && styles\.disabled/g)).toHaveLength(2);
+    // seal-flow S02 fix B10: the state's dim is inside the animated opacity, only while unsealed.
+    expect(seal).toMatch(/opacity: faceOpacity\(sealFade\.value, faceBusy, faceEnabled\),/);
+    expect(seal).toMatch(/const faceBusy = busy && !sealed;\s*const faceEnabled = canSeal \|\| sealed;/);
+    expect(seal).not.toMatch(/styles\.busy|styles\.disabled/);
   });
 
   it("a fresh seal's reveal clock starts after the step is drawn, and a pause before that spends nothing", () => {
@@ -2772,6 +2903,498 @@ describe('the chapter swallow (page-transitions S05)', () => {
   });
 });
 
+// seal-flow S02 — one filled action under the ink swallow (plates B01–B11, E01–E04, E06, E09, E12).
+describe('seal-flow S02: hold the button and follow the swallow', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('one press area and one accessible target span the drawing and the face, in both routes', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    const hold = seal.slice(seal.indexOf('<GestureDetector'), seal.indexOf('</GestureDetector>'));
+    expect(hold).toMatch(/\{artInTarget \? art : null\}\s*\{face_\}/);
+    const afterTap = seal.indexOf('pillGone ? null : interactive');
+    const tapped = seal.slice(seal.indexOf('<Pressable', afterTap), seal.indexOf('</Pressable>', afterTap));
+    expect(tapped).toMatch(/\{artInTarget \? art : null\}\s*\{face_\}/);
+    // S02 fix 4: reduced motion or TalkBack with Hold: only the face takes the tap; the drawing is inert, outside it.
+    expect(seal).toMatch(/const artInTarget = !\(sealGesture === 'hold' && direct\);/);
+    expect(seal).toMatch(/\{pillGone \|\| artInTarget \? null : art\}/);
+    expect(seal).toMatch(/pointerEvents=\{artInTarget \? 'box-none' : 'none'\}/);
+    // Exactly one of them is mounted: the hold face never also takes a tap. Frozen (S03) keeps the same tree, inert.
+    expect(seal).toMatch(/\{pillGone \? null : interactive \? \(/);
+    expect(hold).not.toMatch(/onPress=/);
+    // The drawing says nothing and takes no touch: the target around it carries the label.
+    const art = read('src/flow/SealFlight.tsx');
+    expect(art).not.toMatch(/<Text\b|<Pressable|onPress|accessibilityLabel/);
+    expect(art).toMatch(/pointerEvents="none"\s+accessible=\{false\}\s+importantForAccessibility="no-hide-descendants"\s+accessibilityElementsHidden/);
+    // No fell line, outlined pill or alternative link is left.
+    expect(seal).not.toMatch(/fellLine|ROW_H|borderColor: holding|Use two taps instead/);
+  });
+
+  it('the face is the plan’s: filled accent with its own ink, 16/600, min 51, radius 4, centred, wider with large type', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    expect(seal).toMatch(/backgroundColor: down \? pressedFill : accent,/);
+    expect(seal).toMatch(/transform: \[\{ scale: down \? SEAL_PRESSED_SCALE : 1 \}\]/);
+    expect(seal).toMatch(/<Text style=\{\[styles\.pillLabel, \{ color: onAccent \}\]\}>\{helperText\}<\/Text>/);
+    expect(seal).toMatch(/pill: \{\s*minHeight: SEAL_FACE\.minHeight,[\s\S]{0,140}borderRadius: SEAL_FACE\.radius,/);
+    expect(seal).toMatch(/pillLabel: \{[^}]*fontWeight: '600',\s*fontSize: SEAL_FACE\.fontSize,/);
+    expect(seal).toMatch(/const layout = sealLayout\(zoneWidth, fontScale, showArt\);/);
+    expect(seal).toMatch(/const faceBox = \{ width: layout\.faceWidth, alignSelf: 'center' as const \};/);
+    // No shadow or gradient on the face.
+    expect(seal).not.toMatch(/shadow|elevation|Gradient/);
+    // The armed (two taps) ring sits outside the face, so the face keeps its centre and width (A05).
+    expect(seal).toMatch(/\{confirming \? <View pointerEvents="none" style=\{\[styles\.armedRing, \{ borderColor: accent \}\]\} \/> : null\}/);
+  });
+
+  it('the drawing follows the hold’s own progress on the UI thread: no clock, timer, effect or state per frame', () => {
+    const art = read('src/flow/SealFlight.tsx');
+    expect(art).toMatch(/const p = sealPose\(progress\.value\);\s*return \{ s: swallowPaths\(p\), th: sealThreadPath\(p, progress\.value\) \};/);
+    expect(art).not.toMatch(/withTiming|withRepeat|setTimeout|setInterval|requestAnimationFrame|useEffect|useLayoutEffect|useState|Math\.random/);
+    // The shipped bird, never a second asset or imported HTML.
+    expect(art).toMatch(/<SwallowBird frame=\{frame\} ink=\{palette\.ink\} ground=\{palette\.paper\} \/>/);
+    // S02 fix 5: the bird is memoised and SealFlight takes only the shared value and its width; the dim is a wrapper's.
+    expect(read('src/ui/SwallowFlight.tsx')).toMatch(/export const SwallowBird = memo\(function SwallowBird\(/);
+    expect(art).toMatch(/export const SealFlight = memo\(function SealFlight\(\{ progress, width \}: SealFlightProps\)/);
+    expect(read('src/ui/SwallowFlight.tsx')).toMatch(/<SwallowBird frame=\{frame\} ink=\{colours\.ink\} ground=\{colours\.ground\} \/>/);
+    expect(art).not.toMatch(/\.png|\.html|require\(/);
+    // The seal passes its one shared value; artwork off mounts nothing.
+    const seal = read('src/flow/SealZone.tsx');
+    expect(seal).toMatch(/const showArt = artwork && \(!sealed \|\| frozen\);/);
+    expect(seal).toMatch(/style=\{\[styles\.art, \{ width: layout\.artWidth \}, dim && styles\.artDim\]\}/);
+    expect(seal).toMatch(/<SealFlight progress=\{ringProgress\} width=\{layout\.artWidth\} \/>/);
+    // E09: the drawing is centred on the column, like the face.
+    expect(seal).toMatch(/art: \{\s*alignSelf: 'center',/);
+    // Guide, start dot and end ring in the reading palette; a blue strand day and night.
+    expect(art).toMatch(/stroke=\{palette\.rule\} strokeWidth=\{stroke\}/);
+    expect(art).toMatch(/fill=\{palette\.paper\} stroke=\{palette\.edge\}/);
+    expect(art).toMatch(/resolved === 'night' \? tokens\.passage\.thread\.night : tokens\.passage\.thread\.day/);
+  });
+
+  it('a real hold commits only at 1,200 ms; release or a 20 pt slip unwinds over 220 ms; scroll is locked only for the gesture', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    expect(seal).toMatch(/useHoldGesture\(\s*ringProgress,\s*\{ holdMs: tokens\.seal\.holdMs, maxDriftPx: tokens\.seal\.maxDriftPx, releaseMs: UNWIND_MS, enabled: canSeal && !busy \}/);
+    // Submit only from the native completion, and only for the same live reading in the foreground.
+    expect(seal).toMatch(/onCommit: \(\) => \{\s*stopPulses\(\);\s*if \(!holdStillValid\(\)\) \{[\s\S]{0,200}setCancelled\('interrupted'\);\s*unwind\(\);\s*releaseHold\(\);\s*return;\s*\}\s*triggerSuccess\(true\);/);
+    // S02 fix 3, 9: a slip at once is silent, an app-cut hold is neutral; only a real release logs hold_cancel.
+    // Recheck 2 (A): the cancel's verdict waits HOLD_VERDICT_MS; leaving the foreground in that window makes it the app's.
+    expect(seal).toMatch(/verdict\.current = setTimeout\(\(\) => \{\s*verdict\.current = null;\s*const left = awayCount\.current !== awayAt \|\| AppState\.currentState !== 'active';\s*const outcome = holdVerdict\(elapsed, cut, left\);\s*if \(outcome !== 'silent'\) setCancelled\(outcome\);\s*if \(logsHoldCancel\(outcome\)\) onHoldCancel\(\);[^\n]*\n\s*\}, HOLD_VERDICT_MS\);/);
+    // The timer is cleared on a new press and on unmount.
+    expect(seal).toMatch(/interrupted\.current = false;\s*clearVerdict\(\);/);
+    expect(seal).toMatch(/stopPulses\(\);\s*clearVerdict\(\);\s*if \(holdingRef\.current\) scrollLockRef\.current\(false\);/);
+    // S02 fix 7: the face leaving the hold with a finger down unwinds and releases.
+    expect(seal).toMatch(/useEffect\(\(\) => \{\s*if \(face === 'hold' \|\| !holdingRef\.current\) return;\s*interrupted\.current = true;\s*unwind\(\);\s*releaseHold\(\);[\s\S]{0,80}\}, \[face\]\);/);
+    // Device fix: back from the background, the face drops its pressed look; an unwind does too.
+    // Recheck A: every AppState change writes the idle frame directly (no withTiming); a cut-off hold remounts the face and drawing on return.
+    // Recheck 2 (A): every return to the foreground remounts the face and drawing, unconditionally.
+    expect(seal).toMatch(/if \(state !== 'active'\) \{\s*wentAway\.current = true;\s*awayCount\.current \+= 1;\s*\}/);
+    expect(seal).toMatch(/if \(!firing\.current && !sealedRef\.current\) \{\s*cancelAnimation\(ringProgress\);\s*ringProgress\.value = 0;\s*\}\s*pressed\.value = 0;\s*if \(state === 'active' && wentAway\.current\) \{\s*wentAway\.current = false;\s*setPaintKey\(\(n\) => n \+ 1\);/);
+    expect(seal).not.toMatch(/cutOff/);
+    expect(seal).toMatch(/key=\{`art-\$\{paintKey\}`\}/);
+    expect(seal).toMatch(/<View key=\{`face-\$\{paintKey\}`\} style=\{faceBox\}>/);
+    expect(seal).toMatch(/const unwind = \(\) => \{\s*pressed\.value = 0;/);
+    // S02 fix 8: the line is placed from the measured row and face.
+    expect(seal).toMatch(/onLineLayout\?\.\(zoneY\.current \+ rowY\.current \+ guideRef\.current\)/);
+    expect(seal).toMatch(/const guideY = showArt \? layout\.guideY : faceH \/ 2;/);
+    expect(seal).toMatch(/AppState\.currentState === 'active' && live\.current\.visible && pressIdentity\.current === live\.current\.identity/);
+    // Release, background and unmount free the scroll at once and stop the pulses.
+    expect(seal).toMatch(/const releaseHold = \(\) => \{\s*stopPulses\(\);\s*pressed\.value = 0;\s*pressIdentity\.current = null;\s*setHolding\(false\);\s*scrollLockRef\.current\(false\);/);
+    expect(seal).toMatch(/if \(state !== 'active' && holdingRef\.current\) \{\s*interrupted\.current = true;\s*setCancelled\('interrupted'\);\s*releaseHold\(\);/);
+    expect(seal).toMatch(/\(\) => \(\) => \{\s*stopPulses\(\);\s*clearVerdict\(\);\s*if \(holdingRef\.current\) scrollLockRef\.current\(false\);/);
+    expect(seal).toMatch(/onPressIn: \(\) => \{\s*pressIdentity\.current = live\.current\.identity;\s*pressStartedAt\.current = Date\.now\(\);\s*interrupted\.current = false;\s*clearVerdict\(\);\s*pressed\.value = 1;[\s\S]{0,80}onScrollLock\(true\);/);
+    // The recogniser itself is unchanged (shared with the reset hold).
+    const gesture = read('src/ui/holdGesture.ts');
+    expect(gesture).toMatch(/\.onStart\(\(\) => \{\s*committed\.value = true;/);
+    expect(gesture).toMatch(/progress\.value = withTiming\(0, \{ duration: releaseMs \}\);/);
+  });
+
+  it('feedback: the floor, an early release and the session’s own refusal (mark), in one live line that never moves the face', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    expect(seal).toMatch(/color: error \? palette\.mark : palette\.muted/);
+    // B01: before the last verse the face keeps "Hold to seal"; the line under it explains.
+    expect(seal).not.toMatch(/Read to the end to seal/);
+    expect(seal).toMatch(/const feedback = sealed \? '' : error \? error : \(holdNote\(cancelled\) \?\? \(!canSeal \? floorNote : ''\)\);/);
+    expect(seal).toMatch(/accessibilityRole=\{error \? 'alert' : undefined\}/);
+    expect(seal).toMatch(/sealGesture !== 'two' && styles\.noteRoom/);
+    expect(seal).toMatch(/noteRoom: \{\s*minHeight: SEAL_FEEDBACK_H,/);
+    // Saving holds the drawn thread, disables every route and stands the face back (B10).
+    expect(seal).toMatch(/const dim = !canSeal \|\| busy;/);
+    expect(seal).toMatch(/pointerEvents=\{sealed \|\| busy \? 'none' : 'auto'\}/);
+    expect(seal).toMatch(/disabled=\{sealed \|\| !canSeal \|\| busy\}/);
+    // Exactly one success signal, after a resolved seal.
+    expect(seal.match(/NotificationFeedbackType\.Success/g)).toHaveLength(1);
+  });
+
+  it('Read keeps no pre-seal cloth: Flow passes none and keeps its reading guards and rehearsal', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).not.toMatch(/openCloth|openNow|sealedFrom|readyToSeal/);
+    // seal-flow S03: read warm, idle and stepped (src/flow/warmPrior.ts), into a ref the passage never renders.
+    expect(flow).not.toMatch(/loadOpenClothSteps\(|runSteps\(/);
+    expect(flow.match(/\bwarmPrior\(/g)).toHaveLength(1);
+    expect(flow).toMatch(/if \(!warmReady \|\| !active\) return;/);
+    // seal-flow S05 (s05r2-2 empty cloth): Read's leave releases the held image but keeps the prior;
+    // coming back with the same key rebuilds only the image (one image, no second log read).
+    expect(flow).toMatch(/const warmed = warmPriorRef\.current;\s*if \(warmed\?\.key === warmFor\) \{\s*if \(peekHeldCloth\(warmed\.prior\.imageKey\) !== null\) return;\s*return holdPriorImage\(warmed\.prior, session\.chapter, clothWidth, /);
+    expect(flow).toMatch(/\}\s*\/\/ S14 re-review M1[^\n]*\n\s*return warmPrior\(/);
+    expect(flow).toMatch(/warmPriorRef\.current = \{ key: warmFor, prior \};/);
+    const warm = read('src/flow/warmPrior.ts');
+    expect(warm.match(/loadOpenClothSteps\(/g)).toHaveLength(1);
+    expect(warm).toMatch(/runSteps\(\s*\(\) => loadOpenClothSteps\(db, canon, target\),\s*onIdle,/);
+    expect(warm).toMatch(/const id = requestIdleCallback\(fn\);/);
+    // A pick change makes the warm prior stale: it is dropped and re-woven under a new key.
+    expect(flow).toMatch(/const warmFor = `\$\{dbId\}\|\$\{today\}\|\$\{session\.readingId\}\|\$\{warmEpoch\}\|\$\{Math\.round\(clothWidth\)\}`;/);
+    expect(flow).toMatch(/if \(res\.ok \? res\.status !== 'noop' : pickFailureReloads\(res\.reason\)\) \{\s*warmPriorRef\.current = null;\s*setWarmEpoch\(\(n\) => n \+ 1\);/);
+    expect(flow).not.toMatch(/warmPriorRef\.current[^;\n]*\}\s*\/>/);
+    expect(flow).toMatch(/scriptureBottom\.value = y \+ height;/);
+    expect(flow).toMatch(/const checkFitsOnScreen = useCallback\(/);
+    expect(flow).toMatch(/onSeal=\{rehearsing \? useSealRehearsal\.getState\(\)\.finish : handleSeal\}/);
+    expect(flow).toMatch(/onHoldCancel=\{rehearsing \? \(\) => undefined : handleHoldCancel\}/);
+    // S02 fix 2, S03: before the journal loads, or when it is missing or failed, the cloth slot is empty, never the sample BookCloth.
+    expect(codeOf(join(SRC, 'flow', 'DismissalZone.tsx'))).toMatch(/\) : journal\?\.status !== 'ready' \? null : artwork \? <BookCloth /);
+  });
+});
+
+// seal-flow S03 — the committed journal opens inside Read (plates C01–C07, D07–D09, E09, E11).
+describe('seal-flow S03: open the saved journal inside Read', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('one retained Read tree: the passage and the journal are two panes of the shipped paired slide', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/const pages = usePageSlide\(pageKey, SEAL_PAGES, active, page\.view === 'entering', outerMoving, true\);/);
+    expect(flow).toMatch(/<SlideLayer slide=\{pages\} style=\{styles\.pages\} ribbon=\{false\}>/);
+    expect(flow.match(/<SlideSection slide=\{pages\} id="(passage|journal)"/g)).toEqual(['<SlideSection slide={pages} id="passage"', '<SlideSection slide={pages} id="journal"']);
+    // seal-flow S03 recheck: at rest the page not shown is out of view by a plain style (kept mounted), restored for the next slide.
+    expect(flow).toMatch(/<SlideSection slide=\{pages\} id="passage" shown=\{pageKey === 'passage'\} restStyle=\{styles\.paneAway\}/);
+    expect(flow).toMatch(/<SlideSection slide=\{pages\} id="journal" shown=\{pageKey === 'journal'\} restStyle=\{styles\.paneAway\}/);
+    expect(flow).toMatch(/paneAway: \{ opacity: 0 \},/);
+    // No new navigator, route stack or bird asset.
+    expect(flow).not.toMatch(/createStackNavigator|NavigationContainer|swallow\.png/);
+    expect(read('src/flow/sealPage.ts')).toMatch(/export const SEAL_PAGES = \['passage', 'journal'\] as const;/);
+    // The scripture scroll, its anchors and its log guards stay on the passage.
+    const passage = flow.slice(flow.indexOf('id="passage"'), flow.indexOf('id="journal"'));
+    for (const part of ['<Animated.ScrollView', 'onScroll={onScroll}', '<ScriptureZone', '<SealZone', '<RunningTitle']) expect(passage, part).toContain(part);
+  });
+
+  it('the page off screen is inert, and reading events and the seal belong to the passage only', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/pointerEvents: shown \? \('auto' as const\) : \('none' as const\),\s*accessibilityElementsHidden: !shown,\s*importantForAccessibility: shown \? \('auto' as const\) : \('no-hide-descendants' as const\),/);
+    expect(flow).toMatch(/activeRef\.current = passageLive;/);
+    expect(flow).toMatch(/onScreen\.value = activeRef\.current;/);
+    expect(flow).toMatch(/const handleSeal = useCallback\(async \(held: boolean\): Promise<boolean \| 'already'> => \{\s*if \(!activeRef\.current\) return false;/);
+  });
+
+  it('only a matching committed result opens the journal; one seal call, one notifier cancel', () => {
+    const flow = read('src/flow/Flow.tsx');
+    const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('), flow.indexOf('// Dev builds only'));
+    expect(seal.match(/session\.seal\(/g)).toHaveLength(1);
+    expect(seal).toMatch(/session\.seal\(db, log, text, today, \{ readingId: session\.readingId \}\)/);
+    expect(seal.match(/notifier\.cancelToday\(today\)/g)).toHaveLength(1);
+    expect(flow.match(/notifier\.cancelToday\(/g)).toHaveLength(1);
+    expect(seal).toMatch(/dispatchPage\(\{ type: 'result', token: attempt\.token, live: attempt\.live, outcome \}\)/);
+    expect(seal).toMatch(/if \(result\.reason === 'already-sealed'\) return 'already';/);
+    // Motion is never driven from sealedToday or justSealedOn: the page model decides.
+    expect(flow).not.toMatch(/animateCloth=\{justSealedOn/);
+    expect(flow).toMatch(/frozen=\{sealRowFrozen\(page\)\}/);
+    // The journal is kept on its page only for this reading, and only on a sealed day.
+    // A: mounted from the seal's begin (sealPage.ts mountsJournal), the canvas only once at rest.
+    expect(flow).toMatch(/const journalMounted = !rehearsing && mountsJournal\(page, session\.sealedToday, journalKept === journalFor\);/);
+    expect(flow).toMatch(/if \(DEBUG_TIMING && journalMounted\) console\.log\('\[seal\] journal mount', sinceSeal\(\)/);
+  });
+
+  it('the reveal waits for the visible journal; the offer for the visible journal and its own seal', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/visible=\{journalVisible\(page, active\)\}/);
+    // seal-flow S04: the offer's waits and suppressions are DismissalZone's offerDecision (sealPage.ts).
+    expect(flow).toMatch(/pickOfferArmed=\{pickOfferArmed && page\.offerPending && !rehearsing\}/);
+    expect(flow).toMatch(/pageView=\{page\.view\}\s*offerActive=\{active\}\s*offerCompeting=\{competingSheetOpen \|\| overlayOpen\}/);
+    expect(flow).toMatch(/if \(!active \|\| competingSheetOpen \|\| overlayOpen\) dispatchPage\(\{ type: 'interrupt' \}\);/);
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/if \(!hasTapestry \|\| !animateCloth \|\| !visible \|\| revealedForRef\.current === sealKey\) return;/);
+    expect(zone).toMatch(/if \(!visible && isAnimating\) stopReplay\(\);/);
+    expect(zone).toMatch(/const holdBefore = animateCloth && revealedFor !== sealKey;/);
+    // SEAL_REVEAL_MS and the pause are the renderer's own.
+    expect(read('src/tapestry/replay.ts')).toMatch(/export const SEAL_REVEAL_MS = 1650;\s*export const SEAL_GAP_PAUSE_MS = 240;/);
+    const tapestry = read('src/ui/art/Tapestry.tsx');
+    // The held frame is on the one Canvas; nothing is inspectable or reported drawn meanwhile.
+    expect(tapestry.match(/<Canvas\b/g)).toHaveLength(1);
+    expect(tapestry).toMatch(/\? \(before \?\? \(timeline && timeline\.steps\.length > 0 \? \{ snapshot: stepWeave\(timeline, sealStart\(timeline\)\)\.prev, details: undefined \} : null\)\)/);
+    expect(tapestry).toMatch(/const repairs = !animating && !holdFrame \?/);
+    expect(tapestry).toMatch(/const finished = holdFrame \? null :/);
+  });
+
+  it('Back is Read’s on a clean tab, after every overlay; the journal has its own header Back', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/if \(s\.tab === 'read' && !s\.locked && !s\.dirty && !s\.confirm && !s\.review && !s\.sheet && readBack\.current\?\.\(\)\) return true;/);
+    expect(root).toMatch(/backRef=\{readBack\}/);
+    const flow = read('src/flow/Flow.tsx');
+    // Swallowed while the journal slides back; otherwise the journal's Back.
+    expect(flow).toMatch(/const fn = \(\) => \{\s*if \(!active\) return false;\s*if \(pageRef\.current\?\.view === 'returning'\) return true;\s*return leaveJournal\('sealed'\);\s*\};/);
+    // The page off screen takes no keyboard focus either (Android has no subtree-wide block).
+    expect(flow).toMatch(/<PaneFocus\.Provider value=\{pageKey === 'passage'\}>/);
+    expect(flow).toMatch(/<PaneFocus\.Provider value=\{pageKey === 'journal'\}>/);
+    expect(read('src/ui/controls.tsx').match(/focusable=\{ring\.focusable\}/g)).toHaveLength(4);
+    expect(read('src/ui/controls.tsx').match(/accessible=\{ring\.focusable\}/g)).toHaveLength(4);
+    expect(read('src/ui/art/Tapestry.tsx')).toMatch(/style=\{\{ width: '100%', height: '100%' \}\}[\s\S]{0,400}?collapsable=\{false\}\s*accessible=\{paneFocusable && accessible\}/);
+    for (const f of ['src/flow/SealZone.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx']) {
+      const src = read(f);
+      expect(src.match(/<Pressable\b/g)?.length, f).toBe(src.match(/focusable=\{paneFocusable(?: && [^}]+)?\}/g)?.length);
+      // On Android `accessible` makes a view keyboard-focusable and focusable=false never clears it:
+      // the hidden page's views say accessible false too.
+      expect(src.match(/accessible=\{paneFocusable(?: && [^}]+)?\}/g)?.length ?? 0, f).toBeGreaterThanOrEqual(src.match(/<Pressable\b/g)?.length ?? 0);
+      expect(src, f).not.toMatch(/^\s+accessible$|\saccessible (?=accessibility|style)/m);
+    }
+    expect(flow).toMatch(/onBack=\{\(\) => leaveJournal\('sealed'\)\}/);
+    // Read again and a reselect go back first, then to the opening or the top once landed.
+    // D08: Read again lands at the page's top (offset 0), set while the passage is still hidden.
+    expect(flow).toMatch(/scrollRef\.current\?\.scrollTo\(\{ y: 0, animated: false \}\);\s*leaveJournal\('opening', 'readAgain'\);/);
+    expect(flow).toMatch(/if \(!leaveJournal\('opening', 'top'\)\) scrollToTop\(\);/);
+    expect(flow).toMatch(/if \(after === 'readAgain'\) scrollRef\.current\?\.scrollTo\(\{ y: 0, animated: false \}\);\s*else if \(after === 'top'\) scrollToTop\(\);/);
+    // No new tab or route.
+    expect(read('src/state/navigation.ts')).not.toMatch(/'journal'|readJournal/);
+  });
+
+  it('back on the passage, the sealed row is one ruled journal link, never an enabled seal', () => {
+    const seal = read('src/flow/SealZone.tsx');
+    expect(seal).toMatch(/const linked = sealed && !frozen && onOpenJournal !== undefined;/);
+    const link = seal.slice(seal.indexOf('if (linked) {'), seal.indexOf('</Pressable>', seal.indexOf('if (linked) {')));
+    expect(link).toMatch(/accessibilityRole="button"\s+accessibilityLabel="Reading sealed"/);
+    expect(link).not.toMatch(/onSeal|GestureDetector|tap\(/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/onOpenJournal=\{rehearsing \? undefined : openJournal\}/);
+  });
+
+  it('a missing or failed journal keeps the sealed fact and a retry, with no sample cloth', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/Couldn&apos;t load what you&apos;ve woven\. Your reading is still sealed\./);
+    expect(zone).toMatch(/onRetry=\{onRetryJournal\}/);
+    expect(zone).toMatch(/\) : journal\?\.status !== 'ready' \? null : artwork \? <BookCloth /);
+  });
+
+  it('the held bands reach the journal with the page change: captured before the await, drawn from the cache', () => {
+    const flow = read('src/flow/Flow.tsx');
+    const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('), flow.indexOf('// Dev builds only'));
+    expect(seal.indexOf("dispatchPage({ type: 'begin', prior });")).toBeGreaterThan(-1);
+    expect(seal.indexOf("dispatchPage({ type: 'begin', prior });")).toBeLessThan(seal.indexOf('await session.seal('));
+    // Cold (no warm read yet): no full-log read in the seal; the journal reads its prior after it.
+    expect(seal).toMatch(/const prior: HeldPrior \| null = warmPriorRef\.current\?\.key === warmFor \? warmPriorRef\.current\.prior : null;/);
+    expect(seal).not.toMatch(/readWeaveEvents|coverageBefore|loadOpenCloth/);
+    expect(seal).toMatch(/logErrorQuietly\(db, 'seal-flow: no warm prior at seal', null\)/);
+    expect(flow).toMatch(/if \(fresh && pageRef\.current\?\.prior == null\) \{\s*try \{\s*const weave = priorCoverage\(readWeaveEvents\(db\), target, JOURNAL_CANON\);/);
+    // Only a begin the model accepts goes on to the commit.
+    expect(seal).toMatch(/const before = pageRef\.current;\s*dispatchPage\(\{ type: 'begin', prior \}\);\s*const began = pageRef\.current;\s*const attempt = began !== before \? \(began\?\.attempt \?\? null\) : null;\s*if \(!attempt\) return false;/);
+    expect(flow).toMatch(/prior=\{page\.prior \?\? prior\}/);
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/: journal === null && before && artwork\s*\?[^\n]*\n\s*\{ snapshot: before\.snapshot, details: before\.details/);
+    expect(read('src/ui/art/Tapestry.tsx')).toMatch(/heldSource \? cachedPictureFor\(heldSource\.snapshot, chapter, heldSource\.details\) : null;/);
+  });
+
+  it('the seal moment (timing round): the journal mounts at begin, the slide shows one image, the canvas waits for rest', () => {
+    const flow = read('src/flow/Flow.tsx');
+    const zone = read('src/flow/DismissalZone.tsx');
+    const tapestry = read('src/ui/art/Tapestry.tsx');
+    // C: the warm prior is rasterised once, at the journal cloth's own size, into the one held image.
+    const warm = read('src/flow/warmPrior.ts');
+    expect(warm).toMatch(/holdClothImage\(imageKey, \(\) => buildHeldClothImage\(prior\.weave, chapter, prior\.details, clothWidth\)\)/);
+    expect(warm).toMatch(/cancelIdle = holdPriorImage\(prior, target\.chapter, clothWidth, onError\);/);
+    expect(warm.match(/holdClothImage\(/g)).toHaveLength(1);
+    expect(tapestry).toMatch(/pictureToDataUri\(S, drawn\.picture, \[0, 0, W, H\], width, height, PixelRatio\.get\(\), null\)/);
+    // Released when Read is left, or the warm key changes, or once the canvas has the held frame.
+    expect(flow).toMatch(/if \(!active\) releaseHeldCloth\(\);/);
+    expect(flow).toMatch(/useEffect\(\(\) => \(\) => releaseHeldCloth\(\), \[warmFor\]\);/);
+    expect(zone).toMatch(/if \(heldDrawnFor === sealKey && prior\?\.imageKey\) releaseHeldCloth\(prior\.imageKey\);/);
+    // During the slide: the image, or (no image) a paper box of the cloth's size; the canvas once at rest and loaded.
+    expect(zone).toMatch(/const holding = holdBefore && !reduced && artwork;/);
+    expect(zone).toMatch(/const canvasNow = !holding \|\| \(visible && journal !== null\);/);
+    expect(zone).toMatch(/\{artwork && holding && !canvasNow \? \(\s*heldImage \? \(\s*<HeldCloth image=\{heldImage\}/);
+    // The image stays over the canvas until it has drawn the held frame; only then may the reveal start.
+    expect(zone).toMatch(/const imageOver = holding && heldImage !== null && heldDrawnFor !== sealKey;/);
+    expect(zone).toMatch(/if \(!reduced && heldDrawnFor !== sealKey\) return;/);
+    expect(tapestry).toMatch(/return afterDrawnFrame\(\(\) => callbacksRef\.current\.onHeldDrawn\?\.\(\)\);/);
+    // No replay timeline built in render while `before` is given.
+    expect(tapestry).toMatch(/const needsTimeline = replayHistory !== null \|\| replayStatus !== 'stopped' \|\| replayRunId > 0 \|\| \(holdFrame && !before\);/);
+    expect(tapestry).toMatch(/needsTimeline && !lateTimeline \? \(replayHistory \?\? replayFromSnapshot\(snapshot, chapter\)\) : null/);
+    expect(tapestry).toMatch(/const id = setTimeout\(\(\) => \{\s*let t: ReplayHistory \| null = null;\s*try \{\s*t = replayFromSnapshot\(snapshot, chapter\);/);
+    // Logs: the genuinely cold case, and a warm prior whose image was not ready (B for that seal).
+    expect(flow).toMatch(/logErrorQuietly\(db, 'seal-flow: no warm prior at seal', null\);\s*else if \(outcome === 'ok' && noImage\) logErrorQuietly\(db, 'seal-flow: held image not ready', null\);/);
+    expect(flow).toMatch(/markSeal\(\);/);
+    expect(zone).toMatch(/console\.log\('\[seal\] first cloth drawn', sinceSeal\(\)/);
+    // Reduced motion: nothing held, the finished cloth once.
+    expect(zone).toMatch(/\(animateCloth && !reduced && prior && prior\.weave\.book === book/);
+    // Recheck: the held image is mounted unseen from begin (decoded before the slide shows it).
+    expect(flow).toMatch(/preloadImageKey=\{page\.attempt\?\.prior\?\.imageKey \?\? null\}/);
+    expect(zone).toMatch(/const preloadImage = artwork && !reduced \? peekHeldCloth\(preloadImageKey\) : null;/);
+    expect(zone).toMatch(/preload: \{ position: 'absolute', top: 0, left: 0, opacity: 0 \},/);
+    // Recheck (C05–C07): the end state only once the reveal has begun, or at once when none runs.
+    // seal-flow S04: under reduced motion it also waits for the finished cloth (sealPage.ts sealEndState).
+    expect(zone).toMatch(/const revealBegun = !holdBefore;/);
+    expect(zone).toMatch(/const endState = sealEndState\(\{\s*revealBegun,\s*reduced,\s*fresh: animateCloth,\s*woven: hasTapestry,\s*clothDrawn: clothDrawn !== null && clothDrawn\.cloth === finishedCloth,\s*\}\);/);
+    // seal-flow S04 (E13): the woven count is art-specific.
+    expect(zone).toMatch(/!replayLine && endState && artwork && journal\?\.status === 'ready' \?/);
+    expect(zone).toMatch(/\) : canOpenPicker && endState \? \(/);
+    // Recheck: the cloth's Pressable is a focus stop only when it is the cloth's one target.
+    expect(zone).toMatch(/focusable=\{paneFocusable && enlargeOwnsFocus\}\s*disabled=\{!enlargeable\}\s*accessible=\{paneFocusable && enlargeOwnsFocus\}/);
+  });
+
+  it('an interruption clears the one-shot offer (exec S03), the background included', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/if \(state === 'active'\) return;\s*\/\/[^\n]*\n\s*setPickOfferArmed\(false\);\s*dispatchPage\(\{ type: 'interrupt' \}\);/);
+    expect(read('src/flow/DismissalZone.tsx')).toMatch(/if \(AppState\.currentState !== 'active'\) \{\s*onPickOfferConsumed\?\.\(\);\s*return;\s*\}/);
+  });
+
+  it('the seal moment: nothing heavy runs in the seal’s commit', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/if \(outcome === 'ok'\) afterFirstFrame\(settle\);\s*else settle\(\);/);
+    expect(flow).toMatch(/session\.sealedToday \? \[\] : log\.daysBetween\('0000-01-01', yesterday\)/);
+    expect(flow).toMatch(/const sealingHere = page\.attempt !== null \|\| page\.fresh !== null;/);
+  });
+});
+
+describe('seal-flow S04: leave the reading sealed, with or without a verse', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('one sheet host: the illustrated chooser with its heading, Skip on the first offer, Remove once chosen, and its retry', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone.match(/<Sheet\b/g)).toHaveLength(1);
+    const sheet = zone.slice(zone.indexOf('<Sheet'), zone.indexOf('</Sheet>'));
+    const order = ['Weave a verse in?', '{currentPick ? (', 'label="Remove"', 'label="Skip" variant="link" onPress={closePicker}', '<PickRetry message={pickError} onRetry={retryTarget ? retrySave : null} />', '<ChoiceRow', '<TapestryThumbnail'];
+    let at = -1;
+    for (const part of order) {
+      const next = sheet.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+    // Outside dismissal (and Skip) only closes: no save.
+    expect(zone).toMatch(/onRequestClose=\{closePicker\}/);
+    expect(zone.slice(zone.indexOf('const closePicker'), zone.indexOf('const attemptSave'))).not.toMatch(/onSavePick|attemptSave/);
+    // A failed write keeps the sheet open with its retry against current eligibility.
+    expect(zone).toMatch(/setPickError\(res\.message\);\s*setRetryTarget\(action === 'retry' \? \{ verse, previewKey \} : null\);/);
+    expect(zone).toMatch(/const fresh = choices\.find\(\(c\) => c\.verse === retryTarget\.verse\);/);
+  });
+
+  it('the journal reads header, date and time, heading, cloth, confirmation and count, then the caption', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const stage = zone.slice(zone.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
+    const order = ['<PageHeader title="Reading journal"', '<JournalHeading', '<View style={styles.cloth}>', 'Reading sealed', '{chaptersWovenLine(journal.summary)}', '<JournalSummaryBlock', 'Woven detail: ', "'Weave a verse in? Optional verse detail choices.'", '{rows.map((row) =>', 'title="Read again" detail={readingLabel}'];
+    let at = -1;
+    for (const part of order) {
+      const next = stage.indexOf(part, at + 1);
+      expect(next, part).toBeGreaterThan(at);
+      at = next;
+    }
+  });
+
+  it('the offer is decided once, by offerDecision, from the renderer\'s own completion', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/const offer = offerDecision\(\{/);
+    expect(zone).not.toMatch(/offerDelay\(|revealOver\(/);
+    // One timer only, for reduced motion's moment on the finished cloth (no timer standing in for the reveal).
+    expect(zone.match(/setTimeout\(/g)).toHaveLength(1);
+    expect(zone).toMatch(/const id = setTimeout\(openOffer, offer\.delayMs\);/);
+  });
+
+  it('ordinary days: headnote, My tapestries, a positive due count, Read again last; no Learn a passage or unconditional Go to Memory', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/const rows = journalRows\(\{\s*bookEnd: justFinishedBook !== null,/);
+    expect(zone).toMatch(/row === 'due' && dueCount !== undefined && onMemory \? \(\s*<RuledRow key=\{row\} icon="next" title=\{dueLine\(dueCount\)\} onPress=\{onMemory\} \/>/);
+    expect(zone).toMatch(/\{rows\.includes\('memory'\) && onMemory \? \(\s*<ActionButton label="Go to Memory"/);
+    expect(zone).not.toMatch(/\{terminalReady && onMemory \? \(/);
+    // The due count is the ribbon badge's own: no new query.
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/dueCount=\{badge\}\s*onTapestries=\{openTapestries\}/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/dueCount=\{dueCount\}/);
+    const rows = read('src/flow/sealPage.ts');
+    expect(rows).toMatch(/rows\.push\('readAgain'\);\s*return rows;\s*\}/);
+  });
+
+  it('carry-in 2: every element whose focus follows its page is never flattened, so a reopened journal keeps its labels', () => {
+    const files = ['src/flow/DismissalZone.tsx', 'src/ui/art/Tapestry.tsx', 'src/flow/SealZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx', 'src/ui/controls.tsx'];
+    let checked = 0;
+    for (const f of files) {
+      const src = read(f);
+      // Each element (View, Pressable, Animated.View …) that takes `accessible` from its page's focus,
+      // from its opening tag to that prop, also says collapsable={false}. Images are never flattened.
+      const re = /accessible=\{(?:paneFocusable|ring\.focusable)/g;
+      for (let m = re.exec(src); m; m = re.exec(src)) {
+        const tag = src.slice(src.lastIndexOf('<', m.index), m.index);
+        if (/^<Image\b/.test(tag)) continue;
+        expect(tag, `${f}: ${tag.slice(0, 60)}`).toMatch(/collapsable=\{false\}/);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(18);
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/onPress=\{enlargeable \? enlarge : undefined\}\s*collapsable=\{false\}/);
+    expect(zone).toMatch(/collapsable=\{false\}\s*accessible=\{paneFocusable\}\s*accessibilityLabel=\{timeLabel\(clock\)\}/);
+  });
+
+  it('review: Read\'s placing view never re-renders; only its gate follows the pair, and the slide keeps two frames', () => {
+    const slide = read('src/ui/PageSlide.tsx');
+    const kept = slide.slice(slide.indexOf('function KeptSection('), slide.indexOf('const PaneGate = memo('));
+    const gate = slide.slice(slide.indexOf('const PaneGate = memo('), slide.indexOf('// ── S02: a stack of pages'));
+    const pane = slide.slice(slide.indexOf('export function SlidePane('), slide.indexOf('export function SlideSection('));
+    // Only the gate subscribes to the slide's pair (no subscription in the section, the pane or the placing view).
+    expect(gate).toMatch(/useSyncExternalStore\(moving\.subscribe, moving\.pair\)/);
+    expect(gate).toMatch(/useSyncExternalStore\(moving\.subscribe, moving\.started\)/);
+    for (const part of [kept, pane]) expect(part).not.toMatch(/moving\.subscribe|useSyncExternalStore\(moving/);
+    // The placing view's props never change: memoised pane, constant style, the slot passed through.
+    expect(kept).toMatch(/const KeptPane = memo\(function KeptPane\(\{ slide, id, slot \}/);
+    expect(kept).toMatch(/return <KeptPane slide=\{slide\} id=\{id\} slot=\{box\} \/>;/);
+    expect(pane).toMatch(/const merged = useMemo\(\(\) => \[style, placed\], \[style, placed\]\);/);
+    // The gate carries what changes (style, rest style, touch and a11y props, children).
+    expect(gate).toMatch(/<View \{\.\.\.rest\} collapsable=\{false\} style=\{\[styles\.keptPane, style, !drawn && restStyle\]\}>/);
+    // Turning drawn, it sends the pose again after its commit.
+    expect(gate).toMatch(/if \(drawn && !before\) repose\(\);/);
+    // Two frames on a first visit: the pair begins in the first, the timing in the second.
+    const hook = slide.slice(slide.indexOf('export function usePageSlide('), slide.indexOf('export function SlideLayer('));
+    expect(hook).toMatch(/pending\.current = requestAnimationFrame\(\(\) => \{\s*pending\.current = null;\s*if \(tracker\.run\?\.gen !== g\) return;\s*begin\(\);\s*pending\.current = requestAnimationFrame\(time\);/);
+    expect(hook).toMatch(/\} else \{\s*begin\(\);\s*time\(\);\s*\}/);
+    // seal-flow S05: only a held pair (Read, heldStart) waits for the UI thread: two of its
+    // frames after the run was written there, so the incoming pose is on screen before
+    // PaneGate draws the page. Every other slide (tabs, Library, Pray) starts at once, as before.
+    expect(hook).toMatch(/if \(!heldStartRef\.current\) \{\s*flag\.start\(pairName\);\s*return;\s*\}/);
+    expect(hook).toMatch(/runOnUI\(\(\) => \{\s*'worklet';\s*requestAnimationFrame\(\(\) => \{\s*requestAnimationFrame\(\(\) => \{\s*runOnJS\(beginHeld\)\(pairName, g\);/);
+    expect(hook).toMatch(/const beginHeld = useCallback\(\s*\(pair: string, gen: number\) => \{\s*if \(tracker\.run\?\.gen !== gen\) return;[^\n]*\n\s*flag\.start\(pair\);/);
+    expect(hook.match(/flag\.start\(/g)).toHaveLength(2);
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, true, fresh\);/);
+    expect(read('src/library/Library.tsx')).toMatch(/usePageSlide\(String\(tab\), SECTION_KEYS, !still, !mountedSections\.current\.has\(tab\), blocked\);/);
+    expect(hook.match(/phase\.value = withTiming\(/g)).toHaveLength(1);
+    expect(hook).not.toMatch(/onDrawn|drawnWait|holds\(/);
+    // Reduced motion and every other settle still land at once.
+    expect(hook).toMatch(/if \(reduced \|\| !enabled\) settle\(\);/);
+  });
+});
+
+describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('D04: the current choice\'s tick sits beside its title', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const row = zone.slice(zone.indexOf('function ChoiceRow('), zone.indexOf('// §04 zone 5'));
+    expect(row).toMatch(/<View style=\{styles\.choiceTitleRow\}>\s*<Text style=\{\[styles\.choiceLabel, \{ color: palette\.accent \}\]\}>\{c\.label\}<\/Text>\s*\{selected \? <LineIcon name="check" size=\{16\} color=\{palette\.accent\} \/> : null\}\s*<\/View>/);
+    expect(row.match(/name="check"/g)).toHaveLength(1);
+  });
+
+  it('D10: the failure in the error ink on the paper, Try again, then a rule in that ink', () => {
+    const retry = read('src/flow/PickRetry.tsx');
+    expect(retry).toMatch(/<View style=\{styles\.box\}>/);
+    expect(retry).not.toMatch(/palette\.soft/);
+    expect(retry).toMatch(/color: palette\.mark \}\]\} accessibilityRole="alert"/);
+    expect(retry).toMatch(/label="Try again"[\s\S]*<View style=\{\[styles\.rule, \{ backgroundColor: palette\.mark \}\]\} \/>/);
+    expect(read('src/log/tapestry.ts')).toMatch(/failed: 'Couldn’t save your choice\. Your reading is still sealed\.'/);
+  });
+
+  it('E08/E14: "Reading sealed" and the count share one row; the count wraps inside its own space, never cropped', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const row = zone.slice(zone.indexOf('  statusRow: {'), zone.indexOf('  journal: {'));
+    expect(row).not.toMatch(/flexWrap/);
+    expect(row).toMatch(/statusLeadRow: \{[^}]*flexShrink: 0/);
+    expect(row).toMatch(/statusCount: \{ flexShrink: 1, textAlign: 'right'/);
+    expect(zone.slice(zone.indexOf("{chaptersWovenLine(journal.summary)}") - 200, zone.indexOf("{chaptersWovenLine(journal.summary)}"))).not.toMatch(/numberOfLines/);
+  });
+
+  it('E10: the offer sheet is centred on the journal column, its thumbnails grown with it', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    expect(zone).toMatch(/\{ width: sheetWidth, alignSelf: 'center' \},/);
+    expect(zone).toMatch(/const sheetWidth = offerSheetWidth\(windowWidth\);\s*const thumb = offerThumbSize\(sheetWidth\);/);
+    expect(zone).toMatch(/width=\{thumb\.width\}\s*height=\{thumb\.height\}/);
+  });
+});
+
 describe('tapestry-art pre-release accessibility fixes (S14 TalkBack items 1 and 4)', () => {
   /** Source with CRLF normalised, so the pins hold on either line ending. */
   const src = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
@@ -2788,11 +3411,11 @@ describe('tapestry-art pre-release accessibility fixes (S14 TalkBack items 1 and
     const fn = slice(tapestry, 'export function Tapestry({', '\n}\n');
     expect(fn).toMatch(/accessible = true,\n\}: TapestryProps\)/);
     // Default (no outer owner): the picture is an image, or a button when it has its own action.
-    expect(fn).toMatch(/accessible=\{accessible\}\n\s*accessibilityRole=\{!accessible \? undefined : onActivate \? 'button' : 'image'\}/);
+    expect(fn).toMatch(/accessible=\{paneFocusable && accessible\}\n\s*accessibilityRole=\{!accessible \? undefined : onActivate \? 'button' : 'image'\}/);
     expect(fn).toMatch(/accessibilityLabel=\{!accessible \? undefined : onActivate \? `\$\{activateLabel\} \$\{accessibilityLabel\}` : accessibilityLabel\}/);
     // The journal: when the Enlarge Pressable owns focus, the cloth inside it is silent.
     const zone = src('src/flow/DismissalZone.tsx');
-    expect(zone).toMatch(/accessible=\{enlargeOwnsFocus\}\n\s*accessibilityRole=\{enlargeOwnsFocus \? 'button' : undefined\}\n\s*accessibilityLabel=\{enlargeOwnsFocus && weave \? `Enlarge \$\{weave\.label\}` : undefined\}/);
+    expect(zone).toMatch(/accessible=\{paneFocusable && enlargeOwnsFocus\}\n\s*accessibilityRole=\{enlargeOwnsFocus \? 'button' : undefined\}\n\s*accessibilityLabel=\{enlargeOwnsFocus && weave \? `Enlarge \$\{weave\.label\}` : undefined\}/);
     expect(zone).toMatch(/onActivate=\{enlargeable && !enlargeOwnsFocus \? enlarge : undefined\}\n\s*accessible=\{!enlargeOwnsFocus\}/);
     // My tapestries: the row button speaks for its thumbnail; the thumbnail has no label of its own.
     const library = src('src/library/Library.tsx');

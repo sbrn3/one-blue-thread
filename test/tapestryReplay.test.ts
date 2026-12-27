@@ -511,8 +511,10 @@ describe('replay progress while weaving (fidelity, screen-replay)', () => {
     expect(zone).toMatch(/const REPLAY_ICON: Record<'pause' \| 'resume' \| 'replay', LineIconName> = \{ pause: 'pause', resume: 'play', replay: 'reset' \};/);
     expect(zone).toMatch(/onPress: control\.action === 'pause' \? replay\.pause : control\.action === 'resume' \? replay\.resume : handleReplay,/);
     expect(zone).toMatch(/label: control\.label,/);
-    // One heading control before and after the seal (seal handoff variant A: one stage).
-    expect(zone).toMatch(/control=\{\(sealed \? hasTapestry : open !== null\) && !reduced \? replayIcon : null\}/);
+    // One control on the journal. seal-flow S03: in the page header's right (plates C05, E11); inline only without a header.
+    expect(zone).toMatch(/control=\{!onBack && hasTapestry && !reduced \? replayIcon : null\}/);
+    expect(zone).toMatch(/hasTapestry && !reduced && endState \? \(\s*<IconButton accessibilityLabel=\{replayIcon\.label\} onPress=\{replayIcon\.onPress\}>/);
+    expect(zone).toMatch(/<PageHeader title="Reading journal" onBack=\{onBack\} backLabel="Back to the reading" right=\{headerControl\}/);
     expect(zone).toMatch(/<IconButton accessibilityLabel=\{control\.label\} onPress=\{control\.onPress\}/);
     expect(zone).not.toMatch(/replayProgressText/);
   });

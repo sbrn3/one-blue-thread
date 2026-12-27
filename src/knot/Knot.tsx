@@ -21,7 +21,7 @@ const readerTone = byPalette((p) => ({
   pausedText: { color: p.muted },
   resumeLabel: { color: p.accent },
 }));
-import { SETTINGS_TITLE, SettingsIndex, SettingsPageBody } from './MoreSection';
+import { SEAL_GESTURE_LABEL, SETTINGS_TITLE, SettingsIndex, SettingsPageBody } from './MoreSection';
 
 interface KnotProps {
   services: Services;
@@ -344,6 +344,7 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
                 onLight={toLight}
                 light={appearance.light}
                 lightLabel={LIGHT_LABEL[appearance.light]}
+                sealGestureLabel={SEAL_GESTURE_LABEL[appearance.sealGesture]}
                 onChangeBook={toChangeBook}
               />
 

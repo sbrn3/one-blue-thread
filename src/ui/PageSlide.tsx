@@ -5,6 +5,7 @@ import Animated, {
   cancelAnimation,
   defineAnimation,
   runOnJS,
+  runOnUI,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -31,6 +32,8 @@ import {
   swapLane,
   swapPlaceAt,
   placeAt,
+  restingPlaceAt,
+  paneDrawn,
   stackChange,
   stackPlaces,
   topSerial,
@@ -74,6 +77,17 @@ import { tokens } from './tokens';
 export const SlideMoving = createContext<() => boolean>(() => false);
 
 /**
+ * seal-flow S01 fix (device item 9): whether the PageSwap page this sits in has
+ * settled: its slide finished or was settled, or its landing has had a frame. A
+ * page moves screen-reader focus only then, so the slide and its leaving image
+ * cannot take it back. True outside a PageSwap.
+ */
+const SwapSettled = createContext(true);
+export function useSwapSettled(): boolean {
+  return useContext(SwapSettled);
+}
+
+/**
  * The viewport's run, for gestures on its pages (S01 recheck E). A drag
  * recognizer measures the finger in its own view's coordinates, so a page
  * sliding under a still finger reads as a drag: the shelf's sideways pull
@@ -108,23 +122,38 @@ interface MovingFlag {
   get(): boolean;
   /** The running pair as `from>to` (keys), or '' at rest. */
   pair(): string;
+  /** seal-flow S04: the running pair once its frames have begun (a fresh slide waits two frames), or ''. */
+  started(): string;
   set(value: boolean, pair?: string): void;
+  /** The pair's frames begin now. */
+  start(pair: string): void;
   subscribe(fn: () => void): () => void;
 }
 
 function movingFlag(): MovingFlag {
   let value = false;
   let named = '';
+  let begun = '';
   const fns = new Set<() => void>();
+  const tell = () => {
+    for (const fn of [...fns]) fn();
+  };
   return {
     get: () => value,
     pair: () => named,
+    started: () => begun,
     set(v, p = '') {
       const next = v ? p : '';
       if (v === value && next === named) return;
       value = v;
       named = next;
-      for (const fn of [...fns]) fn();
+      if (begun !== named) begun = '';
+      tell();
+    },
+    start(p) {
+      if (p !== named || begun === p) return;
+      begun = p;
+      tell();
     },
     subscribe(fn) {
       fns.add(fn);
@@ -146,6 +175,8 @@ export function usePageSlide(
   enabled: boolean,
   fresh = false,
   blocked: () => boolean = NEVER,
+  /** seal-flow S05: a held incoming page (Read's KeptSection) is drawn only once the UI thread has applied the run's start pose. */
+  heldStart = false,
 ): PageSlide {
   const { reduced, ms } = useMotion();
   const { width: windowWidth } = useWindowDimensions();
@@ -185,12 +216,22 @@ export function usePageSlide(
   // its pair already posed at the start, so the whole 570 ms is seen.
   const freshRef = useRef(fresh);
   freshRef.current = fresh;
+  const heldStartRef = useRef(heldStart);
+  heldStartRef.current = heldStart;
   const pending = useRef<number | null>(null);
   const dropPending = useCallback(() => {
     if (pending.current !== null) cancelAnimationFrame(pending.current);
     pending.current = null;
   }, []);
 
+  // seal-flow S05: the UI thread's word that a held pair's start pose is on screen.
+  const beginHeld = useCallback(
+    (pair: string, gen: number) => {
+      if (tracker.run?.gen !== gen) return; // settled, reversed or replaced meanwhile
+      flag.start(pair);
+    },
+    [tracker, flag],
+  );
   const finish = useCallback(
     (gen: number) => {
       if (!tracker.done(gen)) return;
@@ -232,19 +273,46 @@ export function usePageSlide(
     run.value = { from: index(next.slide.from), to: index(next.slide.to), sign: next.slide.sign, settled: index(key), gen: g, start: next.start };
     phase.value = g + next.start;
     const duration = Math.max(1, Math.round(ms('pageSlideMs') * (1 - next.start)));
-    const go = () => {
+    const pairName = `${next.slide.from}>${next.slide.to}`;
+    const time = () => {
       pending.current = null;
       if (tracker.run?.gen !== g) return;
       phase.value = withTiming(g + 1, { duration, easing: easing('linear') }, (finished) => {
         if (finished) runOnJS(finish)(g);
       });
     };
+    setMoving(true, pairName);
+    // seal-flow S05 (fh1 / s05r origin flash): a held pair's `started` comes from the UI
+    // thread, two of its frames after this run was written there, so the incoming page's
+    // pose (+W) is on screen before PaneGate draws it. Other slides start as before.
+    const begin = () => {
+      if (!heldStartRef.current) {
+        flag.start(pairName);
+        return;
+      }
+      runOnUI(() => {
+        'worklet';
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            runOnJS(beginHeld)(pairName, g);
+          });
+        });
+      })();
+    };
     if (freshRef.current && next.start === 0) {
+      // A first visit's native views are made right after this commit (S01 recheck D). Two
+      // frames, as before S04: the pair begins in the first (a held incoming page is drawn,
+      // PaneGate), the timing starts in the second.
       pending.current = requestAnimationFrame(() => {
-        pending.current = requestAnimationFrame(go);
+        pending.current = null;
+        if (tracker.run?.gen !== g) return;
+        begin();
+        pending.current = requestAnimationFrame(time);
       });
-    } else go();
-    setMoving(true, `${next.slide.from}>${next.slide.to}`);
+    } else {
+      begin();
+      time();
+    }
     // Only a committed key starts a slide.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -366,16 +434,27 @@ function useNestedMoving(own: () => boolean): () => boolean {
 }
 
 /** One page of the viewport: placed by the shared position; everything else is the caller's. */
-export function SlidePane({ slide, id, style, children, ...rest }: ViewProps & { slide: PageSlide; id: string }) {
+export function SlidePane({
+  slide,
+  id,
+  style,
+  restAtOrigin = false,
+  children,
+  ...rest
+}: ViewProps & { slide: PageSlide; id: string; /** seal-flow S04: every page at rest sits at 0 (pageMotion restingPlaceAt). */ restAtOrigin?: boolean }) {
   const { run, phase, width, pose } = slide;
   const me = slide.order.indexOf(id);
   const placed = useAnimatedStyle(() => {
     const r = run.value;
     const w = width.value;
-    return { transform: [{ translateX: placeAt(me, r, w, progressAt(phase.value, r)) + pose.value * POSE_NUDGE }] };
+    const t = progressAt(phase.value, r);
+    const x = restAtOrigin ? restingPlaceAt(me, r, w, t) : placeAt(me, r, w, t);
+    return { transform: [{ translateX: x + pose.value * POSE_NUDGE }] };
   });
+  // seal-flow S04 review: a stable style, so a render here never hands the view a new one.
+  const merged = useMemo(() => [style, placed], [style, placed]);
   return (
-    <Animated.View {...rest} style={[style, placed]}>
+    <Animated.View {...rest} style={merged}>
       {children}
     </Animated.View>
   );
@@ -387,7 +466,22 @@ export function SlidePane({ slide, id, style, children, ...rest }: ViewProps & {
  * names it, then hidden again. Only this pane re-renders for that: its
  * children keep their identity, and the at-rest pose is sent again after.
  */
-export function SlideSection({ slide, id, shown, style, children }: { slide: PageSlide; id: string; shown: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+export function SlideSection(
+  props: ViewProps & { slide: PageSlide; id: string; shown: boolean; style?: StyleProp<ViewStyle>; restStyle?: StyleProp<ViewStyle>; children: React.ReactNode },
+) {
+  // seal-flow S04: a caller that gives a rest style keeps its pair mounted (Read): KeptSection.
+  return props.restStyle !== undefined ? <KeptSection {...props} /> : <ShownSection {...props} />;
+}
+
+function ShownSection({
+  slide,
+  id,
+  shown,
+  style,
+  restStyle,
+  children,
+  ...rest
+}: ViewProps & { slide: PageSlide; id: string; shown: boolean; style?: StyleProp<ViewStyle>; restStyle?: StyleProp<ViewStyle>; children: React.ReactNode }) {
   const { moving, repose } = slide;
   const pair = useSyncExternalStore(moving.subscribe, moving.pair);
   const sliding = pair !== '' && pair.split('>').includes(id);
@@ -407,11 +501,111 @@ export function SlideSection({ slide, id, shown, style, children }: { slide: Pag
   });
   const laidOut = shown || sliding || wasShown.current;
   return (
-    <SlidePane slide={slide} id={id} style={[style, !laidOut && styles.gone]}>
+    <SlidePane {...rest} slide={slide} id={id} style={[style, !laidOut && (restStyle ?? styles.gone)]}>
       {children}
     </SlidePane>
   );
 }
+
+/** What KeptSection hands its gate: everything that changes with the caller's renders. */
+interface GateProps {
+  shown: boolean;
+  style?: StyleProp<ViewStyle>;
+  restStyle?: StyleProp<ViewStyle>;
+  rest: ViewProps;
+  children: React.ReactNode;
+}
+
+interface GateSlot {
+  get(): GateProps;
+  set(next: GateProps): void;
+  subscribe(fn: () => void): () => void;
+}
+
+function gateSlot(first: GateProps): GateSlot {
+  let value = first;
+  const fns = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next) {
+      value = next;
+      for (const fn of [...fns]) fn();
+    },
+    subscribe(fn) {
+      fns.add(fn);
+      return () => fns.delete(fn);
+    },
+  };
+}
+
+/**
+ * seal-flow S04 (carry-in 1 and its review): Read's kept pair. Each page rests at the
+ * origin and is hidden at rest by the caller's plain `restStyle`. The animated view that
+ * places the page (KeptPane › SlidePane) has props that never change, so no render of
+ * the caller or of this section re-sends its animated style (a re-sent mount-time pose
+ * drew the journal at the origin before its slide). Everything that changes goes to the
+ * gate inside it, through a slot: PaneGate alone subscribes to the slide's pair.
+ */
+function KeptSection({
+  slide,
+  id,
+  shown,
+  style,
+  restStyle,
+  children,
+  ...rest
+}: ViewProps & { slide: PageSlide; id: string; shown: boolean; style?: StyleProp<ViewStyle>; restStyle?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  const gate: GateProps = { shown, style, restStyle, rest, children };
+  const slot = useRef<GateSlot | null>(null);
+  slot.current ??= gateSlot(gate);
+  const box = slot.current;
+  // Before paint: the gate renders this commit's props in the same frame.
+  useLayoutEffect(() => {
+    if (box.get() !== gate) box.set(gate);
+  });
+  return <KeptPane slide={slide} id={id} slot={box} />;
+}
+
+const KeptPane = memo(function KeptPane({ slide, id, slot }: { slide: PageSlide; id: string; slot: GateSlot }) {
+  return (
+    <SlidePane slide={slide} id={id} restAtOrigin style={styles.keptPane} pointerEvents="box-none" collapsable={false}>
+      <PaneGate slide={slide} id={id} slot={slot} />
+    </SlidePane>
+  );
+});
+
+const PaneGate = memo(function PaneGate({ slide, id, slot }: { slide: PageSlide; id: string; slot: GateSlot }) {
+  const { moving, repose } = slide;
+  const { shown, style, restStyle, rest, children } = useSyncExternalStore(slot.subscribe, slot.get);
+  const pair = useSyncExternalStore(moving.subscribe, moving.pair);
+  const started = useSyncExternalStore(moving.subscribe, moving.started);
+  // As ShownSection: the page being left stays drawn in the commit that changes the key.
+  const wasShown = useRef(shown);
+  const [, recheck] = useState(0);
+  useLayoutEffect(() => {
+    const was = wasShown.current;
+    wasShown.current = shown;
+    if (was && !shown) recheck((n) => n + 1);
+  });
+  // A page arriving from hidden is drawn only once its pair has begun (pageMotion paneDrawn).
+  const drawn = paneDrawn(id, { key: shown ? id : '', previous: wasShown.current ? id : null, pair, started, holdIncoming: true });
+  // Review 2: when it turns drawn, its pose is sent again after this commit, so the
+  // slide's start pose (+W) is what shows, whatever a commit re-applied.
+  const wasDrawn = useRef(drawn);
+  useLayoutEffect(() => {
+    const before = wasDrawn.current;
+    wasDrawn.current = drawn;
+    if (drawn && !before) repose();
+  });
+  useEffect(() => {
+    if (!moving.get()) repose();
+  });
+  return (
+    <View {...rest} collapsable={false} style={[styles.keptPane, style, !drawn && restStyle]}>
+      {children}
+    </View>
+  );
+});
 
 // ── S02: a stack of pages (Library and Pray) ─────────────────────────────
 //
@@ -839,6 +1033,9 @@ export function PageSwap({
   const gen = useRef(0);
   const motion = useMemo(() => ({ run, phase, width }), [run, phase, width]);
   const pending = useRef<number | null>(null);
+  // The serial of the page that has settled (see SwapSettled).
+  const [settledSerial, setSettledSerial] = useState(1);
+  const landFrame = useRef<number | null>(null);
   const dropPending = useCallback(() => {
     if (pending.current !== null) cancelAnimationFrame(pending.current);
     pending.current = null;
@@ -851,6 +1048,7 @@ export function PageSwap({
       run.value = rest(committed.current.serial);
       repose();
       flag.set(false);
+      setSettledSerial(committed.current.serial);
     },
     [run, repose, flag],
   );
@@ -862,6 +1060,7 @@ export function PageSwap({
     run.value = rest(committed.current.serial);
     repose();
     flag.set(false);
+    setSettledSerial(committed.current.serial);
   }, [phase, run, repose, flag, dropPending]);
 
   useLayoutEffect(() => {
@@ -878,6 +1077,12 @@ export function PageSwap({
       run.value = rest(serial);
       repose();
       flag.set(false);
+      // A change that lands settles once its page has had a frame on screen.
+      if (landFrame.current !== null) cancelAnimationFrame(landFrame.current);
+      landFrame.current = requestAnimationFrame(() => {
+        landFrame.current = null;
+        setSettledSerial(serial);
+      });
       return;
     }
     // Any earlier run is settled first: its image ends, the page it brought leaves from rest.
@@ -925,6 +1130,7 @@ export function PageSwap({
   useEffect(
     () => () => {
       dropPending();
+      if (landFrame.current !== null) cancelAnimationFrame(landFrame.current);
       cancelAnimation(phase);
       current.current = null;
     },
@@ -968,7 +1174,7 @@ export function PageSwap({
     >
       {l === lane ? (
         <StackPage key={serial} serial={serial} motion={motion} pose={pose} exit={exit} born={born}>
-          {children}
+          <SwapSettled.Provider value={settledSerial === serial}>{children}</SwapSettled.Provider>
         </StackPage>
       ) : null}
     </View>
@@ -1287,6 +1493,7 @@ export function PressThread({ pressed }: { pressed: boolean }) {
 const styles = StyleSheet.create({
   viewport: { overflow: 'hidden' },
   gone: { display: 'none' },
+  keptPane: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   stack: { flex: 1 },
   page: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   rule: { position: 'absolute', left: 0, bottom: 0, width: RULE_BASE, height: 2 },

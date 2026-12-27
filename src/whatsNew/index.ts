@@ -15,6 +15,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.13',
+    lines: ['Hold to seal and follow the swallow, or choose two taps in Settings › Reading.', 'After you seal, the journal opens right inside Read.'],
+  },
+  {
     id: 'v0.14.12',
     lines: ['Pages now slide as you move between them, and buttons show when you press them.', 'While the app opens, the swallow carries the loading.'],
   },

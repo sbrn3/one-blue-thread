@@ -11,12 +11,15 @@ import { MAX_RECALL_CAP } from '../memory/leitner';
 import type { Services } from '../services';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import type { SettingsPage } from '../state/navigation';
-import { ActionButton, IconButton, RuledRow } from '../ui/controls';
+import { useAppearance } from '../ui/Appearance';
+import { ActionButton, ChoiceChip, IconButton, RuledRow } from '../ui/controls';
 import { LineIcon, type LineIconName } from '../ui/LineIcon';
 import { focusOn } from '../ui/Page';
+import { useSwapSettled } from '../ui/PageSlide';
 import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
 import { formatReminderHour } from '../reminder';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
+import { SEAL_GESTURES, type SealGesture } from '../ui/sealGesture';
 import { tokens, type LightChoice } from '../ui/tokens';
 
 const readerTone = byPalette((p) => ({
@@ -25,6 +28,8 @@ const readerTone = byPalette((p) => ({
   rowIcon: p.accent,
   subhead: { color: p.ink },
   body: { color: p.muted },
+  question: { color: p.ink },
+  hint: { color: p.muted },
   error: { color: p.mark },
   stepper: { borderColor: p.edge },
   stepGlyph: { color: p.accent },
@@ -41,11 +46,15 @@ import { SittingLengthSection } from './SittingLengthSection';
 import { TranslationSection, translationName } from './TranslationSection';
 import { WhatsNewHistory } from './WhatsNewHistory';
 
+/** seal-flow S01 recheck: how long after the settled Back focus it is said once more. */
+export const BACK_FOCUS_REASSERT_MS = 500;
+
 /** Each page's title, as its header and its index row say it. */
 export const SETTINGS_TITLE: Record<SettingsPage, string> = {
   reminder: 'Reminder',
   translation: 'Bible translation',
   length: 'Sitting length',
+  sealGesture: 'Seal gesture',
   memory: 'Suggested batch size',
   backup: 'Safekeeping',
   reset: 'Erase and start over',
@@ -65,6 +74,7 @@ export const SETTINGS_ICON: Record<SettingsPage, LineIconName> = {
   reminder: 'time',
   translation: 'read',
   length: 'range',
+  sealGesture: 'check',
   memory: 'memory',
   backup: 'save',
   reset: 'reset',
@@ -95,6 +105,8 @@ interface SettingsIndexProps {
   onLight: () => void;
   light: LightChoice;
   lightLabel: string;
+  /** seal-flow S01: Hold or Two taps, passed in (as lightLabel) so the memoised index reads no context. */
+  sealGestureLabel: string;
   /** change-book S02: closes Settings and opens the Library's shelf. */
   onChangeBook: () => void;
 }
@@ -106,13 +118,28 @@ interface SettingsIndexProps {
  * backup state never does (the owner does not treat backup as a priority).
  * History, memory and study live in their own destinations, not here.
  */
-export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, light, lightLabel, onChangeBook }: SettingsIndexProps) {
+export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, light, lightLabel, sealGestureLabel, onChangeBook }: SettingsIndexProps) {
   const rows = useRef<Partial<Record<SettingsPage, View | null>>>({});
+  // seal-flow S01 fix (device item 9): Back from a page returns focus to its row
+  // once the page swap has settled, so the slide and its leaving image cannot
+  // take it to the header, the title or a group label afterwards.
+  const settled = useSwapSettled();
+  const focusNow = useRef(focus);
+  focusNow.current = focus;
   useEffect(() => {
-    if (!focus?.startsWith('settings:')) return;
+    if (!settled || !focus?.startsWith('settings:')) return;
     const page = focus.slice('settings:'.length) as SettingsPage;
     focusOn({ current: rows.current[page] ?? null });
-  }, [focus]);
+    // TalkBack's own window-change focus can land on header Back after ours:
+    // say it once more, only while the window is still open on this index with
+    // the same row to return to. Unmount (a page opened), a close (focus null)
+    // or a new route clears it.
+    const again = setTimeout(() => {
+      if (focusNow.current !== focus) return;
+      focusOn({ current: rows.current[page] ?? null });
+    }, BACK_FOCUS_REASSERT_MS);
+    return () => clearTimeout(again);
+  }, [focus, settled]);
   const row = (page: SettingsPage) => (node: View | null) => {
     rows.current[page] = node;
   };
@@ -141,6 +168,7 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
           go={go}
           rowRef={row('length')}
         />
+        <Row page="sealGesture" detail={sealGestureLabel} go={go} rowRef={row('sealGesture')} />
         <Row page="reminder" detail={reminderDetail} go={go} rowRef={row('reminder')} />
       </Group>
       <Group label="Memory">
@@ -262,6 +290,9 @@ export function SettingsPageBody({
     case 'length':
       // The same reload path as a translation switch, so the unread rest re-splits at once.
       return <SittingLengthSection db={db} onChanged={onTranslationChanged} />;
+    case 'sealGesture':
+      // Saved on choice; no translation or sitting reload.
+      return <SealGestureSection />;
     case 'memory':
       return <MemoryBatchSection services={services} />;
     case 'backup':
@@ -324,6 +355,62 @@ export function SettingsPageBody({
         </View>
       );
   }
+}
+
+const SEAL_GESTURE_ERROR = 'Couldn’t save the setting. Try again.';
+/** Long enough for the cleared line to be committed before the message returns. */
+const SEAL_GESTURE_ERROR_GAP_MS = 80;
+export const SEAL_GESTURE_LABEL: Record<SealGesture, string> = { hold: 'Hold', two: 'Two taps' };
+const SEAL_GESTURE_HINT: Record<SealGesture, string> = {
+  hold: 'Hold until the thread reaches the end. Lift your finger early to cancel.',
+  two: 'Tap once, then tap Confirm seal. You can cancel before the second tap.',
+};
+
+/**
+ * seal-flow S01 (plates A02, A03, A07): Hold or Two taps, saved on choice. A
+ * failed save keeps the previous choice selected, both chips operable, and says so.
+ */
+function SealGestureSection() {
+  const t = readerTone(useReaderPalette());
+  const { sealGesture, setSealGesture } = useAppearance();
+  // The error line is always mounted, so its live region exists before it speaks.
+  // A repeated failure clears it, then sets it a moment later, so it is said again.
+  const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState('');
+  const say = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (say.current !== null) clearTimeout(say.current);
+  }, []);
+  const choose = (next: SealGesture) => {
+    if (say.current !== null) clearTimeout(say.current);
+    say.current = null;
+    setMessage('');
+    if (next === sealGesture || setSealGesture(next)) {
+      setFailed(false);
+      return;
+    }
+    setFailed(true);
+    say.current = setTimeout(() => {
+      say.current = null;
+      setMessage(SEAL_GESTURE_ERROR);
+    }, SEAL_GESTURE_ERROR_GAP_MS);
+  };
+  return (
+    <View style={styles.gestureWrap}>
+      <Text style={[styles.question, t?.question]}>How would you like to seal a reading?</Text>
+      <View style={styles.gestureChips} accessibilityRole="radiogroup">
+        {SEAL_GESTURES.map((g) => (
+          <ChoiceChip key={g} role="radio" label={SEAL_GESTURE_LABEL[g]} selected={g === sealGesture} onPress={() => choose(g)} />
+        ))}
+      </View>
+      <View>
+        {failed ? null : <Text style={[styles.hint, t?.hint]}>{SEAL_GESTURE_HINT[sealGesture]}</Text>}
+        <Text style={[styles.hint, styles.hintError, t?.error, !message && styles.silent]} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      </View>
+    </View>
+  );
 }
 
 function MemoryBatchSection({ services }: { services: Services }) {
@@ -412,6 +499,24 @@ const styles = StyleSheet.create({
     color: tokens.color.ink60,
   },
   start: { alignSelf: 'flex-start' },
+  gestureWrap: { gap: 12, paddingTop: tokens.space[2] },
+  question: {
+    fontFamily: tokens.font.display,
+    fontSize: 16,
+    lineHeight: 23,
+    color: tokens.color.ink,
+  },
+  gestureChips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2] },
+  // Wraps at any text size, as Sitting length's hint.
+  hint: {
+    fontFamily: tokens.font.mono,
+    fontSize: 12,
+    lineHeight: 18,
+    color: tokens.color.ink60,
+  },
+  hintError: { color: tokens.color.madder },
+  // Mounted but empty: no line of its own until it has something to say.
+  silent: { height: 0 },
   error: {
     fontFamily: tokens.font.mono,
     fontSize: 11,

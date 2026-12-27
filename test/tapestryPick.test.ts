@@ -543,7 +543,7 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
       canon: CANON,
     });
     // Plate proposal-retry: the reading is safe, the verse was not saved.
-    expect(rFail).toEqual({ ok: false, reason: 'failed', message: 'Your reading is sealed. We couldn’t save the verse.' });
+    expect(rFail).toEqual({ ok: false, reason: 'failed', message: 'Couldn’t save your choice. Your reading is still sealed.' });
     expect(pickCount(f.db)).toBe(0);
     expect(sealCount(f.db)).toBe(5);
 
@@ -558,7 +558,7 @@ describe('tapestry-art S09 — choices, details, savePick, replay & backup', { t
     const rRemove = savePick(flakyDb, flakyLog, s.expectedSeal, rRetry.ok ? rRetry.pickId : null, eligibleIds, null, null, {
       canon: CANON,
     });
-    expect(rRemove).toEqual({ ok: false, reason: 'failed', message: 'Your reading is sealed. We couldn’t remove the verse.' });
+    expect(rRemove).toEqual({ ok: false, reason: 'failed', message: 'Couldn’t remove your choice. Your reading is still sealed.' });
     expect(pickCount(f.db)).toBe(1);
   });
 

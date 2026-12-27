@@ -624,7 +624,7 @@ describe('tapestry-art S14 — the whole hanging', { timeout: 240_000 }, () => {
 
   it('a failed save rolls back alone (the seal and earlier choices stay); the retry commits exactly one change', () => {
     const f = journey.failedSave;
-    expect(f.result).toEqual({ ok: false, reason: 'failed', message: 'Your reading is sealed. We couldn’t save the verse.' });
+    expect(f.result).toEqual({ ok: false, reason: 'failed', message: 'Couldn’t save your choice. Your reading is still sealed.' });
     expect(f.same).toBe(true);
     expect(f.keptAfter).toBe(f.keptBefore);
     expect(f.sealPick).toBeNull();
