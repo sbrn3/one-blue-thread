@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import type { Notifier } from '../notify/notifier';
 import { DEFAULT_REMINDER_HOUR, formatReminderHour, type ReminderService } from '../reminder';
 import { ActionButton } from '../ui/controls';
+import { usePaneFocusable } from '../ui/paneFocus';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 
@@ -20,7 +21,50 @@ const readerTone = byPalette((p) => ({
   trackOn: p.accent,
   trackOff: p.rule,
   thumb: p.paper,
+  pressed: { backgroundColor: p.soft },
 }));
+
+interface SwitchRowProps {
+  label: string;
+  value: boolean;
+  onToggle: (next: boolean) => void;
+  hint?: string;
+}
+
+/**
+ * memory-reminders D34 (S05 item 13): the whole row is the switch's target, so it is
+ * never smaller than tokens.control.minTarget (the bare Switch measured 46 x 27 dp).
+ * One accessible element per row: role switch, its label, checked state and hint.
+ * The inner Switch only draws: it takes no touches and is hidden from TalkBack.
+ */
+function SwitchRow({ label, value, onToggle, hint }: SwitchRowProps) {
+  const t = readerTone(useReaderPalette());
+  const focusable = usePaneFocusable();
+  return (
+    <Pressable
+      onPress={() => onToggle(!value)}
+      focusable={focusable}
+      accessible={focusable}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ checked: value }}
+      style={({ pressed }) => [styles.switchRow, pressed && [styles.switchRowPressed, t?.pressed]]}
+    >
+      <Text style={[styles.label, t?.label]}>{label}</Text>
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Switch
+          value={value}
+          trackColor={{
+            false: t?.trackOff ?? tokens.color.ink15,
+            true: t?.trackOn ?? tokens.color.thread,
+          }}
+          thumbColor={t?.thumb ?? tokens.color.paper}
+        />
+      </View>
+    </Pressable>
+  );
+}
 
 /** Settings → Reading → Reminder (match-the-mockup S03). */
 export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
@@ -88,19 +132,7 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.switchRow}>
-        <Text style={[styles.label, t?.label]}>Daily reminder</Text>
-        <Switch
-          value={hour !== null}
-          onValueChange={(next) => void toggle(next)}
-          accessibilityLabel="Daily reminder"
-          trackColor={{
-            false: t?.trackOff ?? tokens.color.ink15,
-            true: t?.trackOn ?? tokens.color.thread,
-          }}
-          thumbColor={t?.thumb ?? tokens.color.paper}
-        />
-      </View>
+      <SwitchRow label="Daily reminder" value={hour !== null} onToggle={(next) => void toggle(next)} />
 
       {denied && (
         <Text style={[styles.error, t?.error]} accessibilityLiveRegion="polite">
@@ -131,20 +163,12 @@ export function ReminderSection({ reminder, notifier }: ReminderSectionProps) {
         </>
       )}
 
-      <View style={styles.switchRow}>
-        <Text style={[styles.label, t?.label]}>When cards are ready</Text>
-        <Switch
-          value={cards}
-          onValueChange={(next) => void toggleCards(next)}
-          accessibilityLabel="When cards are ready"
-          accessibilityHint="Once, when cards on a short wait are ready."
-          trackColor={{
-            false: t?.trackOff ?? tokens.color.ink15,
-            true: t?.trackOn ?? tokens.color.thread,
-          }}
-          thumbColor={t?.thumb ?? tokens.color.paper}
-        />
-      </View>
+      <SwitchRow
+        label="When cards are ready"
+        value={cards}
+        onToggle={(next) => void toggleCards(next)}
+        hint="Once, when cards on a short wait are ready."
+      />
       <Text style={[styles.hint, t?.hint]}>Once, when cards on a short wait are ready.</Text>
 
       {/* Pause silences both kinds; Resume brings both back. */}
@@ -172,6 +196,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: tokens.space[3],
+  },
+  switchRowPressed: {
+    backgroundColor: tokens.color.markSoft,
   },
   label: {
     flex: 1,

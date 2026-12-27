@@ -54,7 +54,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/Knot.tsx',
   'src/knot/MemoryModal.tsx',
   'src/knot/PassagePicker.tsx',
-  'src/knot/ReminderSection.tsx', // Switch row sits at tokens.control.minTarget (match-the-mockup S03)
+  'src/knot/ReminderSection.tsx', // each switch row is the press target, at least tokens.control.minTarget tall (memory-reminders D34)
   'src/knot/TranslationSection.tsx',
   // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
   'src/library/BookShelf.tsx',
@@ -2039,8 +2039,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   it('the reminder page toggles on/off, adjusts by +/-1h, pauses and reports denial plainly', () => {
     const rem = read('src/knot/ReminderSection.tsx');
     // memory-reminders S04: the daily reminder covers ready cards too.
-    expect(rem).toMatch(/>Daily reminder<\/Text>/);
-    expect(rem).toMatch(/accessibilityLabel="Daily reminder"/);
+    expect(rem).toMatch(/<SwitchRow label="Daily reminder" value=\{hour !== null\} onToggle=\{\(next\) => void toggle\(next\)\} \/>/);
     expect(rem).toMatch(/At <Text style=\{\[styles\.hour, t\?\.hour\]\}>\{formatReminderHour\(hour\)\}<\/Text>, remind me if I haven&apos;t read or cards are ready\./);
     expect(rem).not.toMatch(/If I haven&apos;t read by/);
     expect(rem).toMatch(/notifier\.permission\(\)/);
@@ -2161,16 +2160,39 @@ describe('the first reading (interface-audit S16)', () => {
     expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
   });
 
+  it('memory-reminders D34: each reminder switch row is the whole target and one switch element', () => {
+    const rem = read('src/knot/ReminderSection.tsx');
+    const row = rem.slice(rem.indexOf('function SwitchRow'), rem.indexOf('export function ReminderSection'));
+    // The row is the press target and the one accessible element.
+    expect(row).toMatch(/<Pressable\s[\s\S]*onPress=\{\(\) => onToggle\(!value\)\}/);
+    expect(row).toMatch(/accessibilityRole="switch"/);
+    expect(row).toMatch(/accessibilityLabel=\{label\}/);
+    expect(row).toMatch(/accessibilityHint=\{hint\}/);
+    expect(row).toMatch(/accessibilityState=\{\{ checked: value \}\}/);
+    expect(row).toMatch(/style=\{\(\{ pressed \}\) => \[styles\.switchRow,/);
+    // The inner Switch only draws: no touches, hidden from TalkBack, no handler or label of its own.
+    expect(row).toMatch(/<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">\s*<Switch/);
+    const sw = row.slice(row.indexOf('<Switch'), row.indexOf('/>', row.indexOf('<Switch')));
+    expect(sw).not.toMatch(/onValueChange|accessibilityLabel/);
+    // Never under the floor; grows with the label at any font scale (minHeight, no fixed height).
+    const style = rem.slice(rem.indexOf('switchRow: {'), rem.indexOf('},', rem.indexOf('switchRow: {')));
+    expect(style).toMatch(/minHeight: tokens\.control\.minTarget/);
+    expect(style).not.toMatch(/\bheight:/);
+    // Both switches use the row; no bare Switch outside it.
+    expect(rem.match(/<SwitchRow\b/g)).toHaveLength(2);
+    expect(rem.match(/<Switch\b/g)).toHaveLength(1);
+    expect(rem).toMatch(/hint="Once, when cards on a short wait are ready\."/);
+  });
+
   it('memory-reminders S01: the "When cards are ready" switch asks permission and Pause covers both kinds', () => {
     const rem = read('src/knot/ReminderSection.tsx');
-    expect(rem).toMatch(/>When cards are ready<\/Text>/);
-    expect(rem).toMatch(/accessibilityLabel="When cards are ready"/);
+    expect(rem).toMatch(/label="When cards are ready"/);
     expect(rem).toMatch(/Once, when cards on a short wait are ready\./);
     // Turning it on asks permission first, then records it; a stale toggle is dropped.
     const toggle = rem.slice(rem.indexOf('const toggleCards'), rem.indexOf('const adjustHour'));
     expect(toggle).toMatch(/reminder\.setCards\(false\);\s*return;/);
     expect(toggle).toMatch(/await notifier\.permission\(\);[\s\S]*cardsSeq\.current !== seq[\s\S]*reminder\.setCards\(true\)[\s\S]*setDenied\(status === 'denied'\)/);
-    expect(rem).toMatch(/onValueChange=\{\(next\) => void toggleCards\(next\)\}/);
+    expect(rem).toMatch(/onToggle=\{\(next\) => void toggleCards\(next\)\}/);
     // Pause/Resume shows when either switch is on.
     expect(rem).toMatch(/\{\(hour !== null \|\| cards\) && \([\s\S]*label=\{paused \? 'Resume' : 'Pause'\}/);
     expect(rem).toMatch(/setCards\(state\.cards\)/);
