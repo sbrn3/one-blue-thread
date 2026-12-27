@@ -54,7 +54,6 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/Knot.tsx',
   'src/knot/MemoryModal.tsx',
   'src/knot/PassagePicker.tsx',
-  'src/knot/ReminderSection.tsx', // each switch row is the press target, at least tokens.control.minTarget tall (memory-reminders D34)
   'src/knot/TranslationSection.tsx',
   // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
   'src/library/BookShelf.tsx',
@@ -73,6 +72,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/ui/HeadnoteEditor.tsx', // links and Delete at tokens.control.minTarget; the field is multi-line
   'src/ui/KeyGuide.tsx', // the signup link sits at tokens.control.minTarget
   'src/ui/OverviewLink.tsx', // each part link sits at tokens.control.minTarget
+  'src/ui/SwitchRow.tsx', // the whole row is the switch's press target, at least tokens.control.minTarget tall (memory-reminders D34; small-bugs S01)
   'src/ui/ThreadTabs.tsx', // interface-audit S04: each tab is taller than tokens.control.minTarget
   'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the backdrop tap fills the scrim; Close is an ActionButton
   'src/ui/controls.tsx',
@@ -2215,28 +2215,49 @@ describe('the first reading (interface-audit S16)', () => {
     expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
   });
 
-  it('memory-reminders D34: each reminder switch row is the whole target and one switch element', () => {
-    const rem = read('src/knot/ReminderSection.tsx');
-    const row = rem.slice(rem.indexOf('function SwitchRow'), rem.indexOf('export function ReminderSection'));
+  it('memory-reminders D34: each switch row is the whole target and one switch element (moved to src/ui/SwitchRow.tsx, small-bugs S01)', () => {
+    const file = read('src/ui/SwitchRow.tsx');
+    const start = file.indexOf('export function SwitchRow');
+    expect(start).toBeGreaterThan(-1);
+    const end = file.indexOf('const styles = StyleSheet.create', start);
+    expect(end).toBeGreaterThan(start);
+    const row = file.slice(start, end);
     // The row is the press target and the one accessible element.
     expect(row).toMatch(/<Pressable\s[\s\S]*onPress=\{\(\) => onToggle\(!value\)\}/);
+    expect(row).toMatch(/disabled=\{disabled\}/);
     expect(row).toMatch(/accessibilityRole="switch"/);
     expect(row).toMatch(/accessibilityLabel=\{label\}/);
     expect(row).toMatch(/accessibilityHint=\{hint\}/);
-    expect(row).toMatch(/accessibilityState=\{\{ checked: value \}\}/);
+    expect(row).toMatch(/accessibilityState=\{\{ checked: value, disabled \}\}/);
     expect(row).toMatch(/style=\{\(\{ pressed \}\) => \[styles\.switchRow,/);
     // The inner Switch only draws: no touches, hidden from TalkBack, no handler or label of its own.
     expect(row).toMatch(/<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">\s*<Switch/);
-    const sw = row.slice(row.indexOf('<Switch'), row.indexOf('/>', row.indexOf('<Switch')));
+    const swAt = row.indexOf('<Switch');
+    expect(swAt).toBeGreaterThan(-1);
+    const sw = row.slice(swAt, row.indexOf('/>', swAt));
     expect(sw).not.toMatch(/onValueChange|accessibilityLabel/);
     // Never under the floor; grows with the label at any font scale (minHeight, no fixed height).
-    const style = rem.slice(rem.indexOf('switchRow: {'), rem.indexOf('},', rem.indexOf('switchRow: {')));
+    const styleAt = file.indexOf('switchRow: {');
+    expect(styleAt).toBeGreaterThan(-1);
+    const style = file.slice(styleAt, file.indexOf('},', styleAt));
     expect(style).toMatch(/minHeight: tokens\.control\.minTarget/);
     expect(style).not.toMatch(/\bheight:/);
-    // Both switches use the row; no bare Switch outside it.
+    expect(file.match(/<Switch\b/g)).toHaveLength(1);
+    // Both reminder switches use the shared row; no bare Switch or local copy left behind.
+    const rem = read('src/knot/ReminderSection.tsx');
+    expect(rem).toMatch(/import \{ SwitchRow \} from '\.\.\/ui\/SwitchRow';/);
+    expect(rem).not.toMatch(/function SwitchRow/);
     expect(rem.match(/<SwitchRow\b/g)).toHaveLength(2);
-    expect(rem.match(/<Switch\b/g)).toHaveLength(1);
+    expect(rem).not.toMatch(/<Switch\b/);
     expect(rem).toMatch(/hint="Once, when cards on a short wait are ready\."/);
+  });
+
+  it('small-bugs S01 (#126): "Encrypt backups" is one SwitchRow, disabled while busy, with no bare Switch', () => {
+    const backup = read('src/knot/BackupSection.tsx');
+    expect(backup).toMatch(/import \{ SwitchRow \} from '\.\.\/ui\/SwitchRow';/);
+    expect(backup).toMatch(/<SwitchRow label="Encrypt backups" value=\{encryptionEnabled\} onToggle=\{handleToggleEncryption\} disabled=\{busy\} \/>/);
+    expect(backup).not.toMatch(/<Switch\b/);
+    expect(backup.match(/<SwitchRow\b/g)).toHaveLength(1);
   });
 
   it('memory-reminders S01: the "When cards are ready" switch asks permission and Pause covers both kinds', () => {

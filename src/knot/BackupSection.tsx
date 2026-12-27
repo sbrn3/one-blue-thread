@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Backup, BackupStatus } from '../backup';
 import type { RecoverySnapshotHandle, RecoverySnapshotInfo } from '../backup/io';
 import { ActionButton } from '../ui/controls';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
+import { SwitchRow } from '../ui/SwitchRow';
 import { tokens } from '../ui/tokens';
 
 const readerTone = byPalette((p) => ({
-  label: { color: p.ink },
   hint: { color: p.muted },
   form: { borderTopColor: p.rule },
   input: { color: p.ink, borderBottomColor: p.accent, backgroundColor: p.soft },
@@ -228,10 +228,8 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.row}>
-        <Text style={[styles.label, t?.label]}>Encrypt backups</Text>
-        <Switch value={encryptionEnabled} onValueChange={handleToggleEncryption} disabled={busy} />
-      </View>
+      {/* small-bugs S01 (issue 126): the whole row is one named switch, at least tokens.control.minTarget tall. */}
+      <SwitchRow label="Encrypt backups" value={encryptionEnabled} onToggle={handleToggleEncryption} disabled={busy} />
 
       {newPassphrase !== null && (
         <View style={[styles.form, t?.form]}>
@@ -371,16 +369,6 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
 
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  label: {
-    fontFamily: tokens.font.display,
-    fontSize: 15,
-    color: tokens.color.ink,
-  },
   hint: {
     fontFamily: tokens.font.mono,
     fontSize: 11,
