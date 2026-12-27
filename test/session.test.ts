@@ -647,16 +647,19 @@ describe('S14 review fixes', () => {
     const sealed = await useSession.getState().seal(db, log, text, '2026-07-14');
 
     expect(sealed).toEqual({ ok: true, finishedBook: 'genesis' });
-    expect(meta.get(db, 'next_book')).toBeFalsy(); // used up by the change, as the preview said
-    expect(meta.get(db, AWAITING_NEXT_BOOK_KEY)).toBeFalsy(); // story 7: a choice made earlier asks nothing
-    expect(db.all("SELECT book FROM events WHERE type = 'book_start'")).toEqual([{ book: 'psalms' }]);
-    expect(cursorOf(db)).toEqual(['psalms', '23', '0']);
-    expect(useSession.getState().nextBookNeeded).toBe(false);
+    // S04 LOW 7: the staged reading stays staged until it opens, so nothing starts on the finishing seal.
+    expect(count(db, 'book_start')).toBe(0);
+    expect(cursorOf(db)).toEqual(['genesis', '50', '0']);
+    expect(useSession.getState().nextBookNeeded).toBe(false); // story 7: a choice made earlier asks nothing
+    expect(useSession.getState().pendingReading).toEqual({ book: 'psalms', chapter: 23 });
 
     clock.now = NOON_15;
     await useSession.getState().load(db, log, text, '2026-07-15');
     expect(useSession.getState()).toMatchObject({ status: 'ready', book: 'psalms', chapter: 23, nextBookNeeded: false, pendingReading: null });
     expect(count(db, 'book_start')).toBe(1);
+    expect(db.all("SELECT book FROM events WHERE type = 'book_start'")).toEqual([{ book: 'psalms' }]);
+    expect(meta.get(db, 'next_book')).toBeFalsy(); // used up when the change opened, as the preview said
+    expect(meta.get(db, AWAITING_NEXT_BOOK_KEY)).toBeFalsy();
   });
 
   it('staging on a started day names the reading it replaces, even when it is today’s chapter again', async () => {

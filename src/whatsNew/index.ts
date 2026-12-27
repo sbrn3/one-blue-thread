@@ -15,6 +15,10 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.16',
+    lines: ['When you finish a book, Thread asks what to read next, with a few suggestions.', 'Nothing opens until you choose. The closing screen is simpler too.'],
+  },
+  {
     id: 'v0.14.14',
     lines: ["When cards you're learning come back in a few minutes, you'll get one quiet notification.", 'Your daily reminder now mentions memory cards that are ready.'],
   },

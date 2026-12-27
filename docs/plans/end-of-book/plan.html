@@ -198,7 +198,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <div id="stage-details" hidden><div data-stage="1">Choose on the day and it opens on your next reading day. You can change it until then. If you don't choose, Read shows the question the next day and opens your choice straight away. If you'd already chosen your next reading in the Library, it doesn't ask.</div><div data-stage="2">Worked out on your phone from your reading history, with fixed rules. Nothing is selected for you.</div><div data-stage="3">“Suggested batch size” goes from Settings, because the list it was for is being removed.</div><div data-stage="4">They cover upgrading, going days without choosing, night light, large text and the screen reader. Your phone isn't needed.</div></div>
 <div id="how" class="panel">
 <h2>How finishing a book works</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built: shipped in v0.14.16</span>
 <p class="lead">The question it answers: <strong>what will you read next?</strong></p>
 <div class="who-legend"><span><i class="dot" style="background:var(--code)"></i>App</span><span><i class="dot" style="background:var(--you)"></i>You</span></div>
 <div class="flow">
@@ -253,13 +253,13 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice'; // Programme plans use 'stage'.
-const NOW = 'Approved. Waiting for its turn in the build queue';
+const NOW = 'Shipped in v0.14.16';
 const GROUPS = [
   { title: 'Four steps', goal: 'Built in this order and released together.', steps: [
-    {"no": "1", "name": "Choose your next book", "state": "planned", "does": "Asks what you'll read next when you finish a book, and waits for your answer.", "get": "The app never picks a book for you."},
-    {"no": "2", "name": "Quick picks", "state": "planned", "does": "Suggests up to four books, each with a reason.", "get": "Ideas based on your own reading, with all 66 books underneath."},
-    {"no": "3", "name": "A quieter closing screen", "state": "planned", "does": "Puts the screen in a simpler order and removes a leftover setting.", "get": "The cloth, your Contents, then one question."},
-    {"no": "4", "name": "Test and release", "state": "planned", "does": "Runs 8 checks on the emulator.", "get": "It ships in an update, with a What's new note."},
+    {"no": "1", "name": "Choose your next book", "state": "done", "does": "Asks what you'll read next when you finish a book, and waits for your answer.", "get": "The app never picks a book for you."},
+    {"no": "2", "name": "Quick picks", "state": "done", "does": "Suggests up to four books, each with a reason.", "get": "Ideas based on your own reading, with all 66 books underneath."},
+    {"no": "3", "name": "A quieter closing screen", "state": "done", "does": "Puts the screen in a simpler order and removes a leftover setting.", "get": "The cloth, your Contents, then one question."},
+    {"no": "4", "name": "Test and release", "state": "done", "does": "Runs 8 checks on the emulator.", "get": "It ships in an update, with a What's new note."},
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };

@@ -98,8 +98,6 @@ In order. Each item says what blocks it and where the details live.
 
 Keep this list and `docs/plans/README.md` in sync. The live build order is the pinned Build queue issue #84 (AGENTS.md → Orchestration).
 
-- **save-merge**: ✅ built, waiting to merge after tapestry-art. Later is now Bookmark (S01–S06, `feat/save-merge`, stacked on `feat/tapestry`); ships in the tapestry release. See `docs/plans/save-merge/OUTCOME.md`.
-- [**page-transitions**](docs/plans/page-transitions/plan.html) — 📋 Approved 2026-12-22 (#104, C3). Slide, tap feedback and swallow loading progress. S01–S05 await their turn in #84.
 - [**seal-flow**](docs/plans/seal-flow/plan.html) — ✅ shipped v0.14.13 (C3). A single seal button, gesture preference and journal reveal. S01–S05 follow tapestry art and page transitions in #84.
 - [**page-transitions**](docs/plans/page-transitions/plan.html) — ✅ shipped v0.14.12 (#104, C3). Slide, tap feedback and swallow loading progress. S01–S05 await their turn in #84.
 - **save-merge**: ✅ shipped v0.14.9. Later is now Bookmark (S01–S06, `feat/save-merge`, stacked on `feat/tapestry`); ships in the tapestry release. See `docs/plans/save-merge/OUTCOME.md`.
@@ -113,6 +111,7 @@ Keep this list and `docs/plans/README.md` in sync. The live build order is the p
 - [**tapestry-art**](docs/plans/tapestry-art/plan.html): ✅ shipped v0.14.8 (C4, S01–S14). Each book weaves into a tapestry with linen for days away, optional verse pictures and Library › Tapestries. Phone speed and TalkBack checks skipped by the owner; follow-ups in `docs/plans/tapestry-art/OUTCOME.md`.
 - **prayer-repeat**: ✅ shipped v0.14.7 (#110). Prayer points repeat on chosen weekdays. C4 (V17 adds a `weekdays` column).
 - [**memory-reminders**](docs/plans/memory-reminders/plan.html): ✅ shipped v0.14.14 (#118, C4). One quiet notification when waiting memory cards are ready, and the daily reminder covers ready cards. S01–S05 on `feat/memory-reminders` (stacked on `feat/seal-flow`); emulator checklist 13/13, item 13 after a fix. Owner phone checks and follow-ups #125, #126 in `docs/plans/memory-reminders/OUTCOME.md`.
+- [**end-of-book**](docs/plans/end-of-book/plan.html): ✅ shipped v0.14.16 (#96, C3). Finishing a book asks what to read next and waits; quick picks with reasons; a simpler closing screen. See `docs/plans/end-of-book/OUTCOME.md`.
 - **interface-audit**: ✅ shipped `v0.13.0`, with the seal crash fixed in `v0.13.1`.
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.
 - **experiment-suite-review** — ❄️ superseded by match-the-mockup.

@@ -1070,7 +1070,7 @@ export function DismissalZone({
                   <View key={row} style={styles.queueBlock}>
                     {pendingReading && !rechoosing ? (
                       <View style={styles.pendingRow}>
-                        <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
+                        <Text accessibilityLiveRegion="polite" style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
                         <ActionButton
                           label="Change"
                           variant="link"
@@ -1096,7 +1096,7 @@ export function DismissalZone({
               {/* An ordinary day: the reading chosen for tomorrow, after Read again. */}
               {justFinishedBook === null && pendingReading ? (
                 <View style={styles.pendingRow}>
-                  <Text style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
+                  <Text accessibilityLiveRegion="polite" style={[styles.progress, { color: palette.muted }]}>Next reading: {pendingReading}, as you chose.</Text>
                 </View>
               ) : null}
 

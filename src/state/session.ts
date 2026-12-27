@@ -500,17 +500,11 @@ export const useSession = create<SessionState>((set, get) => ({
             finishedBook = book;
             staged = readPending(db);
           }
-          if (finishedBook && staged) {
-            // A reading chosen before the finish opens on the next day: no
-            // question (S14, end-of-book story 7). A reread starts afresh.
-            commitTarget(db, log, staged, today);
-            if (staged.book === book) {
-              meta.set(db, 'book_started_local_date', today);
-              log.write({ type: 'book_start', book, chapter: staged.chapter });
-            }
-            return;
-          }
           if (finishedBook) {
+            // A reading staged before the finish (story 7) stays staged: it
+            // answers the choice and opens on the next day through load's
+            // commitTarget, which writes its book_start then. So Change can
+            // still re-choose without an orphaned book_start (S04 LOW 7).
             // end-of-book S01: the app never chooses. The cursor stays on the
             // finished book and the choice waits, in this same transaction; the
             // next book's book_start is written when it opens (commitTarget).

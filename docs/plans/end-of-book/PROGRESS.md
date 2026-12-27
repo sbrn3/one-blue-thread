@@ -45,3 +45,9 @@ S03 done | files 9 src (1 deleted) + README + 6 tests (1 deleted) | focused seal
 ### For the final review (plan changes)
 - D2 departs from exec.md's edge case "choosing the book just finished starts it again at chapter 1": the question excludes the finished book (as the old picker did, and to keep #116 shut); a reread is possible only from the Library, where it starts afresh with its own book_start.
 - Orchestrator: ui-contracts 'the cloth runs past the text by the plate amount' was vacuous under CRLF ('<Tapestry\n' never matched) and contradicted seal-flow's explicit width={clothWidth}; corrected to assert seal-flow's design, line-ending safe. D10 (a reread in progress is eligible, unlike the plan's 'without a book_finish') goes on the final-review list.
+
+S04 done | emulator edition, dev app, synthetic data, 6527394 | all 8 items + extras a–d PASS, 0 FAIL | 3 LOW
+- LOW 6 (accepted): an upgrade from a build whose "Read it next" said "X goes back in the queue" loses X when the staged book opens (commitTarget clears next_book, D3). One-time, upgrade-only; the new previews say "no longer queued".
+- LOW 7 (fixed by the orchestrator): a finish with a reading staged earlier that day committed it at the seal, writing book_start before the book opened, and Change then left it orphaned. The finish now sets awaiting_next_book and leaves the staged reading staged; load's commitTarget opens it the next day with its book_start. test/session.test.ts updated.
+- LOW 8 (fixed by the orchestrator): "Next reading: X, as you chose." is now a polite live region, so TalkBack announces a choice made in the journal. Not re-run on device (recheck folded into the owner's daily use).
+- Orchestrator gate after the fixes: suite 2163 pass, 2 todo; types pass.
