@@ -6,3 +6,8 @@ S01 done | files 6 | focused 331 pass | suite 2166 pass | types pass | gap devic
 D1 S01: docs/brand-voice-inventory.json gains src/ui/SwitchRow.tsx (operation-consent-error); brand-voice test requires it, not on Files list.
 D2 S01: ReminderSection leaves the raw-interactive allowlist (no raw element left); comments say "issue 126", since "#126" trips the hex check.
 D3 S01: Encrypt label now uses the shared row style (flex 1, lineHeight 21); inner Switch also gets disabled for a dimmed look while busy.
+
+S01 device check | emulator edition, dev app, synthetic data, 98ccd49 | 5/5 PASS, 0 FAIL
+- Accepted (orchestrator): the full uiautomator dump still lists the inner drawing Switch as NAF; it is hidden from accessibility, absent from the compressed dump and never a TalkBack stop (same as Reminder's D34 rows). The row is 44 dp in layout (43.8 dp rendered).
+- LOW (logged): after Cancel on the passphrase form, TalkBack focus goes to Back, not the row.
+- LOW (logged): in Night the off switch is faint (dark thumb on dark track), shared with Reminder rows.
