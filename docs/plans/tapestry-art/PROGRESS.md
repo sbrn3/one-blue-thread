@@ -173,3 +173,17 @@ Gate: 1704 passed, 2 todo; typecheck clean.
 - Added test/session.test.ts "a book-ending seal keeps the sealed reading and its id on screen, then and after a relaunch". session + tapestryS14Device: 66 passed; typecheck clean.
 - Orchestrator 2026-12-26: Jude 1 book end shows no verse offer — EXPECTED (emulator, .device/jude-offer): the stars scene has no water for 13 waves, no free terrace for 7 village (cypresses, off-ground feet), and autumn is FAMILY_OMITTED. James 5 book-end auto-open (device 2e) was already fixed at 4846bde (recheck row 2 PASS); added a session test that a book-ending seal keeps the reading id.
 - Orchestrator 2026-12-26 · S14 speed list addition (found by the page-transitions checks): on a cold start, the screen freezes for about 1–2 s around the moment the Read header engraving first draws, and taps in that window get no response (emulator, release-like bundle). Time it on the phone at S14.
+
+### Owner review and release decision (2026-12-27)
+- Owner review page (artifact "Tapestry review", 44 items): all 32 accepted departures **accepted**, none sent back. Both plan judgements **yes**: the engraved landscape is still recognisable in the finished hanging, and a quiet week away reads well as linen and they still like the piece.
+- Owner decision: **skip the 10 phone checks** (speed, smoothness, TalkBack, large text) and release. The owner uses the app normally as the speed check; anything slow becomes a follow-up. The orchestrator checks the TalkBack reading order on the emulator instead (verbose TalkBack log); result to be added here.
+- Open risks from the emulator (slow PC, release-like bundle, one sample each), each **skipped by owner, watch in use**:
+  - first list thumbnail in Library › Tapestries ≈ 6 s on first open (5.2 s release-like);
+  - enlarged Ecclesiastes cloth ≈ 2.5 s after its page opens;
+  - seal → "Weave a verse in?" sheet ≈ 6 s (5.8 s release-like);
+  - replay jerky (84–88% janky frames, max frame 1.8 s);
+  - brief blank rows (0.1–0.5 s) during fast flings through My tapestries;
+  - first-open pause: the first draw of a panel after launch replays its picks (one cloth per pick-owning seal);
+  - launch engraving freeze: 1–2 s around the first Read header engraving draw, taps ignored.
+- Also not checked on a phone (skipped by owner): TalkBack on the journal, the verse sheet and My tapestries; large text on the phone.
+- Release: v0.14.8. Gate 1805 passed, 2 todo; typecheck clean. Outcome in OUTCOME.md.
