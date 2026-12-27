@@ -1,4 +1,4 @@
-// Prayer points: the reader's own lines, kept in `prayer_points` (schema v16).
+// Prayer points: the reader's own lines, kept in `prayer_points` (schema v16; `weekdays` v17).
 // Never in `events`, never logged. Errors carry a reason code only, never a
 // point's words.
 import type { SqlDb, SqlParam } from '../log/db';
@@ -7,6 +7,7 @@ import {
   isDay,
   isPast,
   dueOn,
+  normaliseWeekdays,
   LEADS,
   LENGTHS,
   sameTiming,
@@ -37,6 +38,8 @@ interface Row {
   event_day: string | null;
   lead_days: number | null;
   month_day: number | null;
+  /** v17: a daily point's days as a 7-bit mask; NULL = every day. */
+  weekdays: number | null;
   stopped_day: string | null;
   created_at: number;
   updated_at: number;
@@ -51,7 +54,8 @@ function timingOf(row: Row): Timing {
     case 'monthly':
       return { kind: 'monthly', day: row.month_day ?? 1 };
     default:
-      return { kind: 'daily' };
+      // NULL (every day) is omitted, so a plain daily point equals { kind: 'daily' }.
+      return row.weekdays === null || row.weekdays === undefined ? { kind: 'daily' } : { kind: 'daily', weekdays: row.weekdays };
   }
 }
 
@@ -103,7 +107,7 @@ export function cleanText(text: string): string {
 function validTiming(t: Timing, day: string): boolean {
   switch (t?.kind) {
     case 'daily':
-      return true;
+      return normaliseWeekdays(t.weekdays) !== undefined;
     case 'length':
       return LENGTHS.includes(t.length);
     case 'date':
@@ -115,16 +119,17 @@ function validTiming(t: Timing, day: string): boolean {
   }
 }
 
-function timingColumns(t: Timing): [string, SqlParam, SqlParam, SqlParam, SqlParam] {
+/** kind, length, event_day, lead_days, month_day, weekdays. All seven days are written as NULL, never 127. */
+function timingColumns(t: Timing): [string, SqlParam, SqlParam, SqlParam, SqlParam, SqlParam] {
   switch (t.kind) {
     case 'length':
-      return ['length', t.length, null, null, null];
+      return ['length', t.length, null, null, null, null];
     case 'date':
-      return ['date', null, t.eventDay, t.lead, null];
+      return ['date', null, t.eventDay, t.lead, null, null];
     case 'monthly':
-      return ['monthly', null, null, null, t.day];
+      return ['monthly', null, null, null, t.day, null];
     default:
-      return ['daily', null, null, null, null];
+      return ['daily', null, null, null, null, normaliseWeekdays(t.weekdays) ?? null];
   }
 }
 
@@ -143,15 +148,15 @@ export function savePoint(db: SqlDb, draft: PrayerDraft, day: string, now: numbe
   const text = cleanText(typeof draft.text === 'string' ? draft.text : '');
   if (text === '') throw new PrayerError('blank');
   if (!isDay(day) || !validTiming(draft.timing, day)) throw new PrayerError('invalid');
-  const [kind, length, eventDay, lead, monthDay] = timingColumns(draft.timing);
+  const [kind, length, eventDay, lead, monthDay, weekdays] = timingColumns(draft.timing);
 
   if (draft.id === undefined) {
     let id = 0;
     db.tx(() => {
       db.run(
-        `INSERT INTO prayer_points (text, timing, length, start_day, end_day, event_day, lead_days, month_day, stopped_day, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
-        [text, kind, length, day, endFor(draft.timing, day), eventDay, lead, monthDay, now, now],
+        `INSERT INTO prayer_points (text, timing, length, start_day, end_day, event_day, lead_days, month_day, weekdays, stopped_day, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+        [text, kind, length, day, endFor(draft.timing, day), eventDay, lead, monthDay, weekdays, now, now],
       );
       id = db.get<{ id: number }>('SELECT last_insert_rowid() AS id')?.id ?? 0;
     });
@@ -165,9 +170,9 @@ export function savePoint(db: SqlDb, draft: PrayerDraft, day: string, now: numbe
   const restart = !sameTiming(old.timing, draft.timing) || isPast(old, day);
   if (restart) {
     db.run(
-      `UPDATE prayer_points SET text = ?, timing = ?, length = ?, event_day = ?, lead_days = ?, month_day = ?,
+      `UPDATE prayer_points SET text = ?, timing = ?, length = ?, event_day = ?, lead_days = ?, month_day = ?, weekdays = ?,
          start_day = ?, end_day = ?, stopped_day = NULL, updated_at = ? WHERE id = ?`,
-      [text, kind, length, eventDay, lead, monthDay, day, endFor(draft.timing, day), now, old.id],
+      [text, kind, length, eventDay, lead, monthDay, weekdays, day, endFor(draft.timing, day), now, old.id],
     );
   } else {
     db.run('UPDATE prayer_points SET text = ?, updated_at = ? WHERE id = ?', [text, now, old.id]);

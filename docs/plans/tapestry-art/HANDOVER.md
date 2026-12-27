@@ -1,3 +1,5 @@
+> **Closed 2026-12-27.** Built S01–S14 and shipped in v0.14.8. This handover is kept as history; see [OUTCOME.md](OUTCOME.md) for what shipped, the accepted departures and the follow-ups.
+
 # Tapestry art · approved plan
 
 **21 December 2026.** Start with [the plan and visual references](plan.html),

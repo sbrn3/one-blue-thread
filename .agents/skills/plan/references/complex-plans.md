@@ -16,6 +16,11 @@ resolutions in `exec.md` § Smart Review.
 **This is not optional.** If you find yourself tempted to skip it, that's the
 sign you should do it.
 
+Give the reviewer the Build queue rows and the plan's § Queue fit, and have it check
+that section independently against the queued plans' own `exec.md` or `plan.md` (read
+from each row's branch and commit) and the `Now:` branch. A missed overlap, a broken
+dependency or a wrong queue position is a finding like any other.
+
 Feed the reviewer the Phase 2 evidence (including Repowise `get_risk` results
 if Repowise was available).
 

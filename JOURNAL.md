@@ -14,6 +14,13 @@ Orchestrator `claude-20261225-0609` built the approved save-merge plan (`adbc4b9
 - **Decision (accepted side effect):** restoring the format-1 "Before the illustrated edition" copy brings back its old Later rows, so bookmarks removed since then return as bookmarks on the next launch.
 - The book end no longer offers verses to learn (owner, 2026-12-25); Memory has no Saved for later; the verse menu has one Save/Remove bookmark.
 
+## 2026-12-21 — The swallow icon
+
+The owner chose the ink swallow with a blue thread on linen and a matching
+splash, then approved the [three-step plan](docs/plans/app-icon/plan.html)
+for #94. The development app keeps the weave so the two apps stay distinct
+even with themed icons. The build waits on #84.
+
 ## 2026-12-21 — v0.14.4 and v0.14.5: Library contrast and the What's new popup
 
 The owner put two small plans ahead of tapestry-art (paused after S02, `cf2d4d1`).
