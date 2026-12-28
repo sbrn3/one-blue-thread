@@ -83,6 +83,7 @@ count to fit the budget; do not split out schema/adapters/UI as separate slices.
 
 - `npx vitest run test/{{x}}.test.ts`
 - `npm test` and `npm run typecheck` (the gate)
+- For each screen to check: how to reach it (a fixture or exact steps) and the mockup it must match. Prove the first one can be reached before building past the first slice.
 
 ### Done when
 

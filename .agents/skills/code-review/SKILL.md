@@ -8,8 +8,8 @@ description: Review a One Blue Thread diff against the repository standards and 
 Read-only unless the user also asks for fixes.
 
 1. Establish the fixed point: the user-supplied commit/branch, the start of the
-   current ticket, or `git merge-base HEAD main`. State the range before
-   reviewing.
+   current ticket, or, after `git fetch origin`, `git merge-base HEAD origin/main`.
+   State the range before reviewing.
 2. Read `AGENTS.md`, the affected source/tests, approved intent from the
    originating `plan.html`, and only the assigned slice from `exec.md` when it
    exists. Legacy plans may keep recipes in `plan.html`; use explicit user
@@ -23,8 +23,8 @@ Read-only unless the user also asks for fixes.
      avoidable complexity.
    - **Specification:** each acceptance criterion, non-goal, visual direction,
      and verification gate from the plan.
-4. Do both axes locally. Sub-agents only on explicit request, and never let
-   another agent edit this checkout.
+4. Do both axes yourself. Start no more agents, and let no other agent edit
+   this checkout.
 5. For every finding: severity, path + symbol/line, observed behavior, why it
    matters, and the smallest credible fix. Don't report preferences as defects.
 6. Check tests for false confidence: missing assertions, wrong fakes, skipped
