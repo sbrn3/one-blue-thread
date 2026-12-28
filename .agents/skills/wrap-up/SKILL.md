@@ -1,48 +1,36 @@
 ---
 name: wrap-up
-description: Close a One Blue Thread work session by verifying the current slice, reconciling the project documents and issues, checking worktrees, and handing off remaining work without assuming commit or push permission.
+description: Close a One Blue Thread session or one focused side task by checking the work, updating only the documents it changed, and handing off what is left, without assuming commit or push permission.
 ---
 
 # Wrap up
 
-Verification and handoff. Does not by itself authorize killing processes,
-committing, pushing, merging, deploying, changing providers, or discarding work.
+This does not authorize committing, pushing, merging, stopping processes or discarding
+work. For a queued plan, the orchestrator and the `librarian` do this job instead
+(`docs/agents/orchestrator.md`).
 
-1. Gather facts by hand (no script exists):
-   - `git fetch origin`, then `git status --short`, `git log --oneline origin/main..HEAD`
-     and `git log --oneline HEAD..origin/main`, `git worktree list`.
-   - For each other worktree, `git -C <path> status --short` — read-only; warn
-     about any dirty one.
-   - Range for this session's work: `git merge-base HEAD main` unless the user
-     gives a base. `git diff --stat <base>...HEAD`.
-   Read `AGENTS.md` if this is a fresh session.
-2. Review the session diff over that range. Identify unrelated pre-existing
-   changes (usually uncommitted tracked files untouched by the range's commits)
-   and preserve them.
-3. Run the gate: `npm test` and `npm run typecheck`. If the change is contained,
-   `npx vitest run test/<file>.test.ts` first. Report skipped checks explicitly.
-4. Reconcile only the documents this change actually touched:
-   Every fact has one home (`AGENTS.md` → Project documents); link to it, don't copy it.
-   - `STATUS.md` — only its "Needs the owner" list: add what this session left
-     for the owner, drop what is done.
-   - GitHub issues — open one for each new idea or bug found; close the ones this
-     change finished.
-   - `JOURNAL.md` — one entry for a lasting decision and why.
-   - `README.md` — only if the repo shape, commands, or hard rules changed.
-   - `docs/plans/README.md` — plan index status; `PROGRESS.md` — bounded live
-     slice result; C4 `OUTCOME.md` — final result. Never update approved
-     `plan.html` during graded-plan execution. Legacy plans retain their
-     existing status convention unless separately migrated.
-   - User-facing behavior change → `/update-wiki`.
-5. Remove obsolete generated artifacts or duplicate plan snapshots only when
-   their scope is known and recovery is clear. Never delete user work to tidy
-   the tree.
-6. Inspect final tracked + untracked state. If the user explicitly asked to
-   commit, make narrow commits by concern with an agent-neutral body and the
-   `Co-Authored-By` footer. Otherwise leave uncommitted and say so. Push / PR /
-   merge needs separate explicit authorization and the `AGENTS.md` worktree
-   rules.
-7. Report outcome, files changed, tests run, known limits, branch/worktree
-   state, and the safest next action.
+## Every time
 
-Never create a local HTML session report unless the user asks for one.
+1. `git fetch origin`, then `git status --short` and `git log --oneline origin/main..HEAD`.
+   The session's range starts at `git merge-base HEAD origin/main` unless the user names a
+   base. Never compare with local `main`; it can be weeks old.
+2. Review that range. Preserve changes this session didn't make, and name them.
+3. If code changed since the last green run, run the gate: `npm test` and
+   `npm run typecheck`. Report failures and skipped checks.
+4. If the user asked to commit, follow the commit rules in `AGENTS.md`. Otherwise leave the
+   work uncommitted and say so.
+5. Report the outcome, checks run, branch and worktree, what is left, and the next action.
+
+**One focused task:** stop here. Add a `JOURNAL.md` entry only for a lasting decision that
+isn't already recorded.
+
+## Whole session
+
+6. Run `git worktree list`, then `git -C <path> status --short` for each. Warn about
+   unsaved work. Never remove a worktree.
+7. Update only the homes that changed (`AGENTS.md` → Project documents); link to a fact's
+   home, don't copy it. A lasting decision goes in `JOURNAL.md`. Something that needs the
+   owner goes in `STATUS.md` → Needs the owner; drop the lines that are done. An idea or bug
+   goes in a GitHub issue if the user agrees; close the issues this work finished.
+8. If what a reader sees or does changed, make the smallest matching correction to
+   `README.md` and `docs/index.html`. `docs/index.html` goes live when it reaches `main`.

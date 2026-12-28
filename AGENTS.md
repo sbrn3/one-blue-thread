@@ -154,7 +154,7 @@ DETAILS: <results file, up to three screenshots>
   Two or more active worktrees/agents → separate branches, merge via PR in order.
   A small clean single-session change stays on `main` only when explicitly requested
   by the owner outside queued plans; queued plans and releases are orchestrator-only.
-- Process termination (`/kill-node`) is destructive — only on explicit request.
+- Process termination (the `dev` skill) is destructive — only on explicit request.
 - No image library in `package.json`. Raster assets come from screenshotting HTML/SVG
   with the machine's headless Edge/Chrome (copy `scripts/build-icons.mjs`). Never add
   sharp, ImageMagick or similar; install one-off checkers outside the repo.

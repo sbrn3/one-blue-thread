@@ -10,7 +10,7 @@ taste gate. Produces one committed direction and hands off — no product code.
 
 Use when the surface *works* and the problem is that it is dull or generic. If
 the product intent is unresolved, use `/grill` first. For a system-wide
-consistency check use `/design-audit`. For a scoped restyle where the direction
+consistency check use `/visual-surgery` → Audit only. For a scoped restyle where the direction
 is already clear, skip to `/visual-surgery`.
 
 Only `docs/plans/<slug>/level-up.md`, an optional `docs/plans/<slug>/mockup.html`,

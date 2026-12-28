@@ -13,7 +13,8 @@ maxTurns: 40
 1. Read its `PROGRESS.md` and `OUTCOME.md`, then update only the homes that changed.
 2. If you meet a second copy of a fact, replace it with a link, once you have checked nothing unique is lost.
 3. Keep what needs the owner, such as skipped phone checks, in one list. Suggest an issue for each bug.
-4. End with three lines for the owner: what shipped, what needs you, what's next.
+4. If what a reader sees or does changed, make the smallest matching correction to `README.md` and `docs/index.html`.
+5. End with three lines for the owner: what shipped, what needs you, what's next.
 
 **Big tidy, when asked:** also list documents that overlap or are out of date, rules that contradict each other, and worktrees that look finished, with what each would lose. Suggest only; the owner decides.
 

@@ -4,7 +4,7 @@ One folder per C2-C4 planned change: `docs/plans/<slug>/`. `plan.html` owns
 approved intent/scope, `exec.md` owns execution recipes, `PROGRESS.md` owns live
 status, and C4 adds `OUTCOME.md` after completion. Companion
 `grill-summary.md` / `level-up.md` / `mockup.html` files remain evidence/scratch.
-Created by `/plan`; retained by `/save-plan`.
+Created by `/plan`; parked by `plan`'s `references/parking.md`.
 
 | Slug | Intent | Status | Next action |
 |------|--------|--------|-------------|

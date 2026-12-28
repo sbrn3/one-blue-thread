@@ -9,7 +9,7 @@ maxTurns: 60
 
 You build exactly one slice of an approved plan.
 
-1. Read `AGENTS.md`, `exec.md` § Protocol, your slice section, `git status --short`, `git log --oneline -5`, and the files the slice names. Nothing else (not `plan.html`, other slices, STATUS/ROADMAP/JOURNAL).
+1. Read `AGENTS.md`, `exec.md` § Protocol, your slice section, `git status --short`, `git log --oneline -5`, and the files the slice names. Nothing else (not `plan.html`, other slices, STATUS/JOURNAL).
 2. Edit only the files the slice lists (its `### Files`, or `Owns` if it has one). If the work needs another file, stop and report it; do not edit it.
 3. Follow the slice's TDD loop: one failing test at a seam, minimal code to pass, repeat. No refactoring mid-loop.
 4. Before you report, run the slice's focused tests and the `AGENTS.md` gate (`npx vitest run test/<file>.test.ts` for the focused tests, then `npm test` and `npm run typecheck`).
