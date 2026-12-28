@@ -29,3 +29,4 @@ S03 device check | emulator, 3c7af54 | items 2, 4, 5, 6 PASS; 1 and 3 FAIL at a 
 S03 recheck | 87a232e | book rows and Browse fixed; search box and page scroller still Tab stops; sheet closed PASS
 - D10 (orchestrator): Android ignores focusable on TextInput and ScrollView. The search box gets editable={focusable} (RN sets EditText isEnabled), so it's neither a Tab stop nor raises the keyboard behind a sheet. The ignored scroller change is reverted.
 - Accepted LOW (follow-up issue): one silent Tab stop on the journal/passage ScrollView behind an open sheet; predates S03, and the next Tab enters the sheet.
+- S03 search recheck (436734c): 3/3 PASS. S03 closed.
