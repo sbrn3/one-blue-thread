@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Sheet } from '../ui/Sheet';
 import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ScriptureZone, type ChapterTermCue } from '../flow/ScriptureZone';
+import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from '../flow/HeadnoteSheet';
+import { sameVerse, verseKey, type VerseBox, type VerseId } from '../flow/readingPlace';
+import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from '../flow/ScriptureZone';
+import { useNotesFollow } from '../flow/useNotesFollow';
+import { useVerseStudy } from '../flow/useVerseStudy';
 import { getHeadnote, headnoteRange, removeHeadnote, saveHeadnote, sealById, type Headnote, type SealRef } from '../headnote';
+import { bookmarksForChapter, draftKey, getPassageNote, removePassageNote, saveDraft, type EntryRef } from '../library/entries';
 import { nextChapter, referenceLabel, type Place } from '../library/search';
 import type { SqlDb } from '../log/db';
+import type { Memory } from '../memory/memory';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
 import type { StudyProvider } from '../study';
+import { visibleTermCues } from '../study/selection';
+import { VerseContextSheet } from '../study/VerseContextSheet';
 import type { HistoryEntry } from './history';
-import { resolveChapter, type ChapterResult, type TextProvider } from '../text/provider';
-import { bookName } from '../text/canon';
+import { resolveChapter, type ChapterResult, type TextProvider, type Verse } from '../text/provider';
+import { bookName, verseReference } from '../text/canon';
 import { ActionButton } from '../ui/controls';
 import { HeadnoteEditor } from '../ui/HeadnoteEditor';
 import { MakeReadingAction } from './MakeReadingAction';
@@ -55,6 +64,10 @@ export type ChapterReference =
   | { mode: 'history'; entry: HistoryEntry }
   | { mode: 'browse'; book: string; chapter: number; verse: number | null };
 
+/** study-notes Follow line: a tapped verse is scrolled to this far below the viewport's top (dp). */
+const STUDY_VERSE_TOP = 54;
+const EMPTY_VERSES: Verse[] = [];
+
 interface ChapterPageProps {
   reference: ChapterReference;
   text: TextProvider;
@@ -62,6 +75,10 @@ interface ChapterPageProps {
   /** With onOpenArticle, links the chapter's dictionary terms. */
   study?: StudyProvider;
   onOpenArticle?: (articleId: string) => void;
+  /** study-notes S05: Memory store, logical day and draft guard for the docked verse sheet. */
+  memory?: Memory;
+  today?: string;
+  draftGuard?: DraftGuard;
   /** Offers the next chapter, running on into the next book. */
   onNext?: (place: Place) => void;
   /** Set to a step out of the editor or picker; it returns false when there is nothing inside to leave. */
@@ -86,11 +103,12 @@ function placeOf(r: ChapterReference): Place {
  * next chapter. A host owns its frame: the Library's page stack, reading
  * history's own stack, or the sheet below.
  */
-export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext, backRef, visible = true }: ChapterPageProps) {
+export function ChapterPage({ reference, text, db, study, onOpenArticle, memory, today, draftGuard, onNext, backRef, visible = true }: ChapterPageProps) {
   const t = readerTone(useReaderPalette());
   const { book, chapter } = placeOf(reference);
   const day = reference.mode === 'history' ? reference.entry.local_date : null;
   const refKey = `${day ?? 'browse'}:${book}:${chapter}`;
+  const studyEnabled = study !== undefined && memory !== undefined && today !== undefined;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   // The headnote kept on this entry's day, if it is about this chapter — set
   // above the text the way a printed Bible sets a chapter's headnote. Editing
@@ -105,15 +123,219 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
   // A chosen range waits for "Keep it", as in the reading flow's sheet:
   // undefined keeps the headnote's passage, null returns to the whole passage.
   const [narrowed, setNarrowed] = useState<{ start: number; end: number } | null | undefined>(undefined);
+  // study-notes S05: note writing sheet (separate from the history page's inline headnote editor).
+  const [writing, setWriting] = useState<{ id: number | null; ref: EntryRef } | null>(null);
+
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const scrollY = useSharedValue(0);
+  const visibleValue = useSharedValue(visible);
+  useEffect(() => {
+    visibleValue.value = visible;
+  }, [visible, visibleValue]);
+  const scriptureRef = useRef<ScriptureZoneHandle>(null);
+  const scriptureTopRef = useRef(-1);
+  const verseBoxes = useRef(new Map<string, VerseBox>());
+
   useEffect(() => {
     setEditing(false);
     setPicking(false);
     setNarrowed(undefined);
-  }, [refKey]);
+    setWriting(null);
+    verseBoxes.current.clear();
+    scriptureTopRef.current = -1;
+    scrollY.value = 0;
+  }, [refKey, scrollY]);
   useEffect(() => {
     const h = day ? getHeadnote(db, day) : null;
     setHeadnote(h && h.book === book && h.chapter === chapter ? h : null);
   }, [db, day, book, chapter, headnoteEpoch]);
+
+  // page-transitions S05: the swallow follows this page's real request. Its
+  // loop is the current attempt's only (flightStage drops a step for an older
+  // attempt or another reference), the drawing is hidden for its first 150 ms
+  // so a quick answer never shows it, and a covered page draws and says nothing.
+  // No departing image (orchestrator, S05): the drawing leaves in the ready
+  // commit and the verses appear in one cut, never covered by motion.
+  const { reduced } = useMotion();
+  const { artwork, dictionaryWords, noteMarks, pickerOpen } = useAppearance();
+  const flightValues = useFlightValues();
+  const [flight, setFlight] = useState<FlightState>(FLIGHT_START);
+  // -1: nothing is shown or said before a real attempt's own 150 ms timer (fix M1:
+  // the first render is loading at attempt 0, before load() has run).
+  const [shownFor, setShownFor] = useState(-1);
+  const [speakingFor, setSpeakingFor] = useState(-1);
+  const [pageWidth, setPageWidth] = useState(0);
+
+  // study-notes S05: the same docked verse sheet, follow, marks and actions as Read.
+  // Never logs reading events or saves the reader's place.
+  const chapterVerses = state.status === 'ready' ? state.result.verses : EMPTY_VERSES;
+  const focusVerse = useCallback((id: VerseId) => scriptureRef.current?.focusVerse(id), []);
+  const verseStudy = useVerseStudy({
+    db,
+    study,
+    memory,
+    today: today ?? '',
+    verses: chapterVerses,
+    resetKey: refKey,
+    onFocusVerse: focusVerse,
+  });
+  const { contextVerse, rangeAnchor, contextRef, dismissContext, entriesEpoch } = verseStudy;
+  const studyDocked = contextVerse !== null && verseStudy.docked;
+  const studyOnFullPage = contextVerse !== null && !verseStudy.docked;
+  const [studyHeight, setStudyHeight] = useState(0);
+  const covered = contextVerse !== null ? studyHeight : 0;
+  const spacerMax = useRef(0);
+  const spacer = contextVerse !== null ? Math.max(spacerMax.current, covered) : 0;
+  spacerMax.current = spacer;
+
+  const contentBoxes = useCallback((): VerseBox[] | null => {
+    if (scriptureTopRef.current < 0 || chapterVerses.length === 0) return null;
+    const out: VerseBox[] = [];
+    for (const v of chapterVerses) {
+      const box = verseBoxes.current.get(verseKey(v));
+      if (!box) return null;
+      out.push({ ...box, y: box.y + scriptureTopRef.current });
+    }
+    return out;
+  }, [chapterVerses]);
+
+  const movedRef = useRef<'tap' | 'step' | 'follow'>('tap');
+  const followVerse = verseStudy.rangePreview ? null : contextVerse;
+  const follow = useNotesFollow({
+    open: studyEnabled && contextVerse !== null,
+    paused: !studyEnabled || !verseStudy.docked || verseStudy.rangePreview !== null || pickerOpen || !visible,
+    verse: followVerse,
+    boxes: contentBoxes,
+    origin: () => scriptureTopRef.current,
+    scrollTo: (y, animated) => scrollRef.current?.scrollTo({ y, animated }),
+    offset: () => scrollY.value,
+    onVerse: (id) => {
+      movedRef.current = 'follow';
+      verseStudy.handleOpenVerse(id);
+    },
+  });
+  const openVerse = useCallback(
+    (id: VerseId) => {
+      movedRef.current = 'tap';
+      follow.raise();
+      verseStudy.handleOpenVerse(id);
+    },
+    [follow.raise, verseStudy.handleOpenVerse], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const openTerm = useCallback(
+    (articleId: string, id: VerseId) => {
+      movedRef.current = 'tap';
+      follow.raise();
+      verseStudy.handleOpenTerm(articleId, id);
+    },
+    [follow.raise, verseStudy.handleOpenTerm], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const stepAt = followVerse ? chapterVerses.findIndex((v) => sameVerse(v, followVerse)) : -1;
+  const stepVerse = (direction: -1 | 1) => {
+    const to = chapterVerses[stepAt + direction];
+    if (stepAt < 0 || !to) return;
+    movedRef.current = 'step';
+    verseStudy.handleOpenVerse({ book: to.book, chapter: to.chapter, verse: to.verse });
+  };
+
+  // Close the verse sheet when the page is covered, the tab changes, or the inline headnote editor opens.
+  useEffect(() => {
+    if (contextVerse !== null && (!visible || editing)) dismissContext(null);
+  }, [visible, editing, contextVerse, dismissContext]);
+
+  // Each verse is scrolled to once per opening (and once more when the spacer first makes room).
+  // Back from a full page keeps the scroll position and lets the note catch up with the line.
+  const studyScrollKey = studyEnabled && studyDocked && contextRef ? `${contextRef.chapter}:${contextRef.verseStart}` : null;
+  const spacerReady = spacer > 0;
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (contextVerse === null) scrolledFor.current = null;
+  }, [contextVerse]);
+  useEffect(() => {
+    if (!studyScrollKey || !contextRef) return;
+    const scrollFor = `${studyScrollKey}|${spacerReady}`;
+    if (scrolledFor.current === scrollFor) return;
+    scrolledFor.current = scrollFor;
+    if (movedRef.current === 'follow') {
+      movedRef.current = 'tap';
+      return;
+    }
+    if (followVerse && follow.goTo(followVerse)) return;
+    const box = verseBoxes.current.get(verseKey({ book: contextRef.book, chapter: contextRef.chapter, verse: contextRef.verseStart }));
+    if (!box || scriptureTopRef.current < 0) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, scriptureTopRef.current + box.y - STUDY_VERSE_TOP), animated: !reduced });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studyScrollKey, spacerReady]);
+  const wasFullPage = useRef(false);
+  useEffect(() => {
+    if (studyOnFullPage) {
+      wasFullPage.current = true;
+      return;
+    }
+    if (studyDocked && wasFullPage.current) follow.settle();
+    wasFullPage.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studyOnFullPage, studyDocked]);
+
+  const { onFrame: followFrame, onDrag: followDrag, settle: followSettle } = follow;
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+      if (!visibleValue.value) return;
+      followFrame(event.contentOffset.y);
+    },
+    onBeginDrag: () => {
+      followDrag();
+    },
+    onEndDrag: (event) => {
+      runOnJS(followSettle)(event.contentOffset.y);
+    },
+    onMomentumEnd: (event) => {
+      runOnJS(followSettle)(event.contentOffset.y);
+    },
+  });
+
+  const handleWriteNote = useCallback(
+    (id: number | null) => {
+      if (id !== null) {
+        const note = getPassageNote(db, id);
+        if (note) setWriting({ id, ref: note });
+        return;
+      }
+      if (contextRef) setWriting({ id: null, ref: contextRef });
+    },
+    [db, contextRef],
+  );
+  const handleSaveNote = useCallback(
+    (words: string, nextNarrowed?: NarrowedRange | null): boolean => {
+      if (!writing) return false;
+      const result = afterCommit(saveDraft(db, { kind: 'note', ...writing }, words, nextNarrowed));
+      if (!result.ok) return false;
+      setWriting(null);
+      return true;
+    },
+    [db, writing],
+  );
+  const handleDeleteNote = useCallback(() => {
+    if (!writing || writing.id === null) return;
+    afterCommit({ ok: removePassageNote(db, writing.id) !== null });
+    setWriting(null);
+  }, [db, writing]);
+  const noteWritingProps = useMemo(() => {
+    if (!writing) {
+      return { heading: '', passageLabel: '', initialText: '', narrowable: null, narrowedAtOpen: false };
+    }
+    const { ref } = writing;
+    const saved = writing.id !== null ? getPassageNote(db, writing.id) : null;
+    const range = ref.verseStart === ref.verseEnd ? `${ref.verseStart}` : `${ref.verseStart}–${ref.verseEnd}`;
+    return {
+      heading: verseReference(ref.book, ref.chapter, ref.verseStart, ref.verseEnd),
+      passageLabel: `About: ${ref.chapter}:${range}`,
+      initialText: saved?.text ?? '',
+      narrowable: { book: ref.book, chapter: ref.chapter, start: ref.verseStart, end: ref.verseEnd },
+      narrowedAtOpen: false,
+    };
+  }, [writing, db]);
 
   // Hardware back steps out one level: picker → editor → the host's own Back.
   const stepOut = useRef<() => boolean>(() => false);
@@ -136,6 +358,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
   const sealOf = (h: Headnote): SealRef =>
     sealById(db, h.sealEventId) ?? { id: h.sealEventId, localDate: h.localDate, book: h.book, chapter: h.chapter, verseFirst: h.verseStart, verseLast: h.verseEnd };
   const startEditing = () => {
+    dismissContext(null);
     setDraft(null);
     setNarrowed(undefined);
     setPicking(false);
@@ -166,22 +389,6 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
     setHeadnote(null);
     setEditing(false);
   };
-
-  // page-transitions S05: the swallow follows this page's real request. Its
-  // loop is the current attempt's only (flightStage drops a step for an older
-  // attempt or another reference), the drawing is hidden for its first 150 ms
-  // so a quick answer never shows it, and a covered page draws and says nothing.
-  // No departing image (orchestrator, S05): the drawing leaves in the ready
-  // commit and the verses appear in one cut, never covered by motion.
-  const { reduced } = useMotion();
-  const { artwork, dictionaryWords } = useAppearance();
-  const flightValues = useFlightValues();
-  const [flight, setFlight] = useState<FlightState>(FLIGHT_START);
-  // -1: nothing is shown or said before a real attempt's own 150 ms timer (fix M1:
-  // the first render is loading at attempt 0, before load() has run).
-  const [shownFor, setShownFor] = useState(-1);
-  const [speakingFor, setSpeakingFor] = useState(-1);
-  const [pageWidth, setPageWidth] = useState(0);
 
   // Each request keeps its own verses and notice; a late answer for an
   // earlier chapter is dropped.
@@ -224,11 +431,35 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
   }, [loading, flight.attempt, artwork, reduced]);
   useThreadProgress(flightValues.progress, amountOf(flight), reduced || !visible || !loading, flight.attempt);
 
+  // study-notes S04/S05: own-note marks loaded while idle, never during render.
+  const [notedState, setNotedState] = useState<{ key: string; keys: ReadonlySet<string> } | null>(null);
+  useEffect(() => {
+    if (!study || !studyEnabled || !visible || state.status !== 'ready') return;
+    const key = refKey;
+    const id = requestIdleCallback(() => {
+      study.prewarm(book);
+      const keys = new Set<string>();
+      for (const verse of study.ownNoteVerses(book, chapter)) {
+        keys.add(verseKey({ book, chapter, verse }));
+      }
+      setNotedState({ key, keys });
+    });
+    return () => cancelIdleCallback(id);
+  }, [study, studyEnabled, visible, state.status, book, chapter, refKey]);
+  const noted = noteMarks && notedState?.key === refKey ? notedState.keys : undefined;
+
+  const chapterBookmarks = useMemo(
+    () => (studyEnabled ? bookmarksForChapter(db, book, chapter) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [db, book, chapter, studyEnabled, entriesEpoch, headnoteEpoch],
+  );
+
   const terms = useMemo<ChapterTermCue[] | undefined>(() => {
-    if (!study || !onOpenArticle || state.status !== 'ready') return undefined;
+    if (!study || (!studyEnabled && !onOpenArticle) || state.status !== 'ready') return undefined;
     if (!dictionaryWords) return [];
-    return study.termsForVerses(state.result.verses, 4).map((cue) => ({ ...cue, chapter }));
-  }, [study, onOpenArticle, dictionaryWords, state, chapter]);
+    const cues = study.termsForVerses(state.result.verses, 4).map((cue) => ({ ...cue, chapter }));
+    return studyEnabled ? (visibleTermCues(cues, rangeAnchor?.verse ?? null) as ChapterTermCue[]) : cues;
+  }, [study, studyEnabled, onOpenArticle, dictionaryWords, state, chapter, rangeAnchor?.verse]);
 
   const highlight =
     reference.mode === 'history'
@@ -287,81 +518,156 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
   const art = chapterArt(pageWidth);
   const drawn = shown && artwork && art.width > 0;
   return (
-    <ScrollView
-      style={styles.fill}
-      contentContainerStyle={[styles.page, state.status !== 'ready' && styles.waitingPage]}
-      onLayout={(e) => setPageWidth(e.nativeEvent.layout.width)}
-    >
-      {headnote && (
-        <View style={[styles.headnote, t?.headnote]}>
-          <Text style={[styles.headnoteText, t?.headnoteText]}>{headnote.text}</Text>
-          <ActionButton label="Edit headnote" variant="link" onPress={startEditing} style={styles.editLink} />
-        </View>
-      )}
-      <Text style={[styles.title, t?.title]} accessibilityRole="header">
-        {referenceLabel({ book, chapter })}
-      </Text>
-      {loading && (
-        // S05 (mockup Chapter load): the smaller swallow carries the line beneath
-        // the reference, centred in the page, with one polite status under it.
-        <View style={styles.waiting}>
-          <View style={styles.waitingColumn}>
-            {drawn ? (
-              <SwallowFlight
-                key={flight.attempt}
-                values={flightValues}
-                width={art.width}
-                still={reduced}
-                active={visible}
-                small
-                startAt={CHAPTER_SHOW_MS}
-              />
-            ) : null}
-            <Text
-              style={[styles.status, t?.status, drawn ? { marginTop: -art.statusLift } : null]}
-              accessibilityRole="text"
-              accessibilityLiveRegion={visible ? 'polite' : 'none'}
-              // Empty, it keeps its height but is no element for TalkBack (fix L4).
-              importantForAccessibility={said ? 'auto' : 'no-hide-descendants'}
-              accessibilityElementsHidden={!said}
-            >
-              {said}
-            </Text>
+    <>
+      <Animated.ScrollView
+        ref={scrollRef}
+        style={styles.fill}
+        contentContainerStyle={[styles.page, state.status !== 'ready' && styles.waitingPage]}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        onLayout={(e) => setPageWidth(e.nativeEvent.layout.width)}
+      >
+        {headnote && (
+          <View style={[styles.headnote, t?.headnote]}>
+            <Text style={[styles.headnoteText, t?.headnoteText]}>{headnote.text}</Text>
+            <ActionButton label="Edit headnote" variant="link" onPress={startEditing} style={styles.editLink} />
           </View>
-        </View>
-      )}
-      {state.status === 'error' && (
-        // The error and Retry replace the flight; the line never claims success (plate retry).
-        <View style={styles.waiting}>
-          <View style={styles.waitingColumn}>
-            <Text style={[styles.status, t?.status]} accessibilityLiveRegion={visible ? 'polite' : 'none'}>
-              Couldn&apos;t load this chapter.
-            </Text>
-            <ActionButton label="Retry" onPress={load} style={styles.retry} />
+        )}
+        <Text style={[styles.title, t?.title]} accessibilityRole="header">
+          {referenceLabel({ book, chapter })}
+        </Text>
+        {loading && (
+          // S05 (mockup Chapter load): the smaller swallow carries the line beneath
+          // the reference, centred in the page, with one polite status under it.
+          <View style={styles.waiting}>
+            <View style={styles.waitingColumn}>
+              {drawn ? (
+                <SwallowFlight
+                  key={flight.attempt}
+                  values={flightValues}
+                  width={art.width}
+                  still={reduced}
+                  active={visible}
+                  small
+                  startAt={CHAPTER_SHOW_MS}
+                />
+              ) : null}
+              <Text
+                style={[styles.status, t?.status, drawn ? { marginTop: -art.statusLift } : null]}
+                accessibilityRole="text"
+                accessibilityLiveRegion={visible ? 'polite' : 'none'}
+                // Empty, it keeps its height but is no element for TalkBack (fix L4).
+                importantForAccessibility={said ? 'auto' : 'no-hide-descendants'}
+                accessibilityElementsHidden={!said}
+              >
+                {said}
+              </Text>
+            </View>
           </View>
-        </View>
-      )}
-      {state.status === 'ready' && (
-        <ScriptureZone
-          verses={state.result.verses}
-          attribution={state.result.attribution}
-          highlight={highlight}
-          terms={terms}
-          onOpenTerm={onOpenArticle ? (articleId) => onOpenArticle(articleId) : undefined}
-        />
-      )}
-      {state.status === 'ready' && (
-        <MakeReadingAction target={{ book, chapter }} label="Make this my reading" resetKey={refKey} />
-      )}
-      {state.status === 'ready' && next && onNext ? (
-        <ActionButton
-          label={`Next: ${referenceLabel(next)}`}
-          variant="secondary"
-          onPress={() => onNext(next)}
-          style={styles.next}
-        />
+        )}
+        {state.status === 'error' && (
+          // The error and Retry replace the flight; the line never claims success (plate retry).
+          <View style={styles.waiting}>
+            <View style={styles.waitingColumn}>
+              <Text style={[styles.status, t?.status]} accessibilityLiveRegion={visible ? 'polite' : 'none'}>
+                Couldn&apos;t load this chapter.
+              </Text>
+              <ActionButton label="Retry" onPress={load} style={styles.retry} />
+            </View>
+          </View>
+        )}
+        {state.status === 'ready' && (
+          <ScriptureZone
+            ref={scriptureRef}
+            verses={state.result.verses}
+            attribution={state.result.attribution}
+            highlight={highlight}
+            remembered={chapterBookmarks}
+            noted={noted}
+            terms={terms}
+            currentStyle={studyEnabled ? follow.tintStyle : undefined}
+            onLayout={
+              studyEnabled
+                ? (y) => {
+                    scriptureTopRef.current = y;
+                    follow.refresh();
+                  }
+                : undefined
+            }
+            onVerseLayout={
+              studyEnabled
+                ? (box) => {
+                    verseBoxes.current.set(verseKey(box), box);
+                    follow.refresh();
+                  }
+                : undefined
+            }
+            onOpenVerse={studyEnabled ? openVerse : undefined}
+            onOpenTerm={studyEnabled ? openTerm : onOpenArticle ? (articleId) => onOpenArticle(articleId) : undefined}
+            onSelectEndpoint={studyEnabled ? verseStudy.handleSelectEndpoint : undefined}
+            onCancelSelection={studyEnabled ? () => verseStudy.setRangeAnchor(null) : undefined}
+            selectionAnchor={studyEnabled ? rangeAnchor : undefined}
+          />
+        )}
+        {state.status === 'ready' && (
+          <MakeReadingAction target={{ book, chapter }} label="Make this my reading" resetKey={refKey} />
+        )}
+        {state.status === 'ready' && next && onNext ? (
+          <ActionButton
+            label={`Next: ${referenceLabel(next)}`}
+            variant="secondary"
+            onPress={() => onNext(next)}
+            style={styles.next}
+          />
+        ) : null}
+        {studyEnabled && spacer > 0 ? <View style={{ height: spacer }} importantForAccessibility="no" accessibilityElementsHidden /> : null}
+      </Animated.ScrollView>
+      {studyEnabled && study ? (
+        <>
+          <HeadnoteSheet
+            visible={writing !== null}
+            recordKey={writing ? draftKey({ kind: 'note', ...writing }) : ''}
+            noun="note"
+            text={text}
+            guard={draftGuard}
+            onSave={handleSaveNote}
+            onClose={() => setWriting(null)}
+            {...noteWritingProps}
+            onDelete={writing?.id != null ? handleDeleteNote : undefined}
+          />
+          <VerseContextSheet
+            verse={pickerOpen || !visible ? null : contextVerse}
+            study={study}
+            resources={verseStudy.resources}
+            studyNotes={verseStudy.notes}
+            bookResources={verseStudy.bookResources}
+            related={verseStudy.related}
+            initialArticleId={verseStudy.activeArticleId}
+            articleFor={(id) => study.article(id)}
+            preview={verseStudy.rangePreview ? { start: verseStudy.rangePreview.start, end: verseStudy.rangePreview.end } : null}
+            nextNote={verseStudy.nextNote}
+            onOpenVerse={openVerse}
+            low={follow.low}
+            onRaise={follow.raise}
+            onStep={stepVerse}
+            atFirst={stepAt === 0}
+            atLast={stepAt === chapterVerses.length - 1}
+            moved={movedRef.current}
+            bookmarked={verseStudy.contextBookmarked}
+            inMemory={verseStudy.contextInMemory}
+            notes={verseStudy.contextNotes}
+            status={verseStudy.verseStatus}
+            onClose={() => dismissContext(contextVerse)}
+            onSelectPassage={verseStudy.handleSelectPassage}
+            onAddToMemory={verseStudy.handleAddToMemory}
+            onToggleBookmark={verseStudy.handleToggleBookmark}
+            onWriteNote={handleWriteNote}
+            onHeight={setStudyHeight}
+            onDocked={verseStudy.setDocked}
+          />
+        </>
       ) : null}
-    </ScrollView>
+    </>
   );
 }
 

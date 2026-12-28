@@ -3181,7 +3181,7 @@ describe('the chapter swallow (page-transitions S05)', () => {
 
   it('no departure for chapter loads: the drawing leaves in the ready commit and the verses appear in one cut', () => {
     const viewer = read('src/knot/ChapterViewer.tsx');
-    expect(viewer).not.toMatch(/SwallowDeparture|setDeparture|handsOff|drawnAttempt|onScroll/);
+    expect(viewer).not.toMatch(/SwallowDeparture|setDeparture|handsOff|drawnAttempt/);
     // Ready commits the verses at once; the drawing renders only while loading.
     expect(viewer).toMatch(/ready: \(result\) => setState\(\{ status: 'ready', result \}\),/);
     expect(viewer).toMatch(/const shown = real && shownFor === flight\.attempt;/);
@@ -4236,5 +4236,80 @@ describe('the docked verse sheet after its device check (study-notes S01)', () =
 
     const viewer = read('src/knot/ChapterViewer.tsx');
     expect(viewer).toMatch(/if \(!dictionaryWords\) return \[\];/);
+  });
+});
+
+// study-notes S05: the same docked verse sheet, following, marks and actions in any Library chapter.
+describe('study notes in Library chapters (study-notes S05)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('ChapterPage wires useVerseStudy, useNotesFollow, VerseContextSheet and HeadnoteSheet with draftGuard', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).toMatch(/useVerseStudy\(/);
+    expect(viewer).toMatch(/useNotesFollow\(/);
+    expect(viewer).toMatch(/<VerseContextSheet\b/);
+    expect(viewer).toMatch(/<HeadnoteSheet\b/);
+    expect(viewer).toMatch(/guard=\{draftGuard\}/);
+    expect(viewer).toMatch(/noun="note"/);
+    expect(viewer).toMatch(/onOpenVerse=\{studyEnabled \? openVerse : undefined\}/);
+    expect(viewer).toMatch(/onOpenTerm=\{studyEnabled \? openTerm :/);
+    expect(viewer).toMatch(/remembered=\{chapterBookmarks\}/);
+    expect(viewer).toMatch(/noted=\{noted\}/);
+    expect(viewer).toMatch(/selectionAnchor=\{studyEnabled \? rangeAnchor : undefined\}/);
+    expect(viewer).toMatch(/onSelectEndpoint=\{studyEnabled \? verseStudy\.handleSelectEndpoint : undefined\}/);
+    expect(viewer).toMatch(/onCancelSelection=\{studyEnabled \? \(\) => verseStudy\.setRangeAnchor\(null\) : undefined\}/);
+    expect(viewer).toMatch(/currentStyle=\{studyEnabled \? follow\.tintStyle : undefined\}/);
+  });
+
+  it('ChapterPage logs no reading events and never writes reading_place', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    const hook = read('src/flow/useVerseStudy.ts');
+    const banned = /logReadingStart|logScrollEnd|savePlace|PLACE_KEY|reading_place|useSession|\.load\(|log\.append|log\.write\b|logSeal|\bseal\(/;
+    expect(viewer).not.toMatch(banned);
+    expect(hook).not.toMatch(banned);
+    // Note marks load in requestIdleCallback, never in render.
+    expect(viewer).toMatch(/requestIdleCallback\(\(\) => \{[\s\S]{0,200}study\.ownNoteVerses\(book, chapter\)/);
+  });
+
+  it('ChapterPage closes the sheet on cover, tab change, chapter change and inline headnote editing, and hides under pickerOpen', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).toMatch(/if \(contextVerse !== null && \(!visible \|\| editing\)\) dismissContext\(null\);/);
+    expect(viewer).toMatch(/resetKey: refKey/);
+    expect(viewer).toMatch(/verse=\{pickerOpen \|\| !visible \? null : contextVerse\}/);
+    expect(viewer).toMatch(/paused: !studyEnabled \|\| !verseStudy\.docked \|\| verseStudy\.rangePreview !== null \|\| pickerOpen \|\| !visible/);
+  });
+
+  it('EditionRoot passes memory, day and draftGuard through Library to ChapterPage', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    const libraryBlock = root.slice(root.indexOf('<Library'), root.indexOf('/>', root.indexOf('<Library')));
+    expect(libraryBlock).toMatch(/memory=\{services\.memory\}/);
+    expect(libraryBlock).toMatch(/day=\{day\}/);
+    expect(libraryBlock).toMatch(/draftGuard=\{draftGuard\}/);
+
+    const library = read('src/library/Library.tsx');
+    const framePage = library.slice(library.indexOf('function ChapterFramePage('), library.indexOf('// ── Search'));
+    expect(framePage).toMatch(/memory=\{p\.memory\}/);
+    expect(framePage).toMatch(/today=\{p\.day\}/);
+    expect(framePage).toMatch(/draftGuard=\{p\.draftGuard\}/);
+  });
+
+  it('Back unwinds article → note page → closed → Library page', () => {
+    // VerseContextSheet's in-tree Sheet pops its stack before calling onClose (and registers
+    // its BackHandler after EditionRoot's, so it runs first).
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).toMatch(/const back = \(\) => \(stack\.length > 1 \? pop\(\) : props\.onClose\(\)\);/);
+    expect(sheet).toMatch(/<Sheet\s+inTree\s+docked=\{onSheet\}/);
+    const root = read('src/ui/EditionRoot.tsx');
+    const handler = root.slice(root.indexOf("'hardwareBackPress'"));
+    expect(handler).toMatch(/if \(s\.tab === 'library' && !s\.dirty && libraryBack\.current\?\.\(\)\)/);
+    expect(handler.indexOf('libraryBack.current')).toBeLessThan(handler.indexOf('onBack('));
+    // useNotesFollow invariants still hold in ChapterPage: UI-thread onFrame, onDrag, followSettle, STEP_TOP.
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    const scrollHandler = viewer.slice(viewer.indexOf('const onScroll = useAnimatedScrollHandler('), viewer.indexOf('onMomentumEnd:') + 120);
+    expect(scrollHandler).toMatch(/followFrame\(event\.contentOffset\.y\);/);
+    expect(scrollHandler).toMatch(/followDrag\(\);/);
+    expect(scrollHandler).toMatch(/runOnJS\(followSettle\)\(event\.contentOffset\.y\);/);
+    expect(viewer).toMatch(/const STUDY_VERSE_TOP = 54;/);
+    expect(viewer).toMatch(/box\.y - STUDY_VERSE_TOP/);
   });
 });

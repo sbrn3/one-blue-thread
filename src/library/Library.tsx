@@ -1,11 +1,13 @@
 import { memo, type MutableRefObject, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, FlatList, InteractionManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
+import type { DraftGuard } from '../flow/HeadnoteSheet';
 import { BookReadings } from '../knot/BookContents';
 import { ChapterPage, type ChapterReference } from '../knot/ChapterViewer';
 import { MakeReadingAction } from '../knot/MakeReadingAction';
 import { ReadingHistory } from './ReadingHistory';
 import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
+import type { Memory } from '../memory/memory';
 import type { Frame, SectionRequest } from '../state/navigation';
 import { readWeaveStream } from '../log/tapestry';
 import { logErrorQuietly } from '../errors';
@@ -93,6 +95,10 @@ export interface LibraryProps {
   db: SqlDb;
   text: TextProvider;
   study: StudyProvider;
+  /** study-notes S05: verse sheet Memory, logical day and unsaved-note guard for chapter pages. */
+  memory: Memory;
+  day: string;
+  draftGuard: DraftGuard;
   /** The Library's stack, root first. */
   stack: readonly Frame[];
   /** The Library is the tab on screen: the shelf re-reads its order. */
@@ -718,6 +724,9 @@ function ChapterFramePage(
       text={p.text}
       db={db}
       study={p.study}
+      memory={p.memory}
+      today={p.day}
+      draftGuard={p.draftGuard}
       onOpenArticle={p.openArticle}
       onNext={(next) => p.openChapter(next, true)}
       backRef={p.top ? p.backRef : undefined}

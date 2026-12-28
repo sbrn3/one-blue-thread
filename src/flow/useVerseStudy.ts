@@ -30,8 +30,8 @@ export function statusFor<S>(state: { key: string; status: S } | null, key: stri
 
 export interface VerseStudyInputs {
   db: Services['db'];
-  study: Services['study'];
-  memory: Services['memory'];
+  study?: Services['study'];
+  memory?: Services['memory'];
   today: string;
   /** The sitting's verses, in reading order. */
   verses: Verse[];
@@ -65,6 +65,7 @@ export function useVerseStudy({ db, study, memory, today, verses, resetKey, onFo
     setActiveArticleId(null);
     setRangeAnchor(null);
     setRangePreview(null);
+    setDocked(true);
     setVerseStatus(null);
   }, [resetKey]);
 
@@ -81,17 +82,17 @@ export function useVerseStudy({ db, study, memory, today, verses, resetKey, onFo
   const targetsKey = targets.map((v) => `${v.chapter}:${v.verse}`).join(',');
   // For a range, each verse's lookups one after another (sheetNotes merges them by id).
   const resources = useMemo<StudyResource[]>(
-    () => targets.flatMap((v) => study.resourcesForVerse(v)),
+    () => (study ? targets.flatMap((v) => study.resourcesForVerse(v)) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [contextVerse?.book, targetsKey, study],
   );
   const notes = useMemo(() => sheetNotes(resources, targets), [resources, targets]);
   const bookResources = useMemo(
-    () => (contextVerse ? study.bookResources(contextVerse.book) : []),
+    () => (contextVerse && study ? study.bookResources(contextVerse.book) : []),
     [contextVerse?.book, study], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const related = useMemo(() => {
-    if (contextVerse === null) return [];
+    if (contextVerse === null || !study) return [];
     return study
       .termsForVerses(verses.filter((verse) => sameVerse(verse, contextVerse)), 4)
       .map((cue) => study.article(cue.articleId))
@@ -99,7 +100,7 @@ export function useVerseStudy({ db, study, memory, today, verses, resetKey, onFo
   }, [contextVerse, verses, study]);
   // "Next note: verse 44", only when nothing covers the verse; read in reading order.
   const nextNote = useMemo(() => {
-    if (contextVerse === null || rangePreview || notes.lead.length > 0) return null;
+    if (contextVerse === null || !study || rangePreview || notes.lead.length > 0) return null;
     return nextNoted(contextVerse, verses, (v) => hasStudyNote(study.resourcesForVerse(v)));
   }, [contextVerse, rangePreview, notes, verses, study]);
 
@@ -156,6 +157,7 @@ export function useVerseStudy({ db, study, memory, today, verses, resetKey, onFo
   const contextInMemory = useMemo(
     () =>
       contextRef !== null &&
+      memory !== undefined &&
       memory.learned().some(
         (p) => p.book === contextRef.book && p.chapter === contextRef.chapter && p.verse_start === contextRef.verseStart && p.verse_end === contextRef.verseEnd,
       ),
@@ -165,7 +167,7 @@ export function useVerseStudy({ db, study, memory, today, verses, resetKey, onFo
   // Add to Memory, after the sheet's own preview. A leftover unpromoted row of
   // the same range is learned in place rather than duplicated.
   const handleAddToMemory = useCallback(() => {
-    if (!contextRef) return;
+    if (!contextRef || !memory) return;
     const result = memory.add(contextRef, today);
     if (!result.ok) {
       setVerseStatus({ text: result.reason === 'duplicate' ? 'Already in Memory.' : 'Not added. Try again.' });

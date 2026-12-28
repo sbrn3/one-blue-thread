@@ -728,6 +728,9 @@ function EditionShell({
                 db={db}
                 text={text}
                 study={services.study}
+                memory={services.memory}
+                day={day}
+                draftGuard={draftGuard}
                 stack={nav.stacks.library}
                 active={nav.tab === 'library'}
                 section={nav.section !== null && nav.section.generation === nav.generation ? nav.section : null}
