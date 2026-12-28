@@ -179,6 +179,9 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   const coveredRef = useRef(0);
   // True while the verse sheet is on a full page: the reading behind it is not seen (proofreader F1).
   const studyBlocked = useSharedValue(false);
+  // JS-thread mirrors for checkEndShown: a shared value read right after a JS write can be stale.
+  const blockedRef = useRef(false);
+  const contentHeightRef = useRef(0);
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const readingStartFired = useSharedValue(false);
   const scrollEndFired = useSharedValue(false);
@@ -468,21 +471,24 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   }, [session.sealedToday, session.sittings, session.sittingIndex, readingStartFired, scrollEndFired, logReadingStart, logScrollEnd]);
   // study-notes S01: the end already in view (a sheet just closed, or Read shown again
   // after a tab switch closed it) counts without waiting for the next scroll.
+  // Device check item 4: it reads the plain mirrors (the sheet's room, the heights, the
+  // block), never shared values just written on this thread, and runs again once the
+  // content's new size is known, so a spacer that has just gone is never counted.
   const checkEndShown = useCallback(() => {
-    if (!activeRef.current || !onScreen.value || restoring.value || scrollEndFired.value) return;
+    if (!activeRef.current || restoring.value || scrollEndFired.value || scrollEndLogged.current) return;
     const share = readingEndReached({
       offset: scrollY.value,
-      layoutHeight: layoutHeight.value,
-      contentHeight: contentHeight.value,
-      scriptureBottom: scriptureBottom.value,
-      coveredBottom: coveredBottom.value,
-      spacerHeight: spacerHeight.value,
-      blocked: studyBlocked.value,
+      layoutHeight: viewportHeightRef.current,
+      contentHeight: contentHeightRef.current,
+      scriptureBottom: scriptureBottomRef.current,
+      coveredBottom: coveredRef.current,
+      spacerHeight: coveredRef.current,
+      blocked: blockedRef.current,
     });
     if (share === null) return;
     scrollEndFired.value = true;
     logScrollEnd(share);
-  }, [onScreen, restoring, scrollEndFired, scrollY, layoutHeight, contentHeight, scriptureBottom, coveredBottom, spacerHeight, studyBlocked, logScrollEnd]);
+  }, [restoring, scrollEndFired, scrollY, logScrollEnd]);
   // Layout that happened offscreen is judged when Read shows again.
   useEffect(() => {
     if (active) {
@@ -951,10 +957,16 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     coveredBottom.value = covered;
     spacerHeight.value = covered;
     studyBlocked.value = studyOnFullPage;
+    blockedRef.current = studyOnFullPage;
     if (studyOnFullPage) return; // a full page blocks the page: nothing behind it is seen
     checkFitsOnScreen();
     // The sheet has gone and the end now shows: counted without waiting for a scroll.
-    if (studyGone) checkEndShown();
+    // And again on the next frame, once the spacer's removal is laid out (device check item 4).
+    if (studyGone) {
+      checkEndShown();
+      const frame = requestAnimationFrame(checkEndShown);
+      return () => cancelAnimationFrame(frame);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [covered, studyGone, studyOnFullPage]);
   // Opening (or tapping another verse behind the sheet) brings the verse, or the
@@ -1287,7 +1299,11 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
             onScroll={onScroll}
             scrollEventThrottle={16}
             scrollEnabled={scrollEnabled}
-            onContentSizeChange={(_, h) => (contentHeight.value = h)}
+            onContentSizeChange={(_, h) => {
+              contentHeight.value = h;
+              contentHeightRef.current = h;
+              checkEndShown();
+            }}
           >
             <ArrivalZone
               today={today}

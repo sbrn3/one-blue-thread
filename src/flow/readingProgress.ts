@@ -35,7 +35,9 @@ export interface ReadingEndInput {
 export function readingEndReached(i: ReadingEndInput): number | null {
   'worklet';
   if (i.blocked || i.scriptureBottom <= 0) return null;
-  if (i.offset + i.layoutHeight - i.coveredBottom < i.scriptureBottom) return null;
+  // A stale offset past content that has just shrunk (the spacer gone) sits at the new end.
+  const offset = i.contentHeight > 0 ? Math.min(i.offset, Math.max(0, i.contentHeight - i.layoutHeight)) : i.offset;
+  if (offset + i.layoutHeight - i.coveredBottom < i.scriptureBottom) return null;
   const scrollable = Math.max(1, i.contentHeight - i.spacerHeight - i.layoutHeight);
-  return Math.min(1, i.offset / scrollable);
+  return Math.min(1, offset / scrollable);
 }

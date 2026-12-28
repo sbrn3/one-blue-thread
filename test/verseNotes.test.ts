@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasStudyNote, labelRef, nextNoted, ownVerse, passageLabel, sheetNotes } from '../src/study/verseNotes';
+import { hasStudyNote, labelRef, nextNoted, noteBody, ownVerse, passageLabel, sheetNotes } from '../src/study/verseNotes';
 import type { StudyReference, StudyResource, VerseLookup } from '../src/study/types';
 
 // study-notes S01 — the docked sheet's notes (synthetic resources only).
@@ -106,5 +106,47 @@ describe('passageLabel (study-notes S01)', () => {
     expect(passageLabel(ref(4, 1, 4, 42))).toBe('4:1–42');
     expect(passageLabel(ref(4, 9))).toBe('4:9');
     expect(passageLabel(ref(4, 43, 5, 2))).toBe('4:43–5:2');
+  });
+});
+
+describe('noteBody (study-notes S01 device check A01, A04)', () => {
+  const lead = (v: string, r: string) => ({ t: 'ref' as const, v, r });
+  const note = (id: string, refs: StudyReference[], first: StudyResource['content'][number]['c'], type: StudyResource['type'] = 'StudyNote') =>
+    res(id, type, refs, { content: [{ t: 'p', c: first }, { t: 'p', c: ['More.'] }] });
+
+  it('drops a leading reference that repeats the note’s own verse, with its space', () => {
+    const r = note('StudyNote:JHN.4.9', [ref(4, 9)], [lead('4:9', 'JHN.4.9'), ' The woman was surprised (', lead('4:18', 'JHN.4.18'), ').']);
+    expect(noteBody(r)[0].c).toEqual(['The woman was surprised (', lead('4:18', 'JHN.4.18'), ').']);
+    expect(noteBody(r)[1].c).toEqual(['More.']);
+  });
+
+  it('matches the data’s own forms: a hyphen range, an en dash across chapters', () => {
+    expect(noteBody(note('x1', [ref(4, 1, 4, 42)], [lead('4:1-42', 'other'), ' At a well.']))[0].c).toEqual(['At a well.']);
+    expect(noteBody(note('x2', [ref(4, 43, 5, 2)], [lead('4:43–5:2', 'other'), ' Onward.']))[0].c).toEqual(['Onward.']);
+    expect(noteBody(note('x3', [ref(4, 1, 4, 42)], [lead('4:1–42', 'other'), ' En dash.']))[0].c).toEqual(['En dash.']);
+  });
+
+  it('keeps a leading reference to somewhere else, and text that starts with words', () => {
+    const elsewhere = note('x4', [ref(4, 9)], [lead('4:18', 'JHN.4.18'), ' is cited first.']);
+    expect(noteBody(elsewhere)).toBe(elsewhere.content);
+    const words = note('x5', [ref(4, 9)], ['4:9 is only text here.']);
+    expect(noteBody(words)).toBe(words.content);
+  });
+
+  it('a background article drops the heading that repeats its title, and only that', () => {
+    const theme = res('ThemeNote:LivingWater', 'ThemeNote', [ref(4, 10, 4, 14)], { title: 'Living Water', content: [{ t: 'h', c: ['Living Water'] }, { t: 'p', c: ['In Israel…'] }] });
+    expect(noteBody(theme)).toEqual([{ t: 'p', c: ['In Israel…'] }]);
+    const other = res('ThemeNote:Other', 'ThemeNote', [ref(4, 10)], { title: 'Wells', content: [{ t: 'h', c: ['Water in Samaria'] }, { t: 'p', c: ['x'] }] });
+    expect(noteBody(other)).toBe(other.content);
+  });
+
+  it('the bundled John 4:9 and 4:1–42 notes lose their echo', async () => {
+    const { createStudyProvider } = await import('../src/study');
+    const found = createStudyProvider().resourcesForVerse({ book: 'john', chapter: 4, verse: 9 });
+    const own = found.find((r) => r.id === 'StudyNote:John.4.9');
+    const wide = found.find((r) => r.id === 'StudyNote:John.4.1-42');
+    expect(own && wide).toBeTruthy();
+    expect(noteBody(own!)[0].c[0]).toMatch(/^The woman was surprised/);
+    expect(noteBody(wide!)[0].c[0]).toMatch(/^At a historic well/);
   });
 });

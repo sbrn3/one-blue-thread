@@ -16,7 +16,7 @@ import { resourceTitle, studyReferenceLabel } from './labels';
 import { ResourceText } from './ResourceText';
 import { STUDY_ATTRIBUTION } from './provider';
 import type { DictionaryArticle, StudyResource, VerseLookup } from './types';
-import { labelRef, ownVerse, passageLabel, type SheetNotes } from './verseNotes';
+import { labelRef, noteBody, ownVerse, passageLabel, type SheetNotes } from './verseNotes';
 
 /** A note the reader kept on these verses, by its own id. */
 export interface VerseNote {
@@ -182,7 +182,7 @@ export function VerseContextSheet(props: Props) {
     <View key={r.id} style={styles.noteBlock}>
       <Text style={[styles.section, t.muted]}>{kicker}</Text>
       {r.versificationNote ? <Text style={[styles.muted, t.muted]}>{r.versificationNote}</Text> : null}
-      <ResourceText content={r.content} onOpenArticle={openArticle} palette={palette} />
+      <ResourceText content={noteBody(r)} onOpenArticle={openArticle} palette={palette} />
     </View>
   );
   const leadIsOwn = studyNotes.own.length > 0;
@@ -274,7 +274,7 @@ export function VerseContextSheet(props: Props) {
         {resourceTitle(resource)}
       </Text>
       {resource.versificationNote ? <Text style={[styles.muted, t.muted]}>{resource.versificationNote}</Text> : null}
-      <ResourceText content={resource.content} onOpenArticle={openArticle} palette={palette} />
+      <ResourceText content={noteBody(resource)} onOpenArticle={openArticle} palette={palette} />
     </View>
   );
 
@@ -302,6 +302,7 @@ export function VerseContextSheet(props: Props) {
   const header = (
     <PageHeader
       tone="reader"
+      backAccent
       title={titleOf(page)}
       titleRef={onSheet ? undefined : titleRef}
       onBack={pop}

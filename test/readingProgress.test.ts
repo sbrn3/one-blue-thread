@@ -40,6 +40,18 @@ describe('readingEndReached', () => {
     expect(readingEndReached({ ...base, offset: 2200, coveredBottom: 400, spacerHeight: 400, blocked: true })).toBeNull();
   });
 
+  it('device check item 4: once the sheet and its spacer are gone, the end in view counts at once', () => {
+    // Sheet on 4:50, end behind it: not yet.
+    const open = { ...base, offset: 1800, contentHeight: 3400, coveredBottom: 400, spacerHeight: 400 };
+    expect(readingEndReached(open)).toBeNull();
+    // Closed: the same offset, no sheet, the content back to its own height.
+    expect(readingEndReached({ ...open, contentHeight: 3000, coveredBottom: 0, spacerHeight: 0 })).toBeCloseTo(1800 / 2200);
+    // An offset still past the shrunk content counts at the new end, not beyond it.
+    expect(readingEndReached({ ...base, offset: 2600, contentHeight: 3000 })).toBe(1);
+    // An unknown content height (0) leaves the offset alone.
+    expect(readingEndReached({ ...base, offset: 1600, contentHeight: 0 })).toBe(1);
+  });
+
   it('nothing before the reading is laid out', () => {
     expect(readingEndReached({ ...base, scriptureBottom: 0, offset: 5000 })).toBeNull();
   });

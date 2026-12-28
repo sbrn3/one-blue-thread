@@ -190,6 +190,14 @@ interface HostLayer {
   covers: boolean;
 }
 const SheetHostContext = createContext<SheetHostApi | null>(null);
+// study-notes S01 (device check, TalkBack): a docked sheet is up. Its sheet sits over the
+// tab ribbon, so the shell hides the ribbon from screen readers and keyboard while it is.
+const DockedSheetOpen = createContext(false);
+
+/** True while a docked in-tree sheet is up (it covers the bottom of the screen, the tabs included). */
+export function useDockedSheetOpen(): boolean {
+  return useContext(DockedSheetOpen);
+}
 
 /** Hosts in-tree sheets over `children` (the whole screen). */
 export function SheetHost({ children }: { children: ReactNode }) {
@@ -206,6 +214,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
   const api = useMemo(() => ({ set }), [set]);
   // study-notes S01: only a layer that blocks the page covers it; a docked one does not.
   const covered = [...layers.values()].some((layer) => layer.covers);
+  const docked = [...layers.values()].some((layer) => !layer.covers);
   // small-bugs S03 (issue 128): importantForAccessibility hides what is behind from TalkBack
   // only; its keyboard (Tab) focus goes through PaneFocus. The sheet layers keep `outer`.
   const outer = usePaneFocusable();
@@ -218,7 +227,9 @@ export function SheetHost({ children }: { children: ReactNode }) {
           importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
           accessibilityElementsHidden={covered}
         >
-          <PaneFocus.Provider value={outer && !covered}>{children}</PaneFocus.Provider>
+          <DockedSheetOpen.Provider value={docked}>
+            <PaneFocus.Provider value={outer && !covered}>{children}</PaneFocus.Provider>
+          </DockedSheetOpen.Provider>
         </View>
         {[...layers].map(([id, layer]) => (
           // Not flattened away: this layer is what catches touches meant for the page behind.

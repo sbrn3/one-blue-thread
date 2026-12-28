@@ -3943,9 +3943,15 @@ describe('the docked verse sheet (study-notes S01)', () => {
     expect(flow).toMatch(/const covered = contextVerse !== null \? studyHeight : 0;/);
     expect(flow).toMatch(/\{covered > 0 \? <View style=\{\{ height: covered \}\}/);
     // A full page over the page counts nothing behind it.
-    expect(flow).toMatch(/studyBlocked\.value = studyOnFullPage;\r?\n\s*if \(studyOnFullPage\) return;/);
+    expect(flow).toMatch(/studyBlocked\.value = studyOnFullPage;\r?\n\s*blockedRef\.current = studyOnFullPage;\r?\n\s*if \(studyOnFullPage\) return;/);
     // An end already in view counts when the sheet goes, and when Read shows again.
-    expect(flow).toMatch(/if \(studyGone\) checkEndShown\(\);/);
+    expect(flow).toMatch(/if \(studyGone\) \{\r?\n\s*checkEndShown\(\);\r?\n\s*const frame = requestAnimationFrame\(checkEndShown\);/);
+    // Device check item 4: the check reads plain mirrors, and runs again on the content's new size.
+    const check = flow.slice(flow.indexOf('const checkEndShown = useCallback('), flow.indexOf('// Layout that happened offscreen'));
+    expect(check).toMatch(/coveredBottom: coveredRef\.current,\s*spacerHeight: coveredRef\.current,\s*blocked: blockedRef\.current,/);
+    expect(check).toMatch(/contentHeight: contentHeightRef\.current,/);
+    expect(check).not.toMatch(/coveredBottom\.value|spacerHeight\.value|studyBlocked\.value|onScreen\.value/);
+    expect(flow).toMatch(/contentHeightRef\.current = h;\r?\n\s*checkEndShown\(\);/);
     expect(flow).toMatch(/if \(active\) \{\r?\n\s*checkFitsOnScreen\(\);\r?\n\s*checkEndShown\(\);/);
   });
 
@@ -3960,5 +3966,45 @@ describe('the docked verse sheet (study-notes S01)', () => {
     expect(flow).toMatch(/onHeight=\{setStudyHeight\}\s*onDocked=\{verseStudy\.setDocked\}/);
     // For a range, the hook looks up each of its verses.
     expect(read('src/flow/useVerseStudy.ts')).toMatch(/targets\.flatMap\(\(v\) => study\.resourcesForVerse\(v\)\)/);
+  });
+});
+
+// study-notes S01 device check (.device/study-notes/s01-results.md): note bodies, headers and the covered ribbon.
+describe('the docked verse sheet after its device check (study-notes S01)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('notes and background pages drop their echo: the leading range and the repeated title (A01, A04)', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).not.toMatch(/<ResourceText content=\{(r|resource)\.content\}/);
+    expect(sheet.match(/<ResourceText content=\{noteBody\((r|resource)\)\}/g)).toHaveLength(2);
+  });
+
+  it('a note body is the mockup’s .nt p: 16/26 in the reading ink (A01, A12)', () => {
+    const mockup = read('docs/plans/study-notes/mockup.html');
+    expect(mockup).toMatch(/\.nt p\{margin:0;font-size:16px;line-height:26px\}/);
+    const text = read('src/study/ResourceText.tsx');
+    expect(text).toMatch(/body:\{ fontFamily:tokens\.font\.display, fontSize:16, lineHeight:26, color:tokens\.color\.ink \}/);
+    expect(text).toMatch(/const ink=palette && \{ color:palette\.ink \};/);
+    expect(text).toMatch(/style=\{\[styles\.body,block\.t==='h'&&styles\.heading,ink\]\}/);
+  });
+
+  it('the sheet’s full pages draw Back in the accent (A04, A13); other pages keep ink', () => {
+    const page = read('src/ui/Page.tsx');
+    expect(page).toMatch(/const backInk = backAccent && tone !== 'review' && palette \? palette\.accent : ink;/);
+    expect(page).toMatch(/<LineIcon name="back" color=\{backInk\} \/>/);
+    expect(page).toMatch(/backAccent = false \}: PageHeaderProps\)/);
+    expect(read('src/study/VerseContextSheet.tsx')).toMatch(/<PageHeader\s+tone="reader"\s+backAccent/);
+  });
+
+  it('the tab ribbon a docked sheet covers is hidden from TalkBack and keyboard; the page is not', () => {
+    const sheet = read('src/ui/Sheet.tsx');
+    expect(sheet).toMatch(/const docked = \[\.\.\.layers\.values\(\)\]\.some\(\(layer\) => !layer\.covers\);/);
+    expect(sheet).toMatch(/<DockedSheetOpen\.Provider value=\{docked\}>/);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/const ribbonCovered = useDockedSheetOpen\(\);/);
+    expect(root).toMatch(/importantForAccessibility=\{ribbonCovered \? 'no-hide-descendants' : 'auto'\}\s*accessibilityElementsHidden=\{ribbonCovered\}/);
+    expect(root).toMatch(/<PaneFocus\.Provider value=\{ribbonFocusable && !ribbonCovered\}>\s*<ThreadTabs /);
+    // The page behind keeps both: the host hides it only for a covering layer.
+    expect(sheet).toMatch(/importantForAccessibility=\{covered \? 'no-hide-descendants' : 'auto'\}/);
   });
 });

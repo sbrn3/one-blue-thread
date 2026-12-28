@@ -1,4 +1,4 @@
-import type { StudyReference, StudyResource, VerseLookup } from './types';
+import type { ResourceBlock, StudyReference, StudyResource, VerseLookup } from './types';
 
 // study-notes S01: what the docked verse sheet shows, and in what order. Pure, so
 // the suite runs it under node (test/verseNotes.test.ts). The sheet leads with the
@@ -120,4 +120,41 @@ export function labelRef(r: StudyResource, verses: readonly VerseLookup[]): Stud
   const pool = covering.length ? covering : refs;
   if (!pool.length) return null;
   return pool.reduce((best, ref) => (span(ref) < span(best) ? ref : best));
+}
+
+const dashless = (s: string) => s.replace(/[–—]/g, '-').replace(/\s+/g, '');
+
+/** "4:9", "4:1-42", "4:43-5:2": a ref's chapter:verse form, as the notes print it. */
+function printedRange(ref: StudyReference): string {
+  if (ref.startChapter === ref.endChapter) {
+    return ref.startVerse === ref.endVerse ? `${ref.startChapter}:${ref.startVerse}` : `${ref.startChapter}:${ref.startVerse}-${ref.endVerse}`;
+  }
+  return `${ref.startChapter}:${ref.startVerse}-${ref.endChapter}:${ref.endVerse}`;
+}
+
+/** Whether a leading reference only repeats the note's own range ("4:9 The woman…"). */
+function echoesOwnRange(r: StudyResource, part: { v: string; r: string }): boolean {
+  if (r.id === `${r.type}:${part.r}`) return true;
+  const printed = dashless(part.v);
+  return r.refs.some((ref) => dashless(printedRange(ref)) === printed);
+}
+
+/**
+ * study-notes S01 (device check A01, A04): a note's body as the sheet shows it.
+ * A study note's text opens with its own range ("4:1-42 At a historic well…"),
+ * which the kicker already says; a background article opens with a heading that
+ * repeats its title. Both are dropped; nothing else changes.
+ */
+export function noteBody(r: StudyResource): ResourceBlock[] {
+  const [first, ...rest] = r.content;
+  if (!first) return r.content;
+  if (first.t === 'h' && r.type !== 'StudyNote' && first.c.length === 1 && typeof first.c[0] === 'string' && first.c[0].trim() === r.title.trim()) {
+    return rest;
+  }
+  const lead = first.c[0];
+  if (first.t !== 'p' || !lead || typeof lead === 'string' || lead.t !== 'ref' || !echoesOwnRange(r, lead)) return r.content;
+  const after = first.c.slice(1);
+  if (typeof after[0] === 'string') after[0] = after[0].replace(/^\s+/, '');
+  if (after[0] === '') after.shift();
+  return after.length ? [{ ...first, c: after }, ...rest] : rest;
 }
