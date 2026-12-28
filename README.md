@@ -1,139 +1,173 @@
 # One Blue Thread
 
-**[Try a reading in your browser](https://sbrn3.github.io/one-blue-thread/)** · **[Get the Android app](https://github.com/sbrn3/one-blue-thread/releases/latest)** · [Watch the 30-second film](https://sbrn3.github.io/one-blue-thread/thread/film.mp4)
+<picture>
+  <source media="(prefers-color-scheme: dark) and (max-width: 560px)" srcset="docs/readme/evening-compact.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/evening.webp">
+  <source media="(max-width: 560px)" srcset="docs/readme/morning-compact.webp">
+  <img src="docs/readme/morning.webp" alt="A sailboat crosses a lake between two hills." width="100%">
+</picture>
 
-[![One Blue Thread. A simpler way to read the Bible every day. Free. Offline. No ads. No feed. No account.](docs/thread/morning.jpg)](https://sbrn3.github.io/one-blue-thread/)
+## A simpler way to read the Bible every day.
 
-One Blue Thread is a free, open-source Bible app for Android. Whether you
-already read every day or want to start, choose a book and a pace. The app
-divides longer chapters into daily readings. If you miss a day, there’s
-nothing extra to catch up on.
+Whether you read daily or want to start, choose a book and a pace.
+One Blue Thread gives you a passage for today, brings back verses
+you want to remember and keeps your prayer list close.
+
+**Free. Offline. No ads. No feed. No account.**
+
+**[Try a reading in your browser](https://sbrn3.github.io/one-blue-thread/)**
+
+[Download for Android (APK)](https://github.com/sbrn3/one-blue-thread/releases/latest/download/one-blue-thread.apk)
 
 ## Make it your morning
 
-1. **Read today’s passage.** Tap a verse to open its study note, or a tinted
-   word to look it up in the Bible dictionary.
-2. **Weave your own tapestry.** Pick an image from a verse that stayed with
-   you. As you read through a book, your choices shape its landscape.
-3. **Remember the words.** Save a passage and try recalling the missing
-   words. Rate how it went. Spaced repetition brings harder verses back sooner.
-4. **Make time to pray.** Keep the people you pray for every day alongside
-   requests for a particular date.
+**Read today’s passage.** Short on time? Split long chapters into
+shorter daily readings. Tap a verse for a study note or a highlighted
+word to look it up in the Bible dictionary.
 
-### Try it with a friend
+**Weave your own tapestry.** Choose a picture from a verse that
+stayed with you. Chapter by chapter, your choices shape a woven
+landscape of your own.
 
-Read [James 3](https://sbrn3.github.io/one-blue-thread/#days) together.
-Which image stayed with you — the ship, the fire, the bird or the olive?
-Choose **Compare with a friend** under your tapestry in the browser demo.
-Your friend picks a verse before seeing the two pictures side by side.
-[Try a sample invitation](https://sbrn3.github.io/one-blue-thread/#together-12-dusk).
+**Remember the words.** Fill in the missing words of a verse you saved,
+then rate how it went. Spaced repetition brings harder verses back sooner.
 
-The invitation link contains just the picture and light you chose. Your
-notes, prayer points and review ratings stay out of the link. The demo
-clears when you refresh.
+**Make time to pray.** Promised to pray for a friend’s interview on Tuesday?
+Add it once. It appears on Tuesday alongside the people you pray for every day.
 
-### Get started on Android
+[Watch the 30-second demo](https://sbrn3.github.io/one-blue-thread/thread/film.mp4)
 
-Download `one-blue-thread.apk` from the
-[latest release](https://github.com/sbrn3/one-blue-thread/releases/latest)
-under **Assets**. Choose a book and a starting chapter. In **Settings →
-Sitting length**, choose short, standard, long or whole chapter. Reminders
-and backups are optional.
+## One chapter. Two readers.
 
-**Free. Offline. No ads. No feed. No account.** The World English Bible,
-Tyndale Open Study Notes, Bible dictionary, Memory and Pray work offline.
-The app has no telemetry. Optional NIV and ESV access requires your own
-key and a connection to fetch chapters. External videos open in your browser.
+One reader remembers the ship steered by a small rudder in James 3.
+Another pauses at the question about figs and olives. Here’s how
+the same chapter looks in their tapestries.
 
-Scripture is central. The app offers attributed study resources and space
-for your own notes. It generates no devotionals, summaries or prayers.
-Read the [story behind the name and editorial principles](docs/BRAND.md).
+![A sailing ship fills the first woven landscape. An olive sprig fills the second.](docs/readme/james.webp)
+
+[Which image would you choose?](https://sbrn3.github.io/one-blue-thread/#together-12-dusk)
+Pick a verse to see your tapestry beside another reader’s.
+
+Reading with a friend or church group? [Make your tapestry](https://sbrn3.github.io/one-blue-thread/#days),
+then choose **Compare with a friend** in the browser. The link shares only
+your picture choice and its colours. Your notes and prayer list stay private.
+
+## Getting started
 
 <details>
-<summary><strong>Explore the app’s features and settings</strong></summary>
+<summary><strong>How do I install One Blue Thread on Android?</strong></summary>
 
-- **Four tabs: Read · Memory · Pray · Library.** Each keeps its place when you
-  switch away and come back. Settings opens from the gear in each tab's header.
-- **Read.** Today's sitting opens under an engraved opening, back at the line
-  you left: the Scripture itself, then the seal, the weave, and the Reading
-  journal. Choose how much to read each day in Settings → Sitting length:
-  short, standard, long or the whole chapter.
-- **Scripture as the voice.** One paragraph per verse. Tap a verse and its
-  study note opens over the page, following you as you read (Library chapters
-  have the same notes), with Add to Memory, a bookmark or a note of your own.
-  Small marks show which verses have a note, and **Aa** opens **Reading
-  options** (text size, light, note marks, dictionary words, artwork and reduce
-  motion). A tinted word opens the Bible dictionary. Book introductions and the
-  full dictionary, with search, are offline.
-- **Memory.** Passages you choose to learn come back as cloze cards: a few key
-  words hidden, then most, then all of it. Reveal the answer, then rate it
-  **Again · Hard · Good · Easy**. FSRS schedules each card on the phone,
-  offline. Learning steps come back within minutes. Due reviews are never
-  capped. Undo takes back the last rating, and a card can be paused,
-  buried until tomorrow or reviewed early.
-- **Pray.** One-line prayer points, each with a timing: every morning, for a
-  while, up to a date, or monthly. Today's points come first; All and Past
-  lists hold the rest. Prayer points are in backups and erased by the full
-  reset.
-- **Library.** Every book as an illustrated cloth cover, its chapters and
-  readings, search, your bookmarks, verse notes and headnotes, and the study
-  library.
-- **The seal.** Hold to seal the day along the fell line; two taps work too.
-- **The weave.** Your reading adds to the tapestry of each book. You can
-  weave in a picture from a verse or leave that detail out.
-- **Headnotes and contents.** After you seal, you may keep one line about
-  the day in your own words — a headnote, optional and editable. Each book's
-  headnotes read back as its contents page: at "You finished" and, for every
-  reading of every book, in the Library, alongside its overview.
-- **Book bookends.** A book's first sitting and its finish link to
-  BibleProject's video overview of it (opened in the browser, never embedded).
-- **The book end.** When you finish a book, Read asks what to read next, with
-  up to four quick picks and their reasons, and waits until you choose.
-- **Settings** (the gear). A full-screen index, each row a page with Back:
-  reading appearance (text size, light, artwork and motion — also under **Aa**
-  in Read), Bible
-  translation (WEB bundled; NIV or ESV with your own key, with a short guide),
-  Reminder (a time you set; it fires only if you haven't read), Sitting
-  length, Seal gesture, Safekeeping (backups and on-device recovery
-  snapshots), Erase and start over (hold to unravel), What's new, Sources and
-  licences, Origin story, and Support.
-- **What's new.** After an update, a card lists what changed, once. Every
-  release note stays in Settings → What's new.
-- **Moving to the illustrated edition.** The first launch of this version
-  saves a recovery copy of everything as it was, called "Before the
-  illustrated edition", before Memory changes. Only after that copy is safely
-  written are your learned passages moved onto the FSRS schedule. Each keeps
-  its due date, and is rescheduled from its first new rating. Until the move
-  finishes, Memory says it is getting ready and Read works as usual. If the
-  copy can't be written, nothing moves and Memory offers to try again. If
-  your backups are encrypted, the passphrase must be on the phone, because
-  the copy is never written unencrypted. The copy is listed in Safekeeping.
-  Restoring it returns to the old data: memory reviews since then are
-  replaced, and your bookmarks and verse notes are kept.
-- **Backups.** A recovery snapshot is saved on the phone each week, and the
-  previous one is kept. Snapshots stay on this phone, so export a backup
-  somewhere else as well; Safekeeping marks it until you confirm one was saved
-  outside the phone. Encryption is optional; an encrypted backup can't be restored without
-  its passphrase. A backup from an older version restores into this one. A
-  file from a newer version, or a damaged one, is refused and nothing is
-  changed.
+1. [Download the Android installer](https://github.com/sbrn3/one-blue-thread/releases/latest/download/one-blue-thread.apk)
+   on your phone. You can also find `one-blue-thread.apk` under **Assets**
+   on the [latest release page](https://github.com/sbrn3/one-blue-thread/releases/latest).
+2. Open the downloaded file and follow Android’s installation prompts.
+3. Choose a book and a starting chapter. In **Settings → Sitting length**,
+   pick short, standard, long or whole chapter.
+
+You can [try the browser demo](https://sbrn3.github.io/one-blue-thread/) on any device
+without installing the app. Its sample entries clear when you refresh.
 
 </details>
 
+<details>
+<summary><strong>Can I set a reminder? What if I miss a day?</strong></summary>
+
+Choose a time in **Settings → Reminder**. A reminder can tell you when
+you have a reading or a verse review waiting. If you miss a day, there’s
+no extra reading to make up and no streak to lose.
+
+</details>
+
+<details>
+<summary><strong>How do I make the text larger or reduce motion?</strong></summary>
+
+In **Read**, tap **Aa** to change text size, reading light, artwork and
+motion. You can also turn dictionary highlighting and study note marks
+on or off. If holding to finish a reading is difficult, choose two taps
+in **Settings → Seal gesture**.
+
+The website has a pause button and follows your device’s reduced motion setting.
+
+</details>
+
+<details>
+<summary><strong>Which Bible and study resources work offline?</strong></summary>
+
+The app includes the World English Bible, Tyndale Open Study Notes, the
+Tyndale Open Bible Dictionary and book introductions. Memory and Pray
+also work offline. The app doesn’t generate devotionals, summaries or
+prayers.
+
+Optional NIV and ESV access requires your own key and a connection to
+fetch chapters. BibleProject videos open in your browser.
+
+</details>
+
+<details>
+<summary><strong>Where are my notes and prayer requests kept?</strong></summary>
+
+Your readings, notes, bookmarks, verse reviews and prayer points stay on
+your phone. The app has no telemetry. Under **Settings → Safekeeping**,
+you can export a backup and choose whether to encrypt it.
+
+</details>
+
+<details>
+<summary><strong>Where can I find past readings, tapestries and saved verses?</strong></summary>
+
+In **Library**, open a book to revisit its chapters, study notes and
+reading journal. Your bookmarks are under **Saved** and your finished
+pictures are under **Tapestries**.
+
+To keep a passage for practice, tap a verse and choose **Add to Memory**.
+In **Memory**, reveal the missing words and choose **Again**, **Hard**,
+**Good** or **Easy**. The time beside each rating tells you when the verse
+will return. You can undo the last rating, pause a card, put it aside until
+tomorrow or practise early.
+
+In **Pray**, you can set a request for a date, choose the weekdays it
+repeats on or make it monthly. The **All prayer points** and **Past** lists keep earlier
+requests available.
+
+</details>
+
+<details>
+<summary><strong>How do I keep a backup or restore an older one?</strong></summary>
+
+The app keeps a weekly recovery copy on your phone and retains the previous
+one. Export a backup somewhere else as well, especially before changing phones.
+An encrypted backup needs its passphrase. You can restore a backup from an
+older app version. If the backup is damaged or comes from a newer version,
+the app leaves your current data alone.
+
+When upgrading to the illustrated edition, the app saves a copy called
+**Before the illustrated edition** before changing the Memory schedule.
+If your backups are encrypted, that copy needs the passphrase on your
+phone. If the copy fails, Memory waits and lets you try again. Read stays
+available. Restoring this copy replaces subsequent reviews and keeps your
+bookmarks and verse notes.
+
+</details>
+
+One Blue Thread is a free, open-source Android app. [Read the story behind the name](https://sbrn3.github.io/one-blue-thread/#why-one-blue-thread).
+
 ---
+
+<details>
+<summary><strong>For developers · Build, test and contribute</strong></summary>
 
 ## Building it
 
-The full v3.0 specification lives outside this repository. What is tracked here
-is [`AGENTS.md`](AGENTS.md), the working contract, and
-[`docs/plans/`](docs/plans/), one folder per planned change. This section covers
-only what those don't: how to run this repo.
+See the [project guidelines](AGENTS.md), [editorial principles](docs/BRAND.md)
+and [development plans](docs/plans/).
+From the repository root, install dependencies and run the app or tests.
 
 ```sh
-npm start          # Expo dev server
-npm run android    # run on Android (dev build required for notifications)
-npm test           # vitest — the simulation/invariant suite
-npm run typecheck  # tsc --noEmit, strict
+npm ci
+npm start          # Expo development server
+npm run android    # Android development build
+npm test           # Vitest
+npm run typecheck  # Strict TypeScript checks
 ```
 
 ### Website
@@ -242,3 +276,5 @@ npm run build:tyndale -- --notes path/to/tyndale_open-studynotes.zip --dictionar
 The transformed resource data is CC BY-SA 4.0 and separately attributed in
 `assets/tyndale/LICENSE.md` and `THIRD_PARTY_NOTICES.md`; One Blue Thread's application
 code retains its existing licence.
+
+</details>
