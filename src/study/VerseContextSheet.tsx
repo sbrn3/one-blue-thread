@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { bookName, verseReference } from '../text/canon';
@@ -8,7 +9,9 @@ import { ActionButton, IconButton, RuledRow } from '../ui/controls';
 import { LINE_ICONS, LINE_STROKE, LineIcon, type LineIconName } from '../ui/LineIcon';
 import { Page, PageHeader, focusOn } from '../ui/Page';
 import { usePaneFocusable } from '../ui/paneFocus';
-import { Sheet } from '../ui/Sheet';
+import { easing, useMotion } from '../ui/motion';
+import { DOCKED_MAX, Sheet } from '../ui/Sheet';
+import { sheetCover } from '../flow/readingProgress';
 import { tokens, type LightPalette } from '../ui/tokens';
 import type { StudyProvider } from '.';
 import { ArticleBody, DictionarySearch } from './DictionaryLibrary';
@@ -62,7 +65,24 @@ interface Props {
   onHeight?: (height: number) => void;
   /** True on the verse page (docked over the live page), false on a full page that blocks it. */
   onDocked?: (docked: boolean) => void;
+  /** study-notes S02: low while the note follows the reading (248 tall, no actions, no arrows). */
+  low?: boolean;
+  /** "Raise the notes". */
+  onRaise?: () => void;
+  /** Previous (-1) or next (1) verse in the reading; omitted, no arrows. */
+  onStep?: (direction: -1 | 1) => void;
+  /** The verse is the reading's first or last: that arrow is disabled. */
+  atFirst?: boolean;
+  atLast?: boolean;
+  /**
+   * What brought the current verse: a tap moves focus to the title; an arrow keeps
+   * focus on the arrow and says the new reference; following keeps focus and says nothing.
+   */
+  moved?: 'tap' | 'step' | 'follow';
 }
+
+/** study-notes Sizes: the low sheet's height (dp). */
+export const LOW_HEIGHT = 248;
 
 // interface-audit S12: one local drill-down stack. The verse is the root;
 // a background article, the book's introduction, the dictionary search and an
@@ -134,7 +154,11 @@ export function VerseContextSheet(props: Props) {
     }
     const first = shownKey.current === null;
     shownKey.current = verseKey;
-    if (first) return;
+    if (first || props.moved === 'follow') return;
+    if (props.moved === 'step') {
+      AccessibilityInfo.announceForAccessibility(reference);
+      return;
+    }
     const frame = requestAnimationFrame(() => focusOn(titleRef));
     return () => cancelAnimationFrame(frame);
   }, [verseKey]);
@@ -317,6 +341,94 @@ export function VerseContextSheet(props: Props) {
     />
   );
 
+  // ── study-notes S02: low and raised ───────────────────────────────────────
+  // The sheet's cap animates between its raised height (up to 60% of the window)
+  // and LOW_HEIGHT through useMotion (none under reduce motion). It reports what it
+  // covers at rest in each state, and its raised height while it moves either way
+  // (sheetCover), so the page never counts an end the sheet still hides.
+  const motion = useMotion();
+  const { height: windowHeight } = useWindowDimensions();
+  const ceiling = windowHeight * DOCKED_MAX;
+  const low = !!props.low && !preview && verse !== null;
+  const cap = useSharedValue(ceiling);
+  const capStyle = useAnimatedStyle(() => ({ maxHeight: cap.value }));
+  const sizes = useRef({ head: 0, content: 0, actions: 0, laidOut: 0, raised: 0, moving: false, reported: -1 });
+  const onHeight = props.onHeight;
+  const report = () => {
+    const m = sizes.current;
+    const h = sheetCover({ laidOut: m.laidOut, raised: m.raised, moving: m.moving });
+    if (h === m.reported) return;
+    m.reported = h;
+    onHeight?.(h);
+  };
+  const reportRef = useRef(report);
+  reportRef.current = report;
+  const settled = (lowNow: boolean) => {
+    sizes.current.moving = false;
+    if (!lowNow) cap.value = ceiling;
+    reportRef.current();
+  };
+  const lowSeen = useRef(false);
+  useEffect(() => {
+    const m = sizes.current;
+    if (!lowSeen.current && !low) {
+      cap.value = ceiling; // raised at rest: the content decides, up to the ceiling
+      return;
+    }
+    lowSeen.current = true;
+    const from = low ? m.laidOut || ceiling : Math.min(LOW_HEIGHT, m.laidOut || LOW_HEIGHT);
+    // Raised: the head, the note and the action row as last measured.
+    const raisedTo = Math.min(ceiling, m.head + m.content + m.actions) || ceiling;
+    m.raised = low ? Math.max(m.laidOut, m.raised) : raisedTo;
+    const ms = motion.ms(low ? 'sheetOutMs' : 'sheetInMs');
+    if (ms === 0 || verse === null) {
+      m.moving = false;
+      cap.value = low ? LOW_HEIGHT : ceiling;
+      report();
+      return;
+    }
+    m.moving = true;
+    report();
+    cap.value = from;
+    cap.value = withTiming(low ? LOW_HEIGHT : raisedTo, { duration: ms, easing: easing('inOutCubic') }, (finished) => {
+      if (finished) runOnJS(settled)(low);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [low]);
+  useEffect(() => {
+    if (!low && !sizes.current.moving) cap.value = ceiling;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ceiling]);
+  const onSheetLayout = (h: number) => {
+    const m = sizes.current;
+    m.laidOut = h;
+    if (m.moving) return; // reported as raised until it settles
+    if (!low) m.raised = h;
+    report();
+  };
+  // Closed: the next opening reports afresh.
+  useEffect(() => {
+    if (verse === null) sizes.current.reported = -1;
+  }, [verse]);
+
+  const steps = !preview && props.onStep;
+  const headButtons = low ? (
+    <IconButton accessibilityLabel="Raise the notes" onPress={() => props.onRaise?.()}>
+      <View style={styles.up}>
+        <LineIcon name="down" color={palette.ink} />
+      </View>
+    </IconButton>
+  ) : steps ? (
+    <>
+      <IconButton accessibilityLabel="Previous verse" disabled={!!props.atFirst} onPress={() => props.onStep?.(-1)}>
+        <LineIcon name="back" color={palette.ink} />
+      </IconButton>
+      <IconButton accessibilityLabel="Next verse" disabled={!!props.atLast} onPress={() => props.onStep?.(1)}>
+        <LineIcon name="next" color={palette.ink} />
+      </IconButton>
+    </>
+  ) : null;
+
   return (
     <Sheet
       inTree
@@ -327,23 +439,33 @@ export function VerseContextSheet(props: Props) {
       statusBar={resolved === 'night' ? 'light' : 'dark'}
     >
       {onSheet ? (
-        <View
-          style={[styles.sheet, t.sheet]}
-          onLayout={(e) => props.onHeight?.(e.nativeEvent.layout.height)}
+        <Animated.View
+          style={[styles.sheet, t.sheet, capStyle]}
+          onLayout={(e) => onSheetLayout(e.nativeEvent.layout.height)}
         >
+          <View onLayout={(e) => (sizes.current.head = e.nativeEvent.layout.height)}>
           <View style={[styles.handle, t.handle]} importantForAccessibility="no" accessibilityElementsHidden />
           <View style={styles.head}>
             <Text ref={titleRef} accessibilityRole="header" style={[styles.title, t.ink, styles.grow]}>
               {reference}
             </Text>
+            {headButtons}
             <IconButton accessibilityLabel="Close study context" onPress={props.onClose}>
               <LineIcon name="close" color={palette.ink} />
             </IconButton>
           </View>
-          <ScrollView key={`${verseKey}|${stack.length}`} style={styles.scroller} contentContainerStyle={styles.content}>
+          </View>
+          <ScrollView
+            key={`${verseKey}|${stack.length}`}
+            style={styles.scroller}
+            contentContainerStyle={styles.content}
+            onContentSizeChange={(_, h) => (sizes.current.content = h)}
+          >
             {versePage()}
           </ScrollView>
+          {low ? null : (
           <ActionRow
+            onLayout={(h) => (sizes.current.actions = h)}
             palette={palette}
             what={what}
             range={!!preview}
@@ -354,7 +476,8 @@ export function VerseContextSheet(props: Props) {
             onWriteNote={() => props.onWriteNote(null)}
             onToggleBookmark={props.onToggleBookmark}
           />
-        </View>
+          )}
+        </Animated.View>
       ) : (
         <View style={styles.fill}>
           {page.kind === 'search' ? (
@@ -383,19 +506,23 @@ interface ActionRowProps {
   onSelectPassage: () => void;
   onWriteNote: () => void;
   onToggleBookmark: () => void;
+  onLayout?: (height: number) => void;
 }
 
 /**
  * The sheet's fixed actions (plates A01, A07, A09, A12). Its own component, so the
  * bottom inset it reads is the sheet layer's (the screen's), never the pane's.
  */
-function ActionRow({ palette, what, range, inMemory, bookmarked, onAddToMemory, onSelectPassage, onWriteNote, onToggleBookmark }: ActionRowProps) {
+function ActionRow({ palette, what, range, inMemory, bookmarked, onAddToMemory, onSelectPassage, onWriteNote, onToggleBookmark, onLayout }: ActionRowProps) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   // Large text: two by two, so no label is cut.
   const cell = fontScale >= 1.3 ? styles.half : styles.quarter;
   return (
-    <View style={[styles.actions, { borderTopColor: palette.rule, paddingBottom: Math.max(insets.bottom, 8) }]}>
+    <View
+      style={[styles.actions, { borderTopColor: palette.rule, paddingBottom: Math.max(insets.bottom, 8) }]}
+      onLayout={(e) => onLayout?.(e.nativeEvent.layout.height)}
+    >
       <SheetAction
         palette={palette}
         style={cell}
@@ -489,6 +616,8 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   grow: { flex: 1 },
+  // "Raise the notes": the down chevron turned up (plate B01).
+  up: { transform: [{ rotate: '180deg' }] },
   // "John 4:9": Newsreader at its display size, as the mockup's sheet title (32/38).
   title: { fontFamily: tokens.font.scriptureDisplay, fontSize: 32, lineHeight: 38, fontWeight: '500', letterSpacing: -1 },
   // The page title on a background article and the introduction.

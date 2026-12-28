@@ -41,3 +41,22 @@ export function readingEndReached(i: ReadingEndInput): number | null {
   const scrollable = Math.max(1, i.contentHeight - i.spacerHeight - i.layoutHeight);
   return Math.min(1, offset / scrollable);
 }
+
+export interface SheetCoverInput {
+  /** The docked sheet's height as last laid out. */
+  laidOut: number;
+  /** Its raised height: the one it is rising to, or the one it is falling from. */
+  raised: number;
+  /** True while it moves between low and raised. */
+  moving: boolean;
+}
+
+/**
+ * study-notes S02: how much of the viewport's foot the docked sheet covers, for
+ * readingEndReached. At rest, its real height in that state (low 248, or raised).
+ * While it moves either way it counts as raised, the larger, so an end it still
+ * hides is never counted mid-move.
+ */
+export function sheetCover(i: SheetCoverInput): number {
+  return i.moving ? Math.max(i.laidOut, i.raised) : i.laidOut;
+}

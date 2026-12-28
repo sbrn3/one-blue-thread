@@ -22,3 +22,7 @@ S01 recheck (65816a1, emulator) | items 1–4, 6 PASS; 5 informational (#152) | 
 - Orchestrator viewed A01, A12 and A04 beside their plates. They match in layout, order, wording and colour. The article and note type look smaller only because the plate is 390 dp wide (D1). The article body is the shared ArticleBody, which S01 didn't change.
 - LOW (logged): TalkBack can focus the seal and verses 51–54 behind the docked sheet; it scrolls them into view when focused, so the end then genuinely shows.
 - Not tested: a tab switch while docked (the tabs are hidden behind the sheet now; only a notification tap could do it).
+
+## S02 built (builder, 2026-12-28)
+S02 built | files 8 (+ readingProgress.ts `sheetCover`, test/readingProgress.test.ts) | per frame UI-thread only; JS once per verse entered + the 180 ms rest | cover = real height low/raised, raised while moving; spacer keeps the tallest | focused 381+ pass | gap: smoothness, fling, TalkBack, B01–B08 device-only | departures: up chevron = `down` rotated; arrows keep focus and announce the reference; low hides arrows | turns used: 40 (approx)
+S02 fix F1/F2 (builder) | files +src/flow/followPause.ts, test/followPause.test.ts | F1: pure followPause guards the report and the timer on `on` (set at render and in the effect) | F2: checkEndShown after the sheet settles low | renderHook not used (AGENTS.md: no Testing Library), pure fake-timer tests instead | focused 390, suite 2234, types clean | gap: device only

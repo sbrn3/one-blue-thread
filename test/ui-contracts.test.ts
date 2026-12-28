@@ -3921,7 +3921,9 @@ describe('the docked verse sheet (study-notes S01)', () => {
     expect(sheet).not.toMatch(/<Modal[\s>]/);
     expect(sheet).not.toMatch(/\bModal\b[^\n]*from 'react-native'/);
     expect(sheet).toMatch(/<Sheet\s+inTree\s+docked=\{onSheet\}\s+visible=\{verse !== null\}\s+onRequestClose=\{back\}\s+initialFocusRef=\{titleRef\}/);
-    expect(sheet).toMatch(/onLayout=\{\(e\) => props\.onHeight\?\.\(e\.nativeEvent\.layout\.height\)\}/);
+    // study-notes S02: the laid-out height goes through sheetCover (low and raised, raised while moving).
+    expect(sheet).toMatch(/onLayout=\{\(e\) => onSheetLayout\(e\.nativeEvent\.layout\.height\)\}/);
+    expect(sheet).toMatch(/const h = sheetCover\(\{ laidOut: m\.laidOut, raised: m\.raised, moving: m\.moving \}\);/);
     expect(sheet).toMatch(/title=\{`Background: \$\{r\.title\}`\}/);
     expect(sheet).toMatch(/`Article on \$\{studyReferenceLabel\(r\.refs\[0\]\)\}`/);
     expect(sheet).toMatch(/return 'Background';/);
@@ -3941,14 +3943,17 @@ describe('the docked verse sheet (study-notes S01)', () => {
     expect(flow).toMatch(/if \(studyBlocked\.value\) return;\r?\n\s*if \(!scriptureFitsOnScreen\(scriptureBottomRef\.current, viewportHeightRef\.current - coveredRef\.current\)\)/);
     // proofreader F1: the spacer and the covered foot stay while the sheet is open in any form.
     expect(flow).toMatch(/const covered = contextVerse !== null \? studyHeight : 0;/);
-    expect(flow).toMatch(/\{covered > 0 \? <View style=\{\{ height: covered \}\}/);
+    // study-notes S02: the spacer keeps the sheet's tallest while open; the cover is its real height.
+    expect(flow).toMatch(/const spacer = contextVerse !== null \? Math\.max\(spacerMax\.current, covered\) : 0;/);
+    expect(flow).toMatch(/\{spacer > 0 \? <View style=\{\{ height: spacer \}\}/);
+    expect(flow).toMatch(/coveredBottom\.value = covered;\r?\n\s*spacerHeight\.value = spacer;/);
     // A full page over the page counts nothing behind it.
     expect(flow).toMatch(/studyBlocked\.value = studyOnFullPage;\r?\n\s*blockedRef\.current = studyOnFullPage;\r?\n\s*if \(studyOnFullPage\) return;/);
     // An end already in view counts when the sheet goes, and when Read shows again.
     expect(flow).toMatch(/if \(studyGone\) \{\r?\n\s*checkEndShown\(\);\r?\n\s*const frame = requestAnimationFrame\(checkEndShown\);/);
     // Device check item 4: the check reads plain mirrors, and runs again on the content's new size.
     const check = flow.slice(flow.indexOf('const checkEndShown = useCallback('), flow.indexOf('// Layout that happened offscreen'));
-    expect(check).toMatch(/coveredBottom: coveredRef\.current,\s*spacerHeight: coveredRef\.current,\s*blocked: blockedRef\.current,/);
+    expect(check).toMatch(/coveredBottom: coveredRef\.current,\s*spacerHeight: spacerRef\.current,\s*blocked: blockedRef\.current,/);
     expect(check).toMatch(/contentHeight: contentHeightRef\.current,/);
     expect(check).not.toMatch(/coveredBottom\.value|spacerHeight\.value|studyBlocked\.value|onScreen\.value/);
     expect(flow).toMatch(/contentHeightRef\.current = h;\r?\n\s*checkEndShown\(\);/);
@@ -3966,6 +3971,104 @@ describe('the docked verse sheet (study-notes S01)', () => {
     expect(flow).toMatch(/onHeight=\{setStudyHeight\}\s*onDocked=\{verseStudy\.setDocked\}/);
     // For a range, the hook looks up each of its verses.
     expect(read('src/flow/useVerseStudy.ts')).toMatch(/targets\.flatMap\(\(v\) => study\.resourcesForVerse\(v\)\)/);
+  });
+});
+
+// study-notes S02: the note keeps up with the reading, on the UI thread.
+describe('the note follows the reading (study-notes S02)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+  const section = (src: string, from: string, to: string) => {
+    const a = src.indexOf(from);
+    const b = src.indexOf(to, a + from.length);
+    expect(a, `missing ${from}`).toBeGreaterThan(-1);
+    expect(b, `missing ${to}`).toBeGreaterThan(a);
+    return src.slice(a, b);
+  };
+
+  it('the scroll worklet follows after the restore guard and still never keeps the place', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/const \{ onFrame: followFrame, onDrag: followDrag \} = follow;/);
+    const handler = section(flow, 'const onScroll = useAnimatedScrollHandler(', 'onMomentumEnd:');
+    expect(handler).not.toMatch(/\bfollow\./);
+    const guard = handler.indexOf('if (restoring.value) return;');
+    const frame = handler.indexOf('followFrame(event.contentOffset.y);');
+    expect(guard).toBeGreaterThan(-1);
+    expect(frame).toBeGreaterThan(guard);
+    const onScroll = section(handler, 'onScroll:', 'onBeginDrag:');
+    expect(onScroll).not.toMatch(/savePlace|setState|set[A-Z]\w*\(/);
+    expect(section(handler, 'onBeginDrag:', 'onEndDrag')).toMatch(/followDrag\(\);/);
+    // Arrow and tap scrolls go through goTo, never through `restoring`.
+    expect(flow).toMatch(/if \(followVerse && follow\.goTo\(followVerse\)\) return;/);
+    expect(section(read('src/flow/useNotesFollow.ts'), 'const goTo = useCallback(', 'const tintStyle')).not.toMatch(/restoring/);
+  });
+
+  it('the follow hook runs per frame on the UI thread and reaches JS only on a new verse', () => {
+    const hook = read('src/flow/useNotesFollow.ts');
+    const onFrame = section(hook, 'const onFrame = useCallback(', 'const onDrag');
+    expect(onFrame).toMatch(/'worklet';/);
+    expect(onFrame).toMatch(/if \(!following\.value \|\| steering\.value\) return;/);
+    expect(onFrame).toMatch(/if \(i < 0 \|\| i === current\.value\) return;\r?\n\s*current\.value = i;\r?\n\s*runOnJS\(lineMoved\)\(i\);/);
+    expect(onFrame.match(/runOnJS/g)).toHaveLength(1);
+    expect(hook).toMatch(/export const FOLLOW_LINE = 94;/);
+    expect(hook).toMatch(/export const STEP_TOP = 54;/);
+    expect(hook).toMatch(/export const FOLLOW_PAUSE_MS = 180;/);
+    expect(hook).toMatch(/pauseMs: FOLLOW_PAUSE_MS,\r?\n\s*onVerse: \(id\) => onVerseRef\.current\(id\),\r?\n\s*drop: \(\) => setLow\(true\),/);
+    // Reduce motion and the screen reader.
+    expect(hook).toMatch(/const \{ reduced \} = useMotion\(\);/);
+    expect(hook).toMatch(/AccessibilityInfo\.isScreenReaderEnabled\(\)/);
+    expect(hook).toMatch(/addEventListener\('screenReaderChanged'/);
+    expect(hook).toMatch(/const on = open && !paused && !screenReader && verse !== null;\r?\n\s*following\.value = on;/);
+    expect(hook).toMatch(/scrollTo\(Math\.max\(0, box\.y - STEP_TOP\), !reduced\);/);
+    expect(read('src/study/verseNotes.ts')).toMatch(/export function verseIndexAt\(boxes: readonly \{ y: number \}\[\], y: number\): number \{\r?\n\s*'worklet';/);
+  });
+
+  it('proofreader F1: following stopped drops late UI-thread reports (test/followPause.test.ts)', () => {
+    const hook = read('src/flow/useNotesFollow.ts');
+    expect(hook).toMatch(/const lineMoved = useCallback\(\(i: number\) => pause\.lineMoved\(ids\.current\[i\]\), \[pause\]\);/);
+    expect(hook).toMatch(/following\.value = on;\r?\n\s*pause\.setOn\(on\);/);
+    expect(hook).toMatch(/if \(!\(open && !paused && verse !== null\)\) pause\.setOn\(false\);/);
+    const pause = read('src/flow/followPause.ts');
+    expect(pause).toMatch(/if \(!on \|\| !id \|\| sameVerse\(id, shown\)\) return;/);
+    expect(pause).toMatch(/timer = null;\r?\n\s*if \(!on\) return;\r?\n\s*onVerse\(id\);/);
+  });
+
+  it('proofreader F2: a sheet settled low re-checks the end above it', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/checkFitsOnScreen\(\);[\s\S]{0,300}if \(!studyGone\) checkEndShown\(\);/);
+    expect(flow).toMatch(/\}, \[covered, spacer, studyGone, studyOnFullPage\]\);/);
+  });
+
+  it('the sheet reports its cover at rest, low or raised, and raised while it moves', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    const layout = sheet.slice(sheet.indexOf('const onSheetLayout = (h: number) => {'));
+    expect(layout).toMatch(/m\.laidOut = h;\r?\n\s*if \(m\.moving\) return;/);
+    expect(sheet).toMatch(/m\.raised = low \? Math\.max\(m\.laidOut, m\.raised\) : raisedTo;/);
+    expect(sheet).toMatch(/m\.moving = true;\r?\n\s*report\(\);/);
+    expect(sheet).toMatch(/const settled = \(lowNow: boolean\) => \{\r?\n\s*sizes\.current\.moving = false;/);
+  });
+
+  it('ScriptureZone takes the tint as a style, never a current-verse id', () => {
+    const zone = read('src/flow/ScriptureZone.tsx');
+    expect(zone).toMatch(/currentStyle\?: AnimatedStyle<ViewStyle>;/);
+    expect(zone).not.toMatch(/current(Verse|Id)\??:/);
+    expect(zone).toMatch(/<Animated\.View\s+pointerEvents="none"/);
+    expect(zone).toMatch(/backgroundColor: palette\.soft, borderLeftColor: palette\.accent \}, currentStyle\]/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/currentStyle=\{follow\.tintStyle\}/);
+  });
+
+  it('the sheet drops low through useMotion, with its arrows and "Raise the notes"', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).toMatch(/export const LOW_HEIGHT = 248;/);
+    expect(sheet).toMatch(/const motion = useMotion\(\);/);
+    expect(sheet).toMatch(/motion\.ms\(low \? 'sheetOutMs' : 'sheetInMs'\)/);
+    expect(sheet).toMatch(/accessibilityLabel="Raise the notes"/);
+    expect(sheet).toMatch(/accessibilityLabel="Previous verse" disabled=\{!!props\.atFirst\}/);
+    expect(sheet).toMatch(/accessibilityLabel="Next verse" disabled=\{!!props\.atLast\}/);
+    expect(sheet).toMatch(/\{low \? null : \(\r?\n\s*<ActionRow/);
+    // A followed change keeps focus and says nothing.
+    expect(sheet).toMatch(/if \(first \|\| props\.moved === 'follow'\) return;/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/low=\{follow\.low\}\s*onRaise=\{follow\.raise\}\s*onStep=\{stepVerse\}/);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readingEndReached, scriptureFitsOnScreen } from '../src/flow/readingProgress';
+import { readingEndReached, scriptureFitsOnScreen, sheetCover } from '../src/flow/readingProgress';
 
 // A short sitting on a tall screen never scrolls; the seal must still unlock.
 describe('scriptureFitsOnScreen', () => {
@@ -54,5 +54,43 @@ describe('readingEndReached', () => {
 
   it('nothing before the reading is laid out', () => {
     expect(readingEndReached({ ...base, scriptureBottom: 0, offset: 5000 })).toBeNull();
+  });
+});
+
+// study-notes S02: the sheet covers its real height low (248) and raised, and counts
+// as raised while it moves; the spacer keeps the raised height, so the share is the same.
+describe('sheetCover with readingEndReached (study-notes S02)', () => {
+  const RAISED = 506; // 60% of an 844 dp window
+  const LOW = 248;
+  const base = { offset: 0, layoutHeight: 800, contentHeight: 3000 + RAISED, scriptureBottom: 2400, spacerHeight: RAISED, blocked: false };
+  const at = (offset: number, coveredBottom: number, blocked = false) => readingEndReached({ ...base, offset, coveredBottom, blocked });
+
+  it('at rest each state covers its own laid-out height', () => {
+    expect(sheetCover({ laidOut: LOW, raised: RAISED, moving: false })).toBe(LOW);
+    expect(sheetCover({ laidOut: RAISED, raised: RAISED, moving: false })).toBe(RAISED);
+  });
+
+  it('moving either way counts as raised, never the smaller height it passes through', () => {
+    expect(sheetCover({ laidOut: 300, raised: RAISED, moving: true })).toBe(RAISED); // falling
+    expect(sheetCover({ laidOut: LOW, raised: RAISED, moving: true })).toBe(RAISED); // rising
+  });
+
+  it('low: an end above the low sheet counts, though the raised sheet would hide it', () => {
+    // The end shows above the low sheet from 1848 (2400 - 800 + 248), above the raised one from 2106.
+    const low = sheetCover({ laidOut: LOW, raised: RAISED, moving: false });
+    expect(at(1847, low)).toBeNull();
+    expect(at(1848, low)).toBeCloseTo(1848 / 2200);
+    expect(at(1848, RAISED)).toBeNull();
+    expect(at(2106, RAISED)).toBeCloseTo(2106 / 2200);
+  });
+
+  it('mid-move: the end that only the low height would show is not counted yet', () => {
+    expect(at(1900, sheetCover({ laidOut: 300, raised: RAISED, moving: true }))).toBeNull();
+  });
+
+  it('F1: a full page over the reading logs nothing, low or raised', () => {
+    expect(at(2200, LOW, true)).toBeNull();
+    expect(at(2200, RAISED, true)).toBeNull();
+    expect(at(2600, sheetCover({ laidOut: LOW, raised: RAISED, moving: false }), true)).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
-import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
+import Animated, { type AnimatedStyle } from 'react-native-reanimated';
 import type { TermCue } from '../study';
 import type { Verse } from '../text/provider';
 import { useReaderPalette } from '../ui/readerPalette';
@@ -34,6 +35,11 @@ interface ScriptureZoneProps {
   palette?: LightPalette;
   /** Left padding before the numerals. Flow passes 0: its rail is the one left inset. */
   insetLeft?: number;
+  /**
+   * study-notes S02: the current verse's tint, placed by the follow hook on the UI
+   * thread (top, height, opacity). One view behind the verses: no row re-renders for it.
+   */
+  currentStyle?: AnimatedStyle<ViewStyle>;
 }
 
 export interface ScriptureZoneHandle {
@@ -67,6 +73,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
     textScale = tokens.reading.defaultScale,
     palette: paletteProp,
     insetLeft = tokens.reading.gutter,
+    currentStyle,
   },
   ref,
 ) {
@@ -134,6 +141,16 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
 
   return (
     <View style={[styles.zone, { paddingLeft: insetLeft }]} onLayout={(event) => onLayout?.(event.nativeEvent.layout.y, event.nativeEvent.layout.height)}>
+      {currentStyle ? (
+        // The soft tint under the current verse, with a 3 dp accent bar in the inset: a
+        // bookmarked verse is tinted the same soft, so the bar tells them apart (plate B06).
+        <Animated.View
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          style={[styles.current, { left: Math.max(0, insetLeft - CURRENT_BAR), backgroundColor: palette.soft, borderLeftColor: palette.accent }, currentStyle]}
+        />
+      ) : null}
       {selectionAnchor !== null ? (
         <View accessibilityLiveRegion="polite" style={[styles.selectionBanner, { borderColor: palette.accent }]}>
           <Text style={[styles.selectionText, { color: palette.accent }]}>
@@ -219,7 +236,11 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
   );
 });
 
+/** The current verse's accent bar (study-notes Standing decisions). */
+const CURRENT_BAR = 3;
+
 const styles = StyleSheet.create({
+  current: { position: 'absolute', right: tokens.reading.gutter, borderLeftWidth: CURRENT_BAR },
   // The rail is the reader's one left inset (Flow); the numerals hang in front
   // of the text column, and the gutter closes the right.
   zone: { paddingRight: tokens.reading.gutter, paddingVertical: tokens.space[6], gap: 14 },

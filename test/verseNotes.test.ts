@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasStudyNote, labelRef, nextNoted, noteBody, ownVerse, passageLabel, sheetNotes } from '../src/study/verseNotes';
+import { hasStudyNote, labelRef, nextNoted, noteBody, ownVerse, passageLabel, sheetNotes, verseIndexAt } from '../src/study/verseNotes';
 import type { StudyReference, StudyResource, VerseLookup } from '../src/study/types';
 
 // study-notes S01 — the docked sheet's notes (synthetic resources only).
@@ -148,5 +148,45 @@ describe('noteBody (study-notes S01 device check A01, A04)', () => {
     expect(own && wide).toBeTruthy();
     expect(noteBody(own!)[0].c[0]).toMatch(/^The woman was surprised/);
     expect(noteBody(wide!)[0].c[0]).toMatch(/^At a historic well/);
+  });
+});
+
+describe('verseIndexAt (study-notes S02)', () => {
+  // Tops in scroll-content coordinates, with gaps between verses (the zone's 14 dp gap).
+  const boxes = [{ y: 100 }, { y: 200 }, { y: 330 }, { y: 400 }];
+
+  it('above the first verse: the first', () => {
+    expect(verseIndexAt(boxes, 0)).toBe(0);
+    expect(verseIndexAt(boxes, 99)).toBe(0);
+  });
+
+  it('on and between verses: the last whose top is at or above the line', () => {
+    expect(verseIndexAt(boxes, 100)).toBe(0);
+    expect(verseIndexAt(boxes, 199)).toBe(0);
+    expect(verseIndexAt(boxes, 200)).toBe(1);
+    expect(verseIndexAt(boxes, 329)).toBe(1);
+    expect(verseIndexAt(boxes, 330)).toBe(2);
+  });
+
+  it('past the last verse: the last', () => {
+    expect(verseIndexAt(boxes, 400)).toBe(3);
+    expect(verseIndexAt(boxes, 99999)).toBe(3);
+  });
+
+  it("a merged portion: the second chapter's verses follow the first's, past its heading", () => {
+    // 4:53, 4:54, then the chapter 5 heading's room, then 5:1, 5:2.
+    const merged = [{ y: 5000 }, { y: 5100 }, { y: 5400 }, { y: 5480 }];
+    expect(verseIndexAt(merged, 5300)).toBe(1); // in the heading: still 4:54
+    expect(verseIndexAt(merged, 5400)).toBe(2);
+    expect(verseIndexAt(merged, 5479)).toBe(2);
+  });
+
+  it('no boxes: -1', () => {
+    expect(verseIndexAt([], 100)).toBe(-1);
+  });
+
+  it('one box: always it', () => {
+    expect(verseIndexAt([{ y: 50 }], 0)).toBe(0);
+    expect(verseIndexAt([{ y: 50 }], 500)).toBe(0);
   });
 });

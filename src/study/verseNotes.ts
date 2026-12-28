@@ -158,3 +158,25 @@ export function noteBody(r: StudyResource): ResourceBlock[] {
   if (after[0] === '') after.shift();
   return after.length ? [{ ...first, c: after }, ...rest] : rest;
 }
+
+/**
+ * study-notes S02: the index of the verse at `y` (scroll-content coordinates):
+ * the last verse whose top is at or above it, so a gap between verses still
+ * answers for the verse above. Clamped to the first verse above the reading and
+ * to the last past it; -1 with no boxes. A binary search, as readingPlace's
+ * anchorAt. Runs on the UI thread, once per scroll frame.
+ */
+export function verseIndexAt(boxes: readonly { y: number }[], y: number): number {
+  'worklet';
+  const n = boxes.length;
+  if (n === 0) return -1;
+  if (y < boxes[0].y) return 0;
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (boxes[mid].y <= y) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
