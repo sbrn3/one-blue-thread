@@ -25,6 +25,8 @@ export interface NotesFollowInputs {
   /** Scripture's top in scroll-content coordinates (the tint sits inside ScriptureZone). */
   origin: () => number;
   scrollTo: (y: number, animated: boolean) => void;
+  /** The page's scroll offset now (read on the JS thread at rest). */
+  offset: () => number;
   /** The line has rested on a new verse: the note follows it. */
   onVerse: (id: VerseId) => void;
 }
@@ -55,7 +57,7 @@ function useScreenReader(): boolean {
  * more when it has rested there FOLLOW_PAUSE_MS, to change the note and drop
  * the sheet low. No React render happens per frame.
  */
-export function useNotesFollow({ open, paused, verse, boxes, origin, scrollTo, onVerse }: NotesFollowInputs) {
+export function useNotesFollow({ open, paused, verse, boxes, origin, scrollTo, offset, onVerse }: NotesFollowInputs) {
   const { reduced } = useMotion();
   const screenReader = useScreenReader();
   const [low, setLow] = useState(false);
@@ -68,6 +70,11 @@ export function useNotesFollow({ open, paused, verse, boxes, origin, scrollTo, o
   const current = useSharedValue(-1);
 
   const ids = useRef<VerseId[]>([]);
+  // The tops again, on the JS thread, to find the verse at the line at rest.
+  const topsJs = useRef<{ y: number }[]>([]);
+  const offsetRef = useRef(offset);
+  offsetRef.current = offset;
+  const lineIndex = (y: number) => verseIndexAt(topsJs.current, y + FOLLOW_LINE);
   const verseRef = useRef(verse);
   verseRef.current = verse;
   const onVerseRef = useRef(onVerse);
@@ -79,6 +86,7 @@ export function useNotesFollow({ open, paused, verse, boxes, origin, scrollTo, o
       pauseMs: FOLLOW_PAUSE_MS,
       onVerse: (id) => onVerseRef.current(id),
       drop: () => setLow(true),
+      resolve: () => ids.current[lineIndex(offsetRef.current())],
     });
   }
   const pause = pauser.current;
@@ -101,6 +109,7 @@ export function useNotesFollow({ open, paused, verse, boxes, origin, scrollTo, o
     if (!b) return false;
     ids.current = b.map((x) => ({ book: x.book, chapter: x.chapter, verse: x.verse }));
     tops.value = b.map((x) => ({ y: x.y, h: x.height }));
+    topsJs.current = b.map((x) => ({ y: x.y }));
     originY.value = originRef.current();
     current.value = indexOf(verseRef.current);
     return true;
@@ -186,6 +195,21 @@ export function useNotesFollow({ open, paused, verse, boxes, origin, scrollTo, o
     return { opacity: 1, top: b.y - originY.value, height: b.h };
   });
 
+  /**
+   * At rest (a drag or fling ended, a full page closed): the verse at the line from the
+   * final offset, whatever frames the UI thread missed. Never during a tap's or an arrow's scroll.
+   */
+  const settle = useCallback(
+    (y?: number) => {
+      if (!pause.isOn() || steering.value) return;
+      const i = lineIndex(y ?? offsetRef.current());
+      if (i < 0) return;
+      current.value = i;
+      pause.settle(ids.current[i]);
+    },
+    [pause, steering, current], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   const raise = useCallback(() => setLow(false), []);
-  return { onFrame, onDrag, tintStyle, goTo, refresh, low, raise, screenReader };
+  return { onFrame, onDrag, tintStyle, goTo, settle, refresh, low, raise, screenReader };
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   bookmarkFor,
   notesForChapter,
@@ -21,6 +21,13 @@ import { sameVerse, type VerseId } from './readingPlace';
 // Chapter-qualified throughout: a merged portion repeats verse numbers. Flow
 // keeps the writing sheet; this hands it the verse or range (contextRef).
 
+type VerseStatus = { text: string; undo?: () => void };
+
+/** The status to show: only the one made on the verse or range the sheet shows now. */
+export function statusFor<S>(state: { key: string; status: S } | null, key: string): S | null {
+  return state && key !== '' && state.key === key ? state.status : null;
+}
+
 export interface VerseStudyInputs {
   db: Services['db'];
   study: Services['study'];
@@ -41,7 +48,13 @@ export function useVerseStudy({ db, study, memory, today, verses, resetKey, onFo
   const [rangePreview, setRangePreview] = useState<{ chapter: number; start: number; end: number } | null>(null);
   // The sheet on its verse page (docked over the live page) or on a full page that blocks it.
   const [docked, setDocked] = useState(true);
-  const [verseStatus, setVerseStatus] = useState<{ text: string; undo?: () => void } | null>(null);
+  // study-notes S02 (device check B06): a status belongs to the verse or range it was
+  // made on. Any change of verse (a tap, an arrow, following) hides it at once.
+  const [statusState, setStatusState] = useState<{ key: string; status: VerseStatus } | null>(null);
+  const statusKey = useRef('');
+  const setVerseStatus = useCallback((status: VerseStatus | null) => {
+    setStatusState(status ? { key: statusKey.current, status } : null);
+  }, []);
   const [entriesEpoch, setEntriesEpoch] = useState(0);
   const memoryEpoch = useMemoryEpoch((st) => st.epoch);
   const bumpMemory = useMemoryEpoch((st) => st.bump);
@@ -121,6 +134,9 @@ export function useVerseStudy({ db, study, memory, today, verses, resetKey, onFo
     }
     return { book: contextVerse.book, chapter: contextVerse.chapter, verseStart: contextVerse.verse, verseEnd: contextVerse.verse };
   }, [contextVerse, rangePreview]);
+  const refKey = contextRef ? `${contextRef.chapter}:${contextRef.verseStart}-${contextRef.verseEnd}` : '';
+  statusKey.current = refKey;
+  const verseStatus = statusFor(statusState, refKey);
   const contextBookmarked = useMemo(
     () => (contextRef ? bookmarkFor(db, contextRef) !== null : false),
     // eslint-disable-next-line react-hooks/exhaustive-deps

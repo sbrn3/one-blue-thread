@@ -63,5 +63,45 @@
     "verdict": "PASS",
     "note": "Recheck 65816a1: article at once, Back chevron blue as the plate, Back → John 4:1 sheet. Missing \"PHARISEES\" caption is accepted departure D2.",
     "shot": ".device/study-notes/rc/A13-dictionary-word.png"
+  },
+  "B01-low-following": {
+    "verdict": "PASS",
+    "note": "fe347c2: tap 9, slow drags until 13 at the top, pause: low sheet John 4:13 (247 dp), up chevron + Close, no actions, THIS PASSAGE · 4:1–42; 13 tinted with the blue bar. Verse-number underlines on the plate are stitches (S04), not judged.",
+    "shot": ".device/study-notes/s2/B01-low-following.png"
+  },
+  "B02-raised-again": {
+    "verdict": "PASS",
+    "note": "Up arrow: full sheet on John 4:13 (top at 40% as the plate), ‹ › ×, four actions; the page did not move.",
+    "shot": ".device/study-notes/s2/B02-raised-again.png"
+  },
+  "B03-next-arrow": {
+    "verdict": "PASS",
+    "note": "Next: verse 14 scrolled to 54 dp below the top, tinted + bar; sheet still raised on John 4:14 with THIS VERSE, Background: Living Water / Article on John 4:10–14, THIS PASSAGE.",
+    "shot": ".device/study-notes/s2/B03-next-arrow.png"
+  },
+  "B04-first-verse": {
+    "verdict": "PASS",
+    "note": "Tap 1: raised John 4:1, Previous dimmed (disabled), Next live, 1 tinted + bar. Observations: dictionary links differ from the plate (the Lord / the Pharisees vs Lord, Pharisees, Jesus, John); drop cap pokes ~8 px above the tint.",
+    "shot": ".device/study-notes/s2/B04-first-verse.png"
+  },
+  "B05-last-verse": {
+    "verdict": "PASS",
+    "note": "Tap 54: 54 reaches 54 dp below the top, tinted + bar, Next dimmed. Observations: the seal thread art sits under 54 where the plate shows the WEB attribution; dictionary rows (S04 deferred) where the plate has Look up a word / About John.",
+    "shot": ".device/study-notes/s2/B05-last-verse.png"
+  },
+  "B06-current-beside-bookmark": {
+    "verdict": "FAIL",
+    "note": "Tint matches (11 tinted + bar, bookmarked 12 tinted without bar). But the status row \"Bookmarked.\" from verse 12 stays on the followed John 4:11 sheet (still after 5 s); the plate has none. Likely cause: useVerseStudy.handleOpenVerse (used by the follow onVerse) does not clear verseStatus.",
+    "shot": ".device/study-notes/s2/B06-current-beside-bookmark.png"
+  },
+  "B07-closed-bookmark-only": {
+    "verdict": "PASS",
+    "note": "Close: sheet gone, tabs back, only 12 bookmark tint left; a later drag moves no tint.",
+    "shot": ".device/study-notes/s2/B07-closed-bookmark-only.png"
+  },
+  "B08-low-no-note": {
+    "verdict": "PASS",
+    "note": "Scroll to 43 with a note open: low John 4:43, No study note covers this verse. + Next note: verse 44 fit inside the low sheet; 43 tinted + bar. Next row is the extra Beatitudes*, the (S04 deferred, as A06).",
+    "shot": ".device/study-notes/s2/B08-low-no-note.png"
   }
 }

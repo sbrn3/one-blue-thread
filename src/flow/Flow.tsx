@@ -446,6 +446,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     boxes: () => contentBoxes(),
     origin: () => scriptureTopRef.current,
     scrollTo: (y, animated) => scrollRef.current?.scrollTo({ y, animated }),
+    offset: () => scrollY.value,
     onVerse: (id) => {
       movedRef.current = 'follow';
       verseStudy.handleOpenVerse(id);
@@ -477,7 +478,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   };
 
   // Only the two worklets go into the scroll worklet's closure, never the whole hook result.
-  const { onFrame: followFrame, onDrag: followDrag } = follow;
+  const { onFrame: followFrame, onDrag: followDrag, settle: followSettle } = follow;
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
       scrollY.value = event.contentOffset.y;
@@ -517,9 +518,12 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     // The place is kept at rest only: never per frame.
     onEndDrag: (event) => {
       runOnJS(savePlace)(event.contentOffset.y);
+      runOnJS(followSettle)(event.contentOffset.y);
     },
+    // study-notes S02 (device check 5): at rest the line's verse comes from the final offset.
     onMomentumEnd: (event) => {
       runOnJS(savePlace)(event.contentOffset.y);
+      runOnJS(followSettle)(event.contentOffset.y);
     },
   });
 
@@ -1033,12 +1037,22 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   // first makes room, so a verse near the end can rise that far.
   const studyScrollKey = studyDocked && contextRef ? `${contextRef.chapter}:${contextRef.verseStart}` : null;
   const spacerReady = spacer > 0;
+  // Device check 2b: each verse is scrolled to once per opening (and once more when the
+  // spacer first makes room). Back from a full page is not a new verse: the page stays
+  // where the reader left it, and the note catches up with the line instead (below).
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (contextVerse === null) scrolledFor.current = null;
+  }, [contextVerse]);
   useEffect(() => {
     if (!studyScrollKey || !contextRef) return;
+    const scrollFor = `${studyScrollKey}|${spacerReady}`;
+    if (scrolledFor.current === scrollFor) return;
+    scrolledFor.current = scrollFor;
     // Followed: the reader's own scroll put it there. Tapped or stepped: through the
     // follow hook, so its own scroll is never taken for the reader's line.
     if (movedRef.current === 'follow') {
-      movedRef.current = 'tap'; // a later Back from a full page scrolls again, as a tap
+      movedRef.current = 'tap';
       return;
     }
     if (followVerse && follow.goTo(followVerse)) return;
@@ -1047,6 +1061,18 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     scrollRef.current?.scrollTo({ y: Math.max(0, scriptureTopRef.current + box.y - STUDY_VERSE_TOP), animated: !reducedMotion });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studyScrollKey, spacerReady]);
+  // Back from a full page (Background, a dictionary article): following resumes at the
+  // line where the page now rests, so a fling made just before it still counts.
+  const wasFullPage = useRef(false);
+  useEffect(() => {
+    if (studyOnFullPage) {
+      wasFullPage.current = true;
+      return;
+    }
+    if (studyDocked && wasFullPage.current) follow.settle();
+    wasFullPage.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studyOnFullPage, studyDocked]);
 
   // The end of a reading's links (S14): back to the sealed reading's top, and
   // learning a passage through the verse sheet (Add to Memory; Save bookmark is

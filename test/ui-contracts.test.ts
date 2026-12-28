@@ -3987,7 +3987,7 @@ describe('the note follows the reading (study-notes S02)', () => {
 
   it('the scroll worklet follows after the restore guard and still never keeps the place', () => {
     const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/const \{ onFrame: followFrame, onDrag: followDrag \} = follow;/);
+    expect(flow).toMatch(/const \{ onFrame: followFrame, onDrag: followDrag, settle: followSettle \} = follow;/);
     const handler = section(flow, 'const onScroll = useAnimatedScrollHandler(', 'onMomentumEnd:');
     expect(handler).not.toMatch(/\bfollow\./);
     const guard = handler.indexOf('if (restoring.value) return;');
@@ -4029,7 +4029,8 @@ describe('the note follows the reading (study-notes S02)', () => {
     expect(hook).toMatch(/if \(!\(open && !paused && verse !== null\)\) pause\.setOn\(false\);/);
     const pause = read('src/flow/followPause.ts');
     expect(pause).toMatch(/if \(!on \|\| !id \|\| sameVerse\(id, shown\)\) return;/);
-    expect(pause).toMatch(/timer = null;\r?\n\s*if \(!on\) return;\r?\n\s*onVerse\(id\);/);
+    expect(pause).toMatch(/timer = null;\r?\n\s*pending = null;\r?\n\s*if \(!on\) return;/);
+    expect(pause).toMatch(/if \(!on \|\| !id\) return;/);
   });
 
   it('proofreader F2: a sheet settled low re-checks the end above it', () => {
@@ -4045,6 +4046,27 @@ describe('the note follows the reading (study-notes S02)', () => {
     expect(sheet).toMatch(/m\.raised = low \? Math\.max\(m\.laidOut, m\.raised\) : raisedTo;/);
     expect(sheet).toMatch(/m\.moving = true;\r?\n\s*report\(\);/);
     expect(sheet).toMatch(/const settled = \(lowNow: boolean\) => \{\r?\n\s*sizes\.current\.moving = false;/);
+  });
+
+  it('device check: at rest the line re-reads the final offset; Back from a full page never moves the page', () => {
+    const flow = read('src/flow/Flow.tsx');
+    const start = flow.indexOf('const onScroll = useAnimatedScrollHandler(');
+    expect(start).toBeGreaterThan(-1);
+    const handler = flow.slice(start, flow.indexOf('onMomentumEnd:', start) + 300);
+    expect(section(handler, 'onEndDrag:', 'onMomentumEnd:')).toMatch(/runOnJS\(followSettle\)\(event\.contentOffset\.y\);/);
+    expect(handler.slice(handler.indexOf('onMomentumEnd:'))).toMatch(/runOnJS\(followSettle\)\(event\.contentOffset\.y\);/);
+    expect(flow).toMatch(/const scrollFor = `\$\{studyScrollKey\}\|\$\{spacerReady\}`;\r?\n\s*if \(scrolledFor\.current === scrollFor\) return;/);
+    expect(flow).toMatch(/if \(studyDocked && wasFullPage\.current\) follow\.settle\(\);/);
+    expect(flow).toMatch(/offset: \(\) => scrollY\.value,/);
+    const hook = read('src/flow/useNotesFollow.ts');
+    expect(hook).toMatch(/resolve: \(\) => ids\.current\[lineIndex\(offsetRef\.current\(\)\)\],/);
+    expect(section(hook, 'const settle = useCallback(', 'const raise')).toMatch(/if \(!pause\.isOn\(\) \|\| steering\.value\) return;/);
+  });
+
+  it('device check B06: a status shows only on the verse it was made on', () => {
+    const study = read('src/flow/useVerseStudy.ts');
+    expect(study).toMatch(/statusKey\.current = refKey;\r?\n\s*const verseStatus = statusFor\(statusState, refKey\);/);
+    expect(study).toMatch(/setStatusState\(status \? \{ key: statusKey\.current, status \} : null\);/);
   });
 
   it('ScriptureZone takes the tint as a style, never a current-verse id', () => {
