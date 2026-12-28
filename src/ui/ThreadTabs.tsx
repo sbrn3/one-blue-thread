@@ -87,7 +87,13 @@ function Tab({ label, selected, badge, onPress }: TabProps) {
           {/* Selection stays with the committed tab: a press only tints its target and draws the contact thread. */}
           <View style={styles.ribbonSlot}>{selected ? <Ribbon color={t?.ribbon ?? tokens.color.madder} /> : null}</View>
           <View style={styles.labelRow}>
-            <Text style={[styles.label, t?.label, selected && styles.labelSelected, (selected || pressed) && [styles.labelPressed, t?.labelSelected]]}>
+            {/* small-bugs S04 (issue 121): at large font scale a label shrinks to fit its tab, never splits. */}
+            <Text
+              style={[styles.label, t?.label, selected && styles.labelSelected, (selected || pressed) && [styles.labelPressed, t?.labelSelected]]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}
+            >
               {label}
             </Text>
             {badge !== null ? <Text style={[styles.badge, t?.badge]}>{badge}</Text> : null}
@@ -132,7 +138,9 @@ const styles = StyleSheet.create({
   // The ribbon hangs from the rule; unselected tabs keep the same space, so labels never jump.
   ribbonSlot: { height: 16 },
   labelRow: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: tokens.space[1] },
+  // flexShrink lets a large label give way to the due badge; at the default scale it never shrinks.
   label: {
+    flexShrink: 1,
     fontFamily: tokens.font.scripture,
     fontSize: 19,
     lineHeight: 24,

@@ -469,7 +469,9 @@ describe('edition checkpoint (interface-audit S04)', () => {
     expect(tabs).toMatch(/dueCount > 0/);
     expect(tabs).toMatch(/cards? due/);
     expect(tabs).toMatch(/minHeight: tokens\.control\.minTarget/);
-    expect(tabs).not.toMatch(/numberOfLines/);
+    // small-bugs S04: the label's one line shrinks to fit (adjustsFontSizeToFit), so nothing is clipped.
+    expect(tabs.match(/numberOfLines/g)).toHaveLength(1);
+    expect(tabs).toMatch(/numberOfLines=\{1\}\r?\n\s*adjustsFontSizeToFit/);
   });
 
   it('ChapterOpening takes all behaviour as props, never clips a long name and keeps its art optional', () => {
@@ -3606,12 +3608,13 @@ describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
     expect(read('src/log/tapestry.ts')).toMatch(/failed: 'Couldn’t save your choice\. Your reading is still sealed\.'/);
   });
 
-  it('E08/E14: "Reading sealed" and the count share one row; the count wraps inside its own space, never cropped', () => {
+  // small-bugs S04 (issue 121) supersedes the one-row rule: a count that cannot fit takes its own line.
+  it('E08/E14: "Reading sealed" keeps its words; a count that cannot fit beside it wraps to its own line, never cropped', () => {
     const zone = read('src/flow/DismissalZone.tsx');
     const row = zone.slice(zone.indexOf('  statusRow: {'), zone.indexOf('  journal: {'));
-    expect(row).not.toMatch(/flexWrap/);
+    expect(row).toMatch(/flexWrap: 'wrap'/);
     expect(row).toMatch(/statusLeadRow: \{[^}]*flexShrink: 0/);
-    expect(row).toMatch(/statusCount: \{ flexShrink: 1, textAlign: 'right'/);
+    expect(row).toMatch(/statusCount: \{ flexGrow: 1, flexShrink: 1, textAlign: 'right'/);
     expect(zone.slice(zone.indexOf("{chaptersWovenLine(journal.summary)}") - 200, zone.indexOf("{chaptersWovenLine(journal.summary)}"))).not.toMatch(/numberOfLines/);
   });
 
@@ -3822,3 +3825,52 @@ describe('tapestry-art pre-release accessibility fixes (S14 TalkBack items 1 and
     expect(library).toMatch(/ {2}tab: \{ minHeight: tokens\.control\.minTarget,/);
   });
 });
+
+// small-bugs S04 (issue 121): at font scale 2.0 no tab label, verse number or journal count breaks mid-word.
+describe('No words split at the largest font scale (small-bugs S04)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+  // The Text element holding the given style marker, up to its closing tag.
+  const textAt = (code: string, marker: string) => {
+    const at = code.indexOf(marker);
+    expect(at).toBeGreaterThan(-1);
+    const open = code.lastIndexOf('<Text', at);
+    expect(open).toBeGreaterThan(-1);
+    const close = code.indexOf('</Text>', at);
+    expect(close).toBeGreaterThan(-1);
+    return code.slice(open, close);
+  };
+  const styleOf = (code: string, name: string) => {
+    // Only the StyleSheet: a palette table above it may use the same key.
+    const sheet = code.indexOf('StyleSheet.create(');
+    expect(sheet).toBeGreaterThan(-1);
+    const m = code.slice(sheet).match(new RegExp(String.raw`\r?\n  ${name}: \{[\s\S]*?\}(?:,|\r?\n)`));
+    expect(m).not.toBeNull();
+    return m![0];
+  };
+  const shrinksOnOneLine = /numberOfLines=\{1\}[\s\S]*adjustsFontSizeToFit[\s\S]*minimumFontScale=\{0\.5\}/;
+
+  it('a tab label shrinks on one line and gives way to the badge; the spoken label is unchanged', () => {
+    const tabs = read('src/ui/ThreadTabs.tsx');
+    expect(textAt(tabs, 'style={[styles.label,')).toMatch(shrinksOnOneLine);
+    expect(styleOf(tabs, 'label')).toMatch(/flexShrink: 1/);
+    expect(tabs).toMatch(/accessibilityLabel=\{spoken\}/);
+  });
+
+  it('a verse number shrinks on one line; the gutter width is unchanged', () => {
+    const zone = read('src/flow/ScriptureZone.tsx');
+    expect(textAt(zone, 'style={[styles.number,')).toMatch(shrinksOnOneLine);
+    expect(styleOf(zone, 'number')).toMatch(/width: NUM\.width,/);
+  });
+
+  it('the sealed row wraps: the woven count takes its own line, right-aligned, only when it cannot fit', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const row = styleOf(zone, 'statusRow');
+    expect(row).toMatch(/flexDirection: 'row',/);
+    expect(row).toMatch(/flexWrap: 'wrap',/);
+    expect(row).toMatch(/rowGap: tokens\.space\[1\],/);
+    const count = styleOf(zone, 'statusCount');
+    expect(count).toMatch(/flexGrow: 1/);
+    expect(count).toMatch(/textAlign: 'right'/);
+  });
+});
+

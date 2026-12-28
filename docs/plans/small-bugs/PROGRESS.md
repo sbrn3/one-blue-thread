@@ -30,3 +30,8 @@ S03 recheck | 87a232e | book rows and Browse fixed; search box and page scroller
 - D10 (orchestrator): Android ignores focusable on TextInput and ScrollView. The search box gets editable={focusable} (RN sets EditText isEnabled), so it's neither a Tab stop nor raises the keyboard behind a sheet. The ignored scroller change is reverted.
 - Accepted LOW (follow-up issue): one silent Tab stop on the journal/passage ScrollView behind an open sheet; predates S03, and the next Tab enters the sheet.
 - S03 search recheck (436734c): 3/3 PASS. S03 closed.
+
+S04 done | files 4 | focused 222 pass | suite 2181 pass | types pass | gap device: scale 2.0 breaks on Read, journal, Memory, Pray, Library, Settings; scale 1.0 tabs, verse numbers and journal row against the plates.
+D11 S04: two older contracts flipped on purpose: interface-audit S04 (tabs had no numberOfLines) and seal-flow E08/E14 (one sealed row, no flexWrap). S04 supersedes both.
+D12 S04: the tab label also gets flexShrink: 1, so at 2.0 the Memory due badge keeps its place beside the shrunk label. No effect at 1.0.
+D13 S04: a three-digit verse number (119:176) is ~21.6 dp in JetBrains Mono 12 against a 20 dp gutter, so it may shrink slightly at 1.0 too, where it split before. One- and two-digit numbers are unchanged.

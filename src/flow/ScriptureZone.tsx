@@ -182,6 +182,10 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
           >
             <Text
               style={[styles.number, { color: palette.initial, marginTop: numberTop }]}
+              // small-bugs S04 (issue 121): a number too wide for the gutter shrinks, never splits.
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}
               accessibilityElementsHidden
               importantForAccessibility="no"
             >

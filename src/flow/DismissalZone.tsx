@@ -1258,18 +1258,21 @@ const styles = StyleSheet.create({
   // As large as the IconButton it stands in for (controls.tsx iconButton).
   replayPlace: { flexShrink: 0, minWidth: tokens.control.minTarget, minHeight: tokens.control.minTarget },
   // The plates' small sealed row: "✓ Reading sealed" left, the woven count right.
-  // seal-flow S04 (E08, E14): one row at narrow width and large type, as the plates: the
-  // lead keeps its words, the count takes what is left and wraps inside it (never cropped).
+  // seal-flow S04 (E08, E14): the lead keeps its words. small-bugs S04 (issue 121): when the
+  // count cannot fit beside it, the count takes its own line, right-aligned, instead of
+  // splitting its words; at the default scale it stays beside "Reading sealed".
   statusRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     columnGap: tokens.space[2],
+    rowGap: tokens.space[1],
     minHeight: 24,
   },
   statusLeadRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] + 2, flexShrink: 0 },
   statusLead: { flexShrink: 1, fontFamily: tokens.font.display, fontWeight: '600', fontSize: 13, lineHeight: 18 },
-  statusCount: { flexShrink: 1, textAlign: 'right', fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
+  statusCount: { flexGrow: 1, flexShrink: 1, textAlign: 'right', fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
   journal: { alignSelf: 'stretch', gap: tokens.space[1] },
   journalLine: { fontFamily: tokens.font.display, fontSize: 12, lineHeight: 17 },
   // The caption under the row: a verse's words or a pause's dates, centred over short rules.
