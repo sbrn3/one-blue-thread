@@ -226,8 +226,8 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How study notes work</h2>
-<span class="state planned">Planned: the design, not yet built</span>
-<p class="lead">The question it answers: <strong>what’s the context for the verse I’m reading?</strong> One press, without losing the page.</p>
+<span class="state">Built · 42/42 plates PASS · v0.14.18</span>
+<p class="lead">The question it answers: <strong>what’s the context for the verse I’m reading?</strong> One press, without losing the page. Built across <code>src/study/verseNotes.ts</code>, <code>src/flow/useVerseStudy.ts</code>, <code>src/flow/useNotesFollow.ts</code>, <code>src/flow/readingProgress.ts</code>, <code>src/flow/followPause.ts</code>, <code>src/ui/ReadingOptions.tsx</code>, <code>src/ui/SwitchRow.tsx</code>, and <code>src/knot/ChapterViewer.tsx</code>.</p>
 
 <div class="who-legend">
   <span><i class="dot" style="background:var(--code)"></i>The app: fixed rules, same result every time</span>
@@ -235,22 +235,22 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 </div>
 
 <div class="flow">
-  <div class="box code"><span class="who">APP</span><h3>1. Marks the verses</h3><p>A blue stitch goes under the number of each verse with its own note, once the chapter is on screen.</p></div>
+  <div class="box code"><span class="who">APP</span><h3>1. Marks the verses</h3><p>An accent stitch sits absolutely under the number of each verse with its own note, loaded in idle prewarm (<code>study.ownNoteVerses</code>) with zero text shift. “the” is dropped from inline dictionary cues, and exact titles win ties.</p></div>
   <div class="arrow"></div>
-  <div class="box you"><span class="who">YOU</span><h3>2. Tap a verse</h3><p>Any verse, marked or not.</p></div>
+  <div class="box you"><span class="who">YOU</span><h3>2. Tap a verse</h3><p>Any verse in Read or a Library/history chapter opens the shared docked <code>VerseContextSheet</code> (driven by <code>useVerseStudy</code>) over the live page.</p></div>
   <div class="arrow"></div>
   <div class="ask">Is there a note for this verse?</div>
   <div class="outcomes">
-    <div class="out o1"><h3>Its own note</h3><p class="means">The note written for exactly this verse comes first.</p><p class="then"><strong>Then:</strong> background articles and passage notes sit below it.</p></div>
-    <div class="out o3"><h3>Only a passage note</h3><p class="means">The note for the smallest section around it comes first, labelled with its verses.</p><p class="then"><strong>Then:</strong> wider notes sit below it.</p></div>
-    <div class="out o2"><h3>No note</h3><p class="means">The sheet says so.</p><p class="then"><strong>Then:</strong> one press takes you to the next verse that has one.</p></div>
+    <div class="out o1"><h3>Its own note</h3><p class="means">The note written for exactly this verse comes first (<code>sheetNotes</code> lead, leading range echo removed).</p><p class="then"><strong>Then:</strong> background articles, wider passage notes, and your notes sit below it.</p></div>
+    <div class="out o3"><h3>Only a passage note</h3><p class="means">The note for the smallest section around it comes first, labelled with its verses.</p><p class="then"><strong>Then:</strong> wider notes sit below it with no repeat.</p></div>
+    <div class="out o2"><h3>No note</h3><p class="means">The sheet says “No study note covers this verse.”</p><p class="then"><strong>Then:</strong> “Next note: verse N” jumps straight to the next noted verse (<code>nextNoted</code>).</p></div>
   </div>
   <div class="arrow"></div>
-  <div class="box you"><span class="who">YOU</span><h3>3. Keep reading, or act</h3><p>Scroll the page behind the sheet, or use Memorise, Passage, Write and Bookmark.</p></div>
+  <div class="box you"><span class="who">YOU</span><h3>3. Keep reading, or act</h3><p>Scroll behind the sheet, or use Memorise (with Undo), Passage, Write (guarded by <code>DraftGuard</code> in Library) and Bookmark. Reading options (Aa) step notes aside without losing your place (<code>visibleStripOffset</code> / <code>offsetUnderStrip</code>).</p></div>
   <div class="arrow"></div>
-  <div class="box code"><span class="who">APP</span><h3>4. Follows you</h3><p>The verse you’ve reached is tinted. When you pause, the note changes to match and the sheet sits low.</p></div>
+  <div class="box code"><span class="who">APP</span><h3>4. Follows you</h3><p><code>useNotesFollow</code> moves the current-verse tint on the UI thread with a 3 dp accent bar, then updates the note after a 180 ms pause and drops low (248 dp). Disabled while a screen reader is on. End-of-reading uses <code>coveredBottom</code> so hidden text never unlocks the seal; Library logs zero reading events.</p></div>
   <div class="arrow"></div>
-  <div class="box you"><span class="who">YOU</span><h3>5. Raise it, step, or close</h3><p>The up arrow gives more room, the arrows move one verse, and Close leaves just the text.</p></div>
+  <div class="box you"><span class="who">YOU</span><h3>5. Raise it, step, or close</h3><p>The up arrow raises the sheet, Previous/Next step one verse at 54 dp below the top (keeping TalkBack focus), and Close leaves only the page and any bookmarks.</p></div>
 </div>
 
 <h2>An example</h2>
@@ -318,18 +318,18 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice'; // Programme plans use 'stage'.
-const NOW = 'Approved. Next in the queue after the small bug fixes';
+const NOW = 'Built and verified on emulator (42/42 plates PASS, S05 proofread CLEAR). Shipping in v0.14.18.';
 const GROUPS = [
   { title: 'Notes in Read', goal: 'Context for a verse without leaving the page.', steps: [
-    { no: '1', name: 'Tap for the note', state: 'planned', does: 'A verse tap opens its note over a page you can still scroll.', get: 'You get: one press instead of two.' },
-    { no: '2', name: 'It follows you', state: 'planned', does: 'The note changes to the verse you scroll to.', get: 'You get: the next note with no press at all.' },
+    { no: '1', name: 'Tap for the note', state: 'done', does: 'A verse tap opens its note over a page you can still scroll.', get: 'You get: one press instead of two.' },
+    { no: '2', name: 'It follows you', state: 'done', does: 'The note changes to the verse you scroll to.', get: 'You get: the next note with no press at all.' },
   ]},
   { title: 'Your choices', goal: 'What the page shows, in one place.', steps: [
-    { no: '3', name: 'Reading options', state: 'planned', does: 'Aa becomes one short sheet over the page.', get: 'You get: every change shown on the real text.' },
-    { no: '4', name: 'Note marks', state: 'planned', does: 'A stitch under verses with a note, and better dictionary words.', get: 'You get: a quiet sign of where the notes are.' },
+    { no: '3', name: 'Reading options', state: 'done', does: 'Aa becomes one short sheet over the page.', get: 'You get: every change shown on the real text.' },
+    { no: '4', name: 'Note marks', state: 'done', does: 'A stitch under verses with a note, and better dictionary words.', get: 'You get: a quiet sign of where the notes are.' },
   ]},
   { title: 'Everywhere you read', goal: 'The same notes outside today’s reading.', steps: [
-    { no: '5', name: 'Library chapters', state: 'planned', does: 'The same sheet and marks in any chapter.', get: 'You get: notes wherever you read.' },
+    { no: '5', name: 'Library chapters', state: 'done', does: 'The same sheet and marks in any chapter.', get: 'You get: notes wherever you read.' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
