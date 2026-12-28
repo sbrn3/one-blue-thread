@@ -1,8 +1,8 @@
 {
   "A01-own-note": {
-    "verdict": "FAIL",
-    "note": "Order, four actions, tabs covered, page not dimmed, Background row and the passage label all match. Wording differs: each note body starts with a grey reference echo the plate does not have ('4:9 The woman was surprised…', '4:1-42 At a historic well…', with a hyphen). Ignored as later slices: step arrows, tint (S02), stitches (S04), title strip Aa (S03).",
-    "shot": ".device/study-notes/A01-own-note.png"
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: no reference echo; THIS VERSE starts \"The woman was surprised…\", the passage note \"At a historic well…\". Order, four actions, tabs covered, page not dimmed, Background row and passage label match. Later slices: step arrows, tint (S02), stitches (S04), title strip Aa (S03).",
+    "shot": ".device/study-notes/rc/A01-own-note.png"
   },
   "A02-own-note-end": {
     "verdict": "PASS",
@@ -11,18 +11,18 @@
   },
   "A03-background-row": {
     "verdict": "PASS",
-    "note": "Tapped verse 10 behind the open sheet: the note changed to 4:10 and verse 10 scrolled to the top. 'Background: Living Water' / 'Article on John 4:10–14' with the info icon and chevron, between the verse note and THIS PASSAGE · 4:1–42, as the plate. (Same reference echo '4:10 …' at the start of the note body as A01.)",
-    "shot": ".device/study-notes/A03-background-row.png"
+    "note": "Recheck 65816a1: verse 10 tapped behind the 4:9 sheet; body starts \"Shechem had no rivers…\" with no echo; \"Background: Living Water\" / \"Article on John 4:10–14\" between the verse note and THIS PASSAGE · 4:1–42.",
+    "shot": ".device/study-notes/rc/A03-background-row.png"
   },
   "A04-background-article": {
-    "verdict": "FAIL",
-    "note": "A full page (tabs gone) titled 'Background' with Back and search, big 'Living Water' title and the article, as the plate. Two differences: (1) a second, smaller 'Living Water' heading repeats under the title (the plate goes straight to the body); (2) the Back chevron is ink, the plate's is blue. Likely the ThemeNote body's own first heading rendered by ArticleBody.",
-    "shot": ".device/study-notes/A04-background-article.png"
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: one \"Living Water\" heading, body straight after it; Back chevron blue as the plate; Back and search present, tabs gone. Observation: the article body text is a little smaller than the plate (more words per line), not flagged in the first run either.",
+    "shot": ".device/study-notes/rc/A04-background-article.png"
   },
   "A05-passage-note-leads": {
     "verdict": "PASS",
-    "note": "'THIS PASSAGE · 4:4–6' leads with its note, then 'THIS PASSAGE · 4:1–42' below; no This verse section, no Background row, as the plate. (Same '4:4-6 …' reference echo at the body's start as A01.)",
-    "shot": ".device/study-notes/A05-passage-note-leads.png"
+    "note": "Recheck 65816a1: THIS PASSAGE · 4:4–6 leads (\"In going north to Galilee…\", no echo), then 4:1–42; no This verse section, no Background row.",
+    "shot": ".device/study-notes/rc/A05-passage-note-leads.png"
   },
   "A06-no-note": {
     "verdict": "FAIL",
@@ -31,37 +31,37 @@
   },
   "A07-added-undo": {
     "verdict": "PASS",
-    "note": "Tinted status 'Added to Memory.' with a blue 'Undo' on the right, under the title; the first action reads 'In Memory' and is dimmed (content-desc 'This verse is in Memory'). Matches the plate.",
-    "shot": ".device/study-notes/A07-added-undo.png"
+    "note": "Recheck 65816a1: \"Added to Memory.\" with blue Undo; first action \"In Memory\", dimmed; note body has no echo.",
+    "shot": ".device/study-notes/rc/A07-added-undo.png"
   },
   "A08-undone": {
     "verdict": "PASS",
-    "note": "'Removed from Memory.' in the same tinted row, same height (status text 1196–1249 px in both A07 and A08), no Undo; action back to 'Memorise'.",
-    "shot": ".device/study-notes/A08-undone.png"
+    "note": "Recheck 65816a1: \"Removed from Memory.\" in the same row (1196–1249 px, as A07), no Undo, Memorise back; body clean.",
+    "shot": ".device/study-notes/rc/A08-undone.png"
   },
   "A09-bookmarked": {
     "verdict": "PASS",
-    "note": "Filled bookmark icon, label 'Bookmarked', status 'Bookmarked.'; the page tints verse 9 as a bookmark (plate's tint+bar is the S02 current-verse look).",
-    "shot": ".device/study-notes/A09-bookmarked.png"
+    "note": "Recheck 65816a1: filled icon, \"Bookmarked\", status \"Bookmarked.\"; body clean; verse 9 tinted as a bookmark (the plate tint+bar is S02).",
+    "shot": ".device/study-notes/rc/A09-bookmarked.png"
   },
   "A10-your-note": {
     "verdict": "PASS",
-    "note": "Wrote and kept a note on 4:9: 'YOUR NOTES', a rule, blue mono '4:9' and the note sit after the passage note and before the dictionary rows, as the plate. (The dictionary rows again start with the extra 'Beatitudes*, the' the plate lacks: see A06.)",
-    "shot": ".device/study-notes/A10-your-note.png"
+    "note": "Recheck 65816a1: YOUR NOTES, rule, blue 4:9 and the note after the passage notes, before the dictionary rows; no echo. Extra \"Beatitudes*, the\" row is deferred to S04.",
+    "shot": ".device/study-notes/rc/A10-your-note.png"
   },
   "A11-choose-passage-end": {
     "verdict": "PASS",
-    "note": "Sheet gone, tabs back, a blue line under verse 9 as the plate. Verse 9 also keeps its bookmark tint from A09 (state carried over; the plate starts clean). The 'tap the last verse' banner is off screen above, as on the plate.",
-    "shot": ".device/study-notes/A11-choose-passage-end.png"
+    "note": "Recheck 65816a1: sheet gone, tabs back, blue line under verse 9 (bookmark tint from A09 carried over).",
+    "shot": ".device/study-notes/rc/A11-choose-passage-end.png"
   },
   "A12-passage-notes": {
     "verdict": "PASS",
-    "note": "Title 'John 4:9–11', each note under its own 'VERSE 9 / VERSE 10 / VERSE 11' label, three actions (Memorise, Write, Bookmark), no Passage action, no arrows: matches. Page: the range tint over 9–11 is S02's; the app still shows the blue anchor line under verse 9 (and 9's bookmark tint), which the plate doesn't. The gap between one verse's note and the next label is a little larger than the plate's (about 44 dp vs 37 dp). Same reference echo at the start of each body as A01.",
-    "shot": ".device/study-notes/A12-passage-notes.png"
+    "note": "Recheck 65816a1: \"John 4:9–11\", VERSE 9/10/11 labels, each body starts with the note itself (no echo), three actions, no Passage, no arrows. Anchor line under 9 and bookmark tint remain (range tint is S02).",
+    "shot": ".device/study-notes/rc/A12-passage-notes.png"
   },
   "A13-dictionary-word": {
     "verdict": "PASS",
-    "note": "Tapping 'the Pharisees' in verse 1 opened the 'Bible dictionary' page for Pharisees at once, with no sheet in between; Back gave verse 1's sheet (John 4:1, THIS PASSAGE · 4:1–42). Small differences: the plate has an all-caps 'PHARISEES' caption line under the title that the app leaves out, and the Back chevron is ink where the plate's is blue (as in A04).",
-    "shot": ".device/study-notes/A13-dictionary-word.png"
+    "note": "Recheck 65816a1: article at once, Back chevron blue as the plate, Back → John 4:1 sheet. Missing \"PHARISEES\" caption is accepted departure D2.",
+    "shot": ".device/study-notes/rc/A13-dictionary-word.png"
   }
 }
