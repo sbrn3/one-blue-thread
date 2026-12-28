@@ -188,3 +188,26 @@ describe('checkInvariants (§13.4 reconcile step 2, §17 — flag, never auto-re
     expect(meta.get(ctx.db, 'invariant_failed')).toMatch(/local_date 2026-07-20 != re-derived 2026-07-14/);
   });
 });
+
+describe('checkInvariants on a clock-change day (#123)', () => {
+  it('an event logged at 04:30 BST on 2027-03-28 leaves invariant_failed unset', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'Europe/London';
+    try {
+      const db = openTestDb();
+      migrate(db);
+      // 03:30 UTC is 04:30 BST, inside the hour after the spring-forward change.
+      const log = new Log({ db, buildSha: 'test-sha', now: () => Date.UTC(2027, 2, 28, 3, 30) });
+      log.write({ type: 'app_open' });
+      const row = db.get<{ tz_offset: number; local_date: string }>('SELECT tz_offset, local_date FROM events')!;
+      expect(row).toEqual({ tz_offset: 60, local_date: '2027-03-28' });
+
+      checkInvariants({ db, log }, '2027-03-28');
+
+      expect(meta.get(db, 'invariant_failed')).toBeNull();
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  });
+});

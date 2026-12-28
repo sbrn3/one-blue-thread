@@ -48,7 +48,7 @@ describe('a verse that could not be saved (plate proposal-retry)', () => {
     expect(box).toBeGreaterThan(z.indexOf('styles.pickHeader'));
     expect(z.indexOf('selected={currentPick?.verse === c.verse}')).toBeGreaterThan(box);
     // A failed save keeps the sheet open and remembers what to retry, only when a retry can succeed (S14).
-    expect(z).toMatch(/const action = pickFailureAction\(res\.reason\);\s*if \(action === 'close'\) \{\s*setPickError\(null\);\s*setRetryTarget\(null\);\s*setPickerOpen\(false\);\s*\} else \{\s*setPickError\(res\.message\);\s*setRetryTarget\(action === 'retry' \? \{ verse, previewKey \} : null\);/);
+    expect(z).toMatch(/const action = pickFailureAction\(res\.reason\);\s*if \(action === 'close'\) \{\s*(?:pickerReturnRef\.current = \{ verse: 'any' \};\s*)?setPickError\(null\);\s*setRetryTarget\(null\);\s*setPickerOpen\(false\);\s*\} else \{\s*setPickError\(res\.message\);\s*setRetryTarget\(action === 'retry' \? \{ verse, previewKey \} : null\);/);
   });
 
   it('S14: offers "Try again" only for failures a retry can fix', () => {
