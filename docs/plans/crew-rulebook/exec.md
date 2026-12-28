@@ -1,6 +1,6 @@
 # Execute the crew rulebook
 
-Grade: C2. Two slices, in order, one commit each, one PR. No tag: nothing a reader can notice changes.
+Grade: C2. Three slices, in order, one commit each, one PR. No tag: nothing a reader can notice changes.
 
 ## Protocol
 
@@ -50,6 +50,57 @@ Files in `docs/plans/crew-rulebook/draft/` are the exact text to install. They a
 - `npm test` and `npm run typecheck` pass.
 - `node scripts/catch-me-up.mjs` runs and reports no false drift.
 - `git grep -n "ROADMAP.md" -- ':!docs/plans' ':!JOURNAL.md'` finds nothing.
+
+## S03: fewer skills, and none out of date
+
+Depends: S02, which edits some of the same files. Worker: inline. One commit. About 20 files, which is over the usual C2 count, but every one is instruction text and most are a few lines.
+
+Outcome: nine working skills instead of sixteen, and none that contradicts the rules.
+Demo: a fresh session given `/close-tab` closes a task using `wrap-up`, and compares with `origin/main`.
+
+### Files to install
+
+`docs/plans/crew-rulebook/draft-s03/skills/` holds the exact text, based on `.agents/skills/` at be3377e. First run `git diff be3377e origin/main -- .agents/skills` and carry in any later change, S02's included. Then copy each file over the same path under `.agents/skills/` and delete `draft-s03/`.
+
+- **Rewritten:** `wrap-up`, `dev`, `visual-surgery` and the skills `README.md`.
+- **New:** `plan/references/parking.md`, from `save-plan`.
+- **One line each, saying where to go:** `close-tab`, `save-plan`, `kill-node`, `design-audit`, `user-test`, `write-tests`, `update-wiki`. Leave their `agents/openai.yaml` files alone.
+
+### Small edits
+
+| File | Change |
+|---|---|
+| `plan/SKILL.md`, Before Phase 1 | Run `git fetch origin`, then compare with `git log --oneline HEAD..origin/main`, not local `main` |
+| `plan/SKILL.md`, Phase 9 step 8 | `/save-plan` if approved but deferred becomes `references/parking.md` if the owner parks it |
+| `plan/SKILL.md`, Phase 6 | Drop "Thread has no in-app owner-check strip, so"; keep where `you` items appear |
+| `plan/references/complex-plans.md` | Drop Repowise, both plan linter mentions, the owner-check strip, and where `/new-project` copies workers from |
+| same, per-slice step 4 | Add: a risky slice gets the `proofreader` instead (`docs/agents/orchestrator.md`) |
+| same, Execution contract step 1 | One failing test at a seam, following the closest existing test file. No mention of `$write-tests` |
+| `plan/templates/plan-template.html`, Check panel comment | Drop the in-app strip option; keep how to list each `you` check |
+| `code-review/SKILL.md`, step 1 | Fetch first, then `git merge-base HEAD origin/main` |
+| `code-review/SKILL.md`, step 4 | Do both axes yourself, start no more agents, and let no other agent edit the checkout. The `proofreader` follows this skill, so "sub-agents only on request" no longer fits |
+| `level-up-ui/SKILL.md` | `/design-audit` becomes `/visual-surgery` → Audit only |
+| `.claude/agents/slice-builder.md`, step 1 | `STATUS/ROADMAP/JOURNAL` becomes `STATUS/JOURNAL` |
+| `.claude/agents/librarian.md`, After a plan ships | Add: if what a reader sees or does changed, make the smallest matching correction to `README.md` and `docs/index.html` |
+| `AGENTS.md`, Working rules | `/kill-node` becomes the `dev` skill |
+| `docs/plans/README.md` | `/save-plan` becomes `plan`'s `references/parking.md` |
+
+`catch-me-up` changes only in S02. `grill` and `improve-codebase-architecture` don't change.
+
+### Verify
+
+- `npm test` and `npm run typecheck` pass.
+- `git grep -nE "Repowise|plan linter|owner-check|merge-base HEAD main|\.\.main" -- .agents .claude` finds nothing.
+- `git grep -nE '/(close-tab|save-plan|kill-node|design-audit|user-test|write-tests|update-wiki)\b|[$]write-tests' -- .agents/skills .claude AGENTS.md docs/plans/README.md ':!*/openai.yaml'` finds nothing.
+- Every file the skills name exists.
+- A fresh read-only worker, given only `.agents/skills/`, says what it would do for `/close-tab`, `/kill-node` and `/user-test`. It should reach `wrap-up`, reach `dev` only on an explicit request, and refuse the retired one.
+
+### Known limits
+
+- The shared kit and the owner's global shortcuts don't change here. The shortcuts still list the old names, and the one-line files catch them.
+- No Codex or Antigravity run is part of this check.
+
+Going back: revert the commit.
 
 ## After merging
 

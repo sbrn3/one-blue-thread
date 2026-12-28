@@ -1,7 +1,7 @@
 # Crew rulebook: read less, and one home for each fact
 
-C2. Two slices, documents plus one script and its test. No app code, no release, no What's new entry.
-Approved by the owner 2026-12-28. Open decisions: none.
+C2. Three slices, documents plus one script and its test. No app code, no release, no What's new entry.
+Approved by the owner 2026-12-28, S03 included. Open decisions: none.
 
 ## Why
 
@@ -13,12 +13,33 @@ Approved by the owner 2026-12-28. Open decisions: none.
 
 1. **S01, the rulebook.** `AGENTS.md` keeps what everyone needs. Orchestrator rules move to `docs/agents/orchestrator.md` and device rules to `docs/agents/device.md`, word for word except for pointers. Builder and checker reports answer set questions. Two specialists are added: a read-only `proofreader` for risky slices, and a `librarian` after a plan ships. Every plan with screens says how to reach each one.
 2. **S02, one home for each fact.** `ROADMAP.md` goes, `STATUS.md` holds only what needs the owner, and the plans index is corrected.
+3. **S03, fewer skills.** Sixteen workflow skills become nine, and the ones left stop contradicting the rules. Details below.
 
 | Role | Words read now | After S01 |
 |---|---|---|
 | Builder | 3,150 | 1,250 |
 | Checker | 3,150 | 2,000 |
 | Orchestrator | 3,150 | 2,800 |
+
+## S03 in detail
+
+**Why.** Some skills have fallen behind how you work now:
+- Reviews compare against the local copy of `main`, which is still at v0.13.0, so they can cover weeks of work that has already shipped.
+- `dev` says to reuse a running Metro. The rules say to start your own.
+- `wrap-up` says never to update a plan's page during a build. `plan` says to.
+
+| You type | What happens after S03 |
+|---|---|
+| `/plan`, `/grill`, `/catch-me-up`, `/code-review`, `/level-up-ui`, `/improve-codebase-architecture` | Same job as now |
+| `/wrap-up` | Shorter; also closes a single task |
+| `/dev` | Runs the app by the device rules; also stops processes, only when you ask |
+| `/visual-surgery` | Restyles a screen; can also just audit for design drift |
+| `/close-tab`, `/save-plan`, `/kill-node`, `/design-audit` | Still work, and use the skill they merged into |
+| `/user-test`, `/write-tests`, `/update-wiki` | Say they're retired and what does the job now |
+
+**What you lose.** `/user-test`'s clickable pass/fail page and its history between rounds. The emulator checker replaces it. No saved test batches exist in the repository.
+
+**Later.** Project-kit and `/new-project` get the improved versions after study-notes ships, as separate work.
 
 ## Not in scope
 
