@@ -1,0 +1,123 @@
+import type { StudyReference, StudyResource, VerseLookup } from './types';
+
+// study-notes S01: what the docked verse sheet shows, and in what order. Pure, so
+// the suite runs it under node (test/verseNotes.test.ts). The sheet leads with the
+// verse's own note; background articles and the wider passage's notes follow,
+// labelled, and nothing is shown twice.
+
+export interface SheetNotes {
+  /** Study notes on exactly one target verse (a span-0 ref), in verse order. */
+  own: StudyResource[];
+  /** Theme notes and profiles ("Background: Living Water"). */
+  background: StudyResource[];
+  /** Every other study note, narrowest first, then in source order. Never repeats the lead. */
+  passage: StudyResource[];
+  /** What the sheet opens with: `own`, or the narrowest passage note when there is no own note. */
+  lead: StudyResource[];
+}
+
+const point = (chapter: number, verse: number) => chapter * 1000 + verse;
+
+function contains(ref: StudyReference, target: VerseLookup): boolean {
+  if (ref.book !== target.book) return false;
+  const p = point(target.chapter, target.verse);
+  return p >= point(ref.startChapter, ref.startVerse) && p <= point(ref.endChapter, ref.endVerse);
+}
+
+function span(ref: StudyReference): number {
+  return point(ref.endChapter, ref.endVerse) - point(ref.startChapter, ref.startVerse);
+}
+
+/** The refs a resource is found by: its versified lookup refs when it has them. */
+export const lookupRefsOf = (r: Pick<StudyResource, 'refs' | 'lookupRefs'>): StudyReference[] => r.lookupRefs ?? r.refs;
+
+/** The index of the first target verse this resource's span-0 ref sits on, or -1. */
+function ownIndex(r: StudyResource, verses: VerseLookup[]): number {
+  if (r.type !== 'StudyNote') return -1;
+  const refs = lookupRefsOf(r).filter((ref) => span(ref) === 0);
+  return verses.findIndex((v) => refs.some((ref) => contains(ref, v)));
+}
+
+/** The narrowest of a resource's refs that covers a target verse (any ref when none does). */
+function narrowest(r: StudyResource, verses: VerseLookup[]): number {
+  const refs = lookupRefsOf(r);
+  const covering = refs.filter((ref) => verses.some((v) => contains(ref, v)));
+  const pool = covering.length ? covering : refs;
+  return pool.length ? Math.min(...pool.map(span)) : Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * The sheet's notes for one verse or a selected range (`verses`, in verse
+ * order). `resources` may hold each verse's lookup results one after another:
+ * they are merged by id.
+ */
+export function sheetNotes(resources: readonly StudyResource[], verses: readonly VerseLookup[]): SheetNotes {
+  const targets = [...verses];
+  const seen = new Set<string>();
+  const unique: StudyResource[] = [];
+  for (const r of resources) {
+    if (seen.has(r.id)) continue;
+    seen.add(r.id);
+    unique.push(r);
+  }
+  const own = unique
+    .map((r) => ({ r, at: ownIndex(r, targets) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at || a.r.sourceOrder - b.r.sourceOrder)
+    .map((x) => x.r);
+  const ownIds = new Set(own.map((r) => r.id));
+  const background = unique.filter((r) => r.type === 'ThemeNote' || r.type === 'Profile');
+  let passage = unique
+    .filter((r) => r.type === 'StudyNote' && !ownIds.has(r.id))
+    .sort((a, b) => narrowest(a, targets) - narrowest(b, targets) || a.sourceOrder - b.sourceOrder);
+  let lead = own;
+  if (lead.length === 0 && passage.length > 0) {
+    lead = [passage[0]];
+    passage = passage.slice(1);
+  }
+  return { own, background, passage, lead };
+}
+
+/** Whether any study note (own or passage) covers this verse, from its lookup results. */
+export function hasStudyNote(resources: readonly StudyResource[]): boolean {
+  return resources.some((r) => r.type === 'StudyNote');
+}
+
+/**
+ * The next verse after `from`, in reading order (`verses`, which may run across
+ * a merged portion's chapters), that has a note; null at the end of the reading
+ * or when none follows.
+ */
+export function nextNoted(
+  from: VerseLookup,
+  verses: readonly VerseLookup[],
+  hasNote: (verse: VerseLookup) => boolean,
+): VerseLookup | null {
+  const at = verses.findIndex((v) => v.book === from.book && v.chapter === from.chapter && v.verse === from.verse);
+  if (at < 0) return null;
+  for (let i = at + 1; i < verses.length; i++) if (hasNote(verses[i])) return verses[i];
+  return null;
+}
+
+/** "4:4–6" for one chapter, "4:43–5:2" across two: a passage note's label after "This passage ·". */
+export function passageLabel(ref: StudyReference): string {
+  if (ref.startChapter === ref.endChapter) {
+    return ref.startVerse === ref.endVerse ? `${ref.startChapter}:${ref.startVerse}` : `${ref.startChapter}:${ref.startVerse}–${ref.endVerse}`;
+  }
+  return `${ref.startChapter}:${ref.startVerse}–${ref.endChapter}:${ref.endVerse}`;
+}
+
+/** The verse a note of `own` belongs to, for a range's "Verse 10" label. */
+export function ownVerse(r: StudyResource, verses: readonly VerseLookup[]): VerseLookup | null {
+  const at = ownIndex(r, [...verses]);
+  return at >= 0 ? verses[at] : null;
+}
+
+/** The ref a note is labelled by: the narrowest one covering a target verse. */
+export function labelRef(r: StudyResource, verses: readonly VerseLookup[]): StudyReference | null {
+  const refs = lookupRefsOf(r);
+  const covering = refs.filter((ref) => verses.some((v) => contains(ref, v)));
+  const pool = covering.length ? covering : refs;
+  if (!pool.length) return null;
+  return pool.reduce((best, ref) => (span(ref) < span(best) ? ref : best));
+}

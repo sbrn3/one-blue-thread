@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { hasStudyNote, labelRef, nextNoted, ownVerse, passageLabel, sheetNotes } from '../src/study/verseNotes';
+import type { StudyReference, StudyResource, VerseLookup } from '../src/study/types';
+
+// study-notes S01 — the docked sheet's notes (synthetic resources only).
+
+const ref = (startChapter: number, startVerse: number, endChapter = startChapter, endVerse = startVerse): StudyReference => ({
+  book: 'JHN',
+  startChapter,
+  startVerse,
+  endChapter,
+  endVerse,
+});
+let order = 0;
+const res = (id: string, type: StudyResource['type'], refs: StudyReference[], extra: Partial<StudyResource> = {}): StudyResource => ({
+  id,
+  type,
+  title: id,
+  refs,
+  content: [{ t: 'p', c: [id] }],
+  sourceOrder: ++order,
+  ...extra,
+});
+const v = (chapter: number, verse: number): VerseLookup => ({ book: 'JHN', chapter, verse });
+const ids = (list: StudyResource[]) => list.map((r) => r.id);
+
+const own9 = res('own9', 'StudyNote', [ref(4, 9)]);
+const own10 = res('own10', 'StudyNote', [ref(4, 10)]);
+const own11 = res('own11', 'StudyNote', [ref(4, 11)]);
+const wide = res('wide', 'StudyNote', [ref(4, 1, 4, 42)]);
+const mid = res('mid', 'StudyNote', [ref(4, 7, 4, 15)]);
+const narrow = res('narrow', 'StudyNote', [ref(4, 4, 4, 6)]);
+const theme = res('theme', 'ThemeNote', [ref(4, 10, 4, 14)]);
+const profile = res('profile', 'Profile', [ref(4, 7, 4, 9)]);
+
+describe('sheetNotes (study-notes S01)', () => {
+  it('leads with the verse’s own note, then background, then the passage narrowest first', () => {
+    const notes = sheetNotes([wide, theme, own9, mid, profile], [v(4, 9)]);
+    expect(ids(notes.own)).toEqual(['own9']);
+    expect(ids(notes.lead)).toEqual(['own9']);
+    expect(ids(notes.background)).toEqual(['theme', 'profile']);
+    expect(ids(notes.passage)).toEqual(['mid', 'wide']);
+  });
+
+  it('with no own note, the narrowest passage note leads and is not repeated below', () => {
+    const notes = sheetNotes([wide, narrow], [v(4, 5)]);
+    expect(notes.own).toEqual([]);
+    expect(ids(notes.lead)).toEqual(['narrow']);
+    expect(ids(notes.passage)).toEqual(['wide']);
+    expect(passageLabel(labelRef(notes.lead[0], [v(4, 5)])!)).toBe('4:4–6');
+  });
+
+  it('a tie in width falls back to source order', () => {
+    const a = res('a', 'StudyNote', [ref(4, 1, 4, 10)]);
+    const b = res('b', 'StudyNote', [ref(4, 2, 4, 11)]);
+    expect(ids(sheetNotes([b, a], [v(4, 5)]).passage)).toEqual(['b']);
+    expect(ids(sheetNotes([b, a], [v(4, 5)]).lead)).toEqual(['a']);
+  });
+
+  it('a range merges each verse’s lookups by id, own notes in verse order', () => {
+    const notes = sheetNotes([own11, wide, own9, wide, own10, theme, own10], [v(4, 9), v(4, 10), v(4, 11)]);
+    expect(ids(notes.own)).toEqual(['own9', 'own10', 'own11']);
+    expect(ids(notes.lead)).toEqual(['own9', 'own10', 'own11']);
+    expect(ids(notes.passage)).toEqual(['wide']);
+    expect(ids(notes.background)).toEqual(['theme']);
+    expect(ownVerse(own10, [v(4, 9), v(4, 10), v(4, 11)])).toEqual(v(4, 10));
+  });
+
+  it('a versified note is placed by its lookup refs, not its printed refs', () => {
+    const versified = res('versified', 'StudyNote', [ref(5, 1)], { lookupRefs: [ref(4, 54)], versificationNote: 'Numbered 5:1 in some Bibles.' });
+    const notes = sheetNotes([versified, wide], [v(4, 54)]);
+    expect(ids(notes.own)).toEqual(['versified']);
+    expect(ids(sheetNotes([versified], [v(5, 1)]).own)).toEqual([]);
+  });
+
+  it('nothing at all: empty everywhere, and no study note', () => {
+    const notes = sheetNotes([], [v(4, 43)]);
+    expect(notes).toEqual({ own: [], background: [], passage: [], lead: [] });
+    expect(hasStudyNote([theme])).toBe(false);
+    expect(hasStudyNote([theme, wide])).toBe(true);
+  });
+});
+
+describe('nextNoted (study-notes S01)', () => {
+  const verses = [v(4, 42), v(4, 43), v(4, 44), v(4, 45), v(4, 54), v(5, 1), v(5, 2)];
+
+  it('finds the next verse with a note in reading order', () => {
+    expect(nextNoted(v(4, 43), verses, (x) => x.verse === 44 || x.verse === 45)).toEqual(v(4, 44));
+  });
+
+  it('crosses a merged portion’s chapters, where verse numbers repeat', () => {
+    expect(nextNoted(v(4, 44), verses, (x) => x.chapter === 5 && x.verse === 2)).toEqual(v(5, 2));
+    // 5:1 is after 4:54 even though 1 < 54.
+    expect(nextNoted(v(4, 54), verses, (x) => x.chapter === 5)).toEqual(v(5, 1));
+  });
+
+  it('is null at the end of the reading, when none follows, or for a verse outside it', () => {
+    expect(nextNoted(v(5, 2), verses, () => true)).toBeNull();
+    expect(nextNoted(v(4, 43), verses, () => false)).toBeNull();
+    expect(nextNoted(v(3, 1), verses, () => true)).toBeNull();
+  });
+});
+
+describe('passageLabel (study-notes S01)', () => {
+  it('names one chapter’s span, one verse, or two chapters', () => {
+    expect(passageLabel(ref(4, 1, 4, 42))).toBe('4:1–42');
+    expect(passageLabel(ref(4, 9))).toBe('4:9');
+    expect(passageLabel(ref(4, 43, 5, 2))).toBe('4:43–5:2');
+  });
+});

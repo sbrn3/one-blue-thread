@@ -49,10 +49,21 @@ interface SheetProps {
    * The owner paints the sheet's own ground. In-tree only.
    */
   partial?: boolean;
+  /**
+   * study-notes S01: an in-tree sheet docked over a live page. No scrim, the
+   * page behind keeps its touches, its screen-reader access and its keyboard
+   * focus (the host does not count it as covering); the sheet rises only as
+   * high as its content, at most `DOCKED_MAX` of the window. Hardware Back
+   * still reaches it first. It may switch to a full sheet (false) and back while
+   * open, without remounting. In-tree only.
+   */
+  docked?: boolean;
 }
 
 /** The tallest a partial sheet grows, as a share of the window height. */
 export const PARTIAL_MAX = 0.8;
+/** The tallest a docked sheet grows, as a share of the window height (study-notes: Sizes). */
+export const DOCKED_MAX = 0.6;
 
 /**
  * A full-screen sheet that rises from the bottom and falls away again
@@ -167,27 +178,34 @@ function WindowSheet({ visible, onRequestClose, onShow, children, initialFocusRe
 // above the panes and tab ribbon) draws it as an absolute-fill layer over the
 // whole screen. While one is up, what is behind is hidden from screen readers
 // and from touch, and hardware Back goes to the sheet first (BackHandler runs
-// the newest listener first).
+// the newest listener first). study-notes S01: a docked layer is the exception:
+// it covers nothing, so what is behind keeps touch, screen readers and focus.
 
 interface SheetHostApi {
-  set(id: string, node: ReactNode | null): void;
+  /** `covers`: false for a docked layer, which leaves the page behind live. */
+  set(id: string, node: ReactNode | null, covers?: boolean): void;
+}
+interface HostLayer {
+  node: ReactNode;
+  covers: boolean;
 }
 const SheetHostContext = createContext<SheetHostApi | null>(null);
 
 /** Hosts in-tree sheets over `children` (the whole screen). */
 export function SheetHost({ children }: { children: ReactNode }) {
-  const [layers, setLayers] = useState<ReadonlyMap<string, ReactNode>>(() => new Map());
-  const set = useCallback((id: string, node: ReactNode | null) => {
+  const [layers, setLayers] = useState<ReadonlyMap<string, HostLayer>>(() => new Map());
+  const set = useCallback((id: string, node: ReactNode | null, covers = true) => {
     setLayers((prev) => {
       if (node === null && !prev.has(id)) return prev;
       const next = new Map(prev);
       if (node === null) next.delete(id);
-      else next.set(id, node);
+      else next.set(id, { node, covers });
       return next;
     });
   }, []);
   const api = useMemo(() => ({ set }), [set]);
-  const covered = layers.size > 0;
+  // study-notes S01: only a layer that blocks the page covers it; a docked one does not.
+  const covered = [...layers.values()].some((layer) => layer.covers);
   // small-bugs S03 (issue 128): importantForAccessibility hides what is behind from TalkBack
   // only; its keyboard (Tab) focus goes through PaneFocus. The sheet layers keep `outer`.
   const outer = usePaneFocusable();
@@ -202,10 +220,11 @@ export function SheetHost({ children }: { children: ReactNode }) {
         >
           <PaneFocus.Provider value={outer && !covered}>{children}</PaneFocus.Provider>
         </View>
-        {[...layers].map(([id, node]) => (
+        {[...layers].map(([id, layer]) => (
           // Not flattened away: this layer is what catches touches meant for the page behind.
-          <View key={id} style={StyleSheet.absoluteFill} collapsable={false}>
-            {node}
+          // A docked layer passes them through to the page, outside its own sheet.
+          <View key={id} style={StyleSheet.absoluteFill} collapsable={false} pointerEvents={layer.covers ? 'auto' : 'box-none'}>
+            {layer.node}
           </View>
         ))}
       </View>
@@ -213,7 +232,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
   );
 }
 
-function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRef, returnFocusRef, statusBar, partial = false }: SheetProps) {
+function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRef, returnFocusRef, statusBar, partial = false, docked = false }: SheetProps) {
   const reader = useReaderPalette();
   const icons = statusBar ?? (reader === tokens.light.palette.night ? 'light' : 'dark');
   const { reduced, ms } = useMotion();
@@ -293,7 +312,16 @@ function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRe
   const dim = useAnimatedStyle(() => ({ opacity: 1 - offset.value }));
 
   const layer = mounted ? (
-    partial ? (
+    docked && !partial ? (
+      // study-notes S01: docked over the live page. One tree whether docked or full,
+      // so switching between them keeps the sheet's own state and its layer.
+      <View style={styles.fill} collapsable={false} pointerEvents="box-none">
+        <StatusBar style={icons} />
+        <Animated.View style={[styles.partial, { maxHeight: height * DOCKED_MAX }, style, risen ? styles.inPlace : null]}>
+          {shown.current}
+        </Animated.View>
+      </View>
+    ) : partial ? (
       <View style={styles.fill} collapsable={false} accessibilityViewIsModal>
         <StatusBar style={icons} />
         <Animated.View
@@ -319,14 +347,14 @@ function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRe
 
   // Hand the layer to the host on every render, so it always draws the latest children.
   useLayoutEffect(() => {
-    host?.set(id, layer);
+    host?.set(id, layer, !(docked && !partial));
   });
   useLayoutEffect(() => () => host?.set(id, null), [host, id]);
 
   // No host (a screen outside EditionRoot): cover the owner's own box instead.
   if (host || !layer) return null;
   return (
-    <View style={StyleSheet.absoluteFill} collapsable={false}>
+    <View style={StyleSheet.absoluteFill} collapsable={false} pointerEvents={docked && !partial ? 'box-none' : 'auto'}>
       {layer}
     </View>
   );

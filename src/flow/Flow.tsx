@@ -5,14 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedRef, runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { contentsFor, getHeadnote, headnoteRange, latestSeal, removeHeadnote, type Headnote } from '../headnote';
 import {
-  bookmarkFor,
   bookmarksForChapter,
   getPassageNote,
-  notesForChapter,
-  removeBookmark,
   removePassageNote,
-  restoreBookmark,
-  saveBookmark,
   draftKey,
   saveDraft,
   type DraftTarget,
@@ -34,7 +29,6 @@ import { logErrorOncePerLaunch, logErrorQuietly } from '../errors';
 import type { Services } from '../services';
 import type { SettingsPage } from '../state/navigation';
 import { afterCommit, useHeadnoteEpoch } from '../state/headnoteEpoch';
-import { useMemoryEpoch } from '../state/memoryEpoch';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { readingLoggable, useSession, type LoadObserver } from '../state/session';
 import { quickPicks } from '../library/nextBook';
@@ -79,7 +73,7 @@ import { PaneFocus, usePaneFocusable } from '../ui/paneFocus';
 import type { WeaveSnapshot } from '../tapestry/scene';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
-import { scriptureFitsOnScreen } from './readingProgress';
+import { readingEndReached, scriptureFitsOnScreen } from './readingProgress';
 import {
   PLACE_KEY,
   anchorAt,
@@ -88,7 +82,6 @@ import {
   parsePlace,
   placeFor,
   restoreAnchor,
-  sameVerse,
   serializePlace,
   verseKey,
   type VerseBox,
@@ -108,8 +101,8 @@ import { useMotion } from '../ui/motion';
 import { Page, PageHeader, focusOn } from '../ui/Page';
 import { Sheet } from '../ui/Sheet';
 import { tokens } from '../ui/tokens';
-import { sourceLine } from '../study/labels';
-import { VerseContextSheet, type VerseNote } from '../study/VerseContextSheet';
+import { VerseContextSheet } from '../study/VerseContextSheet';
+import { useVerseStudy } from './useVerseStudy';
 import { visibleTermCues } from '../study/selection';
 
 interface FlowProps {
@@ -179,6 +172,13 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   const scriptureBottom = useSharedValue(0);
   const sealLineY = useSharedValue(-1);
   const headingBottom = useSharedValue(0);
+  // study-notes S01: how much of the viewport's foot the docked verse sheet covers,
+  // and the spacer that lets the reading's end rise above it (never counted as reading).
+  const coveredBottom = useSharedValue(0);
+  const spacerHeight = useSharedValue(0);
+  const coveredRef = useRef(0);
+  // True while the verse sheet is on a full page: the reading behind it is not seen (proofreader F1).
+  const studyBlocked = useSharedValue(false);
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const readingStartFired = useSharedValue(false);
   const scrollEndFired = useSharedValue(false);
@@ -416,12 +416,22 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
         runOnJS(logReadingStart)();
       }
 
-      const reachedBottom =
-        scriptureBottom.value > 0 && event.contentOffset.y + layoutHeight.value >= scriptureBottom.value;
-      if (!scrollEndFired.value && reachedBottom) {
-        scrollEndFired.value = true;
-        const scrollable = Math.max(1, contentHeight.value - layoutHeight.value);
-        runOnJS(logScrollEnd)(Math.min(1, event.contentOffset.y / scrollable));
+      // study-notes S01: the end counts only when it is seen above the docked sheet,
+      // never under a full page (src/flow/readingProgress.ts readingEndReached).
+      if (!scrollEndFired.value) {
+        const share = readingEndReached({
+          offset: event.contentOffset.y,
+          layoutHeight: layoutHeight.value,
+          contentHeight: contentHeight.value,
+          scriptureBottom: scriptureBottom.value,
+          coveredBottom: coveredBottom.value,
+          spacerHeight: spacerHeight.value,
+          blocked: studyBlocked.value,
+        });
+        if (share !== null) {
+          scrollEndFired.value = true;
+          runOnJS(logScrollEnd)(share);
+        }
       }
     },
     onBeginDrag: () => {
@@ -444,7 +454,9 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   const checkFitsOnScreen = useCallback(() => {
     if (!activeRef.current) return;
     if (session.sealedToday || (session.sittings[session.sittingIndex]?.length ?? 0) === 0) return;
-    if (!scriptureFitsOnScreen(scriptureBottomRef.current, viewportHeightRef.current)) return;
+    // study-notes S01: a docked verse sheet hides the viewport's foot; a full page hides it all.
+    if (studyBlocked.value) return;
+    if (!scriptureFitsOnScreen(scriptureBottomRef.current, viewportHeightRef.current - coveredRef.current)) return;
     if (!readingStartFired.value) {
       readingStartFired.value = true;
       logReadingStart();
@@ -454,10 +466,30 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
       logScrollEnd(1);
     }
   }, [session.sealedToday, session.sittings, session.sittingIndex, readingStartFired, scrollEndFired, logReadingStart, logScrollEnd]);
+  // study-notes S01: the end already in view (a sheet just closed, or Read shown again
+  // after a tab switch closed it) counts without waiting for the next scroll.
+  const checkEndShown = useCallback(() => {
+    if (!activeRef.current || !onScreen.value || restoring.value || scrollEndFired.value) return;
+    const share = readingEndReached({
+      offset: scrollY.value,
+      layoutHeight: layoutHeight.value,
+      contentHeight: contentHeight.value,
+      scriptureBottom: scriptureBottom.value,
+      coveredBottom: coveredBottom.value,
+      spacerHeight: spacerHeight.value,
+      blocked: studyBlocked.value,
+    });
+    if (share === null) return;
+    scrollEndFired.value = true;
+    logScrollEnd(share);
+  }, [onScreen, restoring, scrollEndFired, scrollY, layoutHeight, contentHeight, scriptureBottom, coveredBottom, spacerHeight, studyBlocked, logScrollEnd]);
   // Layout that happened offscreen is judged when Read shows again.
   useEffect(() => {
-    if (active) checkFitsOnScreen();
-  }, [active, checkFitsOnScreen]);
+    if (active) {
+      checkFitsOnScreen();
+      checkEndShown();
+    }
+  }, [active, checkFitsOnScreen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A new day re-arms the once-per-reading guards (the session reloads for it above),
   // and so does a new reading on screen: a re-split (match-the-mockup S01) names a
@@ -526,6 +558,25 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     pageRef.current = next;
     setPageTick((n) => n + 1);
   }, []);
+  const scriptureRef = useRef<ScriptureZoneHandle>(null);
+  // study-notes S01: the verse sheet's state and actions (src/flow/useVerseStudy.ts).
+  // A new chapter or portion closes it; a Memory change does not.
+  const focusVerse = useCallback((id: VerseId) => scriptureRef.current?.focusVerse(id), []);
+  const verseStudy = useVerseStudy({
+    db,
+    study,
+    memory,
+    today,
+    verses: sittingVerses,
+    resetKey: `${session.book}|${session.portionChapters.join(',')}`,
+    onFocusVerse: focusVerse,
+  });
+  const { contextVerse, rangeAnchor, contextRef, dismissContext } = verseStudy;
+  // Docked over the live page: the page keeps its touches and reading; a full page blocks it.
+  const studyDocked = contextVerse !== null && verseStudy.docked;
+  const [studyHeight, setStudyHeight] = useState(0);
+  // Kept while the sheet is open in any form, so going to a full page changes no layout (F1).
+  const covered = contextVerse !== null ? studyHeight : 0;
   const handleSeal = useCallback(async (held: boolean): Promise<boolean | 'already'> => {
     if (!activeRef.current) return false;
     // S03: the visit and reading this seal belongs to, and the cloth as it stands now
@@ -536,6 +587,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     const cold = prior === null && appearance.artwork;
     // Warm, but its image not built yet: the journal holds a paper box of the cloth's size instead.
     const noImage = prior !== null && appearance.artwork && peekHeldCloth(prior.imageKey) === null;
+    // study-notes S01: sealing closes the verse sheet.
+    dismissContext(null);
     markSeal();
     // One reading, one seal: only a begin the model accepts goes on to the commit.
     const before = pageRef.current;
@@ -585,7 +638,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
       setPickOfferArmed(true);
     }
     return true;
-  }, [session, db, log, text, today, notifier, dispatchPage, warmFor, appearance.artwork]);
+  }, [session, db, log, text, today, notifier, dispatchPage, warmFor, appearance.artwork, dismissContext]);
 
   // Dev builds only — "Replay the seal" (knot). The seal and rail show their
   // unsealed look; a completed hold finishes the rehearsal instead of sealing,
@@ -606,13 +659,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   }, [log, session.book, session.chapter, session.sittingIndex]);
 
   const [scrollEnabled, setScrollEnabled] = useState(true);
-  const scriptureRef=useRef<ScriptureZoneHandle>(null);
 
-  // Chapter-qualified throughout: a merged portion repeats verse numbers.
-  const [contextVerse, setContextVerse] = useState<VerseId | null>(null);
-  const [activeArticleId, setActiveArticleId] = useState<string | null>(null);
-  const [rangeAnchor, setRangeAnchor] = useState<VerseId | null>(null);
-  const [rangePreview, setRangePreview] = useState<{ chapter: number; start: number; end: number } | null>(null);
   // §04 — one-time study-tap hint. ChapterViewer (the knot's recorded-portion
   // viewer) is a separate component entirely, so this never shows there.
   const [studyHintSeen, setStudyHintSeen] = useState(() => meta.get(db, 'study_hint_seen') === '1');
@@ -635,33 +682,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
       study.termsForVerses(vs, 4).map((cue): ChapterTermCue => ({ ...cue, chapter })),
     );
   }, [sittingVerses, study]);
-  const contextTarget = contextVerse;
-  const contextResources = useMemo(
-    () => {
-      if (!contextTarget) return [];
-      const t0 = performance.now();
-      const found = study.resourcesForVerse(contextTarget);
-      if (DEBUG_TIMING) console.log('[study] verse lookup', Math.round(performance.now() - t0), 'ms');
-      return found;
-    },
-    [contextTarget?.book, contextTarget?.chapter, contextTarget?.verse, study],
-  );
-  const contextBookResources = useMemo(
-    () => contextTarget ? study.bookResources(session.book) : [],
-    [contextTarget?.book, session.book, study],
-  );
-  const relatedArticles = useMemo(() => {
-    if (contextVerse === null) return [];
-    return study
-      .termsForVerses(sittingVerses.filter((verse) => sameVerse(verse, contextVerse)), 4)
-      .map((cue) => study.article(cue.articleId))
-      .filter((article): article is NonNullable<typeof article> => article !== null);
-  }, [contextVerse, sittingVerses, study]);
 
-  // docs/plans/recall-settings — library changes (adds, deletes, learning a
-  // mark) bump this so the reading screen re-reads; see memoryEpoch.ts.
-  const memoryEpoch = useMemoryEpoch((st) => st.epoch);
-  const bumpMemory = useMemoryEpoch((st) => st.bump);
 
   // docs/plans/bibleproject-book-videos — today's headnote, offered after the
   // seal and never required. Keyed on the seal event itself (its own
@@ -900,136 +921,15 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
 
   // Every chapter in today's portion, not just the first.
   const portionChapterKey = session.portionChapters.join(',');
-  // A new chapter or portion closes the study sheet. A Memory change does not:
-  // the sheet's own actions bump the epoch and stay on the same verse.
-  useEffect(() => {
-    setContextVerse(null);
-    setActiveArticleId(null);
-    setRangeAnchor(null);
-    setRangePreview(null);
-    setVerseStatus(null);
-  }, [session.book, portionChapterKey]);
-
-  const handleOpenVerse = useCallback((id: VerseId) => {
-    setActiveArticleId(null);
-    setContextVerse(id);
-  }, []);
-  const handleOpenTerm = useCallback((articleId: string, id: VerseId) => {
-    setActiveArticleId(articleId);
-    setContextVerse(id);
-  }, []);
-  // Closing returns focus to the verse that opened the sheet. The reading
-  // anchor is never moved: the page stays where the reader left it.
-  const dismissContext = useCallback((returnVerse: VerseId | null, preserveRange = false) => {
-    setContextVerse(null);
-    setActiveArticleId(null);
-    setRangePreview(null);
-    setVerseStatus(null);
-    if(!preserveRange)setRangeAnchor(null);
-    if(returnVerse!==null)setTimeout(()=>scriptureRef.current?.focusVerse(returnVerse),100);
-  },[]);
-  // interface-audit S12: every action takes the verse, or the selected range,
-  // in its own chapter. A range never spans two chapters of a merged portion.
-  const [verseStatus, setVerseStatus] = useState<{ text: string; undo?: () => void } | null>(null);
-  const [entriesEpoch, setEntriesEpoch] = useState(0);
   // save-merge S02: Read tints the bookmarks in every chapter of the portion.
-  // A bookmark saved or removed here bumps entriesEpoch; one changed in the
-  // Library bumps headnoteEpoch through afterCommit.
+  // A bookmark saved or removed in the verse sheet bumps its entriesEpoch; one
+  // changed in the Library bumps headnoteEpoch through afterCommit.
+  const { entriesEpoch } = verseStudy;
   const portionBookmarks = useMemo(() => {
     const chapters = session.portionChapters.length > 0 ? session.portionChapters : [session.chapter];
     return chapters.flatMap((ch) => bookmarksForChapter(db, session.book, ch));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, session.book, session.chapter, portionChapterKey, entriesEpoch, headnoteEpoch]);
-  const contextRef = useMemo<EntryRef | null>(() => {
-    if (contextVerse === null) return null;
-    if (rangePreview && rangePreview.chapter === contextVerse.chapter) {
-      return { book: contextVerse.book, chapter: rangePreview.chapter, verseStart: rangePreview.start, verseEnd: rangePreview.end };
-    }
-    return { book: contextVerse.book, chapter: contextVerse.chapter, verseStart: contextVerse.verse, verseEnd: contextVerse.verse };
-  }, [contextVerse, rangePreview]);
-  // edition-fidelity F4: the sheet quotes the verse, or the selected range, with its source line.
-  const contextText = useMemo(() => {
-    if (!contextRef) return null;
-    const words = sittingVerses
-      .filter((v) => v.chapter === contextRef.chapter && v.verse >= contextRef.verseStart && v.verse <= contextRef.verseEnd)
-      .map((v) => v.text.trim());
-    return words.length ? words.join(' ') : null;
-  }, [contextRef, sittingVerses]);
-  const contextSource = contextVerse
-    ? sourceLine(session.portionSources[session.portionChapters.indexOf(contextVerse.chapter)]?.source)
-    : null;
-  const contextBookmarked = useMemo(
-    () => (contextRef ? bookmarkFor(db, contextRef) !== null : false),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [db, contextRef, entriesEpoch, headnoteEpoch],
-  );
-  const contextNotes = useMemo<VerseNote[]>(() => {
-    if (!contextRef) return [];
-    return notesForChapter(db, contextRef.book, contextRef.chapter)
-      .filter((n) => n.verseStart <= contextRef.verseEnd && n.verseEnd >= contextRef.verseStart)
-      .map((n) => ({
-        id: n.id,
-        range: `${n.chapter}:${n.verseStart === n.verseEnd ? n.verseStart : `${n.verseStart}–${n.verseEnd}`}`,
-        text: n.text,
-      }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, contextRef, entriesEpoch, headnoteEpoch]);
-  const contextInMemory = useMemo(
-    () =>
-      contextRef !== null &&
-      memory.learned().some(
-        (p) => p.book === contextRef.book && p.chapter === contextRef.chapter && p.verse_start === contextRef.verseStart && p.verse_end === contextRef.verseEnd,
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [memory, contextRef, memoryEpoch],
-  );
-  // Add to Memory, after the sheet's own preview. A leftover unpromoted row of
-  // the same range is learned in place rather than duplicated.
-  const handleAddToMemory = useCallback(() => {
-    if (!contextRef) return;
-    const result = memory.add(contextRef, today);
-    if (!result.ok) {
-      setVerseStatus({ text: result.reason === 'duplicate' ? 'Already in Memory.' : 'Not added. Try again.' });
-      return;
-    }
-    bumpMemory();
-    // Undo only a passage this tap created: one learned from an earlier mark stays.
-    const { id } = result;
-    setVerseStatus({
-      text: 'Added to Memory.',
-      undo: result.created
-        ? () => {
-            memory.remove(id);
-            bumpMemory();
-            setVerseStatus({ text: 'Removed from Memory.' });
-          }
-        : undefined,
-    });
-  }, [contextRef, memory, today, bumpMemory]);
-  const handleToggleBookmark = useCallback(() => {
-    if (!contextRef) return;
-    const existing = bookmarkFor(db, contextRef);
-    if (existing) {
-      const removed = removeBookmark(db, existing.id);
-      afterCommit({ ok: removed !== null });
-      setEntriesEpoch((n) => n + 1);
-      setVerseStatus({
-        text: 'Bookmark removed.',
-        undo: removed
-          ? () => {
-              restoreBookmark(db, removed);
-              afterCommit({ ok: true });
-              setEntriesEpoch((n) => n + 1);
-              setVerseStatus({ text: 'Bookmark restored.' });
-            }
-          : undefined,
-      });
-      return;
-    }
-    const saved = afterCommit(saveBookmark(db, contextRef));
-    setEntriesEpoch((n) => n + 1);
-    setVerseStatus({ text: saved.ok ? 'Bookmarked.' : 'Not bookmarked. Try again.' });
-  }, [db, contextRef]);
   const handleWriteNote = useCallback(
     (id: number | null) => {
       if (id !== null) {
@@ -1041,16 +941,34 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     },
     [db, contextRef],
   );
-  const handleSelectPassage = useCallback(() => {
-    if (contextVerse !== null) setRangeAnchor(contextVerse);
-    dismissContext(contextVerse,true);
-  }, [contextVerse,dismissContext]);
-  const handleSelectEndpoint = useCallback((id: VerseId) => {
-    // A passage is one chapter: only the anchor's chapter can end it.
-    if (rangeAnchor === null || id.book !== rangeAnchor.book || id.chapter !== rangeAnchor.chapter) return;
-    setRangePreview({ chapter: id.chapter, start: Math.min(rangeAnchor.verse, id.verse), end: Math.max(rangeAnchor.verse, id.verse) });
-    setContextVerse(id);
-  }, [rangeAnchor]);
+
+  // study-notes S01: the docked sheet leaves room at the page's foot (the spacer
+  // after the seal stage), and the scroll worklet counts the end only above it.
+  const studyGone = contextVerse === null;
+  const studyOnFullPage = contextVerse !== null && !verseStudy.docked;
+  useEffect(() => {
+    coveredRef.current = covered;
+    coveredBottom.value = covered;
+    spacerHeight.value = covered;
+    studyBlocked.value = studyOnFullPage;
+    if (studyOnFullPage) return; // a full page blocks the page: nothing behind it is seen
+    checkFitsOnScreen();
+    // The sheet has gone and the end now shows: counted without waiting for a scroll.
+    if (studyGone) checkEndShown();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [covered, studyGone, studyOnFullPage]);
+  // Opening (or tapping another verse behind the sheet) brings the verse, or the
+  // range's first verse, to 54 below the viewport's top; again once the spacer
+  // first makes room, so a verse near the end can rise that far.
+  const studyScrollKey = studyDocked && contextRef ? `${contextRef.chapter}:${contextRef.verseStart}` : null;
+  const spacerReady = covered > 0;
+  useEffect(() => {
+    if (!studyScrollKey || !contextRef) return;
+    const box = verseBoxes.current.get(verseKey({ book: contextRef.book, chapter: contextRef.chapter, verse: contextRef.verseStart }));
+    if (!box || scriptureTopRef.current < 0) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, scriptureTopRef.current + box.y - STUDY_VERSE_TOP), animated: !reducedMotion });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studyScrollKey, spacerReady]);
 
   // The end of a reading's links (S14): back to the sealed reading's top, and
   // learning a passage through the verse sheet (Add to Memory; Save bookmark is
@@ -1167,7 +1085,13 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   const [translationOpen, setTranslationOpen] = useState(false);
   const closeTranslation = useCallback(() => setTranslationOpen(false), []);
   const provider = services.translation.current();
-  const competingSheetOpen = headnoteOpen || contextVerse !== null || translationOpen;
+  // study-notes S01: the verse sheet competes only on a full page; docked notes leave Read live.
+  const studyFullPage = contextVerse !== null && !verseStudy.docked;
+  const competingSheetOpen = headnoteOpen || studyFullPage || translationOpen;
+  // The journal page or leaving Read closes the verse sheet.
+  useEffect(() => {
+    if (contextVerse !== null && (!active || pageKey !== 'passage')) dismissContext(null);
+  }, [active, pageKey, contextVerse, dismissContext]);
   useEffect(() => {
     if (competingSheetOpen) setPickOfferArmed(false);
   }, [competingSheetOpen]);
@@ -1405,10 +1329,10 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
                 verseBoxes.current.set(verseKey(box), box);
                 scheduleRestore();
               }}
-              onOpenVerse={handleOpenVerse}
-              onOpenTerm={handleOpenTerm}
-              onSelectEndpoint={handleSelectEndpoint}
-              onCancelSelection={() => setRangeAnchor(null)}
+              onOpenVerse={verseStudy.handleOpenVerse}
+              onOpenTerm={verseStudy.handleOpenTerm}
+              onSelectEndpoint={verseStudy.handleSelectEndpoint}
+              onCancelSelection={() => verseStudy.setRangeAnchor(null)}
               selectionAnchor={rangeAnchor}
               remembered={portionBookmarks}
               // Grouped by chapter above; visibleTermCues only hides them all while selecting.
@@ -1460,6 +1384,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
                 </View>
               )}
             </View>
+            {/* study-notes S01: room for the docked verse sheet, so the end can rise above it. */}
+            {covered > 0 ? <View style={{ height: covered }} importantForAccessibility="no" accessibilityElementsHidden /> : null}
           </Animated.ScrollView>
           <RunningTitle
             scrollY={scrollY}
@@ -1543,25 +1469,28 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
         }
       />
       <VerseContextSheet
-        verse={contextTarget}
-        verseText={contextText}
-        source={contextSource}
+        verse={contextVerse}
         study={study}
-        resources={contextResources}
-        bookResources={contextBookResources}
-        related={relatedArticles}
-        initialArticleId={activeArticleId}
+        resources={verseStudy.resources}
+        studyNotes={verseStudy.notes}
+        bookResources={verseStudy.bookResources}
+        related={verseStudy.related}
+        initialArticleId={verseStudy.activeArticleId}
         articleFor={(id) => study.article(id)}
-        preview={rangePreview ? { start: rangePreview.start, end: rangePreview.end } : null}
-        bookmarked={contextBookmarked}
-        inMemory={contextInMemory}
-        notes={contextNotes}
-        status={verseStatus}
+        preview={verseStudy.rangePreview ? { start: verseStudy.rangePreview.start, end: verseStudy.rangePreview.end } : null}
+        nextNote={verseStudy.nextNote}
+        onOpenVerse={verseStudy.handleOpenVerse}
+        bookmarked={verseStudy.contextBookmarked}
+        inMemory={verseStudy.contextInMemory}
+        notes={verseStudy.contextNotes}
+        status={verseStudy.verseStatus}
         onClose={() => dismissContext(contextVerse)}
-        onSelectPassage={handleSelectPassage}
-        onAddToMemory={handleAddToMemory}
-        onToggleBookmark={handleToggleBookmark}
+        onSelectPassage={verseStudy.handleSelectPassage}
+        onAddToMemory={verseStudy.handleAddToMemory}
+        onToggleBookmark={verseStudy.handleToggleBookmark}
         onWriteNote={handleWriteNote}
+        onHeight={setStudyHeight}
+        onDocked={verseStudy.setDocked}
       />
       {/* Last: nothing that opens a modal may follow a sheet (ui-contracts). */}
       <Sheet visible={translationOpen} onRequestClose={closeTranslation}>
@@ -1578,6 +1507,9 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     </View>
   );
 });
+
+/** study-notes Follow line: a tapped verse is scrolled to this far below the viewport's top (dp). */
+const STUDY_VERSE_TOP = 54;
 
 // Timing logs for device checks: on in dev, or in a release-speed bundle served
 // with EXPO_PUBLIC_DEBUG_STARTUP=1 (docs/plans/reading-screen-and-motion).

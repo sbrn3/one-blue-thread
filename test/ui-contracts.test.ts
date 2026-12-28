@@ -1077,7 +1077,8 @@ describe('the reader (interface-audit S11)', () => {
     expect(scripture).toMatch(/openingInitial\(/);
     expect(scripture).toMatch(/accessibilityLabel=\{`Verse \$\{verse\.verse\}, \$\{verse\.text\}`\}/);
     const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/useState<VerseId \| null>/);
+    // study-notes S01: the sheet's verse lives in useVerseStudy, still chapter-qualified.
+    expect(read('src/flow/useVerseStudy.ts')).toMatch(/useState<VerseId \| null>/);
     expect(flow.indexOf('termsByChapter')).toBeGreaterThan(-1);
     expect(flow.indexOf('termsByChapter')).toBeLessThan(flow.indexOf('visibleTermCues('));
   });
@@ -1144,7 +1145,8 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
 
   it('the study sheet offers Add to Memory, Bookmark and Write as separate labelled actions, with no Later (save-merge S02)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
-    for (const label of [/accessibilityLabel=\{`Add \$\{what\} to Memory`\}/, /`Bookmark \$\{what\}`/, /`Remove the bookmark on \$\{what\}`/, /accessibilityLabel=\{`Write a note on \$\{what\}`\}/]) {
+    // study-notes S01: the fixed action row (Memorise / Passage / Write / Bookmark) keeps the spoken labels.
+    for (const label of [/`Add \$\{what\} to Memory`/, /`Bookmark \$\{what\}`/, /`Remove the bookmark on \$\{what\}`/, /accessibilityLabel=\{`Write a note on \$\{what\}`\}/]) {
       expect(sheet).toMatch(label);
     }
     // One way to keep a verse: no Later row, no "Saved for later" block.
@@ -1162,10 +1164,14 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
   it('Add to Memory is one tap: no preview page, and the status offers Undo only for a new passage (memory-one-tap)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
     expect(sheet).not.toMatch(/memoryPage|kind: 'memory'|page\.kind === 'memory'/);
-    expect(sheet).toMatch(/label="Add to Memory"[\s\S]{0,200}onPress=\{props\.onAddToMemory\}/);
-    const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/text: 'Added to Memory\.'[\s\S]{0,80}undo: result\.created/);
-    expect(flow).toMatch(/memory\.remove\(id\)[\s\S]{0,120}text: 'Removed from Memory\.'/);
+    // study-notes S01: Memorise in the action row, reading "In Memory" (dimmed, disabled) once kept.
+    expect(sheet).toMatch(/label=\{inMemory \? 'In Memory' : 'Memorise'\}[\s\S]{0,200}disabled=\{inMemory\}\s*onPress=\{onAddToMemory\}/);
+    expect(sheet).toMatch(/onAddToMemory=\{props\.onAddToMemory\}/);
+    // The handlers moved out of Flow unchanged (study-notes S01).
+    const study = read('src/flow/useVerseStudy.ts');
+    expect(study).toMatch(/text: 'Added to Memory\.'[\s\S]{0,80}undo: result\.created/);
+    expect(study).toMatch(/memory\.remove\(id\)[\s\S]{0,120}text: 'Removed from Memory\.'/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/onAddToMemory=\{verseStudy\.handleAddToMemory\}/);
   });
 
   it('the verse sheet announces each new status once, with no live region and no focus move (memory-one-tap)', () => {
@@ -1184,19 +1190,27 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(sheet).toMatch(/useState<StudyPage\[\]>/);
     expect(sheet).toMatch(/const back = \(\) => \(stack\.length > 1 \? pop\(\) : props\.onClose\(\)\)/);
     expect(sheet).toMatch(/onRequestClose=\{back\}/);
-    expect(sheet).toMatch(/useMotion\(\)/);
+    // study-notes S01: the in-tree Sheet owns the slide and reduce motion.
+    expect(sheet).toMatch(/<Sheet\s+inTree\s+docked=\{onSheet\}/);
     expect(sheet).not.toMatch(/useReducedMotion/);
   });
 
-  it('Study notes and the dictionary are full pages in the sheet’s own stack, and the sheet names the verse as the reader does (edition-fidelity F4)', () => {
+  it('the note leads the docked verse sheet; background and the dictionary are full pages in its own stack, and it names the verse as the reader does (edition-fidelity F4, study-notes S01)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
-    // The sheet offers Study notes as a row; the notes no longer list inside it.
-    expect(sheet).toMatch(/title="Study notes"[^>]*onPress=\{\(\) => push\(\{ kind: 'study' \}\)\}/);
+    // study-notes S01: no Study notes page: the notes list on the verse page itself, lead first.
+    expect(sheet).not.toMatch(/kind: 'study'|title="Study notes"/);
+    expect(sheet).toMatch(/studyNotes\.lead\.map\(/);
+    expect(sheet.indexOf('studyNotes.lead.map(')).toBeLessThan(sheet.indexOf('studyNotes.background.map('));
+    expect(sheet.indexOf('studyNotes.background.map(')).toBeLessThan(sheet.indexOf('studyNotes.passage.map('));
+    expect(sheet.indexOf('studyNotes.passage.map(')).toBeLessThan(sheet.indexOf('Your notes'));
+    expect(sheet.indexOf('Your notes')).toBeLessThan(sheet.indexOf('title="Look up a word"'));
+    expect(sheet).toMatch(/No study note covers \{what\}\./);
+    expect(sheet).toMatch(/`Next note: verse \$\{props\.nextNote\.verse\}`/);
     expect(sheet).not.toMatch(/title="Later"/);
-    expect(sheet).toMatch(/label="Look up a word"/);
     expect(sheet).toMatch(/push\(\{ kind: 'search' \}\)/);
-    // Every page but the verse fills the window, in the same Modal.
-    expect(sheet.match(/<Modal[\s>]/g)).toHaveLength(1);
+    // Every page but the verse fills the window, in the same in-tree sheet: no RN Modal.
+    expect(sheet).not.toMatch(/<Modal[\s>]/);
+    expect(sheet.match(/<Sheet[\s>]/g)).toHaveLength(1);
     expect(sheet).toMatch(/const onSheet = page\.kind === 'verse';/);
     expect(sheet).toMatch(/<Page\b[^>]*tone="reader"/);
     // "Psalm 23:2" comes from the canon helper, not from bookName.
@@ -1679,7 +1693,9 @@ describe('finishing a reading (interface-audit S14)', () => {
     // seal-flow S03: and the journal page over the passage counts as hidden too (passageLive).
     expect(flow).toMatch(/identity=\{sealIdentity\}[\s\S]{0,160}visible=\{passageLive && !competingSheetOpen && !appearance\.pickerOpen && !overlayOpen\}/);
     expect(flow).toMatch(/const passageLive = active && pageKey === 'passage';/);
-    expect(flow).toMatch(/const competingSheetOpen = headnoteOpen \|\| contextVerse !== null \|\| translationOpen;/);
+    // study-notes S01: the verse sheet competes only on a full page; docked notes leave Read live.
+    expect(flow).toMatch(/const studyFullPage = contextVerse !== null && !verseStudy\.docked;/);
+    expect(flow).toMatch(/const competingSheetOpen = headnoteOpen \|\| studyFullPage \|\| translationOpen;/);
     expect(read('src/ui/Appearance.tsx')).toMatch(/pickerOpen: picker !== null,/);
     expect(read('src/ui/EditionRoot.tsx')).toMatch(/overlayOpen=\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && whatsNew\.length > 0\}/);
     expect(flow).toMatch(/onSettings=\{\(\) => openSettingsFromRead\(\)\}/);
@@ -2029,7 +2045,8 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(app.match(/<Sheet visible=\{visible\} onRequestClose=\{onClose\} statusBar=\{statusBarFor\(a\.resolved\)\}>/g)).toHaveLength(2);
     expect(app).toMatch(/const statusBarFor = \(light: Light\) => \(light === 'night' \? 'light' : 'dark'\);/);
     const verse = read('src/study/VerseContextSheet.tsx');
-    expect(verse).toMatch(/<Modal visible=\{verse !== null\}[^\n]*>[\s\S]{0,200}<StatusBar style=\{resolved === 'night' \? 'light' : 'dark'\} \/>/);
+    // study-notes S01: the verse sheet is in-tree now; the Sheet draws the reading light's icons.
+    expect(verse).toMatch(/<Sheet\s+inTree[\s\S]{0,200}statusBar=\{resolved === 'night' \? 'light' : 'dark'\}/);
     // 2. Welcome is on the dark blue: light icons.
     expect(read('src/onboarding/screens/PremiseScreen.tsx')).toMatch(/<StatusBar style="light" \/>\s*<Page\s+tone="review"/);
     // 3. The five lights and the four sizes each hold one row.
@@ -3876,3 +3893,72 @@ describe('No words split at the largest font scale (small-bugs S04)', () => {
   });
 });
 
+
+// study-notes S01 — the verse note docked over a live page. Source-walking (no renderer);
+// touch pass-through, TalkBack on both and the kept place are the checker's (device) steps.
+describe('the docked verse sheet (study-notes S01)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('a docked in-tree sheet has no scrim, passes touches through and is not counted as covering', () => {
+    const sheet = read('src/ui/Sheet.tsx');
+    const host = sheet.slice(sheet.indexOf('export function SheetHost('), sheet.indexOf('function InTreeSheet('));
+    expect(host.length).toBeGreaterThan(0);
+    expect(host).toMatch(/const covered = \[\.\.\.layers\.values\(\)\]\.some\(\(layer\) => layer\.covers\);/);
+    expect(host).toMatch(/pointerEvents=\{layer\.covers \? 'auto' : 'box-none'\}/);
+    const tree = sheet.slice(sheet.indexOf('function InTreeSheet('));
+    expect(tree).toMatch(/docked = false \}: SheetProps\)/);
+    // The docked branch: box-none root, no scrim and no accessibilityViewIsModal before the partial branch.
+    const docked = tree.slice(tree.indexOf('docked && !partial ? ('), tree.indexOf(') : partial ? ('));
+    expect(docked).toMatch(/pointerEvents="box-none"/);
+    expect(docked).toMatch(/maxHeight: height \* DOCKED_MAX/);
+    expect(docked).not.toMatch(/accessibilityViewIsModal|styles\.scrim|onResponderRelease/);
+    expect(tree).toMatch(/host\?\.set\(id, layer, !\(docked && !partial\)\);/);
+    expect(sheet).toMatch(/export const DOCKED_MAX = 0\.6;/);
+  });
+
+  it('the verse sheet is that docked sheet on its verse page, with no RN Modal and its note first', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).not.toMatch(/<Modal[\s>]/);
+    expect(sheet).not.toMatch(/\bModal\b[^\n]*from 'react-native'/);
+    expect(sheet).toMatch(/<Sheet\s+inTree\s+docked=\{onSheet\}\s+visible=\{verse !== null\}\s+onRequestClose=\{back\}\s+initialFocusRef=\{titleRef\}/);
+    expect(sheet).toMatch(/onLayout=\{\(e\) => props\.onHeight\?\.\(e\.nativeEvent\.layout\.height\)\}/);
+    expect(sheet).toMatch(/title=\{`Background: \$\{r\.title\}`\}/);
+    expect(sheet).toMatch(/`Article on \$\{studyReferenceLabel\(r\.refs\[0\]\)\}`/);
+    expect(sheet).toMatch(/return 'Background';/);
+    // The action row: no Passage for a range, each action at least 48 tall, 2×2 at large text.
+    expect(sheet).toMatch(/\{range \? null : \(\r?\n\s*<SheetAction[^\n]*label="Passage"/);
+    expect(sheet).toMatch(/action: \{ minHeight: 48,/);
+    expect(sheet).toMatch(/const cell = fontScale >= 1\.3 \? styles\.half : styles\.quarter;/);
+  });
+
+  it('the end of the reading counts only when seen above the sheet; the spacer never counts as reading', () => {
+    const flow = read('src/flow/Flow.tsx');
+    // The scroll worklet decides through the pure readingEndReached (test/readingProgress.test.ts).
+    const worklet = flow.slice(flow.indexOf('const onScroll = useAnimatedScrollHandler('), flow.indexOf('onBeginDrag:'));
+    expect(worklet).toMatch(/readingEndReached\(\{\s*offset: event\.contentOffset\.y,[\s\S]{0,260}coveredBottom: coveredBottom\.value,\s*spacerHeight: spacerHeight\.value,\s*blocked: studyBlocked\.value,\s*\}\)/);
+    expect(worklet).not.toMatch(/scrollable|reachedBottom/);
+    expect(read('src/flow/readingProgress.ts')).toMatch(/export function readingEndReached\(i: ReadingEndInput\): number \| null \{\r?\n\s*'worklet';/);
+    expect(flow).toMatch(/if \(studyBlocked\.value\) return;\r?\n\s*if \(!scriptureFitsOnScreen\(scriptureBottomRef\.current, viewportHeightRef\.current - coveredRef\.current\)\)/);
+    // proofreader F1: the spacer and the covered foot stay while the sheet is open in any form.
+    expect(flow).toMatch(/const covered = contextVerse !== null \? studyHeight : 0;/);
+    expect(flow).toMatch(/\{covered > 0 \? <View style=\{\{ height: covered \}\}/);
+    // A full page over the page counts nothing behind it.
+    expect(flow).toMatch(/studyBlocked\.value = studyOnFullPage;\r?\n\s*if \(studyOnFullPage\) return;/);
+    // An end already in view counts when the sheet goes, and when Read shows again.
+    expect(flow).toMatch(/if \(studyGone\) checkEndShown\(\);/);
+    expect(flow).toMatch(/if \(active\) \{\r?\n\s*checkFitsOnScreen\(\);\r?\n\s*checkEndShown\(\);/);
+  });
+
+  it('sealing, the journal page and leaving Read close the sheet; a tapped verse goes to 54 below the top', () => {
+    const flow = read('src/flow/Flow.tsx');
+    const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('), flow.indexOf('// Dev builds only'));
+    expect(seal.indexOf('dismissContext(null);')).toBeGreaterThan(-1);
+    expect(seal.indexOf('dismissContext(null);')).toBeLessThan(seal.indexOf('await session.seal('));
+    expect(flow).toMatch(/if \(contextVerse !== null && \(!active \|\| pageKey !== 'passage'\)\) dismissContext\(null\);/);
+    expect(flow).toMatch(/const STUDY_VERSE_TOP = 54;/);
+    expect(flow).toMatch(/scriptureTopRef\.current \+ box\.y - STUDY_VERSE_TOP/);
+    expect(flow).toMatch(/onHeight=\{setStudyHeight\}\s*onDocked=\{verseStudy\.setDocked\}/);
+    // For a range, the hook looks up each of its verses.
+    expect(read('src/flow/useVerseStudy.ts')).toMatch(/targets\.flatMap\(\(v\) => study\.resourcesForVerse\(v\)\)/);
+  });
+});
