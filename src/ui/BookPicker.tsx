@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bundledChapterCount } from '../text';
 import { CANON, type Book } from '../text/canon';
+import { usePaneFocusable } from './paneFocus';
 import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
@@ -34,8 +35,12 @@ function BookRow({ book, selected, onPress, reason }: { book: Book; selected: bo
   const chapters = bundledChapterCount(book.id);
   const t = readerTone(useReaderPalette());
   const count = `${chapters} ${chapters === 1 ? 'chapter' : 'chapters'}`;
+  // small-bugs S03 (issue 128): no keyboard stop while a sheet covers the journal.
+  const focusable = usePaneFocusable();
   return (
     <Pressable
+      focusable={focusable}
+      accessible={focusable}
       style={[styles.row, t?.row]}
       onPress={onPress}
       accessibilityRole="button"
@@ -61,6 +66,7 @@ export function BookPicker({ excludeId, selected, onSelect, picks = [], picksHea
   const [query, setQuery] = useState('');
   const [browseOpen, setBrowseOpen] = useState(false);
   const t = readerTone(useReaderPalette());
+  const focusable = usePaneFocusable();
 
   const pool = CANON.filter((b) => b.id !== excludeId);
   const filtered = query ? pool.filter((b) => b.name.toLowerCase().includes(query.toLowerCase())) : pool;
@@ -71,6 +77,8 @@ export function BookPicker({ excludeId, selected, onSelect, picks = [], picksHea
   return (
     <View>
       <TextInput
+        focusable={focusable}
+        accessible={focusable}
         style={[styles.search, t?.search]}
         placeholder="Search any of the 66 books…"
         placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
@@ -91,6 +99,8 @@ export function BookPicker({ excludeId, selected, onSelect, picks = [], picksHea
       )}
 
       <Pressable
+        focusable={focusable}
+        accessible={focusable}
         style={[styles.browseToggle, t?.row]}
         onPress={() => setBrowseOpen((o) => !o)}
         accessibilityRole="button"

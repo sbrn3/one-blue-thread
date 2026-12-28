@@ -3365,6 +3365,18 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(zone).toMatch(/focusOn\(pickerOpenerRef\)/);
     expect(zone.match(/ref=\{attachPickerOpener\}/g)).toHaveLength(2);
     expect(zone).not.toMatch(/ref=\{pickerOpenerRef\}/);
+    // S03 device check: the book-end question behind the sheet (BookPicker) and both page
+    // scrollers were still Tab stops. Every control there reads the pane's focus too.
+    const picker = read('src/ui/BookPicker.tsx');
+    expect(picker.match(/const focusable = usePaneFocusable\(\);/g)).toHaveLength(2);
+    for (const el of ['<Pressable', '<TextInput']) {
+      const opens = picker.split(el).slice(1);
+      expect(opens.length).toBeGreaterThan(0);
+      for (const o of opens) expect(o).toMatch(/^\s+focusable=\{focusable\}\s+accessible=\{focusable\}/);
+    }
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/focusable=\{hostFocusable && pageKey === 'passage'\}/);
+    expect(flow).toMatch(/focusable=\{hostFocusable && pageKey === 'journal'\}/);
   });
 
   it('back on the passage, the sealed row is one ruled journal link, never an enabled seal', () => {

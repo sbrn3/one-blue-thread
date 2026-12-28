@@ -20,3 +20,8 @@ S03 done | files 6 | focused 243 pass | suite 2178 pass | types pass | gap devic
 D6 S03: picker focus waits for the zone's PaneFocus to return (sheet gone) and, after Choose/Remove, for the reloaded row of the expected verse; a 'close' failure takes any opener.
 D7 S03: test/pickRetry.test.ts close-branch regex allows the new return line (not on Files list).
 D8 S03: focusOn moves accessibility focus only; with TalkBack off Android may not move keyboard focus (no RN API). Checker records it as observed.
+
+S03 device check | emulator, 3c7af54 | items 2, 4, 5, 6 PASS; 1 and 3 FAIL at a book end and one silent stop on an ordinary day
+- Fixed by the orchestrator (D9): BookPicker's rows, search box and Browse toggle, and both page scrollers in Flow.tsx, now read the pane's focus (hostFocusable), so nothing behind the sheet is a Tab stop. Contract added. Recheck on emulator.
+- D8 confirmed: with TalkBack off, keyboard focus drops after Choose/Remove/Skip and the next Tab starts at "Back to the reading". Accepted (TalkBack focus comes home).
+- Not from S03 (logged): the headnote sheet's backdrop is an unlabelled keyboard stop.
