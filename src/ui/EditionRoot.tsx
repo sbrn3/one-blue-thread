@@ -25,7 +25,9 @@ import { ActionButton } from './controls';
 import { focusOn, Page } from './Page';
 import { TAB_ORDER, warmWait } from './pageMotion';
 import { SlideLayer, SlideSection, usePageSlide } from './PageSlide';
-import { SheetHost } from './Sheet';
+import { ReadingOptions } from './ReadingOptions';
+import { SheetHost, useDockedSheetOpen } from './Sheet';
+import { PaneFocus, usePaneFocusable } from './paneFocus';
 import { ThreadTabs } from './ThreadTabs';
 import { WhatsNewPopup } from './WhatsNewPopup';
 import { tokens } from './tokens';
@@ -497,6 +499,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             whatsNew={whatsNew}
             closeWhatsNew={closeWhatsNew}
           />
+          {/* study-notes S03: every reading option on one sheet, docked over whichever page opened it. */}
+          <ReadingOptions />
         </SheetHost>
       </ReaderTone>
     </Appearance>
@@ -629,6 +633,8 @@ function EditionShell({
   };
   // One Slide for the four panes, keyed by the committed tab (page-transitions S01).
   const slide = usePageSlide(nav.tab, TAB_ORDER, true, fresh);
+  const ribbonCovered = useDockedSheetOpen();
+  const ribbonFocusable = usePaneFocusable();
   const noteTouch = useCallback(() => {
     markTouch();
     return false;
@@ -722,6 +728,9 @@ function EditionShell({
                 db={db}
                 text={text}
                 study={services.study}
+                memory={services.memory}
+                day={day}
+                draftGuard={draftGuard}
                 stack={nav.stacks.library}
                 active={nav.tab === 'library'}
                 section={nav.section !== null && nav.section.generation === nav.generation ? nav.section : null}
@@ -766,8 +775,13 @@ function EditionShell({
             styles.ribbon,
             { backgroundColor: palette.paper, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
           ]}
+          // study-notes S01: a docked verse sheet covers the ribbon; it is hidden from TalkBack and keyboard until it goes.
+          importantForAccessibility={ribbonCovered ? 'no-hide-descendants' : 'auto'}
+          accessibilityElementsHidden={ribbonCovered}
         >
-          <ThreadTabs selected={nav.tab} onSelect={select} dueCount={badge} />
+          <PaneFocus.Provider value={ribbonFocusable && !ribbonCovered}>
+            <ThreadTabs selected={nav.tab} onSelect={select} dueCount={badge} />
+          </PaneFocus.Provider>
         </View>
       ) : null}
     </View>

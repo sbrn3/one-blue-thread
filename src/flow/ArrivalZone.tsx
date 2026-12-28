@@ -1,13 +1,14 @@
-import { useContext, useMemo, useRef } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { bookName, chapterBookName } from '../text/canon';
 import { useAppearance } from '../ui/Appearance';
 import { Engraving } from '../ui/art/Engraving';
 import { ActionButton, IconButton } from '../ui/controls';
 import { OverviewLink } from '../ui/OverviewLink';
 import { isSliding, SlideRun } from '../ui/PageSlide';
+import { PaneFocus, usePaneFocusable } from '../ui/paneFocus';
 import { LIGHT_NAMES, tokens, type LightPalette } from '../ui/tokens';
 import { ChapterOpening } from './ChapterOpening';
 import type { VerseId } from './readingPlace';
@@ -124,8 +125,8 @@ export function ArrivalZone({
           translationName={translationName}
           dateLabel={formatDay(today)}
           light={resolved}
-          onLight={() => openPicker('light', reference)}
-          onTextSize={() => openPicker('type', reference)}
+          onLight={openPicker}
+          onTextSize={openPicker}
           onSettings={onSettings}
           settingsAttention={settingsAttention}
           onChapters={onChapters}
@@ -211,7 +212,7 @@ function Sky({ reference }: { reference: { book: string; chapter: number } }) {
         <IconButton
           accessibilityLabel="Change reading light"
           accessibilityHint={`Now ${light === 'auto' ? `Auto (${resolved})` : light}. Or drag across the sky`}
-          onPress={() => openPicker('light', reference)}
+          onPress={openPicker}
           style={styles.sky}
         >
           <Engraving reference={reference} light={resolved} animate />
@@ -224,7 +225,8 @@ function Sky({ reference }: { reference: { book: string; chapter: number } }) {
 /**
  * The compact running title (mockup syncPlace's `.running`): it shows only
  * once the heading has left the viewport, decided on the UI thread from the
- * scroll, so a scroll never re-renders the page.
+ * scroll. study-notes S03: it carries Aa (plate C02), touchable and in the
+ * accessibility tree only while shown; JS hears only the change of shown.
  */
 export function RunningTitle({
   scrollY,
@@ -232,6 +234,7 @@ export function RunningTitle({
   top,
   label,
   palette,
+  onOptions,
 }: {
   scrollY: SharedValue<number>;
   headingBottom: SharedValue<number>;
@@ -239,20 +242,43 @@ export function RunningTitle({
   top: number;
   label: string;
   palette: LightPalette;
+  /** Aa on the strip: opens Reading options. */
+  onOptions: () => void;
 }) {
   const shown = useAnimatedStyle(() => ({
     opacity: headingBottom.value > 0 && scrollY.value > headingBottom.value ? 1 : 0,
   }));
+  const [live, setLive] = useState(false);
+  useAnimatedReaction(
+    () => headingBottom.value > 0 && scrollY.value > headingBottom.value,
+    (now, before) => {
+      if (now !== before) runOnJS(setLive)(now);
+    },
+  );
+  const outer = usePaneFocusable();
   return (
     <Animated.View
       style={[styles.running, { top, backgroundColor: palette.paper, borderBottomColor: palette.rule }, shown]}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      pointerEvents={live ? 'box-none' : 'none'}
+      importantForAccessibility={live ? 'auto' : 'no-hide-descendants'}
+      accessibilityElementsHidden={!live}
     >
-      <Text style={[styles.runningText, { color: palette.ink }]} numberOfLines={1}>
+      {/* The title is for the eye: the heading already says it. */}
+      <Text
+        style={[styles.runningText, { color: palette.ink }]}
+        numberOfLines={1}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      >
         {label}
       </Text>
+      <PaneFocus.Provider value={outer && live}>
+        <IconButton accessibilityLabel="Reading options" onPress={onOptions} style={styles.runningAa}>
+          <Text style={[styles.runningAaText, { color: palette.ink }]} accessibilityElementsHidden importantForAccessibility="no">
+            Aa
+          </Text>
+        </IconButton>
+      </PaneFocus.Provider>
     </Animated.View>
   );
 }
@@ -289,8 +315,20 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.space[2],
     borderBottomWidth: StyleSheet.hairlineWidth,
     zIndex: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.space[2],
+  },
+  // The 44 dp target overhangs the strip's padding, so the strip keeps its height (plate C02).
+  runningAa: { marginVertical: -10, marginRight: -tokens.space[2] },
+  runningAaText: {
+    fontFamily: tokens.font.scripture,
+    fontStyle: 'italic',
+    fontSize: 24,
+    lineHeight: 28,
   },
   runningText: {
+    flex: 1,
     fontFamily: tokens.font.scripture,
     fontStyle: 'italic',
     fontSize: 17,

@@ -1,15 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { AppState } from 'react-native';
 import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
-import { Engraving } from './art/Engraving';
-import { lightFor, type ArtRef } from './art/registry';
-import { ActionButton, ChoiceChip } from './controls';
+import { lightFor } from './art/registry';
 import { MotionPreference } from './motion';
-import { ActionBar, Page, PageHeader } from './Page';
 import { ReaderPalette } from './readerPalette';
 import { DEFAULT_SEAL_GESTURE, readSealGesture, writeSealGesture, type SealGesture } from './sealGesture';
-import { Sheet } from './Sheet';
 import { LIGHT_NAMES, tokens, type Light, type LightChoice, type LightPalette } from './tokens';
 
 // The reader's appearance (docs/plans/interface-audit S11; mockup
@@ -20,8 +16,6 @@ import { LIGHT_NAMES, tokens, type Light, type LightChoice, type LightPalette } 
 // logical day and never the review's own clock, so the page never relights
 // while it is being read. The local reduce-motion choice reaches every
 // animation through MotionPreference, combined there with the OS setting.
-
-export type PickerKind = 'light' | 'type';
 
 export interface AppearanceValue {
   /** The reader's choice. */
@@ -37,6 +31,10 @@ export interface AppearanceValue {
   textScale: number;
   artwork: boolean;
   reduceMotion: boolean;
+  /** study-notes S04: accent stitch under verses with their own study note. */
+  noteMarks: boolean;
+  /** study-notes S04: inline coloured dictionary links in Scripture. */
+  dictionaryWords: boolean;
   /** seal-flow S01: how the reader seals, chosen in Settings → Reading → Seal gesture. */
   sealGesture: SealGesture;
   setLight: (choice: LightChoice) => void;
@@ -45,12 +43,15 @@ export interface AppearanceValue {
   setScale: (index: number) => void;
   setArtwork: (on: boolean) => void;
   setReduceMotion: (on: boolean) => void;
+  setNoteMarks: (on: boolean) => void;
+  setDictionaryWords: (on: boolean) => void;
   /** Saves first, then publishes. False when the save failed: the active value is unchanged. */
   setSealGesture: (next: SealGesture) => boolean;
-  /** seal-flow S01 fix: the light picker or Aa sheet is over the page. */
+  /** seal-flow S01 fix: the reading options are over the page (study-notes S03: one sheet). */
   pickerOpen: boolean;
-  /** The light picker (from the date or the sky) or the reading settings (from Aa). */
-  openPicker: (kind: PickerKind, reference?: ArtRef) => void;
+  /** study-notes S03: Reading options (src/ui/ReadingOptions.tsx), from the date, the sky, either Aa or Settings. */
+  openPicker: () => void;
+  closePicker: () => void;
 }
 
 const KEY = {
@@ -58,12 +59,23 @@ const KEY = {
   artwork: 'appearance_artwork',
   reduce: 'appearance_reduce_motion',
   light: 'appearance_light',
+  noteMarks: 'appearance_note_marks',
+  dictionaryWords: 'appearance_dictionary_words',
 } as const;
 
 const DEFAULT_SCALE = Math.max(0, tokens.reading.scale.indexOf(tokens.reading.defaultScale));
 const noop = () => undefined;
 
-function valueFor(light: LightChoice, preview: LightChoice | null, hour: number, scaleIndex: number, artwork: boolean, reduceMotion: boolean) {
+function valueFor(
+  light: LightChoice,
+  preview: LightChoice | null,
+  hour: number,
+  scaleIndex: number,
+  artwork: boolean,
+  reduceMotion: boolean,
+  noteMarks: boolean,
+  dictionaryWords: boolean,
+) {
   const resolved = lightFor(preview ?? light, hour);
   return {
     light,
@@ -74,21 +86,26 @@ function valueFor(light: LightChoice, preview: LightChoice | null, hour: number,
     textScale: tokens.reading.scale[scaleIndex] ?? tokens.reading.defaultScale,
     artwork,
     reduceMotion,
+    noteMarks,
+    dictionaryWords,
   };
 }
 
 /** Outside a provider (the dev proof, a test harness): Day light, standard size, art on, nothing stored. */
 const Context = createContext<AppearanceValue>({
-  ...valueFor('day', null, 12, DEFAULT_SCALE, true, false),
+  ...valueFor('day', null, 12, DEFAULT_SCALE, true, false, true, true),
   setLight: noop,
   previewLight: noop,
   setScale: noop,
   setArtwork: noop,
   setReduceMotion: noop,
+  setNoteMarks: noop,
+  setDictionaryWords: noop,
   sealGesture: DEFAULT_SEAL_GESTURE,
   setSealGesture: () => false,
   pickerOpen: false,
   openPicker: noop,
+  closePicker: noop,
 });
 
 export function useAppearance(): AppearanceValue {
@@ -120,6 +137,8 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
   const [scaleIndex, setScaleState] = useState(() => storedScale(meta.get(db, KEY.scale)));
   const [artwork, setArtworkState] = useState(() => meta.get(db, KEY.artwork) !== '0');
   const [reduceMotion, setReduceState] = useState(() => meta.get(db, KEY.reduce) === '1');
+  const [noteMarks, setNoteMarksState] = useState(() => meta.get(db, KEY.noteMarks) !== '0');
+  const [dictionaryWords, setDictionaryWordsState] = useState(() => meta.get(db, KEY.dictionaryWords) !== '0');
   const [preview, setPreview] = useState<LightChoice | null>(null);
   // seal-flow S01: read with the provider, and again when the database is replaced.
   const [sealGesture, setSealGestureState] = useState<SealGesture>(() => readSealGesture(db));
@@ -144,8 +163,7 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
     return () => sub.remove();
   }, []);
 
-  const [picker, setPicker] = useState<{ kind: PickerKind; reference?: ArtRef } | null>(null);
-  const close = useCallback(() => setPicker(null), []);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const setLight = useCallback(
     (choice: LightChoice) => {
@@ -176,6 +194,20 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
     },
     [db],
   );
+  const setNoteMarks = useCallback(
+    (on: boolean) => {
+      meta.set(db, KEY.noteMarks, on ? '1' : '0');
+      setNoteMarksState(on);
+    },
+    [db],
+  );
+  const setDictionaryWords = useCallback(
+    (on: boolean) => {
+      meta.set(db, KEY.dictionaryWords, on ? '1' : '0');
+      setDictionaryWordsState(on);
+    },
+    [db],
+  );
   const setSealGesture = useCallback(
     (next: SealGesture) => {
       if (!writeSealGesture(db, next)) return false;
@@ -184,137 +216,33 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
     },
     [db],
   );
-  const openPicker = useCallback((kind: PickerKind, reference?: ArtRef) => setPicker({ kind, reference }), []);
+  const openPicker = useCallback(() => setPickerOpen(true), []);
+  const closePicker = useCallback(() => setPickerOpen(false), []);
 
   const value = useMemo<AppearanceValue>(
     () => ({
-      ...valueFor(light, preview, hour, scaleIndex, artwork, reduceMotion),
+      ...valueFor(light, preview, hour, scaleIndex, artwork, reduceMotion, noteMarks, dictionaryWords),
       setLight,
       previewLight: setPreview,
       setScale,
       setArtwork,
       setReduceMotion,
+      setNoteMarks,
+      setDictionaryWords,
       sealGesture,
       setSealGesture,
-      pickerOpen: picker !== null,
+      pickerOpen,
       openPicker,
+      closePicker,
     }),
-    [light, preview, hour, scaleIndex, artwork, reduceMotion, sealGesture, picker, setLight, setScale, setArtwork, setReduceMotion, setSealGesture, openPicker],
+    [light, preview, hour, scaleIndex, artwork, reduceMotion, noteMarks, dictionaryWords, sealGesture, pickerOpen, setLight, setScale, setArtwork, setReduceMotion, setNoteMarks, setDictionaryWords, setSealGesture, openPicker, closePicker],
   );
 
   return (
     <MotionPreference.Provider value={reduceMotion}>
       <Context.Provider value={value}>
         {children}
-        <LightSheet visible={picker?.kind === 'light'} reference={picker?.reference} onClose={close} />
-        <TypeSheet
-          visible={picker?.kind === 'type'}
-          onClose={close}
-          onLight={() => setPicker((p) => ({ kind: 'light', reference: p?.reference }))}
-        />
       </Context.Provider>
     </MotionPreference.Provider>
   );
 }
-
-const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
-const SIZE_LABEL = ['Small', 'Standard', 'Large', 'Largest'];
-
-/** The reader's sheets sit outside the reader's tone, so they say their own ground: light icons only under Night. */
-const statusBarFor = (light: Light) => (light === 'night' ? 'light' : 'dark');
-
-/** The reading light: the chapter's sky in each light, five choices and what Auto means. */
-function LightSheet({ visible, reference, onClose }: { visible: boolean; reference?: ArtRef; onClose: () => void }) {
-  const a = useAppearance();
-  return (
-    <Sheet visible={visible} onRequestClose={onClose} statusBar={statusBarFor(a.resolved)}>
-      <ReaderTone>
-        <Page
-          tone="reader"
-          header={<PageHeader title="Reading light" onBack={onClose} backLabel="Close" tone="reader" />}
-          footer={
-            <ActionBar tone="reader">
-              <ActionButton label="Done" onPress={onClose} />
-            </ActionBar>
-          }
-        >
-          {reference && a.artwork ? <Engraving reference={reference} light={a.resolved} style={styles.plate} /> : null}
-          <View style={[styles.chips, styles.oneRow]} accessibilityLabel="Reading light">
-            {LIGHT_NAMES.map((choice) => (
-              <ChoiceChip key={choice} label={LIGHT_LABEL[choice]} selected={a.light === choice} onPress={() => a.setLight(choice)} style={styles.fit} />
-            ))}
-          </View>
-          <Text style={[styles.note, { color: a.palette.muted }]}>
-            {a.light === 'auto'
-              ? `Auto follows the local time when the app opens: ${LIGHT_LABEL[a.resolved].toLowerCase()} now.`
-              : 'This light stays until you change it.'}
-          </Text>
-        </Page>
-      </ReaderTone>
-    </Sheet>
-  );
-}
-
-/** Aa: the text size, the artwork and motion, with a way on to the light. */
-function TypeSheet({ visible, onClose, onLight }: { visible: boolean; onClose: () => void; onLight: () => void }) {
-  const a = useAppearance();
-  const sample = tokens.reading.scripture;
-  const label = [styles.label, { color: a.palette.muted }];
-  return (
-    <Sheet visible={visible} onRequestClose={onClose} statusBar={statusBarFor(a.resolved)}>
-      <ReaderTone>
-        <Page
-          tone="reader"
-          header={<PageHeader title="Reading settings" onBack={onClose} backLabel="Close" tone="reader" />}
-          footer={
-            <ActionBar tone="reader">
-              <ActionButton label="Done" onPress={onClose} />
-            </ActionBar>
-          }
-        >
-          <Text style={label}>Text size</Text>
-          <Text
-            style={[styles.sample, { color: a.palette.ink, fontSize: sample.fontSize * a.textScale, lineHeight: sample.lineHeight * a.textScale }]}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          >
-            Aa
-          </Text>
-          <View style={[styles.chips, styles.oneRow]}>
-            {tokens.reading.scale.map((_, i) => (
-              <ChoiceChip key={i} label={SIZE_LABEL[i] ?? String(i + 1)} selected={a.scaleIndex === i} onPress={() => a.setScale(i)} style={styles.fit} />
-            ))}
-          </View>
-          <Text style={label}>Page</Text>
-          <View style={styles.chips}>
-            <ChoiceChip label="Show artwork" selected={a.artwork} onPress={() => a.setArtwork(!a.artwork)} />
-            <ChoiceChip label="Reduce motion" selected={a.reduceMotion} onPress={() => a.setReduceMotion(!a.reduceMotion)} />
-          </View>
-          <Text style={[styles.note, { color: a.palette.muted }]}>Your phone’s own reduce-motion setting always applies as well.</Text>
-          <ActionButton label={`Reading light: ${LIGHT_LABEL[a.light]}`} variant="secondary" onPress={onLight} style={styles.lightRow} />
-        </Page>
-      </ReaderTone>
-    </Sheet>
-  );
-}
-
-const styles = StyleSheet.create({
-  plate: { marginBottom: tokens.space[4], borderRadius: tokens.radius.panel },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space[2], marginBottom: tokens.space[3] },
-  // edition-fidelity-complete S04: the five lights and the four sizes share one row,
-  // never orphaning Night or Largest. Each chip grows from its label and may shrink.
-  oneRow: { flexWrap: 'nowrap', gap: tokens.space[1] + 2 },
-  fit: { flexGrow: 1, flexShrink: 1, paddingHorizontal: tokens.space[2] },
-  label: {
-    fontFamily: tokens.font.display,
-    fontWeight: '700',
-    fontSize: 13,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    marginTop: tokens.space[4],
-    marginBottom: tokens.space[2],
-  },
-  sample: { fontFamily: tokens.font.scripture, marginBottom: tokens.space[2] },
-  note: { fontFamily: tokens.font.display, fontSize: 14, lineHeight: 20 },
-  lightRow: { marginTop: tokens.space[6] },
-});

@@ -81,7 +81,7 @@ export function ChapterOpening({
       <View style={styles.topRow}>
         <IconButton
           accessibilityLabel={`${dateLabel}. Reading light: ${light}`}
-          accessibilityHint="Changes the reading light"
+          accessibilityHint="Opens the reading options"
           onPress={onLight}
           style={styles.dateButton}
         >
@@ -91,7 +91,7 @@ export function ChapterOpening({
           </View>
         </IconButton>
         <View style={styles.actions}>
-          <IconButton accessibilityLabel="Text size" onPress={onTextSize}>
+          <IconButton accessibilityLabel="Reading options" onPress={onTextSize}>
             <Text style={[styles.textSize, { color: p.ink }]} accessibilityElementsHidden importantForAccessibility="no">
               Aa
             </Text>

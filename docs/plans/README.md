@@ -44,6 +44,7 @@ Created by `/plan`; parked by `plan`'s `references/parking.md`.
 | [small-bugs](small-bugs/plan.html) | Four small fixes: the Backup switch (#126), 04:00 on clock-change days (#123), keyboard focus in sheets (#128), no split words at the largest text (#121) | ✅ shipped v0.14.17 | C3, 4 slices, PR #146. Fix-only tag, no What's new entry. Follow-ups #137, #145, #149. See [OUTCOME.md](small-bugs/OUTCOME.md). |
 | [memory-one-tap](memory-one-tap/plan.md) | Add to Memory in one tap from the verse sheet, with Undo (#111) | ✅ shipped v0.14.10 | C1, PR #130. |
 | [crew-rulebook](crew-rulebook/plan.md) | Each agent reads only its part of the rulebook, and each project fact has one home | ✅ done | C2, documents and one script. Merged in PR #150, no tag. S01–S03 built and verified; see [PROGRESS.md](crew-rulebook/PROGRESS.md). |
+| [study-notes](study-notes/plan.html) | One press for a verse's study note, which follows your scrolling; note marks; one Reading options sheet; the same notes in Library chapters | 📋 queued | C3, 5 slices. Approved 2026-12-28. After small-bugs. Checked against `study-notes/plates/`. Next: S01. |
 
 Status: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked.
 `knot-translation-switch` is absorbed into `knot-opener-icon` at the owner's request; its plan.html stays as the code-level recipe reference.

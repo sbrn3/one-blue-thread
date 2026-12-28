@@ -71,17 +71,20 @@ interface PageHeaderProps {
   /** The title node, so an opener can move focus here on show. */
   titleRef?: Ref<Text>;
   tone?: PageTone;
+  /** study-notes S01 (plates A04, A13): the Back chevron in the reading light's accent, not ink. */
+  backAccent?: boolean;
 }
 
 /** A page's top bar: Back, a wrapping title, and its own actions. */
-export function PageHeader({ title, onBack, backLabel = 'Back', right, titleRef, tone = 'paper' }: PageHeaderProps) {
+export function PageHeader({ title, onBack, backLabel = 'Back', right, titleRef, tone = 'paper', backAccent = false }: PageHeaderProps) {
   const palette = useReaderPalette();
   const ink = tone !== 'review' && palette ? palette.ink : INK[tone];
+  const backInk = backAccent && tone !== 'review' && palette ? palette.accent : ink;
   return (
     <View style={styles.header}>
       {onBack ? (
         <IconButton accessibilityLabel={backLabel} onPress={onBack}>
-          <LineIcon name="back" color={ink} />
+          <LineIcon name="back" color={backInk} />
         </IconButton>
       ) : (
         <View style={styles.headerSpacer} />

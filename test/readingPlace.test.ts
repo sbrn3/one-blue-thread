@@ -3,6 +3,7 @@ import {
   anchorAt,
   canPersistPlace,
   offsetFor,
+  offsetUnderStrip,
   openingInitial,
   parsePlace,
   placeFor,
@@ -11,6 +12,7 @@ import {
   sameVerse,
   serializePlace,
   verseKey,
+  visibleStripOffset,
   type VerseBox,
   type VerseId,
 } from '../src/flow/readingPlace';
@@ -93,6 +95,26 @@ describe('a place survives type reflow', () => {
     const back = anchorAt(large, y)!;
     expect(back.id).toEqual(at.id);
     expect(back.fraction).toBeCloseTo(at.fraction, 5);
+  });
+
+  it('accounts for the pinned running title strip only once scrolled past the heading', () => {
+    expect(visibleStripOffset(0, 400, 40)).toBe(0);
+    expect(visibleStripOffset(400, 400, 40)).toBe(0);
+    expect(visibleStripOffset(401, 400, 40)).toBe(40);
+    expect(visibleStripOffset(600, 0, 40)).toBe(0);
+    expect(visibleStripOffset(600, 400, -10)).toBe(0);
+
+    const standard = layout(psalm119, 600, 33);
+    const largest = layout(psalm119, 680, 45);
+    const strip = 40;
+    const scrollBefore = standard[8].y - strip;
+    const at = anchorAt(standard, scrollBefore + strip)!;
+    expect(at.id.verse).toBe(9);
+    expect(at.fraction).toBe(0);
+    const scrollAfter = offsetUnderStrip(at, largest, strip)!;
+    expect(scrollAfter).toBe(largest[8].y - strip);
+    expect(offsetUnderStrip({ id: { book: 'psalms', chapter: 1, verse: 1 }, fraction: 0 }, largest, strip)).toBeNull();
+    expect(offsetUnderStrip({ id: largest[0], fraction: 0 }, largest, largest[0].y + 20)).toBe(0);
   });
 });
 

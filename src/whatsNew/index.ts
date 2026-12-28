@@ -15,6 +15,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.18',
+    lines: [
+      'Tap a verse and its study note opens over the page, then follows you as you read.',
+      'Small marks show which verses have a note. Aa now holds every reading option.',
+      'Library chapters have the same notes.',
+    ],
+  },
+  {
     id: 'v0.14.16',
     lines: ['When you finish a book, Thread asks what to read next, with a few suggestions.', 'Nothing opens until you choose. The closing screen is simpler too.'],
   },

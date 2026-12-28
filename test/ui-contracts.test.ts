@@ -72,6 +72,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/ui/HeadnoteEditor.tsx', // links and Delete at tokens.control.minTarget; the field is multi-line
   'src/ui/KeyGuide.tsx', // the signup link sits at tokens.control.minTarget
   'src/ui/OverviewLink.tsx', // each part link sits at tokens.control.minTarget
+  'src/ui/ReadingOptions.tsx', // study-notes S03: each size and light segment is a radio, 52pt tall (minHeight 52)
   'src/ui/SwitchRow.tsx', // the whole row is the switch's press target, at least tokens.control.minTarget tall (memory-reminders D34; small-bugs S01)
   'src/ui/ThreadTabs.tsx', // interface-audit S04: each tab is taller than tokens.control.minTarget
   'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the backdrop tap fills the scrim; Close is an ActionButton
@@ -993,7 +994,7 @@ describe('the reader (interface-audit S11)', () => {
     expect(app).toMatch(/export function Appearance\b/);
     expect(app).toMatch(/export function useAppearance\b/);
     expect(app).toMatch(/<MotionPreference\.Provider value=\{/);
-    for (const key of ['appearance_text_scale', 'appearance_artwork', 'appearance_reduce_motion', 'appearance_light']) {
+    for (const key of ['appearance_text_scale', 'appearance_artwork', 'appearance_reduce_motion', 'appearance_light', 'appearance_note_marks', 'appearance_dictionary_words']) {
       expect(app).toContain(`'${key}'`);
     }
     // The local hour, once per opening: never the logical day, never per render.
@@ -1031,12 +1032,88 @@ describe('the reader (interface-audit S11)', () => {
     expect(arrival).toMatch(/\.onEnd\(/);
     expect(arrival).toMatch(/\.onFinalize\(/);
     expect(arrival).not.toMatch(RAW_INTERACTIVE);
-    // The pickers: five lights, the four sizes, artwork and motion, each a chip with its state.
-    expect(app).toMatch(/LIGHT_NAMES\.map/);
-    expect(app).toMatch(/tokens\.reading\.scale\.map/);
-    expect(app).toMatch(/label="Show artwork"/);
-    expect(app).toMatch(/label="Reduce motion"/);
-    expect(app).toMatch(/<ChoiceChip/);
+    // study-notes S03: one Reading options sheet: five lights and four sizes, each a radio with
+    // its state, then artwork and motion as switches. Appearance draws no sheet of its own.
+    const options = read('src/ui/ReadingOptions.tsx');
+    expect(app).not.toMatch(/<Sheet|function LightSheet|function TypeSheet|PickerKind|<ChoiceChip/);
+    expect(options).toMatch(/LIGHT_NAMES\.map/);
+    expect(options).toMatch(/tokens\.reading\.scale\.map/);
+    expect(options).toMatch(/accessibilityRole="radiogroup" accessibilityLabel="Text size"/);
+    expect(options).toMatch(/accessibilityRole="radiogroup" accessibilityLabel="Reading light"/);
+    expect(options).toMatch(/accessibilityRole="radio"\s+accessibilityLabel=\{label\}\s+accessibilityState=\{\{ checked: selected \}\}/);
+    expect(options).toMatch(/minHeight: 52,/);
+    expect(options).toMatch(/<SwitchRow\s+label="Note marks"\s+detail="Under verses with their own note"\s+value=\{a\.noteMarks\}\s+onToggle=\{a\.setNoteMarks\}/);
+    expect(options).toMatch(/<SwitchRow\s+label="Dictionary words"\s+detail="Coloured words you can tap"\s+value=\{a\.dictionaryWords\}\s+onToggle=\{a\.setDictionaryWords\}/);
+    expect(options).toMatch(/<SwitchRow\s+label="Artwork"\s+detail="The engraving above each chapter"\s+value=\{a\.artwork\}\s+onToggle=\{a\.setArtwork\}/);
+    expect(options).toMatch(/<SwitchRow\s+label="Reduce motion"\s+detail="Your phone’s setting counts too"\s+value=\{a\.reduceMotion\}\s+onToggle=\{a\.setReduceMotion\}/);
+    expect(options.indexOf('label="Note marks"')).toBeLessThan(options.indexOf('label="Dictionary words"'));
+    expect(options.indexOf('label="Dictionary words"')).toBeLessThan(options.indexOf('label="Artwork"'));
+    expect(options).toMatch(/import \{ SwitchRow \} from '\.\/SwitchRow';/);
+    expect(options).toMatch(/const SIZE_SAMPLE = \[17, 21, 25, 30\];/);
+    expect(options).toContain("`Follows the time, ${LIGHT_LABEL[a.resolved].toLowerCase()} now`");
+    expect(options).toContain("'Stays until you change it'");
+    // No Done: a choice is kept at once; Close and Back only lower the sheet.
+    expect(options).not.toMatch(/label="Done"|>Done<|ActionBar/);
+    expect(options).toMatch(/onRequestClose=\{a\.closePicker\}/);
+    expect(options).toMatch(/<IconButton accessibilityLabel="Close reading options" onPress=\{a\.closePicker\}>/);
+    // Docked over the live page, in the reader's own palette, inside the screen's SheetHost.
+    expect(options).toMatch(/<Sheet\s+inTree\s+docked\s+visible=\{a\.pickerOpen\}/);
+    expect(options).toMatch(/<ScrollView/);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root.indexOf('<ReadingOptions />')).toBeGreaterThan(root.indexOf('<SheetHost>'));
+    expect(root.indexOf('<ReadingOptions />')).toBeLessThan(root.indexOf('</SheetHost>'));
+    // The stored choices keep their keys and values: an upgrade keeps every one.
+    expect(app).toMatch(/meta\.set\(db, KEY\.artwork, on \? '1' : '0'\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.noteMarks, on \? '1' : '0'\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.dictionaryWords, on \? '1' : '0'\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.reduce, on \? '1' : '0'\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.scale, String\(i\)\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.light, choice\)/);
+  });
+
+  it('study-notes S03: the date, the sky, both Aa and Settings open Reading options; the strip Aa only while shown', () => {
+    const arrival = read('src/flow/ArrivalZone.tsx');
+    const opening = read('src/flow/ChapterOpening.tsx');
+    expect(arrival).toMatch(/onLight=\{openPicker\}\s+onTextSize=\{openPicker\}/);
+    expect(arrival).toMatch(/accessibilityLabel="Change reading light"[\s\S]{0,160}onPress=\{openPicker\}/);
+    expect(arrival).not.toMatch(/openPicker\(/);
+    expect(opening).toMatch(/<IconButton accessibilityLabel="Reading options" onPress=\{onTextSize\}>/);
+    // The strip's Aa: touchable, focusable and in the tree only while the strip shows.
+    const strip = arrival.slice(arrival.indexOf('export function RunningTitle'));
+    expect(strip).toMatch(/useAnimatedReaction\(\s*\(\) => headingBottom\.value > 0 && scrollY\.value > headingBottom\.value,/);
+    expect(strip).toMatch(/if \(now !== before\) runOnJS\(setLive\)\(now\);/);
+    expect(strip).toMatch(/pointerEvents=\{live \? 'box-none' : 'none'\}/);
+    expect(strip).toMatch(/importantForAccessibility=\{live \? 'auto' : 'no-hide-descendants'\}/);
+    expect(strip).toMatch(/<PaneFocus\.Provider value=\{outer && live\}>\s*<IconButton accessibilityLabel="Reading options" onPress=\{onOptions\}/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/<RunningTitle[\s\S]{0,600}onOptions=\{appearance\.openPicker\}/);
+    const app = read('src/ui/Appearance.tsx');
+    expect(app).toMatch(/const openPicker = useCallback\(\(\) => setPickerOpen\(true\), \[\]\);/);
+    expect(app).toMatch(/const closePicker = useCallback\(\(\) => setPickerOpen\(false\), \[\]\);/);
+  });
+
+  it('study-notes S03: notes step aside under Reading options, the place holds through a size or artwork change', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/<VerseContextSheet[\s\S]{0,200}verse=\{appearance\.pickerOpen \? null : contextVerse\}/);
+    expect(flow).toMatch(/paused: !verseStudy\.docked \|\| verseStudy\.rangePreview !== null \|\| appearance\.pickerOpen,/);
+    // The anchor is taken in a layout effect on the change, before any re-measure.
+    expect(flow).toMatch(/const holdKey = `\$\{appearance\.textScale\}\|\$\{appearance\.artwork\}`;/);
+    const take = flow.slice(flow.indexOf('const lastHoldKey'), flow.indexOf('}, [holdKey]);'));
+    expect(take).toMatch(/useLayoutEffect\(/);
+    expect(take).toMatch(/if \(heldPlace\.current === null\)/);
+    expect(take).toMatch(/const stripOffset = visibleStripOffset\(scrollY\.value, headingBottom\.value, RUNNING_TITLE_OFFSET\);/);
+    expect(take).toMatch(/const anchor = boxes \? anchorAt\(boxes, scrollY\.value \+ stripOffset\) : null;/);
+    expect(take).toMatch(/heldPlace\.current = anchor;\r?\n\s*heldStripOffset\.current = stripOffset;\r?\n\s*\}\r?\n\s*restoring\.value = true;\r?\n\s*armHoldTimer\(PLACE_HOLD_MAX_MS\);/);
+    // Re-applied with offsetUnderStrip in a coalesced frame, until 300 ms quiet (1500 ms ceiling) or the reader drags.
+    expect(flow).toMatch(/const y = boxes \? offsetUnderStrip\(heldPlace\.current, boxes, heldStripOffset\.current\) : null;/);
+    expect(flow).toMatch(/const PLACE_HOLD_QUIET_MS = 300;/);
+    expect(flow).toMatch(/const PLACE_HOLD_MAX_MS = 1500;/);
+    expect(flow).toMatch(/holdTimer\.current = setTimeout\(releaseHold, ms\);/);
+    expect(flow).toMatch(/armHoldTimer\(PLACE_HOLD_QUIET_MS\);/);
+    expect(flow).toMatch(/holdFrame\.current = requestAnimationFrame\(/);
+    expect(flow).toMatch(/if \(holdFrame\.current !== null\) cancelAnimationFrame\(holdFrame\.current\);/);
+    expect(flow).toMatch(/heldPlace\.current = null;\r?\n\s*heldStripOffset\.current = 0;\r?\n\s*restoring\.value = false;/);
+    expect(flow).toMatch(/restoring\.value = false; \/\/ the reader's own hand from here on\r?\n\s*runOnJS\(releaseHold\)\(\);/);
+    expect(flow.match(/applyHold\(\);/g)).toHaveLength(3);
   });
 
   it('Flow restores the place without logging progress, and keeps it only at rest', () => {
@@ -1077,7 +1154,8 @@ describe('the reader (interface-audit S11)', () => {
     expect(scripture).toMatch(/openingInitial\(/);
     expect(scripture).toMatch(/accessibilityLabel=\{`Verse \$\{verse\.verse\}, \$\{verse\.text\}`\}/);
     const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/useState<VerseId \| null>/);
+    // study-notes S01: the sheet's verse lives in useVerseStudy, still chapter-qualified.
+    expect(read('src/flow/useVerseStudy.ts')).toMatch(/useState<VerseId \| null>/);
     expect(flow.indexOf('termsByChapter')).toBeGreaterThan(-1);
     expect(flow.indexOf('termsByChapter')).toBeLessThan(flow.indexOf('visibleTermCues('));
   });
@@ -1144,7 +1222,8 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
 
   it('the study sheet offers Add to Memory, Bookmark and Write as separate labelled actions, with no Later (save-merge S02)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
-    for (const label of [/accessibilityLabel=\{`Add \$\{what\} to Memory`\}/, /`Bookmark \$\{what\}`/, /`Remove the bookmark on \$\{what\}`/, /accessibilityLabel=\{`Write a note on \$\{what\}`\}/]) {
+    // study-notes S01: the fixed action row (Memorise / Passage / Write / Bookmark) keeps the spoken labels.
+    for (const label of [/`Add \$\{what\} to Memory`/, /`Bookmark \$\{what\}`/, /`Remove the bookmark on \$\{what\}`/, /accessibilityLabel=\{`Write a note on \$\{what\}`\}/]) {
       expect(sheet).toMatch(label);
     }
     // One way to keep a verse: no Later row, no "Saved for later" block.
@@ -1162,10 +1241,14 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
   it('Add to Memory is one tap: no preview page, and the status offers Undo only for a new passage (memory-one-tap)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
     expect(sheet).not.toMatch(/memoryPage|kind: 'memory'|page\.kind === 'memory'/);
-    expect(sheet).toMatch(/label="Add to Memory"[\s\S]{0,200}onPress=\{props\.onAddToMemory\}/);
-    const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/text: 'Added to Memory\.'[\s\S]{0,80}undo: result\.created/);
-    expect(flow).toMatch(/memory\.remove\(id\)[\s\S]{0,120}text: 'Removed from Memory\.'/);
+    // study-notes S01: Memorise in the action row, reading "In Memory" (dimmed, disabled) once kept.
+    expect(sheet).toMatch(/label=\{inMemory \? 'In Memory' : 'Memorise'\}[\s\S]{0,200}disabled=\{inMemory\}\s*onPress=\{onAddToMemory\}/);
+    expect(sheet).toMatch(/onAddToMemory=\{props\.onAddToMemory\}/);
+    // The handlers moved out of Flow unchanged (study-notes S01).
+    const study = read('src/flow/useVerseStudy.ts');
+    expect(study).toMatch(/text: 'Added to Memory\.'[\s\S]{0,80}undo: result\.created/);
+    expect(study).toMatch(/memory\.remove\(id\)[\s\S]{0,120}text: 'Removed from Memory\.'/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/onAddToMemory=\{verseStudy\.handleAddToMemory\}/);
   });
 
   it('the verse sheet announces each new status once, with no live region and no focus move (memory-one-tap)', () => {
@@ -1184,19 +1267,27 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(sheet).toMatch(/useState<StudyPage\[\]>/);
     expect(sheet).toMatch(/const back = \(\) => \(stack\.length > 1 \? pop\(\) : props\.onClose\(\)\)/);
     expect(sheet).toMatch(/onRequestClose=\{back\}/);
-    expect(sheet).toMatch(/useMotion\(\)/);
+    // study-notes S01: the in-tree Sheet owns the slide and reduce motion.
+    expect(sheet).toMatch(/<Sheet\s+inTree\s+docked=\{onSheet\}/);
     expect(sheet).not.toMatch(/useReducedMotion/);
   });
 
-  it('Study notes and the dictionary are full pages in the sheet’s own stack, and the sheet names the verse as the reader does (edition-fidelity F4)', () => {
+  it('the note leads the docked verse sheet; background and the dictionary are full pages in its own stack, and it names the verse as the reader does (edition-fidelity F4, study-notes S01)', () => {
     const sheet = read('src/study/VerseContextSheet.tsx');
-    // The sheet offers Study notes as a row; the notes no longer list inside it.
-    expect(sheet).toMatch(/title="Study notes"[^>]*onPress=\{\(\) => push\(\{ kind: 'study' \}\)\}/);
+    // study-notes S01: no Study notes page: the notes list on the verse page itself, lead first.
+    expect(sheet).not.toMatch(/kind: 'study'|title="Study notes"/);
+    expect(sheet).toMatch(/studyNotes\.lead\.map\(/);
+    expect(sheet.indexOf('studyNotes.lead.map(')).toBeLessThan(sheet.indexOf('studyNotes.background.map('));
+    expect(sheet.indexOf('studyNotes.background.map(')).toBeLessThan(sheet.indexOf('studyNotes.passage.map('));
+    expect(sheet.indexOf('studyNotes.passage.map(')).toBeLessThan(sheet.indexOf('Your notes'));
+    expect(sheet.indexOf('Your notes')).toBeLessThan(sheet.indexOf('title="Look up a word"'));
+    expect(sheet).toMatch(/No study note covers \{what\}\./);
+    expect(sheet).toMatch(/`Next note: verse \$\{props\.nextNote\.verse\}`/);
     expect(sheet).not.toMatch(/title="Later"/);
-    expect(sheet).toMatch(/label="Look up a word"/);
     expect(sheet).toMatch(/push\(\{ kind: 'search' \}\)/);
-    // Every page but the verse fills the window, in the same Modal.
-    expect(sheet.match(/<Modal[\s>]/g)).toHaveLength(1);
+    // Every page but the verse fills the window, in the same in-tree sheet: no RN Modal.
+    expect(sheet).not.toMatch(/<Modal[\s>]/);
+    expect(sheet.match(/<Sheet[\s>]/g)).toHaveLength(1);
     expect(sheet).toMatch(/const onSheet = page\.kind === 'verse';/);
     expect(sheet).toMatch(/<Page\b[^>]*tone="reader"/);
     // "Psalm 23:2" comes from the canon helper, not from bookName.
@@ -1679,8 +1770,12 @@ describe('finishing a reading (interface-audit S14)', () => {
     // seal-flow S03: and the journal page over the passage counts as hidden too (passageLive).
     expect(flow).toMatch(/identity=\{sealIdentity\}[\s\S]{0,160}visible=\{passageLive && !competingSheetOpen && !appearance\.pickerOpen && !overlayOpen\}/);
     expect(flow).toMatch(/const passageLive = active && pageKey === 'passage';/);
-    expect(flow).toMatch(/const competingSheetOpen = headnoteOpen \|\| contextVerse !== null \|\| translationOpen;/);
-    expect(read('src/ui/Appearance.tsx')).toMatch(/pickerOpen: picker !== null,/);
+    // study-notes S01: the verse sheet competes only on a full page; docked notes leave Read live.
+    expect(flow).toMatch(/const studyFullPage = contextVerse !== null && !verseStudy\.docked;/);
+    expect(flow).toMatch(/const competingSheetOpen = headnoteOpen \|\| studyFullPage \|\| translationOpen;/);
+    // study-notes S03: Reading options is one boolean.
+    expect(read('src/ui/Appearance.tsx')).toMatch(/const \[pickerOpen, setPickerOpen\] = useState\(false\);/);
+    expect(read('src/ui/Appearance.tsx')).toMatch(/\s pickerOpen,\r?\n\s*openPicker,\r?\n\s*closePicker,/);
     expect(read('src/ui/EditionRoot.tsx')).toMatch(/overlayOpen=\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && whatsNew\.length > 0\}/);
     expect(flow).toMatch(/onSettings=\{\(\) => openSettingsFromRead\(\)\}/);
     // The choice is a ruled Settings row after Sitting length, showing the current value.
@@ -1931,8 +2026,11 @@ describe('Settings and private actions (interface-audit S15)', () => {
 
   it('appearance hands off to the reader sheets after the gear closes, and Settings follows the reading light', () => {
     const k = knot();
-    expect(k).toMatch(/openPicker\('type'\)/);
-    expect(k).toMatch(/openPicker\('light'\)/);
+    // study-notes S03: one Reading options sheet, after Settings closes; no Reading light row.
+    expect(k).toMatch(/const toAppearance = useCallback\(\(\) => \{\r?\n\s*handOff\.current = openPicker;\r?\n\s*close\(\);/);
+    expect(k).not.toMatch(/openPicker\(|toLight|lightLabel/);
+    expect(more()).toMatch(/<RuledRow title="Reading appearance" detail="Text size, light, artwork and motion" icon="sliders" onPress=\{onAppearance\} \/>/);
+    expect(more()).not.toMatch(/title="Reading light"|LIGHT_ICON|onLight/);
     for (const src of [k, more()]) expect(src).toMatch(/useReaderPalette\(\)/);
   });
 
@@ -1974,7 +2072,8 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(k).toMatch(/backLabel=\{settings\.page \? 'Back' : 'Close settings'\}/);
     // Every index row leads with a line icon, the reading light's following the light.
     expect(m).toMatch(/icon="sliders"/);
-    expect(m).toMatch(/icon=\{LIGHT_ICON\[light\]\}/);
+    // study-notes S03: the Reading light row is gone; its sky icons lead the lights in Reading options.
+    expect(read('src/ui/ReadingOptions.tsx')).toMatch(/<LineIcon name=\{LIGHT_ICON\[choice\]\}/);
     const iconTable = m.slice(m.indexOf('SETTINGS_ICON: Record<SettingsPage, LineIconName> = {'), m.indexOf('};', m.indexOf('SETTINGS_ICON:')));
     for (const page of SETTINGS_PAGES) expect(iconTable, page).toMatch(new RegExp(`\\b${page}: '\\w+'`));
     expect(m).toMatch(/SETTINGS_ICON\[page\]/);
@@ -2026,17 +2125,19 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(sheet).toMatch(/<GestureHandlerRootView style=\{styles\.fill\}>\s*<StatusBar style=\{icons\} \/>/);
     expect(sheet).not.toMatch(/from '\.\/Appearance'/); // no new require cycle
     const app = read('src/ui/Appearance.tsx');
-    expect(app.match(/<Sheet visible=\{visible\} onRequestClose=\{onClose\} statusBar=\{statusBarFor\(a\.resolved\)\}>/g)).toHaveLength(2);
-    expect(app).toMatch(/const statusBarFor = \(light: Light\) => \(light === 'night' \? 'light' : 'dark'\);/);
+    // study-notes S03: Reading options replaces both appearance sheets and says its own status bar.
+    const options = read('src/ui/ReadingOptions.tsx');
+    expect(options).toMatch(/statusBar=\{a\.resolved === 'night' \? 'light' : 'dark'\}/);
     const verse = read('src/study/VerseContextSheet.tsx');
-    expect(verse).toMatch(/<Modal visible=\{verse !== null\}[^\n]*>[\s\S]{0,200}<StatusBar style=\{resolved === 'night' \? 'light' : 'dark'\} \/>/);
+    // study-notes S01: the verse sheet is in-tree now; the Sheet draws the reading light's icons.
+    expect(verse).toMatch(/<Sheet\s+inTree[\s\S]{0,200}statusBar=\{resolved === 'night' \? 'light' : 'dark'\}/);
     // 2. Welcome is on the dark blue: light icons.
     expect(read('src/onboarding/screens/PremiseScreen.tsx')).toMatch(/<StatusBar style="light" \/>\s*<Page\s+tone="review"/);
     // 3. The five lights and the four sizes each hold one row.
-    expect(app.match(/<View style=\{\[styles\.chips, styles\.oneRow\]\}/g)).toHaveLength(2);
-    expect(app.match(/style=\{styles\.fit\} \/>/g)).toHaveLength(2);
-    expect(app).toMatch(/oneRow: \{ flexWrap: 'nowrap'/);
-    expect(app).toMatch(/fit: \{ flexGrow: 1, flexShrink: 1/);
+    // study-notes S03: each is one ruled row of equal segments, never wrapping.
+    expect(options.match(/<View style=\{\[styles\.group, t\.group\]\} accessibilityRole="radiogroup"/g)).toHaveLength(2);
+    expect(options).toMatch(/group: \{ flexDirection: 'row'/);
+    expect(options).toMatch(/segment: \{\s*flex: 1,/);
     // 4. Dictionary results are ruled rows with a chevron; the article drops the capitals line under its title.
     const dictionary = read('src/study/DictionaryLibrary.tsx');
     expect(dictionary).toMatch(/<RuledRow\s+key=\{result\.id\}\s+title=\{result\.title\}\s+accessibilityLabel=\{`Open dictionary article \$\{result\.title\}`\}/);
@@ -3080,7 +3181,7 @@ describe('the chapter swallow (page-transitions S05)', () => {
 
   it('no departure for chapter loads: the drawing leaves in the ready commit and the verses appear in one cut', () => {
     const viewer = read('src/knot/ChapterViewer.tsx');
-    expect(viewer).not.toMatch(/SwallowDeparture|setDeparture|handsOff|drawnAttempt|onScroll/);
+    expect(viewer).not.toMatch(/SwallowDeparture|setDeparture|handsOff|drawnAttempt/);
     // Ready commits the verses at once; the drawing renders only while loading.
     expect(viewer).toMatch(/ready: \(result\) => setState\(\{ status: 'ready', result \}\),/);
     expect(viewer).toMatch(/const shown = real && shownFor === flight\.attempt;/);
@@ -3876,3 +3977,339 @@ describe('No words split at the largest font scale (small-bugs S04)', () => {
   });
 });
 
+
+// study-notes S01 — the verse note docked over a live page. Source-walking (no renderer);
+// touch pass-through, TalkBack on both and the kept place are the checker's (device) steps.
+describe('the docked verse sheet (study-notes S01)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('a docked in-tree sheet has no scrim, passes touches through and is not counted as covering', () => {
+    const sheet = read('src/ui/Sheet.tsx');
+    const host = sheet.slice(sheet.indexOf('export function SheetHost('), sheet.indexOf('function InTreeSheet('));
+    expect(host.length).toBeGreaterThan(0);
+    expect(host).toMatch(/const covered = \[\.\.\.layers\.values\(\)\]\.some\(\(layer\) => layer\.covers\);/);
+    expect(host).toMatch(/pointerEvents=\{layer\.covers \? 'auto' : 'box-none'\}/);
+    const tree = sheet.slice(sheet.indexOf('function InTreeSheet('));
+    expect(tree).toMatch(/docked = false \}: SheetProps\)/);
+    // The docked branch: box-none root, no scrim and no accessibilityViewIsModal before the partial branch.
+    const docked = tree.slice(tree.indexOf('docked && !partial ? ('), tree.indexOf(') : partial ? ('));
+    expect(docked).toMatch(/pointerEvents="box-none"/);
+    expect(docked).toMatch(/maxHeight: height \* DOCKED_MAX/);
+    expect(docked).not.toMatch(/accessibilityViewIsModal|styles\.scrim|onResponderRelease/);
+    expect(tree).toMatch(/host\?\.set\(id, layer, !\(docked && !partial\)\);/);
+    expect(sheet).toMatch(/export const DOCKED_MAX = 0\.6;/);
+  });
+
+  it('the verse sheet is that docked sheet on its verse page, with no RN Modal and its note first', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).not.toMatch(/<Modal[\s>]/);
+    expect(sheet).not.toMatch(/\bModal\b[^\n]*from 'react-native'/);
+    expect(sheet).toMatch(/<Sheet\s+inTree\s+docked=\{onSheet\}\s+visible=\{verse !== null\}\s+onRequestClose=\{back\}\s+initialFocusRef=\{titleRef\}/);
+    // study-notes S02: the laid-out height goes through sheetCover (low and raised, raised while moving).
+    expect(sheet).toMatch(/onLayout=\{\(e\) => onSheetLayout\(e\.nativeEvent\.layout\.height\)\}/);
+    expect(sheet).toMatch(/const h = sheetCover\(\{ laidOut: m\.laidOut, raised: m\.raised, moving: m\.moving \}\);/);
+    expect(sheet).toMatch(/title=\{`Background: \$\{r\.title\}`\}/);
+    expect(sheet).toMatch(/`Article on \$\{studyReferenceLabel\(r\.refs\[0\]\)\}`/);
+    expect(sheet).toMatch(/return 'Background';/);
+    // The action row: no Passage for a range, each action at least 48 tall, 2×2 at large text.
+    expect(sheet).toMatch(/\{range \? null : \(\r?\n\s*<SheetAction[^\n]*label="Passage"/);
+    expect(sheet).toMatch(/action: \{ minHeight: 48,/);
+    expect(sheet).toMatch(/const cell = fontScale >= 1\.3 \? styles\.half : styles\.quarter;/);
+  });
+
+  it('the end of the reading counts only when seen above the sheet; the spacer never counts as reading', () => {
+    const flow = read('src/flow/Flow.tsx');
+    // The scroll worklet decides through the pure readingEndReached (test/readingProgress.test.ts).
+    const worklet = flow.slice(flow.indexOf('const onScroll = useAnimatedScrollHandler('), flow.indexOf('onBeginDrag:'));
+    expect(worklet).toMatch(/readingEndReached\(\{\s*offset: event\.contentOffset\.y,[\s\S]{0,260}coveredBottom: coveredBottom\.value,\s*spacerHeight: spacerHeight\.value,\s*blocked: studyBlocked\.value,\s*\}\)/);
+    expect(worklet).not.toMatch(/scrollable|reachedBottom/);
+    expect(read('src/flow/readingProgress.ts')).toMatch(/export function readingEndReached\(i: ReadingEndInput\): number \| null \{\r?\n\s*'worklet';/);
+    expect(flow).toMatch(/if \(studyBlocked\.value\) return;\r?\n\s*if \(!scriptureFitsOnScreen\(scriptureBottomRef\.current, viewportHeightRef\.current - coveredRef\.current\)\)/);
+    // proofreader F1: the spacer and the covered foot stay while the sheet is open in any form.
+    expect(flow).toMatch(/const covered = contextVerse !== null \? studyHeight : 0;/);
+    // study-notes S02: the spacer keeps the sheet's tallest while open; the cover is its real height.
+    expect(flow).toMatch(/const spacer = contextVerse !== null \? Math\.max\(spacerMax\.current, covered\) : 0;/);
+    expect(flow).toMatch(/\{spacer > 0 \? <View style=\{\{ height: spacer \}\}/);
+    expect(flow).toMatch(/coveredBottom\.value = covered;\r?\n\s*spacerHeight\.value = spacer;/);
+    // A full page over the page counts nothing behind it; nor does Reading options (study-notes S03).
+    expect(flow).toMatch(/const optionsOpen = appearance\.pickerOpen;/);
+    expect(flow).toMatch(/const endBlocked = studyOnFullPage \|\| optionsOpen;\r?\n\s*studyBlocked\.value = endBlocked;\r?\n\s*blockedRef\.current = endBlocked;\r?\n\s*if \(endBlocked\) return;/);
+    // An end already in view counts when the sheet goes, and when Read shows again.
+    expect(flow).toMatch(/if \(studyGone\) \{\r?\n\s*checkEndShown\(\);\r?\n\s*const frame = requestAnimationFrame\(checkEndShown\);/);
+    // Device check item 4: the check reads plain mirrors, and runs again on the content's new size.
+    const check = flow.slice(flow.indexOf('const checkEndShown = useCallback('), flow.indexOf('// Layout that happened offscreen'));
+    expect(check).toMatch(/coveredBottom: coveredRef\.current,\s*spacerHeight: spacerRef\.current,\s*blocked: blockedRef\.current,/);
+    expect(check).toMatch(/contentHeight: contentHeightRef\.current,/);
+    expect(check).not.toMatch(/coveredBottom\.value|spacerHeight\.value|studyBlocked\.value|onScreen\.value/);
+    expect(flow).toMatch(/contentHeightRef\.current = h;\r?\n\s*checkEndShown\(\);/);
+    expect(flow).toMatch(/if \(active\) \{\r?\n\s*checkFitsOnScreen\(\);\r?\n\s*checkEndShown\(\);/);
+  });
+
+  it('sealing, the journal page and leaving Read close the sheet; a tapped verse goes to 54 below the top', () => {
+    const flow = read('src/flow/Flow.tsx');
+    const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('), flow.indexOf('// Dev builds only'));
+    expect(seal.indexOf('dismissContext(null);')).toBeGreaterThan(-1);
+    expect(seal.indexOf('dismissContext(null);')).toBeLessThan(seal.indexOf('await session.seal('));
+    expect(flow).toMatch(/if \(contextVerse !== null && \(!active \|\| pageKey !== 'passage'\)\) dismissContext\(null\);/);
+    expect(flow).toMatch(/const STUDY_VERSE_TOP = 54;/);
+    expect(flow).toMatch(/scriptureTopRef\.current \+ box\.y - STUDY_VERSE_TOP/);
+    expect(flow).toMatch(/onHeight=\{setStudyHeight\}\s*onDocked=\{verseStudy\.setDocked\}/);
+    // For a range, the hook looks up each of its verses.
+    expect(read('src/flow/useVerseStudy.ts')).toMatch(/targets\.flatMap\(\(v\) => study\.resourcesForVerse\(v\)\)/);
+  });
+});
+
+// study-notes S02: the note keeps up with the reading, on the UI thread.
+describe('the note follows the reading (study-notes S02)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+  const section = (src: string, from: string, to: string) => {
+    const a = src.indexOf(from);
+    const b = src.indexOf(to, a + from.length);
+    expect(a, `missing ${from}`).toBeGreaterThan(-1);
+    expect(b, `missing ${to}`).toBeGreaterThan(a);
+    return src.slice(a, b);
+  };
+
+  it('the scroll worklet follows after the restore guard and still never keeps the place', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/const \{ onFrame: followFrame, onDrag: followDrag, settle: followSettle \} = follow;/);
+    const handler = section(flow, 'const onScroll = useAnimatedScrollHandler(', 'onMomentumEnd:');
+    expect(handler).not.toMatch(/\bfollow\./);
+    const guard = handler.indexOf('if (restoring.value) return;');
+    const frame = handler.indexOf('followFrame(event.contentOffset.y);');
+    expect(guard).toBeGreaterThan(-1);
+    expect(frame).toBeGreaterThan(guard);
+    const onScroll = section(handler, 'onScroll:', 'onBeginDrag:');
+    expect(onScroll).not.toMatch(/savePlace|setState|set[A-Z]\w*\(/);
+    expect(section(handler, 'onBeginDrag:', 'onEndDrag')).toMatch(/followDrag\(\);/);
+    // Arrow and tap scrolls go through goTo, never through `restoring`.
+    expect(flow).toMatch(/if \(followVerse && follow\.goTo\(followVerse\)\) return;/);
+    expect(section(read('src/flow/useNotesFollow.ts'), 'const goTo = useCallback(', 'const tintStyle')).not.toMatch(/restoring/);
+  });
+
+  it('the follow hook runs per frame on the UI thread and reaches JS only on a new verse', () => {
+    const hook = read('src/flow/useNotesFollow.ts');
+    const onFrame = section(hook, 'const onFrame = useCallback(', 'const onDrag');
+    expect(onFrame).toMatch(/'worklet';/);
+    expect(onFrame).toMatch(/if \(!following\.value \|\| steering\.value\) return;/);
+    expect(onFrame).toMatch(/if \(i < 0 \|\| i === current\.value\) return;\r?\n\s*current\.value = i;\r?\n\s*runOnJS\(lineMoved\)\(i\);/);
+    expect(onFrame.match(/runOnJS/g)).toHaveLength(1);
+    expect(hook).toMatch(/export const FOLLOW_LINE = 94;/);
+    expect(hook).toMatch(/export const STEP_TOP = 54;/);
+    expect(hook).toMatch(/export const FOLLOW_PAUSE_MS = 180;/);
+    expect(hook).toMatch(/pauseMs: FOLLOW_PAUSE_MS,\r?\n\s*onVerse: \(id\) => onVerseRef\.current\(id\),\r?\n\s*drop: \(\) => setLow\(true\),/);
+    // Reduce motion and the screen reader.
+    expect(hook).toMatch(/const \{ reduced \} = useMotion\(\);/);
+    expect(hook).toMatch(/AccessibilityInfo\.isScreenReaderEnabled\(\)/);
+    expect(hook).toMatch(/addEventListener\('screenReaderChanged'/);
+    expect(hook).toMatch(/const on = open && !paused && !screenReader && verse !== null;\r?\n\s*following\.value = on;/);
+    expect(hook).toMatch(/scrollTo\(Math\.max\(0, box\.y - STEP_TOP\), !reduced\);/);
+    expect(read('src/study/verseNotes.ts')).toMatch(/export function verseIndexAt\(boxes: readonly \{ y: number \}\[\], y: number\): number \{\r?\n\s*'worklet';/);
+  });
+
+  it('proofreader F1: following stopped drops late UI-thread reports (test/followPause.test.ts)', () => {
+    const hook = read('src/flow/useNotesFollow.ts');
+    expect(hook).toMatch(/const lineMoved = useCallback\(\(i: number\) => pause\.lineMoved\(ids\.current\[i\]\), \[pause\]\);/);
+    expect(hook).toMatch(/following\.value = on;\r?\n\s*pause\.setOn\(on\);/);
+    expect(hook).toMatch(/if \(!\(open && !paused && verse !== null\)\) pause\.setOn\(false\);/);
+    const pause = read('src/flow/followPause.ts');
+    expect(pause).toMatch(/if \(!on \|\| !id \|\| sameVerse\(id, shown\)\) return;/);
+    expect(pause).toMatch(/timer = null;\r?\n\s*pending = null;\r?\n\s*if \(!on\) return;/);
+    expect(pause).toMatch(/if \(!on \|\| !id\) return;/);
+  });
+
+  it('proofreader F2: a sheet settled low re-checks the end above it', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/checkFitsOnScreen\(\);[\s\S]{0,300}if \(!studyGone\) checkEndShown\(\);/);
+    expect(flow).toMatch(/\}, \[covered, spacer, studyGone, studyOnFullPage, optionsOpen\]\);/);
+  });
+
+  it('the sheet reports its cover at rest, low or raised, and raised while it moves', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    const layout = sheet.slice(sheet.indexOf('const onSheetLayout = (h: number) => {'));
+    expect(layout).toMatch(/m\.laidOut = h;\r?\n\s*if \(m\.moving\) return;/);
+    expect(sheet).toMatch(/m\.raised = low \? Math\.max\(m\.laidOut, m\.raised\) : raisedTo;/);
+    expect(sheet).toMatch(/m\.moving = true;\r?\n\s*report\(\);/);
+    expect(sheet).toMatch(/const settled = \(lowNow: boolean\) => \{\r?\n\s*sizes\.current\.moving = false;/);
+  });
+
+  it('device check: at rest the line re-reads the final offset; Back from a full page never moves the page', () => {
+    const flow = read('src/flow/Flow.tsx');
+    const start = flow.indexOf('const onScroll = useAnimatedScrollHandler(');
+    expect(start).toBeGreaterThan(-1);
+    const handler = flow.slice(start, flow.indexOf('onMomentumEnd:', start) + 300);
+    expect(section(handler, 'onEndDrag:', 'onMomentumEnd:')).toMatch(/runOnJS\(followSettle\)\(event\.contentOffset\.y\);/);
+    expect(handler.slice(handler.indexOf('onMomentumEnd:'))).toMatch(/runOnJS\(followSettle\)\(event\.contentOffset\.y\);/);
+    expect(flow).toMatch(/const scrollFor = `\$\{studyScrollKey\}\|\$\{spacerReady\}`;\r?\n\s*if \(scrolledFor\.current === scrollFor\) return;/);
+    expect(flow).toMatch(/if \(studyDocked && wasFullPage\.current\) follow\.settle\(\);/);
+    expect(flow).toMatch(/offset: \(\) => scrollY\.value,/);
+    const hook = read('src/flow/useNotesFollow.ts');
+    expect(hook).toMatch(/resolve: \(\) => ids\.current\[lineIndex\(offsetRef\.current\(\)\)\],/);
+    expect(section(hook, 'const settle = useCallback(', 'const raise')).toMatch(/if \(!pause\.isOn\(\) \|\| steering\.value\) return;/);
+  });
+
+  it('device check B06: a status shows only on the verse it was made on', () => {
+    const study = read('src/flow/useVerseStudy.ts');
+    expect(study).toMatch(/statusKey\.current = refKey;\r?\n\s*const verseStatus = statusFor\(statusState, refKey\);/);
+    expect(study).toMatch(/setStatusState\(status \? \{ key: statusKey\.current, status \} : null\);/);
+  });
+
+  it('ScriptureZone takes the tint as a style, never a current-verse id', () => {
+    const zone = read('src/flow/ScriptureZone.tsx');
+    expect(zone).toMatch(/currentStyle\?: AnimatedStyle<ViewStyle>;/);
+    expect(zone).not.toMatch(/current(Verse|Id)\??:/);
+    expect(zone).toMatch(/<Animated\.View\s+pointerEvents="none"/);
+    expect(zone).toMatch(/backgroundColor: palette\.soft, borderLeftColor: palette\.accent \}, currentStyle\]/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/currentStyle=\{follow\.tintStyle\}/);
+  });
+
+  it('the sheet drops low through useMotion, with its arrows and "Raise the notes"', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).toMatch(/export const LOW_HEIGHT = 248;/);
+    expect(sheet).toMatch(/const motion = useMotion\(\);/);
+    expect(sheet).toMatch(/motion\.ms\(low \? 'sheetOutMs' : 'sheetInMs'\)/);
+    expect(sheet).toMatch(/accessibilityLabel="Raise the notes"/);
+    expect(sheet).toMatch(/accessibilityLabel="Previous verse" disabled=\{!!props\.atFirst\}/);
+    expect(sheet).toMatch(/accessibilityLabel="Next verse" disabled=\{!!props\.atLast\}/);
+    expect(sheet).toMatch(/\{low \? null : \(\r?\n\s*<ActionRow/);
+    // A followed change keeps focus and says nothing.
+    expect(sheet).toMatch(/if \(first \|\| props\.moved === 'follow'\) return;/);
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/low=\{follow\.low\}\s*onRaise=\{follow\.raise\}\s*onStep=\{stepVerse\}/);
+  });
+});
+
+// study-notes S01 device check (.device/study-notes/s01-results.md): note bodies, headers and the covered ribbon.
+describe('the docked verse sheet after its device check (study-notes S01)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('notes and background pages drop their echo: the leading range and the repeated title (A01, A04)', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).not.toMatch(/<ResourceText content=\{(r|resource)\.content\}/);
+    expect(sheet.match(/<ResourceText content=\{noteBody\((r|resource)\)\}/g)).toHaveLength(2);
+  });
+
+  it('a note body is the mockup’s .nt p: 16/26 in the reading ink (A01, A12)', () => {
+    const mockup = read('docs/plans/study-notes/mockup.html');
+    expect(mockup).toMatch(/\.nt p\{margin:0;font-size:16px;line-height:26px\}/);
+    const text = read('src/study/ResourceText.tsx');
+    expect(text).toMatch(/body:\{ fontFamily:tokens\.font\.display, fontSize:16, lineHeight:26, color:tokens\.color\.ink \}/);
+    expect(text).toMatch(/const ink=palette && \{ color:palette\.ink \};/);
+    expect(text).toMatch(/style=\{\[styles\.body,block\.t==='h'&&styles\.heading,ink\]\}/);
+  });
+
+  it('the sheet’s full pages draw Back in the accent (A04, A13); other pages keep ink', () => {
+    const page = read('src/ui/Page.tsx');
+    expect(page).toMatch(/const backInk = backAccent && tone !== 'review' && palette \? palette\.accent : ink;/);
+    expect(page).toMatch(/<LineIcon name="back" color=\{backInk\} \/>/);
+    expect(page).toMatch(/backAccent = false \}: PageHeaderProps\)/);
+    expect(read('src/study/VerseContextSheet.tsx')).toMatch(/<PageHeader\s+tone="reader"\s+backAccent/);
+  });
+
+  it('the tab ribbon a docked sheet covers is hidden from TalkBack and keyboard; the page is not', () => {
+    const sheet = read('src/ui/Sheet.tsx');
+    expect(sheet).toMatch(/const docked = \[\.\.\.layers\.values\(\)\]\.some\(\(layer\) => !layer\.covers\);/);
+    expect(sheet).toMatch(/<DockedSheetOpen\.Provider value=\{docked\}>/);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).toMatch(/const ribbonCovered = useDockedSheetOpen\(\);/);
+    expect(root).toMatch(/importantForAccessibility=\{ribbonCovered \? 'no-hide-descendants' : 'auto'\}\s*accessibilityElementsHidden=\{ribbonCovered\}/);
+    expect(root).toMatch(/<PaneFocus\.Provider value=\{ribbonFocusable && !ribbonCovered\}>\s*<ThreadTabs /);
+    // The page behind keeps both: the host hides it only for a covering layer.
+    expect(sheet).toMatch(/importantForAccessibility=\{covered \? 'no-hide-descendants' : 'auto'\}/);
+  });
+
+  it('study-notes S04: note marks load in idle prewarm, sit absolutely under the number, and dictionary words gate cues', () => {
+    const scripture = read('src/flow/ScriptureZone.tsx');
+    expect(scripture).toMatch(/noted\?: ReadonlySet<string>;/);
+    expect(scripture).toMatch(/hasNote \? 'Has a study note\. Opens it' : 'Open study context'/);
+    expect(scripture).toMatch(/noteMark:\s*\{\s*position: 'absolute',[\s\S]*?height: NOTE_MARK_HEIGHT,/);
+    expect(scripture).toMatch(/const NOTE_MARK_HEIGHT = 2\.5;/);
+    expect(scripture).toMatch(/const NOTE_MARK_GAP = 2;/);
+
+    const flow = read('src/flow/Flow.tsx');
+    const prewarmBlock = flow.slice(flow.indexOf('study.prewarm(book)'), flow.indexOf('return () => cancelIdleCallback(id);'));
+    expect(prewarmBlock).toMatch(/study\.ownNoteVerses\(book, chapter\)/);
+    expect(prewarmBlock).toMatch(/setNotedState\(\{ key, keys \}\)/);
+    expect(flow).toMatch(/const noted = appearance\.noteMarks && notedState\?\.key === portionKey \? notedState\.keys : undefined;/);
+    expect(flow).toMatch(/terms=\{appearance\.dictionaryWords \? \(visibleTermCues\(termsByChapter, rangeAnchor\?\.verse \?\? null\) as ChapterTermCue\[\]\) : \[\]\}/);
+    expect(flow).toMatch(/noted=\{noted\}/);
+
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).toMatch(/if \(!dictionaryWords\) return \[\];/);
+  });
+});
+
+// study-notes S05: the same docked verse sheet, following, marks and actions in any Library chapter.
+describe('study notes in Library chapters (study-notes S05)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('ChapterPage wires useVerseStudy, useNotesFollow, VerseContextSheet and HeadnoteSheet with draftGuard', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).toMatch(/useVerseStudy\(/);
+    expect(viewer).toMatch(/useNotesFollow\(/);
+    expect(viewer).toMatch(/<VerseContextSheet\b/);
+    expect(viewer).toMatch(/<HeadnoteSheet\b/);
+    expect(viewer).toMatch(/guard=\{draftGuard\}/);
+    expect(viewer).toMatch(/noun="note"/);
+    expect(viewer).toMatch(/onOpenVerse=\{studyEnabled \? openVerse : undefined\}/);
+    expect(viewer).toMatch(/onOpenTerm=\{studyEnabled \? openTerm :/);
+    expect(viewer).toMatch(/remembered=\{chapterBookmarks\}/);
+    expect(viewer).toMatch(/noted=\{noted\}/);
+    expect(viewer).toMatch(/selectionAnchor=\{studyEnabled \? rangeAnchor : undefined\}/);
+    expect(viewer).toMatch(/onSelectEndpoint=\{studyEnabled \? verseStudy\.handleSelectEndpoint : undefined\}/);
+    expect(viewer).toMatch(/onCancelSelection=\{studyEnabled \? \(\) => verseStudy\.setRangeAnchor\(null\) : undefined\}/);
+    expect(viewer).toMatch(/currentStyle=\{studyEnabled \? follow\.tintStyle : undefined\}/);
+  });
+
+  it('ChapterPage logs no reading events and never writes reading_place', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    const hook = read('src/flow/useVerseStudy.ts');
+    const banned = /logReadingStart|logScrollEnd|savePlace|PLACE_KEY|reading_place|useSession|\.load\(|log\.append|log\.write\b|logSeal|\bseal\(/;
+    expect(viewer).not.toMatch(banned);
+    expect(hook).not.toMatch(banned);
+    // Note marks load in requestIdleCallback, never in render.
+    expect(viewer).toMatch(/requestIdleCallback\(\(\) => \{[\s\S]{0,200}study\.ownNoteVerses\(book, chapter\)/);
+  });
+
+  it('ChapterPage closes the sheet on cover, tab change, chapter change and inline headnote editing, and hides under pickerOpen', () => {
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).toMatch(/if \(contextVerse !== null && \(!visible \|\| editing\)\) dismissContext\(null\);/);
+    expect(viewer).toMatch(/resetKey: refKey/);
+    expect(viewer).toMatch(/verse=\{pickerOpen \|\| !visible \? null : contextVerse\}/);
+    expect(viewer).toMatch(/paused: !studyEnabled \|\| !verseStudy\.docked \|\| verseStudy\.rangePreview !== null \|\| pickerOpen \|\| !visible/);
+  });
+
+  it('EditionRoot passes memory, day and draftGuard through Library to ChapterPage', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    const libraryBlock = root.slice(root.indexOf('<Library'), root.indexOf('/>', root.indexOf('<Library')));
+    expect(libraryBlock).toMatch(/memory=\{services\.memory\}/);
+    expect(libraryBlock).toMatch(/day=\{day\}/);
+    expect(libraryBlock).toMatch(/draftGuard=\{draftGuard\}/);
+
+    const library = read('src/library/Library.tsx');
+    const framePage = library.slice(library.indexOf('function ChapterFramePage('), library.indexOf('// ── Search'));
+    expect(framePage).toMatch(/memory=\{p\.memory\}/);
+    expect(framePage).toMatch(/today=\{p\.day\}/);
+    expect(framePage).toMatch(/draftGuard=\{p\.draftGuard\}/);
+  });
+
+  it('Back unwinds article → note page → closed → Library page', () => {
+    // VerseContextSheet's in-tree Sheet pops its stack before calling onClose (and registers
+    // its BackHandler after EditionRoot's, so it runs first).
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).toMatch(/const back = \(\) => \(stack\.length > 1 \? pop\(\) : props\.onClose\(\)\);/);
+    expect(sheet).toMatch(/<Sheet\s+inTree\s+docked=\{onSheet\}/);
+    const root = read('src/ui/EditionRoot.tsx');
+    const handler = root.slice(root.indexOf("'hardwareBackPress'"));
+    expect(handler).toMatch(/if \(s\.tab === 'library' && !s\.dirty && libraryBack\.current\?\.\(\)\)/);
+    expect(handler.indexOf('libraryBack.current')).toBeLessThan(handler.indexOf('onBack('));
+    // useNotesFollow invariants still hold in ChapterPage: UI-thread onFrame, onDrag, followSettle, STEP_TOP.
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    const scrollHandler = viewer.slice(viewer.indexOf('const onScroll = useAnimatedScrollHandler('), viewer.indexOf('onMomentumEnd:') + 120);
+    expect(scrollHandler).toMatch(/followFrame\(event\.contentOffset\.y\);/);
+    expect(scrollHandler).toMatch(/followDrag\(\);/);
+    expect(scrollHandler).toMatch(/runOnJS\(followSettle\)\(event\.contentOffset\.y\);/);
+    expect(viewer).toMatch(/const STUDY_VERSE_TOP = 54;/);
+    expect(viewer).toMatch(/box\.y - STUDY_VERSE_TOP/);
+  });
+});

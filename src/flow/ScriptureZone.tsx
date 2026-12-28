@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
-import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
+import Animated, { type AnimatedStyle } from 'react-native-reanimated';
 import type { TermCue } from '../study';
 import type { Verse } from '../text/provider';
 import { useReaderPalette } from '../ui/readerPalette';
@@ -34,6 +35,13 @@ interface ScriptureZoneProps {
   palette?: LightPalette;
   /** Left padding before the numerals. Flow passes 0: its rail is the one left inset. */
   insetLeft?: number;
+  /**
+   * study-notes S02: the current verse's tint, placed by the follow hook on the UI
+   * thread (top, height, opacity). One view behind the verses: no row re-renders for it.
+   */
+  currentStyle?: AnimatedStyle<ViewStyle>;
+  /** study-notes S04: verse keys (`verseKey(id)`) with their own span-0 study note. */
+  noted?: ReadonlySet<string>;
 }
 
 export interface ScriptureZoneHandle {
@@ -67,9 +75,12 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
     textScale = tokens.reading.defaultScale,
     palette: paletteProp,
     insetLeft = tokens.reading.gutter,
+    currentStyle,
+    noted,
   },
   ref,
 ) {
+  const { fontScale } = useWindowDimensions();
   const paneFocusable = usePaneFocusable();
   // library-contrast (#91): a caller that omits the palette (the Library's
   // chapter page) follows the reading light instead of drawing Day ink on Night paper.
@@ -134,6 +145,16 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
 
   return (
     <View style={[styles.zone, { paddingLeft: insetLeft }]} onLayout={(event) => onLayout?.(event.nativeEvent.layout.y, event.nativeEvent.layout.height)}>
+      {currentStyle ? (
+        // The soft tint under the current verse, with a 3 dp accent bar in the inset: a
+        // bookmarked verse is tinted the same soft, so the bar tells them apart (plate B06).
+        <Animated.View
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          style={[styles.current, { left: Math.max(0, insetLeft - CURRENT_BAR), backgroundColor: palette.soft, borderLeftColor: palette.accent }, currentStyle]}
+        />
+      ) : null}
       {selectionAnchor !== null ? (
         <View accessibilityLiveRegion="polite" style={[styles.selectionBanner, { borderColor: palette.accent }]}>
           <Text style={[styles.selectionText, { color: palette.accent }]}>
@@ -148,6 +169,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
       {verses.map((verse) => {
         const id: VerseId = { book: verse.book, chapter: verse.chapter, verse: verse.verse };
         const refKey = verseKey(id);
+        const hasNote = noted?.has(refKey) ?? false;
         const marked =
           remembered.some(
             (range) => range.chapter === verse.chapter && verse.verse >= range.verseStart && verse.verse <= range.verseEnd,
@@ -171,7 +193,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
             onLayout={(e) => onVerseLayout?.({ ...id, y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height })}
             accessibilityRole="button"
             accessibilityLabel={`Verse ${verse.verse}, ${verse.text}`}
-            accessibilityHint={selecting ? 'Select as the end of the passage' : 'Open study context'}
+            accessibilityHint={selecting ? 'Select as the end of the passage' : hasNote ? 'Has a study note. Opens it' : 'Open study context'}
             onPress={selecting ? () => onSelectEndpoint(id) : onOpenVerse && selectionAnchor === null ? () => onOpenVerse(id) : undefined}
             disabled={!selecting && (!onOpenVerse || selectionAnchor !== null)}
             style={[
@@ -180,17 +202,30 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
               sameVerse(selectionAnchor, id) && [styles.anchor, { borderBottomColor: palette.accent }],
             ]}
           >
-            <Text
-              style={[styles.number, { color: palette.initial, marginTop: numberTop }]}
-              // small-bugs S04 (issue 121): a number too wide for the gutter shrinks, never splits.
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.5}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            >
-              {verse.verse}
-            </Text>
+            <View style={[styles.numberCol, { marginTop: numberTop }]}>
+              <Text
+                style={[styles.number, { color: palette.initial }]}
+                // small-bugs S04 (issue 121): a number too wide for the gutter shrinks, never splits.
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.5}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              >
+                {verse.verse}
+              </Text>
+              {hasNote ? (
+                <View
+                  pointerEvents="none"
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                  style={[
+                    styles.noteMark,
+                    { backgroundColor: palette.accent, width: noteMarkWidth(verse.verse, fontScale) },
+                  ]}
+                />
+              ) : null}
+            </View>
             {initial ? (
               <Text
                 style={[
@@ -219,20 +254,36 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
   );
 });
 
+/** The current verse's accent bar (study-notes Standing decisions). */
+const CURRENT_BAR = 3;
+/** study-notes S04: the stitch under a noted verse's number. */
+const NOTE_MARK_HEIGHT = 2.5;
+const NOTE_MARK_GAP = 2;
+/** JetBrains Mono digits are 0.6 em wide; clamp to the hanging-number gutter width. */
+const noteMarkWidth = (n: number, fontScale: number) =>
+  Math.min(NUM.width, Math.round(String(n).length * NUM.fontSize * 0.6 * fontScale));
+
 const styles = StyleSheet.create({
+  current: { position: 'absolute', right: tokens.reading.gutter, borderLeftWidth: CURRENT_BAR },
   // The rail is the reader's one left inset (Flow); the numerals hang in front
   // of the text column, and the gutter closes the right.
   zone: { paddingRight: tokens.reading.gutter, paddingVertical: tokens.space[6], gap: 14 },
   // Whole-verse tap target: a 44pt floor so short verses (e.g. "Jesus
   // wept.") still meet the minimum, without affecting the wrapped prose.
   verse: { minHeight: 44, flexDirection: 'row', alignItems: 'flex-start' },
+  numberCol: { width: NUM.width, marginRight: NUM.gap },
   number: {
     width: NUM.width,
-    marginRight: NUM.gap,
     fontFamily: tokens.font.mono,
     fontSize: NUM.fontSize,
     lineHeight: NUM.lineHeight,
     textAlign: 'right',
+  },
+  noteMark: {
+    position: 'absolute',
+    right: 0,
+    bottom: -(NOTE_MARK_GAP + NOTE_MARK_HEIGHT),
+    height: NOTE_MARK_HEIGHT,
   },
   initial: {
     fontFamily: tokens.font.scriptureDisplay,

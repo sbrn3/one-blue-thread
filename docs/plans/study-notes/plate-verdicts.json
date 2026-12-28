@@ -1,0 +1,212 @@
+{
+  "A01-own-note": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: no reference echo; THIS VERSE starts \"The woman was surprised…\", the passage note \"At a historic well…\". Order, four actions, tabs covered, page not dimmed, Background row and passage label match. Later slices: step arrows, tint (S02), stitches (S04), title strip Aa (S03).",
+    "shot": ".device/study-notes/rc/A01-own-note.png"
+  },
+  "A02-own-note-end": {
+    "verdict": "PASS",
+    "note": "Dictionary rows (…Woman, Jew, Samaritans), Look up a word, About John + 'Introductions from the Tyndale study notes', attribution 'Adapted from Tyndale Open Study Notes and Tyndale Open Bible Dictionary · CC BY-SA 4.0', in that order. Rows above Jew (Beatitudes*, the; Woman) are off the plate's crop and not judged.",
+    "shot": ".device/study-notes/A02-own-note-end.png"
+  },
+  "A03-background-row": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: verse 10 tapped behind the 4:9 sheet; body starts \"Shechem had no rivers…\" with no echo; \"Background: Living Water\" / \"Article on John 4:10–14\" between the verse note and THIS PASSAGE · 4:1–42.",
+    "shot": ".device/study-notes/rc/A03-background-row.png"
+  },
+  "A04-background-article": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: one \"Living Water\" heading, body straight after it; Back chevron blue as the plate; Back and search present, tabs gone. Observation: the article body text is a little smaller than the plate (more words per line), not flagged in the first run either.",
+    "shot": ".device/study-notes/rc/A04-background-article.png"
+  },
+  "A05-passage-note-leads": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: THIS PASSAGE · 4:4–6 leads (\"In going north to Galilee…\", no echo), then 4:1–42; no This verse section, no Background row.",
+    "shot": ".device/study-notes/rc/A05-passage-note-leads.png"
+  },
+  "A06-no-note": {
+    "verdict": "PASS",
+    "note": "Recheck 16e9e94 (Night): 'No study note covers this verse.' and outlined 'Next note: verse 44' button present; 'Beatitudes*, the' row is GONE after dropping 'the' from cues. Legitimate 'Galilee' (Bible dictionary) row sits before Look up a word, About John, and attribution.",
+    "shot": ".device/study-notes/s4/A06-no-note.png"
+  },
+  "A07-added-undo": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: \"Added to Memory.\" with blue Undo; first action \"In Memory\", dimmed; note body has no echo.",
+    "shot": ".device/study-notes/rc/A07-added-undo.png"
+  },
+  "A08-undone": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: \"Removed from Memory.\" in the same row (1196–1249 px, as A07), no Undo, Memorise back; body clean.",
+    "shot": ".device/study-notes/rc/A08-undone.png"
+  },
+  "A09-bookmarked": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: filled icon, \"Bookmarked\", status \"Bookmarked.\"; body clean; verse 9 tinted as a bookmark (the plate tint+bar is S02).",
+    "shot": ".device/study-notes/rc/A09-bookmarked.png"
+  },
+  "A10-your-note": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: YOUR NOTES, rule, blue 4:9 and the note after the passage notes, before the dictionary rows; no echo. Extra \"Beatitudes*, the\" row is deferred to S04.",
+    "shot": ".device/study-notes/rc/A10-your-note.png"
+  },
+  "A11-choose-passage-end": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: sheet gone, tabs back, blue line under verse 9 (bookmark tint from A09 carried over).",
+    "shot": ".device/study-notes/rc/A11-choose-passage-end.png"
+  },
+  "A12-passage-notes": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: \"John 4:9–11\", VERSE 9/10/11 labels, each body starts with the note itself (no echo), three actions, no Passage, no arrows. Anchor line under 9 and bookmark tint remain (range tint is S02).",
+    "shot": ".device/study-notes/rc/A12-passage-notes.png"
+  },
+  "A13-dictionary-word": {
+    "verdict": "PASS",
+    "note": "Recheck 65816a1: article at once, Back chevron blue as the plate, Back → John 4:1 sheet. Missing \"PHARISEES\" caption is accepted departure D2.",
+    "shot": ".device/study-notes/rc/A13-dictionary-word.png"
+  },
+  "B01-low-following": {
+    "verdict": "PASS",
+    "note": "fe347c2: tap 9, slow drags until 13 at the top, pause: low sheet John 4:13 (247 dp), up chevron + Close, no actions, THIS PASSAGE · 4:1–42; 13 tinted with the blue bar. Verse-number underlines on the plate are stitches (S04), not judged.",
+    "shot": ".device/study-notes/s2/B01-low-following.png"
+  },
+  "B02-raised-again": {
+    "verdict": "PASS",
+    "note": "Up arrow: full sheet on John 4:13 (top at 40% as the plate), ‹ › ×, four actions; the page did not move.",
+    "shot": ".device/study-notes/s2/B02-raised-again.png"
+  },
+  "B03-next-arrow": {
+    "verdict": "PASS",
+    "note": "Next: verse 14 scrolled to 54 dp below the top, tinted + bar; sheet still raised on John 4:14 with THIS VERSE, Background: Living Water / Article on John 4:10–14, THIS PASSAGE.",
+    "shot": ".device/study-notes/s2/B03-next-arrow.png"
+  },
+  "B04-first-verse": {
+    "verdict": "PASS",
+    "note": "Tap 1: raised John 4:1, Previous dimmed (disabled), Next live, 1 tinted + bar. Observations: dictionary links differ from the plate (the Lord / the Pharisees vs Lord, Pharisees, Jesus, John); drop cap pokes ~8 px above the tint.",
+    "shot": ".device/study-notes/s2/B04-first-verse.png"
+  },
+  "B05-last-verse": {
+    "verdict": "PASS",
+    "note": "Tap 54: 54 reaches 54 dp below the top, tinted + bar, Next dimmed. Observations: the seal thread art sits under 54 where the plate shows the WEB attribution; dictionary rows (S04 deferred) where the plate has Look up a word / About John.",
+    "shot": ".device/study-notes/s2/B05-last-verse.png"
+  },
+  "B06-current-beside-bookmark": {
+    "verdict": "PASS",
+    "note": "Recheck 6933cbb: bookmark 12 on the raised sheet (status \"Bookmarked.\" shown there), slow drag down until 11 at the top [248..596]: low sheet John 4:11, THIS VERSE 'Jacob's well was more than 100 feet…'; 11 tinted + bar, 12 tinted without bar; no \"Bookmarked.\" status on the 4:11 sheet (still none after 5 s). Verse-number underlines on the plate are stitches (S04), not judged.",
+    "shot": ".device/study-notes/s2r/B06-current-beside-bookmark.png"
+  },
+  "B07-closed-bookmark-only": {
+    "verdict": "PASS",
+    "note": "Close: sheet gone, tabs back, only 12 bookmark tint left; a later drag moves no tint.",
+    "shot": ".device/study-notes/s2/B07-closed-bookmark-only.png"
+  },
+  "B08-low-no-note": {
+    "verdict": "PASS",
+    "note": "Scroll to 43 with a note open: low John 4:43, No study note covers this verse. + Next note: verse 44 fit inside the low sheet; 43 tinted + bar. Next row is the extra Beatitudes*, the (S04 deferred, as A06).",
+    "shot": ".device/study-notes/s2/B08-low-no-note.png"
+  },
+  "C01-top-of-chapter": {
+    "verdict": "PASS",
+    "note": "017b42a: Aa in the header ([807,178][922,294]), no title strip; only 1 Reading options node in a11y tree (strip Aa absent). Fresh day-1 DB shows Set a reminder and Got it banner.",
+    "shot": ".device/study-notes/s3/C01-top-of-chapter.png"
+  },
+  "C02-title-strip-with-Aa": {
+    "verdict": "PASS",
+    "note": "017b42a: scrolled to verse 9 ([32,285][1017,720]); compact John 4 strip shows Aa cleanly on the right ([923,136][1038,242]).",
+    "shot": ".device/study-notes/s3/C02-title-strip-with-Aa.png"
+  },
+  "C03-reading-options": {
+    "verdict": "PASS",
+    "note": "16e9e94: scrolled to verse 9, single docked sheet, no Done. All 4 rows under On the page match plate order, leading samples (9 + stitch, word, book, pause) and captions: Note marks, Dictionary words, Artwork, Reduce motion. Minor: Android gesture pill sits ~2 px under the bottom edge of Reduce motion's caption.",
+    "shot": ".device/study-notes/s4/C03-reading-options.png"
+  },
+  "C04-largest-same-verse": {
+    "verdict": "PASS",
+    "note": "Recheck b1b90b0: tapping Largest from Standard with verse 9 at top under strip ([32,260][1017,695], strip bottom 242) keeps verse 9 locked at top ([32,241][1017,1177]). Full 4-size matrix (Std→Largest→Large→Std→Small→Std) held verse 9 at y=241 with 0 px drift across all 5 transitions. Artwork ON→OFF→ON also held verse 9 at y=241 (0 px drift).",
+    "shot": ".device/study-notes/s3r/C04-largest-same-verse.png"
+  },
+  "C05-dawn": {
+    "verdict": "PASS",
+    "note": "017b42a: sheet and reading page change together to Dawn warm palette; caption reads 'Stays until you change it'; Dawn segment selected.",
+    "shot": ".device/study-notes/s3/C05-dawn.png"
+  },
+  "C06-dusk": {
+    "verdict": "PASS",
+    "note": "017b42a: sheet and reading page change together to Dusk palette; caption reads 'Stays until you change it'; Dusk segment selected.",
+    "shot": ".device/study-notes/s3/C06-dusk.png"
+  },
+  "C07-night": {
+    "verdict": "PASS",
+    "note": "Recheck 16e9e94: sheet and page switch together cleanly to Night (verse 9 locked under strip, 'Stays until you change it', Night selected). Deferred thumbOn contrast fixed: all 3 ON switches (Note marks, Dictionary words, Artwork) show unmistakable bright gold thumbs (#F3D391) on the RIGHT; Reduce motion OFF shows cream thumb (#F5EFD9) on the LEFT. Minor: Android gesture pill sits ~2 px under Reduce motion's caption.",
+    "shot": ".device/study-notes/s4/C07-night.png"
+  },
+  "C08-options-at-top": {
+    "verdict": "PASS",
+    "note": "017b42a: same Reading options sheet docked over the engraving, blue top accent border, grab handle, no Done. Taller 914 dp screen shows Set a reminder above the sheet.",
+    "shot": ".device/study-notes/s3/C08-options-at-top.png"
+  },
+  "C09-artwork-off": {
+    "verdict": "PASS",
+    "note": "017b42a: toggling Artwork off hides the engraving immediately; switch clearly off.",
+    "shot": ".device/study-notes/s3/C09-artwork-off.png"
+  },
+  "D01-note-marks": {
+    "verdict": "PASS",
+    "note": "16e9e94: blue stitches under 2, 3, 7 (plus 9, 10, 11, 12, 14 verified on scroll); none under 1, 4, 5, 6, 8, 13. Verse 1 cues colour Lord, Pharisees, Jesus, John; never 'the'.",
+    "shot": ".device/study-notes/s4/D01-note-marks.png"
+  },
+  "D02-marks-off": {
+    "verdict": "PASS",
+    "note": "16e9e94: toggling Note marks off removes stitches under 2 and 3 immediately with 0 px shift on all v1-v7 verse numbers and text bounds.",
+    "shot": ".device/study-notes/s4/D02-marks-off.png"
+  },
+  "D03-words-off": {
+    "verdict": "PASS",
+    "note": "16e9e94: Note marks ON (stitches under 2 & 3 visible), Dictionary words OFF; Pharisees, Jesus, John all plain ink with zero coloured dictionary words.",
+    "shot": ".device/study-notes/s4/D03-words-off.png"
+  },
+  "D04-marks-night": {
+    "verdict": "PASS",
+    "note": "16e9e94: John 4 in Night shows crisp gold stitches under 9, 10, 11, 12 and none under 13.",
+    "shot": ".device/study-notes/s4/D04-marks-night.png"
+  },
+  "D05-sheet-night": {
+    "verdict": "PASS",
+    "note": "16e9e94: verse 9 sheet open in Night shows gold stitches (9, 10), gold left accent bar on verse 9 tint, gold sheet top border, info icon, and clear gold actions (Memorise, Passage, Write, Bookmark).",
+    "shot": ".device/study-notes/s4/D05-sheet-night.png"
+  },
+  "E01-narrow-sheet": {
+    "verdict": "PASS",
+    "note": "7921d01 (360×740 dp, Day, reduce motion ON): verse 9 at top tinted with left bar and stitch; John 4:9 + ‹ › ×, THIS VERSE, Background: Samaritans (Article on John 4:7–9), 4 actions covering tabs, nothing cut off.",
+    "shot": ".device/study-notes/s5b/E01-narrow-sheet.png"
+  },
+  "E02-narrow-low": {
+    "verdict": "PASS",
+    "note": "7921d01 (360×740 dp, Day, reduce motion ON): verse 13 at top tinted with left bar, stitches under 14 and 15; low sheet John 4:13 with up arrow and Close, no actions, THIS PASSAGE · 4:1–42, nothing cut off.",
+    "shot": ".device/study-notes/s5b/E02-narrow-low.png"
+  },
+  "E03-narrow-options": {
+    "verdict": "PASS",
+    "note": "7921d01 (360×740 dp, Day, reduce motion ON): matches order, wording, colours, and 2-line captions (Note marks, Artwork wrap cleanly; nothing cut off horizontally; scrolled proof in s5b/opts_rm.png). Observation: 60% height cap fits only Note marks and Dictionary words above the fold (Artwork and Reduce motion require scrolling inside the sheet), and the Android gesture pill crosses 'Coloured words you can tap' at rest.",
+    "shot": ".device/study-notes/s5b/E03-narrow-options.png"
+  },
+  "E04-tablet-sheet": {
+    "verdict": "PASS",
+    "note": "7921d01 (800×1100 dp, Day, reduce motion ON): full-width sheet, exact same order as plate; verse 9 tinted with bar + stitch, John 4:9 + ‹ › ×, THIS VERSE, Background: Samaritans, THIS PASSAGE · 4:1–42, Woman row, 4 actions cleanly above tablet taskbar.",
+    "shot": ".device/study-notes/s5b/E04-tablet-sheet.png"
+  },
+  "E05-tablet-low": {
+    "verdict": "PASS",
+    "note": "7921d01 (800×1100 dp, Day, reduce motion ON): full-width low sheet, exact same order; verse 13 tinted with bar, stitches under 14/15/19/20, verses 13–22 visible, John 4:13 with up arrow and Close, no actions, THIS PASSAGE · 4:1–42.",
+    "shot": ".device/study-notes/s5b/E05-tablet-low.png"
+  },
+  "E06-tablet-options": {
+    "verdict": "PASS",
+    "note": "7921d01 (800×1100 dp, Day, reduce motion ON): full-width Reading options sheet, exact same order, all 4 rows visible with crisp single-line captions cleanly above tablet taskbar.",
+    "shot": ".device/study-notes/s5b/E06-tablet-options.png"
+  },
+  "E07-largest-text-sheet": {
+    "verdict": "PASS",
+    "note": "7921d01 (390×844 dp, Largest, Day, reduce motion ON): Scripture grows large (exact same line breaks as plate) while note body, Background row, THIS PASSAGE, and 4 actions keep their standard size. Minor: 'g' in 'being' touches the right edge of verse 9's tint box (same as plate).",
+    "shot": ".device/study-notes/s5b/E07-largest-text-sheet.png"
+  }
+}
