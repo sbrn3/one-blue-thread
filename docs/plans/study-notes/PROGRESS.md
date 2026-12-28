@@ -44,3 +44,5 @@ S03 device fixes (builder) | files 5 (+readingPlace.ts, readingPlace.test.ts) | 
 
 ## S04 built (builder, 2026-12-28)
 S04 built | files 9 (+ test/study-cue-cost.test.ts: 2 real cues without "the") | suite 2254 pass (heavy tests rerun solo; `every retired surface` 5.1s vs 5s default) | types clean | gap: D01–D05, C03, C07 Night thumbOn, 2/3-digit Psalm 119, largest text, restart persistence, deferred A06 device-only | turns used: 18 (approx)
+S04 check (16e9e94, emulator) | 9/9 PASS (D01–D05, updated C03, deferred C07-night thumbOn, deferred A06 no "Beatitudes*, the"); 0 px shift on Note marks off; restart persistence, Psalm 119 2-/3-digit, font_scale 2.0 PASS | S04 closed.
+- Orchestrator viewed D01–D05, C03, C07, A06, Psalm 119 101–107 and font_scale 2.0 beside plates: match. Minor observation: gesture pill sits ~2 px below `Reduce motion` caption when scrolled down in Reading options.

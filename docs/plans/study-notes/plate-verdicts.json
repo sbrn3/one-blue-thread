@@ -25,9 +25,9 @@
     "shot": ".device/study-notes/rc/A05-passage-note-leads.png"
   },
   "A06-no-note": {
-    "verdict": "FAIL",
-    "note": "What the README names matches: 'No study note covers this verse.' and an outlined 'Next note: verse 44' button. But the app adds two dictionary rows the plate does not have, 'Beatitudes*, the' and 'Galilee', before Look up a word. 'Beatitudes*, the' turns up on every verse (also 4:9, A02), so it looks like 'the' matching the article 'Beatitudes*, the' (README D01: never 'the'). This was there before S01: useVerseStudy.related is the old Flow relatedArticles (study.termsForVerses) unchanged. Attribution is below the fold, not checked here.",
-    "shot": ".device/study-notes/A06-no-note.png"
+    "verdict": "PASS",
+    "note": "Recheck 16e9e94 (Night): 'No study note covers this verse.' and outlined 'Next note: verse 44' button present; 'Beatitudes*, the' row is GONE after dropping 'the' from cues. Legitimate 'Galilee' (Bible dictionary) row sits before Look up a word, About John, and attribution.",
+    "shot": ".device/study-notes/s4/A06-no-note.png"
   },
   "A07-added-undo": {
     "verdict": "PASS",
@@ -116,8 +116,8 @@
   },
   "C03-reading-options": {
     "verdict": "PASS",
-    "note": "017b42a: Text size (4 As, Standard), Reading light (Auto/Dawn/Day/Dusk/Night, 'Follows the time, day now'), On the page (Artwork, Reduce motion; Note marks & Dictionary words arrive in S04). Single docked sheet, no Done.",
-    "shot": ".device/study-notes/s3/C03-reading-options.png"
+    "note": "16e9e94: scrolled to verse 9, single docked sheet, no Done. All 4 rows under On the page match plate order, leading samples (9 + stitch, word, book, pause) and captions: Note marks, Dictionary words, Artwork, Reduce motion. Minor: Android gesture pill sits ~2 px under the bottom edge of Reduce motion's caption.",
+    "shot": ".device/study-notes/s4/C03-reading-options.png"
   },
   "C04-largest-same-verse": {
     "verdict": "PASS",
@@ -135,9 +135,9 @@
     "shot": ".device/study-notes/s3/C06-dusk.png"
   },
   "C07-night": {
-    "verdict": "FAIL",
-    "note": "Recheck b1b90b0: sheet and page switch together cleanly to Night (verse 9 stayed locked at y=241, 0 px shift) and Reduce motion (OFF) is now high-contrast (#F0EAD5 thumb on #989DAD track vs #141F3A bg). However, Artwork (ON) still fails contrast: thumbOn (p.onAccent, rendered #142244) blends into the #141F3A sheet background, leaving only the left gold track (#F3D391) clearly visible so the ON switch reads like a knob on the left. Plate C07 shows a solid gold pill track enclosing a dark circle on the right.",
-    "shot": ".device/study-notes/s3r/C07-night.png"
+    "verdict": "PASS",
+    "note": "Recheck 16e9e94: sheet and page switch together cleanly to Night (verse 9 locked under strip, 'Stays until you change it', Night selected). Deferred thumbOn contrast fixed: all 3 ON switches (Note marks, Dictionary words, Artwork) show unmistakable bright gold thumbs (#F3D391) on the RIGHT; Reduce motion OFF shows cream thumb (#F5EFD9) on the LEFT. Minor: Android gesture pill sits ~2 px under Reduce motion's caption.",
+    "shot": ".device/study-notes/s4/C07-night.png"
   },
   "C08-options-at-top": {
     "verdict": "PASS",
@@ -148,5 +148,30 @@
     "verdict": "PASS",
     "note": "017b42a: toggling Artwork off hides the engraving immediately; switch clearly off.",
     "shot": ".device/study-notes/s3/C09-artwork-off.png"
+  },
+  "D01-note-marks": {
+    "verdict": "PASS",
+    "note": "16e9e94: blue stitches under 2, 3, 7 (plus 9, 10, 11, 12, 14 verified on scroll); none under 1, 4, 5, 6, 8, 13. Verse 1 cues colour Lord, Pharisees, Jesus, John; never 'the'.",
+    "shot": ".device/study-notes/s4/D01-note-marks.png"
+  },
+  "D02-marks-off": {
+    "verdict": "PASS",
+    "note": "16e9e94: toggling Note marks off removes stitches under 2 and 3 immediately with 0 px shift on all v1-v7 verse numbers and text bounds.",
+    "shot": ".device/study-notes/s4/D02-marks-off.png"
+  },
+  "D03-words-off": {
+    "verdict": "PASS",
+    "note": "16e9e94: Note marks ON (stitches under 2 & 3 visible), Dictionary words OFF; Pharisees, Jesus, John all plain ink with zero coloured dictionary words.",
+    "shot": ".device/study-notes/s4/D03-words-off.png"
+  },
+  "D04-marks-night": {
+    "verdict": "PASS",
+    "note": "16e9e94: John 4 in Night shows crisp gold stitches under 9, 10, 11, 12 and none under 13.",
+    "shot": ".device/study-notes/s4/D04-marks-night.png"
+  },
+  "D05-sheet-night": {
+    "verdict": "PASS",
+    "note": "16e9e94: verse 9 sheet open in Night shows gold stitches (9, 10), gold left accent bar on verse 9 tint, gold sheet top border, info icon, and clear gold actions (Memorise, Passage, Write, Bookmark).",
+    "shot": ".device/study-notes/s4/D05-sheet-night.png"
   }
 }
