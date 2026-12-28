@@ -25,3 +25,7 @@ S03 device check | emulator, 3c7af54 | items 2, 4, 5, 6 PASS; 1 and 3 FAIL at a 
 - Fixed by the orchestrator (D9): BookPicker's rows, search box and Browse toggle, and both page scrollers in Flow.tsx, now read the pane's focus (hostFocusable), so nothing behind the sheet is a Tab stop. Contract added. Recheck on emulator.
 - D8 confirmed: with TalkBack off, keyboard focus drops after Choose/Remove/Skip and the next Tab starts at "Back to the reading". Accepted (TalkBack focus comes home).
 - Not from S03 (logged): the headnote sheet's backdrop is an unlabelled keyboard stop.
+
+S03 recheck | 87a232e | book rows and Browse fixed; search box and page scroller still Tab stops; sheet closed PASS
+- D10 (orchestrator): Android ignores focusable on TextInput and ScrollView. The search box gets editable={focusable} (RN sets EditText isEnabled), so it's neither a Tab stop nor raises the keyboard behind a sheet. The ignored scroller change is reverted.
+- Accepted LOW (follow-up issue): one silent Tab stop on the journal/passage ScrollView behind an open sheet; predates S03, and the next Tab enters the sheet.

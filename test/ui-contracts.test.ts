@@ -3374,9 +3374,8 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
       expect(opens.length).toBeGreaterThan(0);
       for (const o of opens) expect(o).toMatch(/^\s+focusable=\{focusable\}\s+accessible=\{focusable\}/);
     }
-    const flow = read('src/flow/Flow.tsx');
-    expect(flow).toMatch(/focusable=\{hostFocusable && pageKey === 'passage'\}/);
-    expect(flow).toMatch(/focusable=\{hostFocusable && pageKey === 'journal'\}/);
+    // Android ignores focusable on an EditText: the search box is disabled behind a sheet.
+    expect(picker).toMatch(/<TextInput\s+focusable=\{focusable\}\s+accessible=\{focusable\}[\s\S]*?editable=\{focusable\}/);
   });
 
   it('back on the passage, the sealed row is one ruled journal link, never an enabled seal', () => {

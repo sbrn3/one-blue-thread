@@ -79,6 +79,9 @@ export function BookPicker({ excludeId, selected, onSelect, picks = [], picksHea
       <TextInput
         focusable={focusable}
         accessible={focusable}
+        // Android ignores focusable on a TextInput; editable={false} disables the EditText,
+        // which is what keeps Tab (and the soft keyboard) off it behind a sheet (S03 recheck).
+        editable={focusable}
         style={[styles.search, t?.search]}
         placeholder="Search any of the 66 books…"
         placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
