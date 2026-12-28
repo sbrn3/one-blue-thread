@@ -43,16 +43,14 @@ reset that starts you over from scratch.
   journal. Choose how much to read each day in Settings → Sitting length:
   short, standard, long or the whole chapter.
 - **Scripture as the voice.** One paragraph per verse. Tap a verse to study
-  it: Tyndale study notes, Add to Memory, Later, a bookmark or a note of your
+  it: Tyndale study notes, Add to Memory, a bookmark or a note of your
   own. A dotted word opens the Bible dictionary. Book introductions and the
   full dictionary, with search, are offline.
 - **Memory.** Passages you choose to learn come back as cloze cards: a few key
   words hidden, then most, then all of it. Reveal the answer, then rate it
   **Again · Hard · Good · Easy**. FSRS schedules each card on the phone,
   offline. Learning steps come back within minutes. Due reviews are never
-  capped; starting many passages at once suggests a small batch (two by
-  default), and the rest can wait in Later, which holds verses you are not
-  learning yet. Undo takes back the last rating, and a card can be paused,
+  capped. Undo takes back the last rating, and a card can be paused,
   buried until tomorrow or reviewed early.
 - **Pray.** One-line prayer points, each with a timing: every morning, for a
   while, up to a date, or monthly. Today's points come first; All and Past
@@ -71,8 +69,8 @@ reset that starts you over from scratch.
   reading of every book, in the Library, alongside its overview.
 - **Book bookends.** A book's first sitting and its finish link to
   BibleProject's video overview of it (opened in the browser, never embedded).
-- **The book end.** When you finish a book: learn any of the verses you
-  marked, then pick what's next.
+- **The book end.** When you finish a book, Read asks what to read next, with
+  up to four quick picks and their reasons, and waits until you choose.
 - **Settings** (the gear). A full-screen index, each row a page with Back:
   reading appearance and light (Auto, Dawn, Day, Dusk or Night), Bible
   translation (WEB bundled; NIV or ESV with your own key, with a short guide),
