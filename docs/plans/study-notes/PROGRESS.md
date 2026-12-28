@@ -50,3 +50,7 @@ S04 check (16e9e94, emulator) | 9/9 PASS (D01–D05, updated C03, deferred C07-n
 ## S05 built (builder, 2026-12-28)
 S05 built | files 5 | focused 384 pass | suite 2259 pass (101 files) | types clean | gap: browse/history demo, Back order, unsaved-note guard, diagnostics, narrow/tablet/largest, reduce-motion and A01/A03/A07/A12/B01/E01–E07 are device-only | turns used: 22 (approx)
 S05 proofreader: CLEAR (0 HIGH/MEDIUM; 2 LOW test-strength gaps tightened in `test/ui-contracts.test.ts`: `log.write` ban + `useVerseStudy` check, full `s.tab === 'library' && !s.dirty` Back guard + `STUDY_VERSE_TOP` fallback).
+S05 check Run A (7921d01, emulator) | 8/8 PASS: Romans 8 browse demo + saved note under YOUR NOTES, DraftGuard, Back order (article→note→closed→Library), reading-history (Genesis 2), SQLite events isolation (0 new reading_start/scroll_end; 8 rows unchanged, reading_place untouched), John 4 Library A01/A03/A07/A12/B01, Read regression.
+- Minor observation: tapping current chapter ("Where you are reading") from Library search leaves soft keyboard visible over Read (Back closes it).
+S05 check Run B (7921d01, emulator) | 7/7 PASS: narrow 360×740 (E01–E03), tablet 800×1100 (E04–E06), largest text 390×844 (E07), reduce motion snaps cleanly | `plate-verdicts.json`: 42/42 PASS | S05 closed.
+- Orchestrator viewed Romans 8, DraftGuard, Library John 4 A01/B01, E01, E03, E04, E06, E07 beside plates: match. Phone-check item carried from S02: smoothness on real hardware (software rendering p90 85/121/150 ms).

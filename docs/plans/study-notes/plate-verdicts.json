@@ -173,5 +173,40 @@
     "verdict": "PASS",
     "note": "16e9e94: verse 9 sheet open in Night shows gold stitches (9, 10), gold left accent bar on verse 9 tint, gold sheet top border, info icon, and clear gold actions (Memorise, Passage, Write, Bookmark).",
     "shot": ".device/study-notes/s4/D05-sheet-night.png"
+  },
+  "E01-narrow-sheet": {
+    "verdict": "PASS",
+    "note": "7921d01 (360×740 dp, Day, reduce motion ON): verse 9 at top tinted with left bar and stitch; John 4:9 + ‹ › ×, THIS VERSE, Background: Samaritans (Article on John 4:7–9), 4 actions covering tabs, nothing cut off.",
+    "shot": ".device/study-notes/s5b/E01-narrow-sheet.png"
+  },
+  "E02-narrow-low": {
+    "verdict": "PASS",
+    "note": "7921d01 (360×740 dp, Day, reduce motion ON): verse 13 at top tinted with left bar, stitches under 14 and 15; low sheet John 4:13 with up arrow and Close, no actions, THIS PASSAGE · 4:1–42, nothing cut off.",
+    "shot": ".device/study-notes/s5b/E02-narrow-low.png"
+  },
+  "E03-narrow-options": {
+    "verdict": "PASS",
+    "note": "7921d01 (360×740 dp, Day, reduce motion ON): matches order, wording, colours, and 2-line captions (Note marks, Artwork wrap cleanly; nothing cut off horizontally; scrolled proof in s5b/opts_rm.png). Observation: 60% height cap fits only Note marks and Dictionary words above the fold (Artwork and Reduce motion require scrolling inside the sheet), and the Android gesture pill crosses 'Coloured words you can tap' at rest.",
+    "shot": ".device/study-notes/s5b/E03-narrow-options.png"
+  },
+  "E04-tablet-sheet": {
+    "verdict": "PASS",
+    "note": "7921d01 (800×1100 dp, Day, reduce motion ON): full-width sheet, exact same order as plate; verse 9 tinted with bar + stitch, John 4:9 + ‹ › ×, THIS VERSE, Background: Samaritans, THIS PASSAGE · 4:1–42, Woman row, 4 actions cleanly above tablet taskbar.",
+    "shot": ".device/study-notes/s5b/E04-tablet-sheet.png"
+  },
+  "E05-tablet-low": {
+    "verdict": "PASS",
+    "note": "7921d01 (800×1100 dp, Day, reduce motion ON): full-width low sheet, exact same order; verse 13 tinted with bar, stitches under 14/15/19/20, verses 13–22 visible, John 4:13 with up arrow and Close, no actions, THIS PASSAGE · 4:1–42.",
+    "shot": ".device/study-notes/s5b/E05-tablet-low.png"
+  },
+  "E06-tablet-options": {
+    "verdict": "PASS",
+    "note": "7921d01 (800×1100 dp, Day, reduce motion ON): full-width Reading options sheet, exact same order, all 4 rows visible with crisp single-line captions cleanly above tablet taskbar.",
+    "shot": ".device/study-notes/s5b/E06-tablet-options.png"
+  },
+  "E07-largest-text-sheet": {
+    "verdict": "PASS",
+    "note": "7921d01 (390×844 dp, Largest, Day, reduce motion ON): Scripture grows large (exact same line breaks as plate) while note body, Background row, THIS PASSAGE, and 4 actions keep their standard size. Minor: 'g' in 'being' touches the right edge of verse 9's tint box (same as plate).",
+    "shot": ".device/study-notes/s5b/E07-largest-text-sheet.png"
   }
 }
