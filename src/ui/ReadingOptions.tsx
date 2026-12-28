@@ -111,6 +111,35 @@ export function ReadingOptions() {
           <Text style={[styles.label, styles.section, styles.pageLabel, t.ink]}>On the page</Text>
           <View style={[styles.ruled, t.cell]}>
             <SwitchRow
+              label="Note marks"
+              detail="Under verses with their own note"
+              value={a.noteMarks}
+              onToggle={a.setNoteMarks}
+              leading={
+                <View style={styles.markSample}>
+                  <Text style={[styles.markNum, { color: p.initial }]} numberOfLines={1} adjustsFontSizeToFit>
+                    9
+                  </Text>
+                  <View style={[styles.markBar, { backgroundColor: p.accent }]} />
+                </View>
+              }
+            />
+          </View>
+          <View style={[styles.ruled, t.cell]}>
+            <SwitchRow
+              label="Dictionary words"
+              detail="Coloured words you can tap"
+              value={a.dictionaryWords}
+              onToggle={a.setDictionaryWords}
+              leading={
+                <Text style={[styles.wordSample, { color: p.accent }]} numberOfLines={1} adjustsFontSizeToFit>
+                  word
+                </Text>
+              }
+            />
+          </View>
+          <View style={[styles.ruled, t.cell]}>
+            <SwitchRow
               label="Artwork"
               detail="The engraving above each chapter"
               value={a.artwork}
@@ -211,4 +240,12 @@ const styles = StyleSheet.create({
   lightName: { fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
   bold: { fontFamily: tokens.font.display, fontWeight: '700' },
   ruled: { borderTopWidth: 1, paddingVertical: 4 },
+  markSample: { alignItems: 'center' },
+  markNum: {
+    fontFamily: tokens.font.mono,
+    fontSize: tokens.reading.hangingNumber.fontSize,
+    lineHeight: tokens.reading.hangingNumber.lineHeight,
+  },
+  markBar: { width: 8, height: 2.5, marginTop: 1 },
+  wordSample: { fontFamily: tokens.font.scripture, fontSize: 16, lineHeight: 20 },
 });

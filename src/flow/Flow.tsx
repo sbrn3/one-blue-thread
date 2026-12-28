@@ -1058,6 +1058,12 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
 
   // Every chapter in today's portion, not just the first.
   const portionChapterKey = session.portionChapters.join(',');
+  // study-notes S04: own-note marks for every chapter of the portion, filled in the
+  // idle prewarm callback (never during render). Keyed by portion so a chapter
+  // change never flashes the previous chapter's marks.
+  const portionKey = `${session.book}|${portionChapterKey}`;
+  const [notedState, setNotedState] = useState<{ key: string; keys: ReadonlySet<string> } | null>(null);
+  const noted = appearance.noteMarks && notedState?.key === portionKey ? notedState.keys : undefined;
   // save-merge S02: Read tints the bookmarks in every chapter of the portion.
   // A bookmark saved or removed in the verse sheet bumps its entriesEpoch; one
   // changed in the Library bumps headnoteEpoch through afterCommit.
@@ -1239,13 +1245,23 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   useEffect(() => {
     if (!active || showLaunch || session.status !== 'ready') return;
     const book = session.book;
+    const chapters = session.portionChapters.length > 0 ? session.portionChapters : [session.chapter];
+    const key = portionKey;
     const id = requestIdleCallback(() => {
       const t0 = performance.now();
       study.prewarm(book);
+      const keys = new Set<string>();
+      for (const chapter of chapters) {
+        for (const verse of study.ownNoteVerses(book, chapter)) {
+          keys.add(verseKey({ book, chapter, verse }));
+        }
+      }
+      setNotedState({ key, keys });
       if (DEBUG_TIMING) console.log('[study] prewarm', book, Math.round(performance.now() - t0), 'ms');
     });
     return () => cancelIdleCallback(id);
-  }, [active, showLaunch, session.status, session.book, study]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, showLaunch, session.status, session.book, portionKey, study]);
   useEffect(() => {
     if (session.status === 'ready') mark('sessionReady');
     if (session.status === 'error') releaseSplash(); // the error screen replaces the weave
@@ -1527,7 +1543,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
               selectionAnchor={rangeAnchor}
               remembered={portionBookmarks}
               // Grouped by chapter above; visibleTermCues only hides them all while selecting.
-              terms={visibleTermCues(termsByChapter, rangeAnchor?.verse ?? null) as ChapterTermCue[]}
+              terms={appearance.dictionaryWords ? (visibleTermCues(termsByChapter, rangeAnchor?.verse ?? null) as ChapterTermCue[]) : []}
+              noted={noted}
               opening
               textScale={appearance.textScale}
               palette={palette}

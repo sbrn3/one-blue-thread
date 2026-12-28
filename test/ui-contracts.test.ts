@@ -994,7 +994,7 @@ describe('the reader (interface-audit S11)', () => {
     expect(app).toMatch(/export function Appearance\b/);
     expect(app).toMatch(/export function useAppearance\b/);
     expect(app).toMatch(/<MotionPreference\.Provider value=\{/);
-    for (const key of ['appearance_text_scale', 'appearance_artwork', 'appearance_reduce_motion', 'appearance_light']) {
+    for (const key of ['appearance_text_scale', 'appearance_artwork', 'appearance_reduce_motion', 'appearance_light', 'appearance_note_marks', 'appearance_dictionary_words']) {
       expect(app).toContain(`'${key}'`);
     }
     // The local hour, once per opening: never the logical day, never per render.
@@ -1042,8 +1042,12 @@ describe('the reader (interface-audit S11)', () => {
     expect(options).toMatch(/accessibilityRole="radiogroup" accessibilityLabel="Reading light"/);
     expect(options).toMatch(/accessibilityRole="radio"\s+accessibilityLabel=\{label\}\s+accessibilityState=\{\{ checked: selected \}\}/);
     expect(options).toMatch(/minHeight: 52,/);
+    expect(options).toMatch(/<SwitchRow\s+label="Note marks"\s+detail="Under verses with their own note"\s+value=\{a\.noteMarks\}\s+onToggle=\{a\.setNoteMarks\}/);
+    expect(options).toMatch(/<SwitchRow\s+label="Dictionary words"\s+detail="Coloured words you can tap"\s+value=\{a\.dictionaryWords\}\s+onToggle=\{a\.setDictionaryWords\}/);
     expect(options).toMatch(/<SwitchRow\s+label="Artwork"\s+detail="The engraving above each chapter"\s+value=\{a\.artwork\}\s+onToggle=\{a\.setArtwork\}/);
     expect(options).toMatch(/<SwitchRow\s+label="Reduce motion"\s+detail="Your phone’s setting counts too"\s+value=\{a\.reduceMotion\}\s+onToggle=\{a\.setReduceMotion\}/);
+    expect(options.indexOf('label="Note marks"')).toBeLessThan(options.indexOf('label="Dictionary words"'));
+    expect(options.indexOf('label="Dictionary words"')).toBeLessThan(options.indexOf('label="Artwork"'));
     expect(options).toMatch(/import \{ SwitchRow \} from '\.\/SwitchRow';/);
     expect(options).toMatch(/const SIZE_SAMPLE = \[17, 21, 25, 30\];/);
     expect(options).toContain("`Follows the time, ${LIGHT_LABEL[a.resolved].toLowerCase()} now`");
@@ -1060,6 +1064,8 @@ describe('the reader (interface-audit S11)', () => {
     expect(root.indexOf('<ReadingOptions />')).toBeLessThan(root.indexOf('</SheetHost>'));
     // The stored choices keep their keys and values: an upgrade keeps every one.
     expect(app).toMatch(/meta\.set\(db, KEY\.artwork, on \? '1' : '0'\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.noteMarks, on \? '1' : '0'\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.dictionaryWords, on \? '1' : '0'\)/);
     expect(app).toMatch(/meta\.set\(db, KEY\.reduce, on \? '1' : '0'\)/);
     expect(app).toMatch(/meta\.set\(db, KEY\.scale, String\(i\)\)/);
     expect(app).toMatch(/meta\.set\(db, KEY\.light, choice\)/);
@@ -4210,5 +4216,25 @@ describe('the docked verse sheet after its device check (study-notes S01)', () =
     expect(root).toMatch(/<PaneFocus\.Provider value=\{ribbonFocusable && !ribbonCovered\}>\s*<ThreadTabs /);
     // The page behind keeps both: the host hides it only for a covering layer.
     expect(sheet).toMatch(/importantForAccessibility=\{covered \? 'no-hide-descendants' : 'auto'\}/);
+  });
+
+  it('study-notes S04: note marks load in idle prewarm, sit absolutely under the number, and dictionary words gate cues', () => {
+    const scripture = read('src/flow/ScriptureZone.tsx');
+    expect(scripture).toMatch(/noted\?: ReadonlySet<string>;/);
+    expect(scripture).toMatch(/hasNote \? 'Has a study note\. Opens it' : 'Open study context'/);
+    expect(scripture).toMatch(/noteMark:\s*\{\s*position: 'absolute',[\s\S]*?height: NOTE_MARK_HEIGHT,/);
+    expect(scripture).toMatch(/const NOTE_MARK_HEIGHT = 2\.5;/);
+    expect(scripture).toMatch(/const NOTE_MARK_GAP = 2;/);
+
+    const flow = read('src/flow/Flow.tsx');
+    const prewarmBlock = flow.slice(flow.indexOf('study.prewarm(book)'), flow.indexOf('return () => cancelIdleCallback(id);'));
+    expect(prewarmBlock).toMatch(/study\.ownNoteVerses\(book, chapter\)/);
+    expect(prewarmBlock).toMatch(/setNotedState\(\{ key, keys \}\)/);
+    expect(flow).toMatch(/const noted = appearance\.noteMarks && notedState\?\.key === portionKey \? notedState\.keys : undefined;/);
+    expect(flow).toMatch(/terms=\{appearance\.dictionaryWords \? \(visibleTermCues\(termsByChapter, rangeAnchor\?\.verse \?\? null\) as ChapterTermCue\[\]\) : \[\]\}/);
+    expect(flow).toMatch(/noted=\{noted\}/);
+
+    const viewer = read('src/knot/ChapterViewer.tsx');
+    expect(viewer).toMatch(/if \(!dictionaryWords\) return \[\];/);
   });
 });

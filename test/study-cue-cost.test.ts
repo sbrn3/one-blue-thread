@@ -33,10 +33,11 @@ describe('cueTerms stays cheap enough to run during render', () => {
     expect(elapsed).toBeLessThan(1500);
   });
 
-  it('still returns the same cues it always did', () => {
+  it('still returns the useful cues without "the" filling slots (study-notes S04)', () => {
     const cues = cueTerms(sitting(21), idx, 4);
-    expect(cues).toHaveLength(4);
-    expect(new Set(cues.map((c) => c.articleId)).size).toBe(4);
+    expect(cues).toHaveLength(2);
+    expect(new Set(cues.map((c) => c.articleId)).size).toBe(2);
     expect(cues.every((c) => c.end > c.start)).toBe(true);
+    expect(cues.map((c) => c.articleId)).not.toContain('Beatitudesthe');
   });
 });

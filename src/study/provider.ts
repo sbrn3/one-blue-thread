@@ -65,7 +65,7 @@ function cueCandidates(index: DictionaryIndexEntry[]): CueCandidate[] {
     .flatMap((entry) =>
       entry.aliases.map((alias, i) => ({ entry, alias, normalized: entry.normalizedAliases?.[i] ?? normalizeSearch(alias) })),
     )
-    .filter((candidate) => candidate.normalized.length >= 3);
+    .filter((candidate) => candidate.normalized.length >= 3 && candidate.normalized !== 'the');
   cueCache.set(index, prepared);
   return prepared;
 }
@@ -143,6 +143,7 @@ export function cueTerms(verses: Verse[], index: DictionaryIndexEntry[], limit =
         (a, b) =>
           a.start - b.start ||
           b.normalized.length - a.normalized.length ||
+          (a.entry.normalized === a.normalized ? 0 : 1) - (b.entry.normalized === b.normalized ? 0 : 1) ||
           a.entry.id.localeCompare(b.entry.id),
       );
     const occupied: Array<[number, number]> = [];
@@ -172,7 +173,27 @@ interface ProviderConfig {
 }
 
 export class BundledStudyProvider {
+  private readonly ownNoteCache = new Map<string, ReadonlySet<number>>();
+
   constructor(private readonly cfg: ProviderConfig) {}
+
+  /** Verse numbers in a chapter that have a span-0 StudyNote ref (honouring lookupRefs). */
+  ownNoteVerses(book: string, chapter: number): ReadonlySet<number> {
+    const key = `${book}:${chapter}`;
+    const cached = this.ownNoteCache.get(key);
+    if (cached) return cached;
+    const verses = new Set<number>();
+    for (const resource of this.cfg.studyLoader(book)) {
+      if (resource.type !== 'StudyNote') continue;
+      for (const ref of resource.lookupRefs ?? resource.refs) {
+        if (ref.book === book && ref.startChapter === chapter && span(ref) === 0) {
+          verses.add(ref.startVerse);
+        }
+      }
+    }
+    this.ownNoteCache.set(key, verses);
+    return verses;
+  }
 
   resourcesForVerse(target: VerseLookup): StudyResource[] {
     return this.cfg

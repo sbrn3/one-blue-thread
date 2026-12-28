@@ -31,6 +31,10 @@ export interface AppearanceValue {
   textScale: number;
   artwork: boolean;
   reduceMotion: boolean;
+  /** study-notes S04: accent stitch under verses with their own study note. */
+  noteMarks: boolean;
+  /** study-notes S04: inline coloured dictionary links in Scripture. */
+  dictionaryWords: boolean;
   /** seal-flow S01: how the reader seals, chosen in Settings → Reading → Seal gesture. */
   sealGesture: SealGesture;
   setLight: (choice: LightChoice) => void;
@@ -39,6 +43,8 @@ export interface AppearanceValue {
   setScale: (index: number) => void;
   setArtwork: (on: boolean) => void;
   setReduceMotion: (on: boolean) => void;
+  setNoteMarks: (on: boolean) => void;
+  setDictionaryWords: (on: boolean) => void;
   /** Saves first, then publishes. False when the save failed: the active value is unchanged. */
   setSealGesture: (next: SealGesture) => boolean;
   /** seal-flow S01 fix: the reading options are over the page (study-notes S03: one sheet). */
@@ -53,12 +59,23 @@ const KEY = {
   artwork: 'appearance_artwork',
   reduce: 'appearance_reduce_motion',
   light: 'appearance_light',
+  noteMarks: 'appearance_note_marks',
+  dictionaryWords: 'appearance_dictionary_words',
 } as const;
 
 const DEFAULT_SCALE = Math.max(0, tokens.reading.scale.indexOf(tokens.reading.defaultScale));
 const noop = () => undefined;
 
-function valueFor(light: LightChoice, preview: LightChoice | null, hour: number, scaleIndex: number, artwork: boolean, reduceMotion: boolean) {
+function valueFor(
+  light: LightChoice,
+  preview: LightChoice | null,
+  hour: number,
+  scaleIndex: number,
+  artwork: boolean,
+  reduceMotion: boolean,
+  noteMarks: boolean,
+  dictionaryWords: boolean,
+) {
   const resolved = lightFor(preview ?? light, hour);
   return {
     light,
@@ -69,17 +86,21 @@ function valueFor(light: LightChoice, preview: LightChoice | null, hour: number,
     textScale: tokens.reading.scale[scaleIndex] ?? tokens.reading.defaultScale,
     artwork,
     reduceMotion,
+    noteMarks,
+    dictionaryWords,
   };
 }
 
 /** Outside a provider (the dev proof, a test harness): Day light, standard size, art on, nothing stored. */
 const Context = createContext<AppearanceValue>({
-  ...valueFor('day', null, 12, DEFAULT_SCALE, true, false),
+  ...valueFor('day', null, 12, DEFAULT_SCALE, true, false, true, true),
   setLight: noop,
   previewLight: noop,
   setScale: noop,
   setArtwork: noop,
   setReduceMotion: noop,
+  setNoteMarks: noop,
+  setDictionaryWords: noop,
   sealGesture: DEFAULT_SEAL_GESTURE,
   setSealGesture: () => false,
   pickerOpen: false,
@@ -116,6 +137,8 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
   const [scaleIndex, setScaleState] = useState(() => storedScale(meta.get(db, KEY.scale)));
   const [artwork, setArtworkState] = useState(() => meta.get(db, KEY.artwork) !== '0');
   const [reduceMotion, setReduceState] = useState(() => meta.get(db, KEY.reduce) === '1');
+  const [noteMarks, setNoteMarksState] = useState(() => meta.get(db, KEY.noteMarks) !== '0');
+  const [dictionaryWords, setDictionaryWordsState] = useState(() => meta.get(db, KEY.dictionaryWords) !== '0');
   const [preview, setPreview] = useState<LightChoice | null>(null);
   // seal-flow S01: read with the provider, and again when the database is replaced.
   const [sealGesture, setSealGestureState] = useState<SealGesture>(() => readSealGesture(db));
@@ -171,6 +194,20 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
     },
     [db],
   );
+  const setNoteMarks = useCallback(
+    (on: boolean) => {
+      meta.set(db, KEY.noteMarks, on ? '1' : '0');
+      setNoteMarksState(on);
+    },
+    [db],
+  );
+  const setDictionaryWords = useCallback(
+    (on: boolean) => {
+      meta.set(db, KEY.dictionaryWords, on ? '1' : '0');
+      setDictionaryWordsState(on);
+    },
+    [db],
+  );
   const setSealGesture = useCallback(
     (next: SealGesture) => {
       if (!writeSealGesture(db, next)) return false;
@@ -184,19 +221,21 @@ export function Appearance({ db, children }: { db: SqlDb; children: ReactNode })
 
   const value = useMemo<AppearanceValue>(
     () => ({
-      ...valueFor(light, preview, hour, scaleIndex, artwork, reduceMotion),
+      ...valueFor(light, preview, hour, scaleIndex, artwork, reduceMotion, noteMarks, dictionaryWords),
       setLight,
       previewLight: setPreview,
       setScale,
       setArtwork,
       setReduceMotion,
+      setNoteMarks,
+      setDictionaryWords,
       sealGesture,
       setSealGesture,
       pickerOpen,
       openPicker,
       closePicker,
     }),
-    [light, preview, hour, scaleIndex, artwork, reduceMotion, sealGesture, pickerOpen, setLight, setScale, setArtwork, setReduceMotion, setSealGesture, openPicker, closePicker],
+    [light, preview, hour, scaleIndex, artwork, reduceMotion, noteMarks, dictionaryWords, sealGesture, pickerOpen, setLight, setScale, setArtwork, setReduceMotion, setNoteMarks, setDictionaryWords, setSealGesture, openPicker, closePicker],
   );
 
   return (

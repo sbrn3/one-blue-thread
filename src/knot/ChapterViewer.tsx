@@ -174,7 +174,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
   // No departing image (orchestrator, S05): the drawing leaves in the ready
   // commit and the verses appear in one cut, never covered by motion.
   const { reduced } = useMotion();
-  const { artwork } = useAppearance();
+  const { artwork, dictionaryWords } = useAppearance();
   const flightValues = useFlightValues();
   const [flight, setFlight] = useState<FlightState>(FLIGHT_START);
   // -1: nothing is shown or said before a real attempt's own 150 ms timer (fix M1:
@@ -226,8 +226,9 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, onNext,
 
   const terms = useMemo<ChapterTermCue[] | undefined>(() => {
     if (!study || !onOpenArticle || state.status !== 'ready') return undefined;
+    if (!dictionaryWords) return [];
     return study.termsForVerses(state.result.verses, 4).map((cue) => ({ ...cue, chapter }));
-  }, [study, onOpenArticle, state, chapter]);
+  }, [study, onOpenArticle, dictionaryWords, state, chapter]);
 
   const highlight =
     reference.mode === 'history'
