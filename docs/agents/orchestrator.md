@@ -148,7 +148,20 @@ changes when the app's code changes is an app bug, not an emulator quirk.
   `gh issue view 84 --json body,comments --jq '([.body | split("\n")[] | select(startswith("| ")) | split("|")[2] | gsub(" "; "")]) as $rows | [.comments[] | select(.author.login == "sbrn3") | .body | select(startswith("Handoff: ")) | capture("^Handoff: (?<slug>[^ ]+)").slug] | unique | map(select(. as $s | $rows | index($s) | not)) | .[]'`.
   A later handoff for the same slug replaces the earlier one.
 - **When a plan ships,** check #84 for new handoffs, remove the finished detail from the queue,
-  and send a fresh `librarian` before the next plan starts. If several ship together, one visit
-  covers them. Pass its note to the owner unchanged.
+  prune the shipped plan's own build worktree when it is safe (below), and send a fresh
+  `librarian` before the next plan starts. If several ship together, one visit covers them.
+  Review the librarian's doc diff (confirming zero app code or rule edits), commit and merge it
+  via PR, and pass its note (with any lodged issue numbers) to the owner unchanged.
 - **When the queue is empty** and something has shipped since the last one, ask the librarian for
   a big tidy too.
+- **Automatic post-ship housekeeping (owner, 2026-12-29):**
+  - *Automatic:* prune a shipped plan's own clean build worktree after its PR merges and its
+    release tag push succeeds — only if `git status --porcelain` is empty and `HEAD` is an
+    ancestor of `origin/main` (never remove the primary clone `thread`). During its visit, the
+    `librarian` automatically fixes clear factual doc drift (never changing rules or doing major
+    public-page rewrites) and lodges GitHub issues — deduplicated against open issues — for minor
+    build bugs (`bug`) and grouped owner-approval big-tidy items (`documentation` or `question`).
+  - *Owner-approved only (never automatic):* deleting dirty or unmerged worktrees or remote
+    branches, reconciling contradicting rules, major public-page rewrites (`docs/index.html`,
+    `docs/what-thread-asks-you.html`), and closing open `STATUS.md` items. The librarian lodges
+    issues for these so the owner decides.
