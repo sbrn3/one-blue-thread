@@ -1272,7 +1272,7 @@ const styles = StyleSheet.create({
   },
   statusLeadRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] + 2, flexShrink: 0 },
   statusLead: { flexShrink: 1, fontFamily: tokens.font.display, fontWeight: '600', fontSize: 13, lineHeight: 18 },
-  statusCount: { flexGrow: 1, flexShrink: 1, textAlign: 'right', fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
+  statusCount: { flexGrow: 1, flexShrink: 0, maxWidth: '100%', textAlign: 'right', fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
   journal: { alignSelf: 'stretch', gap: tokens.space[1] },
   journalLine: { fontFamily: tokens.font.display, fontSize: 12, lineHeight: 17 },
   // The caption under the row: a verse's words or a pause's dates, centred over short rules.

@@ -3614,7 +3614,7 @@ describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
     const row = zone.slice(zone.indexOf('  statusRow: {'), zone.indexOf('  journal: {'));
     expect(row).toMatch(/flexWrap: 'wrap'/);
     expect(row).toMatch(/statusLeadRow: \{[^}]*flexShrink: 0/);
-    expect(row).toMatch(/statusCount: \{ flexGrow: 1, flexShrink: 1, textAlign: 'right'/);
+    expect(row).toMatch(/statusCount: \{ flexGrow: 1, flexShrink: 0, maxWidth: '100%', textAlign: 'right'/);
     expect(zone.slice(zone.indexOf("{chaptersWovenLine(journal.summary)}") - 200, zone.indexOf("{chaptersWovenLine(journal.summary)}"))).not.toMatch(/numberOfLines/);
   });
 
@@ -3870,6 +3870,8 @@ describe('No words split at the largest font scale (small-bugs S04)', () => {
     expect(row).toMatch(/rowGap: tokens\.space\[1\],/);
     const count = styleOf(zone, 'statusCount');
     expect(count).toMatch(/flexGrow: 1/);
+    // S04 device check: with flexShrink 1 the count squeezed beside the lead and split its words.
+    expect(count).toMatch(/flexShrink: 0/);
     expect(count).toMatch(/textAlign: 'right'/);
   });
 });

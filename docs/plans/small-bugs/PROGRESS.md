@@ -35,3 +35,7 @@ S04 done | files 4 | focused 222 pass | suite 2181 pass | types pass | gap devic
 D11 S04: two older contracts flipped on purpose: interface-audit S04 (tabs had no numberOfLines) and seal-flow E08/E14 (one sealed row, no flexWrap). S04 supersedes both.
 D12 S04: the tab label also gets flexShrink: 1, so at 2.0 the Memory due badge keeps its place beside the shrunk label. No effect at 1.0.
 D13 S04: a three-digit verse number (119:176) is ~21.6 dp in JetBrains Mono 12 against a 20 dp gutter, so it may shrink slightly at 1.0 too, where it split before. One- and two-digit numbers are unchanged.
+
+S04 device check | 2faa04e | 2, 3, 4 PASS; 1 FAIL: at 2.0 the woven count squeezed beside "Reading sealed" and split ("chap/ters wov/en")
+- D14 (orchestrator): statusCount flexShrink 0 + maxWidth 100%, so it can't shrink beside the lead; it wraps onto its own line, right-aligned. Contract updated. Recheck the row.
+- Outside the plan's targets (logged as an issue): mid-word breaks at 2.0 in the Memory and Library headings and long book titles in the Library, and the Library sub-tab underline under the wrong label.
