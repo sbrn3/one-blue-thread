@@ -13,7 +13,7 @@ import { useMotion } from '../ui/motion';
 import { PageSwap } from '../ui/PageSlide';
 import { exitBackGuard, settingsLeaves, settingsPageAt, windowDeparts, type ExitBackGuard } from '../ui/pageMotion';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
-import { tokens, type LightChoice } from '../ui/tokens';
+import { tokens } from '../ui/tokens';
 
 const readerTone = byPalette((p) => ({
   devRow: { borderTopColor: p.rule },
@@ -65,7 +65,6 @@ const MemoIndex = memo(SettingsIndex);
  */
 const DISMISS_FALLBACK_MS = 400;
 
-const LIGHT_LABEL: Record<LightChoice, string> = { auto: 'Auto', dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
 
 /**
  * §04 — the gear: Settings, reachable from every tab header. interface-audit S15 flattened
@@ -160,12 +159,9 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
   const handOff = useRef<(() => void) | null>(null);
   // Stable, so the memoised index never re-renders for them (S03 latency fix).
   const { openPicker } = appearance;
+  // study-notes S03: one Reading options sheet, opened once Settings has closed.
   const toAppearance = useCallback(() => {
-    handOff.current = () => openPicker('type');
-    close();
-  }, [openPicker, close]);
-  const toLight = useCallback(() => {
-    handOff.current = () => openPicker('light');
+    handOff.current = openPicker;
     close();
   }, [openPicker, close]);
   // change-book S02: the shelf opens behind a closed modal, like the appearance hand-off.
@@ -363,9 +359,6 @@ export function Knot({ services, onTranslationChanged, onRestored, request, onAt
                 focus={settings.focus}
                 go={go}
                 onAppearance={toAppearance}
-                onLight={toLight}
-                light={appearance.light}
-                lightLabel={LIGHT_LABEL[appearance.light]}
                 sealGestureLabel={SEAL_GESTURE_LABEL[appearance.sealGesture]}
                 onChangeBook={toChangeBook}
               />

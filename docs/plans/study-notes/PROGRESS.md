@@ -31,3 +31,9 @@ S02 recheck (6933cbb, emulator) | all items PASS; B01–B08 PASS | S02 closed.
 - Orchestrator viewed B01 and B06 beside their plates: they match (stitches and Aa come in S03/S04).
 - Phone-check item (outcome): smoothness. On software rendering p90 was 85 ms closed, 121 ms following, 150 ms with drop/raise; only a phone can judge.
 - Minor (logged): after Back from a full page, the old raised sheet shows for up to 0.8 s before the note follows.
+
+## S03 built (builder, 2026-12-28)
+S03 built | files 12 (+ src/ui/SwitchRow.tsx: optional `detail` caption + `leading` sample) | focused 388 pass | suite 2248 pass | types clean | gap: place hold, strip Aa, TalkBack, C01–C09 device-only | turns used: 35 (approx)
+- D1: Reading options is docked (page live to touch/focus) but counts as blocked for the end and the seal (`endBlocked = studyOnFullPage || optionsOpen`); closing re-runs the end checks.
+- D2: notes hide via `verse={pickerOpen ? null : contextVerse}`; the follow pauses meanwhile.
+- D3: Note marks / Dictionary words rows left for S04 (README). Settings' Reading light row removed.

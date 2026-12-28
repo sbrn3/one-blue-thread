@@ -19,7 +19,7 @@ import { parseSittingLength, SITTING_LENGTH_LABELS } from '../text/sittings';
 import { formatReminderHour } from '../reminder';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { SEAL_GESTURES, type SealGesture } from '../ui/sealGesture';
-import { tokens, type LightChoice } from '../ui/tokens';
+import { tokens } from '../ui/tokens';
 
 const readerTone = byPalette((p) => ({
   groupLabel: { color: p.muted },
@@ -77,15 +77,6 @@ export const SETTINGS_ICON: Record<SettingsPage, LineIconName> = {
   support: 'phone',
 };
 
-/** The Reading light row's icon follows the light, as the mockup's `'sky' + light()`. */
-export const LIGHT_ICON: Record<LightChoice, LineIconName> = {
-  auto: 'skyAuto',
-  dawn: 'skyDawn',
-  day: 'skyDay',
-  dusk: 'skyDusk',
-  night: 'skyNight',
-};
-
 interface SettingsIndexProps {
   services: Services;
   db: SqlDb;
@@ -93,12 +84,9 @@ interface SettingsIndexProps {
   /** `settings:<page>` after Back from that page: its row takes focus again. */
   focus: string | null;
   go: (page: SettingsPage) => void;
-  /** The reader's appearance sheets (src/ui/Appearance.tsx), opened once the gear has closed. */
+  /** Reading options (src/ui/ReadingOptions.tsx), opened once the gear has closed (study-notes S03). */
   onAppearance: () => void;
-  onLight: () => void;
-  light: LightChoice;
-  lightLabel: string;
-  /** seal-flow S01: Hold or Two taps, passed in (as lightLabel) so the memoised index reads no context. */
+  /** seal-flow S01: Hold or Two taps, passed in so the memoised index reads no context. */
   sealGestureLabel: string;
   /** change-book S02: closes Settings and opens the Library's shelf. */
   onChangeBook: () => void;
@@ -111,7 +99,7 @@ interface SettingsIndexProps {
  * backup state never does (the owner does not treat backup as a priority).
  * History, memory and study live in their own destinations, not here.
  */
-export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, onLight, light, lightLabel, sealGestureLabel, onChangeBook }: SettingsIndexProps) {
+export function SettingsIndex({ services, db, supportSummary, focus, go, onAppearance, sealGestureLabel, onChangeBook }: SettingsIndexProps) {
   const rows = useRef<Partial<Record<SettingsPage, View | null>>>({});
   // seal-flow S01 fix (device item 9): Back from a page returns focus to its row
   // once the page swap has settled, so the slide and its leaving image cannot
@@ -160,8 +148,7 @@ export function SettingsIndex({ services, db, supportSummary, focus, go, onAppea
     <>
       <Group label="Reading">
         <RuledRow title="Change book" detail={place} icon="read" onPress={onChangeBook} />
-        <RuledRow title="Reading appearance" detail="Text size, artwork and motion" icon="sliders" onPress={onAppearance} />
-        <RuledRow title="Reading light" detail={lightLabel} icon={LIGHT_ICON[light]} onPress={onLight} />
+        <RuledRow title="Reading appearance" detail="Text size, light, artwork and motion" icon="sliders" onPress={onAppearance} />
         <Row page="translation" detail={translationName(services.translation.current())} go={go} rowRef={row('translation')} />
         <Row
           page="length"

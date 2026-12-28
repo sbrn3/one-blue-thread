@@ -78,6 +78,7 @@ import {
   PLACE_KEY,
   anchorAt,
   canPersistPlace,
+  offsetFor,
   openingOffset,
   parsePlace,
   placeFor,
@@ -85,6 +86,7 @@ import {
   sameVerse,
   serializePlace,
   verseKey,
+  type Anchor,
   type VerseBox,
   type VerseId,
 } from './readingPlace';
@@ -395,6 +397,52 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   }, [placeKey, tryRestore]);
   useEffect(() => scheduleRestore(), [scheduleRestore]);
 
+  // study-notes S03: a text-size or artwork change keeps the line on top. The anchor is
+  // taken before the boxes re-measure (a layout effect, ahead of any onLayout), then
+  // re-applied with offsetFor as they report, until PLACE_HOLD_QUIET_MS pass with no
+  // re-measure or the reader drags. `restoring` marks those moves as the app's, never reading.
+  const heldPlace = useRef<Anchor | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const releaseHold = useCallback(() => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    if (heldPlace.current === null) return;
+    heldPlace.current = null;
+    restoring.value = false;
+  }, [restoring]);
+  const quietHold = useCallback(() => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = setTimeout(releaseHold, PLACE_HOLD_QUIET_MS);
+  }, [releaseHold]);
+  const applyHold = useCallback(() => {
+    if (heldPlace.current === null) return;
+    const boxes = contentBoxes();
+    const y = boxes ? offsetFor(heldPlace.current, boxes) : null;
+    if (y !== null && Math.abs(y - scrollY.value) > 0.5) {
+      restoring.value = true;
+      scrollRef.current?.scrollTo({ y, animated: false });
+    }
+    quietHold();
+  }, [contentBoxes, scrollY, restoring, scrollRef, quietHold]);
+  const holdKey = `${appearance.textScale}|${appearance.artwork}`;
+  const lastHoldKey = useRef(holdKey);
+  useLayoutEffect(() => {
+    if (lastHoldKey.current === holdKey) return;
+    lastHoldKey.current = holdKey;
+    // Until the opening's own restore has run, that restore places the page.
+    if (restoredFor.current !== placeKey) return;
+    const boxes = contentBoxes();
+    const anchor = boxes ? anchorAt(boxes, scrollY.value) : null;
+    if (!anchor) return; // at the top: the page opens at the top again by itself
+    heldPlace.current = anchor;
+    restoring.value = true;
+    quietHold();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdKey]);
+  useEffect(() => () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+  }, []);
+
   // Tab exit and background keep the place too.
   const savePlaceRef = useRef(savePlace);
   savePlaceRef.current = savePlace;
@@ -441,7 +489,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   const followVerse = verseStudy.rangePreview ? null : contextVerse;
   const follow = useNotesFollow({
     open: contextVerse !== null,
-    paused: !verseStudy.docked || verseStudy.rangePreview !== null,
+    // study-notes S03: and while Reading options hide the notes.
+    paused: !verseStudy.docked || verseStudy.rangePreview !== null || appearance.pickerOpen,
     verse: followVerse,
     boxes: () => contentBoxes(),
     origin: () => scriptureTopRef.current,
@@ -513,6 +562,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     },
     onBeginDrag: () => {
       restoring.value = false; // the reader's own hand from here on
+      runOnJS(releaseHold)();
       followDrag();
     },
     // The place is kept at rest only: never per frame.
@@ -1011,14 +1061,19 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   // after the seal stage), and the scroll worklet counts the end only above it.
   const studyGone = contextVerse === null;
   const studyOnFullPage = contextVerse !== null && !verseStudy.docked;
+  const optionsOpen = appearance.pickerOpen;
   useEffect(() => {
     coveredRef.current = covered;
     spacerRef.current = spacer;
     coveredBottom.value = covered;
     spacerHeight.value = spacer;
-    studyBlocked.value = studyOnFullPage;
-    blockedRef.current = studyOnFullPage;
-    if (studyOnFullPage) return; // a full page blocks the page: nothing behind it is seen
+    // study-notes S03: Reading options is docked (the page stays live to touch and focus) but
+    // counts as blocking for the end: its height isn't the verse sheet's cover, and nothing
+    // is read while choosing. Closing it re-runs the checks below with what then shows.
+    const endBlocked = studyOnFullPage || optionsOpen;
+    studyBlocked.value = endBlocked;
+    blockedRef.current = endBlocked;
+    if (endBlocked) return; // a full page blocks the page: nothing behind it is seen
     checkFitsOnScreen();
     // study-notes S02 (proofreader F2): the sheet has settled low and the end now shows
     // above it. The cover only shrinks at rest (sheetCover), so this never counts early.
@@ -1031,7 +1086,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
       return () => cancelAnimationFrame(frame);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [covered, spacer, studyGone, studyOnFullPage]);
+  }, [covered, spacer, studyGone, studyOnFullPage, optionsOpen]);
   // Opening (or tapping another verse behind the sheet) brings the verse, or the
   // range's first verse, to 54 below the viewport's top; again once the spacer
   // first makes room, so a verse near the end can rise that far.
@@ -1395,6 +1450,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
               contentHeight.value = h;
               contentHeightRef.current = h;
               checkEndShown();
+              applyHold();
             }}
           >
             <ArrivalZone
@@ -1432,11 +1488,13 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
                 scriptureTopRef.current = y;
                 checkFitsOnScreen();
                 scheduleRestore();
+                applyHold();
                 follow.refresh();
               }}
               onVerseLayout={(box) => {
                 verseBoxes.current.set(verseKey(box), box);
                 scheduleRestore();
+                applyHold();
                 follow.refresh();
               }}
               currentStyle={follow.tintStyle}
@@ -1508,6 +1566,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
                 : `${runningTitle(session.book)} ${session.chapter}`
             }
             palette={palette}
+            onOptions={appearance.openPicker}
           />
           </PaneFocus.Provider>
         </SlideSection>
@@ -1580,7 +1639,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
         }
       />
       <VerseContextSheet
-        verse={contextVerse}
+        // study-notes S03: the notes step aside while Reading options is up, and return after.
+        verse={appearance.pickerOpen ? null : contextVerse}
         study={study}
         resources={verseStudy.resources}
         studyNotes={verseStudy.notes}
@@ -1627,6 +1687,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
 
 /** study-notes Follow line: a tapped verse is scrolled to this far below the viewport's top (dp). */
 const STUDY_VERSE_TOP = 54;
+/** study-notes S03: the place is held until the boxes have been this quiet (ms) after a size or artwork change. */
+const PLACE_HOLD_QUIET_MS = 300;
 
 // Timing logs for device checks: on in dev, or in a release-speed bundle served
 // with EXPO_PUBLIC_DEBUG_STARTUP=1 (docs/plans/reading-screen-and-motion).

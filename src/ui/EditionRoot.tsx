@@ -25,6 +25,7 @@ import { ActionButton } from './controls';
 import { focusOn, Page } from './Page';
 import { TAB_ORDER, warmWait } from './pageMotion';
 import { SlideLayer, SlideSection, usePageSlide } from './PageSlide';
+import { ReadingOptions } from './ReadingOptions';
 import { SheetHost, useDockedSheetOpen } from './Sheet';
 import { PaneFocus, usePaneFocusable } from './paneFocus';
 import { ThreadTabs } from './ThreadTabs';
@@ -498,6 +499,8 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
             whatsNew={whatsNew}
             closeWhatsNew={closeWhatsNew}
           />
+          {/* study-notes S03: every reading option on one sheet, docked over whichever page opened it. */}
+          <ReadingOptions />
         </SheetHost>
       </ReaderTone>
     </Appearance>

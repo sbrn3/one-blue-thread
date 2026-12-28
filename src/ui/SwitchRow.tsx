@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { usePaneFocusable } from './paneFocus';
 import { byPalette, useReaderPalette } from './readerPalette';
@@ -5,6 +6,7 @@ import { tokens } from './tokens';
 
 const readerTone = byPalette((p) => ({
   label: { color: p.ink },
+  detail: { color: p.muted },
   trackOn: p.accent,
   trackOff: p.rule,
   thumb: p.paper,
@@ -16,6 +18,10 @@ interface SwitchRowProps {
   value: boolean;
   onToggle: (next: boolean) => void;
   hint?: string;
+  /** study-notes S03: a visible caption under the label; also the hint when none is given. */
+  detail?: string;
+  /** study-notes S03: a small sample before the label (drawn only, hidden from screen readers). */
+  leading?: ReactNode;
   /** The row stays visible but takes no presses (e.g. while Backup is busy). */
   disabled?: boolean;
 }
@@ -27,7 +33,7 @@ interface SwitchRowProps {
  * The inner Switch only draws: it takes no touches and is hidden from TalkBack.
  * Moved from src/knot/ReminderSection.tsx so Backup's encryption row shares it (small-bugs S01, issue 126).
  */
-export function SwitchRow({ label, value, onToggle, hint, disabled }: SwitchRowProps) {
+export function SwitchRow({ label, value, onToggle, detail, hint = detail, leading, disabled }: SwitchRowProps) {
   const t = readerTone(useReaderPalette());
   const focusable = usePaneFocusable();
   return (
@@ -42,7 +48,19 @@ export function SwitchRow({ label, value, onToggle, hint, disabled }: SwitchRowP
       accessibilityState={{ checked: value, disabled }}
       style={({ pressed }) => [styles.switchRow, pressed && [styles.switchRowPressed, t?.pressed]]}
     >
-      <Text style={[styles.label, t?.label]}>{label}</Text>
+      {leading ? (
+        <View style={styles.leading} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {leading}
+        </View>
+      ) : null}
+      {detail ? (
+        <View style={styles.text}>
+          <Text style={[styles.label, styles.stacked, t?.label]}>{label}</Text>
+          <Text style={[styles.detail, t?.detail]}>{detail}</Text>
+        </View>
+      ) : (
+        <Text style={[styles.label, t?.label]}>{label}</Text>
+      )}
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Switch
           value={value}
@@ -68,6 +86,16 @@ const styles = StyleSheet.create({
   },
   switchRowPressed: {
     backgroundColor: tokens.color.markSoft,
+  },
+  leading: { width: 44, alignItems: 'center', justifyContent: 'center' },
+  text: { flex: 1, gap: 2 },
+  // In the column under `text`, the label sizes to its lines (no flex basis of 0).
+  stacked: { flex: 0 },
+  detail: {
+    fontFamily: tokens.font.display,
+    fontSize: 13,
+    lineHeight: 18,
+    color: tokens.color.ink60,
   },
   label: {
     flex: 1,

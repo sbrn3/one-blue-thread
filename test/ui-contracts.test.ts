@@ -72,6 +72,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/ui/HeadnoteEditor.tsx', // links and Delete at tokens.control.minTarget; the field is multi-line
   'src/ui/KeyGuide.tsx', // the signup link sits at tokens.control.minTarget
   'src/ui/OverviewLink.tsx', // each part link sits at tokens.control.minTarget
+  'src/ui/ReadingOptions.tsx', // study-notes S03: each size and light segment is a radio, 52pt tall (minHeight 52)
   'src/ui/SwitchRow.tsx', // the whole row is the switch's press target, at least tokens.control.minTarget tall (memory-reminders D34; small-bugs S01)
   'src/ui/ThreadTabs.tsx', // interface-audit S04: each tab is taller than tokens.control.minTarget
   'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the backdrop tap fills the scrim; Close is an ActionButton
@@ -1031,12 +1032,76 @@ describe('the reader (interface-audit S11)', () => {
     expect(arrival).toMatch(/\.onEnd\(/);
     expect(arrival).toMatch(/\.onFinalize\(/);
     expect(arrival).not.toMatch(RAW_INTERACTIVE);
-    // The pickers: five lights, the four sizes, artwork and motion, each a chip with its state.
-    expect(app).toMatch(/LIGHT_NAMES\.map/);
-    expect(app).toMatch(/tokens\.reading\.scale\.map/);
-    expect(app).toMatch(/label="Show artwork"/);
-    expect(app).toMatch(/label="Reduce motion"/);
-    expect(app).toMatch(/<ChoiceChip/);
+    // study-notes S03: one Reading options sheet: five lights and four sizes, each a radio with
+    // its state, then artwork and motion as switches. Appearance draws no sheet of its own.
+    const options = read('src/ui/ReadingOptions.tsx');
+    expect(app).not.toMatch(/<Sheet|function LightSheet|function TypeSheet|PickerKind|<ChoiceChip/);
+    expect(options).toMatch(/LIGHT_NAMES\.map/);
+    expect(options).toMatch(/tokens\.reading\.scale\.map/);
+    expect(options).toMatch(/accessibilityRole="radiogroup" accessibilityLabel="Text size"/);
+    expect(options).toMatch(/accessibilityRole="radiogroup" accessibilityLabel="Reading light"/);
+    expect(options).toMatch(/accessibilityRole="radio"\s+accessibilityLabel=\{label\}\s+accessibilityState=\{\{ checked: selected \}\}/);
+    expect(options).toMatch(/minHeight: 52,/);
+    expect(options).toMatch(/<SwitchRow\s+label="Artwork"\s+detail="The engraving above each chapter"\s+value=\{a\.artwork\}\s+onToggle=\{a\.setArtwork\}/);
+    expect(options).toMatch(/<SwitchRow\s+label="Reduce motion"\s+detail="Your phone’s setting counts too"\s+value=\{a\.reduceMotion\}\s+onToggle=\{a\.setReduceMotion\}/);
+    expect(options).toMatch(/import \{ SwitchRow \} from '\.\/SwitchRow';/);
+    expect(options).toMatch(/const SIZE_SAMPLE = \[17, 21, 25, 30\];/);
+    expect(options).toContain("`Follows the time, ${LIGHT_LABEL[a.resolved].toLowerCase()} now`");
+    expect(options).toContain("'Stays until you change it'");
+    // No Done: a choice is kept at once; Close and Back only lower the sheet.
+    expect(options).not.toMatch(/label="Done"|>Done<|ActionBar/);
+    expect(options).toMatch(/onRequestClose=\{a\.closePicker\}/);
+    expect(options).toMatch(/<IconButton accessibilityLabel="Close reading options" onPress=\{a\.closePicker\}>/);
+    // Docked over the live page, in the reader's own palette, inside the screen's SheetHost.
+    expect(options).toMatch(/<Sheet\s+inTree\s+docked\s+visible=\{a\.pickerOpen\}/);
+    expect(options).toMatch(/<ScrollView/);
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root.indexOf('<ReadingOptions />')).toBeGreaterThan(root.indexOf('<SheetHost>'));
+    expect(root.indexOf('<ReadingOptions />')).toBeLessThan(root.indexOf('</SheetHost>'));
+    // The stored choices keep their keys and values: an upgrade keeps every one.
+    expect(app).toMatch(/meta\.set\(db, KEY\.artwork, on \? '1' : '0'\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.reduce, on \? '1' : '0'\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.scale, String\(i\)\)/);
+    expect(app).toMatch(/meta\.set\(db, KEY\.light, choice\)/);
+  });
+
+  it('study-notes S03: the date, the sky, both Aa and Settings open Reading options; the strip Aa only while shown', () => {
+    const arrival = read('src/flow/ArrivalZone.tsx');
+    const opening = read('src/flow/ChapterOpening.tsx');
+    expect(arrival).toMatch(/onLight=\{openPicker\}\s+onTextSize=\{openPicker\}/);
+    expect(arrival).toMatch(/accessibilityLabel="Change reading light"[\s\S]{0,160}onPress=\{openPicker\}/);
+    expect(arrival).not.toMatch(/openPicker\(/);
+    expect(opening).toMatch(/<IconButton accessibilityLabel="Reading options" onPress=\{onTextSize\}>/);
+    // The strip's Aa: touchable, focusable and in the tree only while the strip shows.
+    const strip = arrival.slice(arrival.indexOf('export function RunningTitle'));
+    expect(strip).toMatch(/useAnimatedReaction\(\s*\(\) => headingBottom\.value > 0 && scrollY\.value > headingBottom\.value,/);
+    expect(strip).toMatch(/if \(now !== before\) runOnJS\(setLive\)\(now\);/);
+    expect(strip).toMatch(/pointerEvents=\{live \? 'box-none' : 'none'\}/);
+    expect(strip).toMatch(/importantForAccessibility=\{live \? 'auto' : 'no-hide-descendants'\}/);
+    expect(strip).toMatch(/<PaneFocus\.Provider value=\{outer && live\}>\s*<IconButton accessibilityLabel="Reading options" onPress=\{onOptions\}/);
+    expect(read('src/flow/Flow.tsx')).toMatch(/<RunningTitle[\s\S]{0,600}onOptions=\{appearance\.openPicker\}/);
+    const app = read('src/ui/Appearance.tsx');
+    expect(app).toMatch(/const openPicker = useCallback\(\(\) => setPickerOpen\(true\), \[\]\);/);
+    expect(app).toMatch(/const closePicker = useCallback\(\(\) => setPickerOpen\(false\), \[\]\);/);
+  });
+
+  it('study-notes S03: notes step aside under Reading options, the place holds through a size or artwork change', () => {
+    const flow = read('src/flow/Flow.tsx');
+    expect(flow).toMatch(/<VerseContextSheet[\s\S]{0,200}verse=\{appearance\.pickerOpen \? null : contextVerse\}/);
+    expect(flow).toMatch(/paused: !verseStudy\.docked \|\| verseStudy\.rangePreview !== null \|\| appearance\.pickerOpen,/);
+    // The anchor is taken in a layout effect on the change, before any re-measure.
+    expect(flow).toMatch(/const holdKey = `\$\{appearance\.textScale\}\|\$\{appearance\.artwork\}`;/);
+    const take = flow.slice(flow.indexOf('const lastHoldKey'), flow.indexOf('}, [holdKey]);'));
+    expect(take).toMatch(/useLayoutEffect\(/);
+    expect(take).toMatch(/const anchor = boxes \? anchorAt\(boxes, scrollY\.value\) : null;/);
+    expect(take).toMatch(/heldPlace\.current = anchor;\r?\n\s*restoring\.value = true;\r?\n\s*quietHold\(\);/);
+    // Re-applied with offsetFor as boxes re-measure, until 300 ms quiet or the reader drags.
+    expect(flow).toMatch(/const y = boxes \? offsetFor\(heldPlace\.current, boxes\) : null;/);
+    expect(flow).toMatch(/const PLACE_HOLD_QUIET_MS = 300;/);
+    expect(flow).toMatch(/holdTimer\.current = setTimeout\(releaseHold, PLACE_HOLD_QUIET_MS\);/);
+    expect(flow).toMatch(/heldPlace\.current = null;\r?\n\s*restoring\.value = false;/);
+    expect(flow).toMatch(/restoring\.value = false; \/\/ the reader's own hand from here on\r?\n\s*runOnJS\(releaseHold\)\(\);/);
+    expect(flow.match(/applyHold\(\);/g)).toHaveLength(3);
   });
 
   it('Flow restores the place without logging progress, and keeps it only at rest', () => {
@@ -1696,7 +1761,9 @@ describe('finishing a reading (interface-audit S14)', () => {
     // study-notes S01: the verse sheet competes only on a full page; docked notes leave Read live.
     expect(flow).toMatch(/const studyFullPage = contextVerse !== null && !verseStudy\.docked;/);
     expect(flow).toMatch(/const competingSheetOpen = headnoteOpen \|\| studyFullPage \|\| translationOpen;/);
-    expect(read('src/ui/Appearance.tsx')).toMatch(/pickerOpen: picker !== null,/);
+    // study-notes S03: Reading options is one boolean.
+    expect(read('src/ui/Appearance.tsx')).toMatch(/const \[pickerOpen, setPickerOpen\] = useState\(false\);/);
+    expect(read('src/ui/Appearance.tsx')).toMatch(/\s pickerOpen,\r?\n\s*openPicker,\r?\n\s*closePicker,/);
     expect(read('src/ui/EditionRoot.tsx')).toMatch(/overlayOpen=\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && whatsNew\.length > 0\}/);
     expect(flow).toMatch(/onSettings=\{\(\) => openSettingsFromRead\(\)\}/);
     // The choice is a ruled Settings row after Sitting length, showing the current value.
@@ -1947,8 +2014,11 @@ describe('Settings and private actions (interface-audit S15)', () => {
 
   it('appearance hands off to the reader sheets after the gear closes, and Settings follows the reading light', () => {
     const k = knot();
-    expect(k).toMatch(/openPicker\('type'\)/);
-    expect(k).toMatch(/openPicker\('light'\)/);
+    // study-notes S03: one Reading options sheet, after Settings closes; no Reading light row.
+    expect(k).toMatch(/const toAppearance = useCallback\(\(\) => \{\r?\n\s*handOff\.current = openPicker;\r?\n\s*close\(\);/);
+    expect(k).not.toMatch(/openPicker\(|toLight|lightLabel/);
+    expect(more()).toMatch(/<RuledRow title="Reading appearance" detail="Text size, light, artwork and motion" icon="sliders" onPress=\{onAppearance\} \/>/);
+    expect(more()).not.toMatch(/title="Reading light"|LIGHT_ICON|onLight/);
     for (const src of [k, more()]) expect(src).toMatch(/useReaderPalette\(\)/);
   });
 
@@ -1990,7 +2060,8 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(k).toMatch(/backLabel=\{settings\.page \? 'Back' : 'Close settings'\}/);
     // Every index row leads with a line icon, the reading light's following the light.
     expect(m).toMatch(/icon="sliders"/);
-    expect(m).toMatch(/icon=\{LIGHT_ICON\[light\]\}/);
+    // study-notes S03: the Reading light row is gone; its sky icons lead the lights in Reading options.
+    expect(read('src/ui/ReadingOptions.tsx')).toMatch(/<LineIcon name=\{LIGHT_ICON\[choice\]\}/);
     const iconTable = m.slice(m.indexOf('SETTINGS_ICON: Record<SettingsPage, LineIconName> = {'), m.indexOf('};', m.indexOf('SETTINGS_ICON:')));
     for (const page of SETTINGS_PAGES) expect(iconTable, page).toMatch(new RegExp(`\\b${page}: '\\w+'`));
     expect(m).toMatch(/SETTINGS_ICON\[page\]/);
@@ -2042,18 +2113,19 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(sheet).toMatch(/<GestureHandlerRootView style=\{styles\.fill\}>\s*<StatusBar style=\{icons\} \/>/);
     expect(sheet).not.toMatch(/from '\.\/Appearance'/); // no new require cycle
     const app = read('src/ui/Appearance.tsx');
-    expect(app.match(/<Sheet visible=\{visible\} onRequestClose=\{onClose\} statusBar=\{statusBarFor\(a\.resolved\)\}>/g)).toHaveLength(2);
-    expect(app).toMatch(/const statusBarFor = \(light: Light\) => \(light === 'night' \? 'light' : 'dark'\);/);
+    // study-notes S03: Reading options replaces both appearance sheets and says its own status bar.
+    const options = read('src/ui/ReadingOptions.tsx');
+    expect(options).toMatch(/statusBar=\{a\.resolved === 'night' \? 'light' : 'dark'\}/);
     const verse = read('src/study/VerseContextSheet.tsx');
     // study-notes S01: the verse sheet is in-tree now; the Sheet draws the reading light's icons.
     expect(verse).toMatch(/<Sheet\s+inTree[\s\S]{0,200}statusBar=\{resolved === 'night' \? 'light' : 'dark'\}/);
     // 2. Welcome is on the dark blue: light icons.
     expect(read('src/onboarding/screens/PremiseScreen.tsx')).toMatch(/<StatusBar style="light" \/>\s*<Page\s+tone="review"/);
     // 3. The five lights and the four sizes each hold one row.
-    expect(app.match(/<View style=\{\[styles\.chips, styles\.oneRow\]\}/g)).toHaveLength(2);
-    expect(app.match(/style=\{styles\.fit\} \/>/g)).toHaveLength(2);
-    expect(app).toMatch(/oneRow: \{ flexWrap: 'nowrap'/);
-    expect(app).toMatch(/fit: \{ flexGrow: 1, flexShrink: 1/);
+    // study-notes S03: each is one ruled row of equal segments, never wrapping.
+    expect(options.match(/<View style=\{\[styles\.group, t\.group\]\} accessibilityRole="radiogroup"/g)).toHaveLength(2);
+    expect(options).toMatch(/group: \{ flexDirection: 'row'/);
+    expect(options).toMatch(/segment: \{\s*flex: 1,/);
     // 4. Dictionary results are ruled rows with a chevron; the article drops the capitals line under its title.
     const dictionary = read('src/study/DictionaryLibrary.tsx');
     expect(dictionary).toMatch(/<RuledRow\s+key=\{result\.id\}\s+title=\{result\.title\}\s+accessibilityLabel=\{`Open dictionary article \$\{result\.title\}`\}/);
@@ -3947,8 +4019,9 @@ describe('the docked verse sheet (study-notes S01)', () => {
     expect(flow).toMatch(/const spacer = contextVerse !== null \? Math\.max\(spacerMax\.current, covered\) : 0;/);
     expect(flow).toMatch(/\{spacer > 0 \? <View style=\{\{ height: spacer \}\}/);
     expect(flow).toMatch(/coveredBottom\.value = covered;\r?\n\s*spacerHeight\.value = spacer;/);
-    // A full page over the page counts nothing behind it.
-    expect(flow).toMatch(/studyBlocked\.value = studyOnFullPage;\r?\n\s*blockedRef\.current = studyOnFullPage;\r?\n\s*if \(studyOnFullPage\) return;/);
+    // A full page over the page counts nothing behind it; nor does Reading options (study-notes S03).
+    expect(flow).toMatch(/const optionsOpen = appearance\.pickerOpen;/);
+    expect(flow).toMatch(/const endBlocked = studyOnFullPage \|\| optionsOpen;\r?\n\s*studyBlocked\.value = endBlocked;\r?\n\s*blockedRef\.current = endBlocked;\r?\n\s*if \(endBlocked\) return;/);
     // An end already in view counts when the sheet goes, and when Read shows again.
     expect(flow).toMatch(/if \(studyGone\) \{\r?\n\s*checkEndShown\(\);\r?\n\s*const frame = requestAnimationFrame\(checkEndShown\);/);
     // Device check item 4: the check reads plain mirrors, and runs again on the content's new size.
@@ -4036,7 +4109,7 @@ describe('the note follows the reading (study-notes S02)', () => {
   it('proofreader F2: a sheet settled low re-checks the end above it', () => {
     const flow = read('src/flow/Flow.tsx');
     expect(flow).toMatch(/checkFitsOnScreen\(\);[\s\S]{0,300}if \(!studyGone\) checkEndShown\(\);/);
-    expect(flow).toMatch(/\}, \[covered, spacer, studyGone, studyOnFullPage\]\);/);
+    expect(flow).toMatch(/\}, \[covered, spacer, studyGone, studyOnFullPage, optionsOpen\]\);/);
   });
 
   it('the sheet reports its cover at rest, low or raised, and raised while it moves', () => {

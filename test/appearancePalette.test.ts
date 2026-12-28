@@ -21,6 +21,7 @@ const READER_ONLY = [
   'src/flow/DismissalZone.tsx',
   'src/flow/StudyHint.tsx',
   'src/study/VerseContextSheet.tsx',
+  'src/ui/ReadingOptions.tsx', // study-notes S03: Reading options, docked over the reader
   'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the card after an update, in the reading light (scrim aside)
 ];
 
@@ -119,14 +120,17 @@ describe('the whole shell shares the reading light (edition-fidelity F6)', () =>
     }
   });
 
-  it('the light and type sheets stand in the active tone', () => {
-    const code = read('src/ui/Appearance.tsx');
-    expect(code).toMatch(/export function ReaderTone/);
-    for (const name of ['LightSheet', 'TypeSheet']) {
-      const body = code.slice(code.indexOf(`function ${name}`));
-      const sheet = body.slice(0, body.indexOf('</Sheet>'));
-      expect(sheet, name).toMatch(/<Sheet[\s\S]*<ReaderTone>[\s\S]*<Page[\s\S]*tone="reader"/);
-    }
+  it('Reading options stands in the active tone (study-notes S03)', () => {
+    expect(read('src/ui/Appearance.tsx')).toMatch(/export function ReaderTone/);
+    const options = read('src/ui/ReadingOptions.tsx');
+    expect(options).toMatch(/const a = useAppearance\(\);\r?\n\s*const p = a\.palette;/);
+    expect(options).toMatch(/sheet: \{ backgroundColor: p\.paper, borderColor: p\.accent \}/);
+    expect(options).toMatch(/selected: \{ backgroundColor: p\.accent \}/);
+    expect(options).toMatch(/onAccent: \{ color: p\.onAccent \}/);
+    // Drawn by the SheetHost inside the shell's one ReaderTone, so its SwitchRows take the light too.
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root.indexOf('<ReadingOptions />')).toBeGreaterThan(root.indexOf('<ReaderTone>'));
+    expect(root.indexOf('<ReadingOptions />')).toBeLessThan(root.indexOf('</ReaderTone>'));
   });
 
   it('only the review ground resets the tone; paper and reader pages follow the active light', () => {
