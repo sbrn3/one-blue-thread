@@ -1,35 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
-  claimedMainSha, duplicateHeadings, journalHeadings, lastUpdated, ledgerPlans, markdownItems,
-  planDrift, referencesIn, staleOpenItems, statusPlans, uncheckedActions,
+  journalHeadings, ledgerSlugs, markdownItems, ownerItems, planDrift, referencesIn, staleOpenItems,
 } from '../scripts/lib/catch-me-up-parse.mjs';
 
 const status=`# Status
 
-_Last updated: 2026-09-07 (something)_
+This page holds one thing: what needs the owner.
 
-## Branch state
+- **Ideas and bugs:** GitHub issues.
 
-\`main\` at \`25a3faf\`, tagged \`v0.6.0\`.
+## Needs the owner
 
-## Active plans
-
-- **knot-declutter** — 🔨 implementation complete; PR open.
+- **knot-declutter:** 🔨 check the reading history on the phone.
   PR #24 on \`fix/knot-declutter\` is MERGEABLE.
-
-- **app-quality-foundations** — ✅ shipped. PRs #11–#17 merged.
-
-## Next actions
-
-- [x] ~~Done thing.~~
-- [ ] Give the suite a real renderer.
+- **Cultural review:** find a reviewer.
       Continuation line.
 `;
 
 const ledger=`| Slug | Intent | Status | Next action |
 |------|--------|--------|-------------|
 | knot-declutter | Fix the knot | 🔨 implementation complete | PR #24 |
-| app-quality-foundations | Fonts | ✅ shipped | Merged |
+| [app-quality-foundations](app-quality-foundations/plan.html) | Fonts | ✅ shipped | Merged |
 | one-blue-thread-rebrand | Rename | 🔨 launch gated | Review |
 
 Status: 📋 planned · 🔨 in progress.
@@ -37,10 +28,10 @@ Status: 📋 planned · 🔨 in progress.
 
 describe('catch-me-up doc parsing', () => {
   it('groups bullets with their indented continuation lines and reads the first marker', () => {
-    const [knot,quality]=markdownItems(status).filter((item)=>item.section==='Active plans');
+    const [knot,review]=markdownItems(status).filter((item)=>item.section==='Needs the owner');
     expect(knot.marker).toBe('🔨');
     expect(knot.text).toContain('fix/knot-declutter');
-    expect(quality.marker).toBe('✅');
+    expect(review.marker).toBeNull();
   });
 
   it('extracts issue ranges, branches and SHAs but not hex colours', () => {
@@ -68,25 +59,30 @@ describe('catch-me-up doc parsing', () => {
     expect(findings).toEqual([]);
   });
 
-  it('reports status disagreements between STATUS and the plans ledger, and unindexed folders', () => {
-    expect(planDrift(statusPlans(status),ledgerPlans(ledger),['knot-declutter','orphan-plan'])).toEqual([
-      '`docs/plans/orphan-plan/`: in neither index',
-    ]);
-    const drifted=new Map([['knot-declutter','✅'],['apple-web-pwa','📋']]);
-    expect(planDrift(drifted,ledgerPlans(ledger),[])).toEqual([
-      '`knot-declutter`: STATUS says ✅, plans ledger says 🔨',
-      '`apple-web-pwa`: in STATUS Active plans, missing from the plans ledger',
-    ]);
+  it('reads bracketed links in the ledger as slugs', () => {
+    expect(ledgerSlugs(ledger)).toEqual(['knot-declutter','app-quality-foundations','one-blue-thread-rebrand']);
+    expect(ledgerSlugs(ledger.replace(/\n/g,'\r\n'))).toEqual(['knot-declutter','app-quality-foundations','one-blue-thread-rebrand']);
   });
 
-  it('reads the header facts STATUS makes claims about', () => {
-    expect(lastUpdated(status)).toBe('2026-09-07');
-    expect(claimedMainSha(status)).toBe('25a3faf');
-    expect(uncheckedActions(status)).toEqual(['Give the suite a real renderer. Continuation line.']);
+  it('reports a slug listed twice and a plan folder the ledger misses', () => {
+    const doubled=`${ledger}| [knot-declutter](knot-declutter/plan.html) | Fix the knot | ✅ shipped | Merged |\n`;
+    expect(planDrift(ledgerSlugs(doubled),['knot-declutter','app-quality-foundations','orphan-plan'])).toEqual([
+      '`knot-declutter`: listed 2 times in the plans ledger',
+      '`docs/plans/orphan-plan/`: missing from the plans ledger',
+    ]);
+    expect(planDrift(ledgerSlugs(ledger),['knot-declutter','app-quality-foundations'])).toEqual([]);
   });
 
-  it('finds repeated headings and the newest journal entries', () => {
-    expect(duplicateHeadings('## Shipped\n\n## Planned\n\n## Shipped\n')).toEqual(['## Shipped']);
+  it('lists what needs the owner, with continuation lines', () => {
+    expect(ownerItems(status)).toEqual([
+      'knot-declutter: 🔨 check the reading history on the phone. PR #24 on `fix/knot-declutter` is MERGEABLE.',
+      'Cultural review: find a reviewer. Continuation line.',
+    ]);
+    expect(ownerItems(status.replace(/\n/g,'\r\n'))).toHaveLength(2);
+    expect(ownerItems('# Status\n\n- not under the heading\n')).toEqual([]);
+  });
+
+  it('finds the newest journal entries', () => {
     expect(journalHeadings('# Journal\n\n## 2026-09-07 — b\n\n## 2026-09-06 — a\n',1)).toEqual(['2026-09-07 — b']);
   });
 });

@@ -26,7 +26,7 @@ Shared hotspots (count toward the slice budget): `src/flow/Flow.tsx`, `src/state
 
 ## Before Phase 1
 
-Read `AGENTS.md` and `git status`, and check the branch against `main` (`git log --oneline <branch>..main`). For C2+ also read `STATUS.md`, the relevant `ROADMAP.md`/`JOURNAL.md` entries, `docs/plans/README.md`, `docs/CONTEXT.md`, and only the relevant sections of `../thread-plan_3.html`. Reuse an existing `docs/plans/<slug>/` folder and its companion files (`grill-summary.md`, `level-up.md`, `mockup.html`); their confirmed decisions are inputs, not questions.
+Read `AGENTS.md` and `git status`, and run `git fetch origin`, then check the branch against `origin/main` (`git log --oneline HEAD..origin/main`). For C2+ also read `STATUS.md`, the related GitHub issues and `JOURNAL.md` entries, `docs/plans/README.md`, `docs/CONTEXT.md`, and only the relevant sections of `../thread-plan_3.html`. Reuse an existing `docs/plans/<slug>/` folder and its companion files (`grill-summary.md`, `level-up.md`, `mockup.html`); their confirmed decisions are inputs, not questions.
 
 ## Phase 1 — Intent
 
@@ -54,7 +54,7 @@ For C2+, copy `references/exec-template.md` to `docs/plans/<slug>/exec.md`. Per 
 
 ## Phase 6 — Verification
 
-Tag every check `auto`, `in_use` or `you` in `docs/plans/<slug>/checks.json`: `id`, `kind`, `ask`, `expect`; `auto` adds a named `test`; `in_use` adds what real use shows; `you` adds `why`, `pass` and `fail`. `auto`: proved by a named test in the gate (`npm test` and `npm run typecheck`; focused `npx vitest run test/<file>.test.ts`). `you`: only human judgement on the dev app or an emulator. Thread has no in-app owner-check strip, so `you` items appear in `plan.html`'s Try it tab. Default to the fewest `you` items, at most 3 for ordinary work. Never hand the user a checklist in chat.
+Tag every check `auto`, `in_use` or `you` in `docs/plans/<slug>/checks.json`: `id`, `kind`, `ask`, `expect`; `auto` adds a named `test`; `in_use` adds what real use shows; `you` adds `why`, `pass` and `fail`. `auto`: proved by a named test in the gate (`npm test` and `npm run typecheck`; focused `npx vitest run test/<file>.test.ts`). `you`: only human judgement on the dev app or an emulator. `you` items appear in `plan.html`'s Try it tab. Default to the fewest `you` items, at most 3 for ordinary work. Never hand the user a checklist in chat.
 
 An itemised device checklist is mandatory only for the event-log schema or migrations, notification scheduling, or the backup crypto (AGENTS.md verification policy): put it in the last slice of `exec.md` with every action and observable result, including failure and retry. Device checks run on the dev app (`com.sngugi.thread.dev`) or an emulator, never the release app, with synthetic or restored-backup data. Visual `[UI only]`: compare against the approved mockup at one narrow phone and one tablet width, reduce motion on. C4: independent post-build audit against `plan.html` + `exec.md`.
 
@@ -71,5 +71,5 @@ After Phase 5, re-check the grade against the evidenced files, layers, slices an
 5. `PROGRESS.md`: the title plus the format `SNN status | files N | focused result | suite result | types result | gap …`.
 6. One authority per concern: `plan.html` the owner's summary, how it works, why, and what to try; `exec.md` requirements and execution (and Smart Review for C4); `PROGRESS.md` the build log; `OUTCOME.md` C4 results. Cite, don't duplicate. Keep `grill-summary.md`/`level-up.md` until approval, then delete them once `plan.html` + `exec.md` hold every decision. After each slice, update only that card's `state` and `NOW` in `plan.html`.
 7. After the last slice (and the C4 final audit's fixes), redraw How it works from the code as built. Mark it Built with the date, change every step that moved, and add real counts from `PROGRESS.md` (counts only).
-8. Update `docs/plans/README.md` and `STATUS.md` only after approval (`/save-plan` if approved but deferred). A tag that changes anything a reader notices adds a What's new entry (AGENTS.md).
+8. Add or update the plan's row in `docs/plans/README.md` only after approval (`references/parking.md` if the owner parks it). Plan status lives there; never copy it into `STATUS.md`. A tag that changes anything a reader notices adds a What's new entry (AGENTS.md).
 9. Present grade, scope, file and commit count, estimate, slices, gates, links and, for C3-C4, how it fits the build queue (overlaps and recommended position). For C3-C4 also show each slice's worker; only if the plan has parallel waves, ask once whether they may use worktrees (record the answer in `exec.md` § Standing decisions). Then ask for approval. Build only after explicit approval; C3-C4 follow the execution contract in `references/complex-plans.md`.

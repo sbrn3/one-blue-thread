@@ -1,6 +1,6 @@
 ---
 name: visual-surgery
-description: Restyle an existing working One Blue Thread screen that looks flat, inconsistent, or under-designed while protecting React Native behavior, data flow, gestures, and the tokens.ts visual system.
+description: Audit One Blue Thread's screens for design drift, or restyle an existing working screen that looks flat, inconsistent, or under-designed while protecting React Native behavior, data flow, gestures, and the tokens.ts visual system.
 ---
 
 # Visual surgery
@@ -33,4 +33,16 @@ features or a product redesign.
 7. Report what changed visually, what behavior was intentionally preserved, and
    any manual checks still open.
 
-For a system-wide diagnosis without implementation, use `/design-audit`.
+## Audit only
+
+For a design-consistency check across screens. Read-only: findings don't authorize fixes.
+
+1. Read `src/ui/tokens.ts`, the main screens in `src/flow`, `src/knot` and
+   `src/onboarding`, `docs/index.html`, and recent visual decisions in `JOURNAL.md`.
+2. Check the seven layers in step 2 above across all of them. Also look for near-duplicate
+   colours and spacing, controls rebuilt when `src/ui` already has one, and large text.
+3. Check every finding in the source, with its exact path. Separate defects from preferences.
+4. Rank them: critical (something unreadable, broken or lost), high (repeated drift on a main
+   screen), medium (a local mismatch), low (preference).
+5. Recommend the smallest fix for each: a token, a shared `src/ui` part, one screen, or a plan.
+   Say what you checked and found sound.

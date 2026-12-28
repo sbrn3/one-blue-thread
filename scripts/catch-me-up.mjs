@@ -1,5 +1,5 @@
 // Deterministic fact sheet for /catch-me-up: git state across every worktree, open
-// issues/PRs, CI on main, and doc drift in STATUS.md / ROADMAP.md / the plans ledger.
+// issues/PRs, CI on main, doc drift in STATUS.md and the plans ledger, and what needs the owner.
 // Read-only apart from `git fetch`. Usage: node scripts/catch-me-up.mjs [--no-fetch]
 
 import { execFile } from 'node:child_process';
@@ -7,8 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  claimedMainSha, duplicateHeadings, journalHeadings, lastUpdated, ledgerPlans, markdownItems,
-  planDrift, referencesIn, staleOpenItems, statusPlans, summarize, uncheckedActions,
+  journalHeadings, ledgerSlugs, markdownItems, ownerItems, planDrift, referencesIn, staleOpenItems, summarize,
 } from './lib/catch-me-up-parse.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -69,13 +68,12 @@ const [localMain,mainLog,mainDate,mainSha]=await Promise.all([
 ]);
 
 // Doc drift.
-const docs={status:read('STATUS.md'),roadmap:read('ROADMAP.md'),journal:read('JOURNAL.md'),ledger:read('docs/plans/README.md')};
+const docs={status:read('STATUS.md'),journal:read('JOURNAL.md'),ledger:read('docs/plans/README.md')};
 const prs=new Map((allPrs.data??[]).map((pr)=>[pr.number,pr]));
 const issues=new Map((allIssues.data??[]).map((issue)=>[issue.number,issue.state]));
 const mergedBranches=new Set((allPrs.data??[]).filter((pr)=>pr.state==='MERGED').map((pr)=>pr.headRefName));
 const openItems={
   'STATUS.md':markdownItems(docs.status),
-  'ROADMAP.md':markdownItems(docs.roadmap),
   'docs/plans/README.md':markdownItems(docs.ledger),
 };
 const shas=new Set(Object.values(openItems).flat().flatMap((item)=>referencesIn(item.text).shas));
@@ -168,23 +166,14 @@ else out(openIssues.data.filter((issue)=>!isQueue(issue)).map((issue)=>{
 out();
 out('## Doc drift');
 const drift=[];
-const updated=lastUpdated(docs.status);
-if(!updated)drift.push('STATUS.md has no "_Last updated:" line');
-else if(mainDate.out&&updated<mainDate.out)drift.push(`STATUS.md last updated ${updated}; \`origin/main\` has commits from ${mainDate.out}`);
-const claimed=claimedMainSha(docs.status);
-if(claimed&&mainSha.out&&!mainSha.out.startsWith(claimed.slice(0,7))&&!claimed.startsWith(mainSha.out)){
-  const behind=await git(['rev-list','--count',`${claimed}..origin/main`]);
-  drift.push(`STATUS.md "Branch state" says \`main\` at \`${claimed}\`; \`origin/main\` is \`${mainSha.out}\`${behind.ok?` (${behind.out} commits later)`:''}`);
-}
 for(const finding of stale)drift.push(`${finding.file}:${finding.line} ${finding.marker} ${finding.summary} — **${finding.evidence.join(', ')}**`);
-for(const line of planDrift(statusPlans(docs.status),ledgerPlans(docs.ledger),planFolders))drift.push(`plans: ${line}`);
-for(const heading of duplicateHeadings(docs.roadmap))drift.push(`ROADMAP.md repeats the heading \`${heading}\``);
+for(const line of planDrift(ledgerSlugs(docs.ledger),planFolders))drift.push(`plans: ${line}`);
 if(allPrs.error||allIssues.error)drift.push('issue/PR state unavailable — merged/closed references were not checked');
 out(drift.length?drift.map((line)=>`- ${line}`).join('\n'):'- none detected');
 out();
-out('## STATUS next actions (unchecked)');
-const actions=uncheckedActions(docs.status);
-out(actions.length?actions.map((action)=>`- ${action}`).join('\n'):'- none');
+out('## Needs the owner (STATUS.md)');
+const owner=ownerItems(docs.status);
+out(owner.length?owner.map((item)=>`- ${item}`).join('\n'):'- none');
 out();
 out('## Latest journal entries');
 out(journalHeadings(docs.journal).map((heading)=>`- ${heading}`).join('\n')||'- none');

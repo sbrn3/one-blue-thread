@@ -17,6 +17,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { easing, useMotion } from './motion';
 import { focusOn } from './Page';
+import { PaneFocus, usePaneFocusable } from './paneFocus';
 import { useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
@@ -187,6 +188,9 @@ export function SheetHost({ children }: { children: ReactNode }) {
   }, []);
   const api = useMemo(() => ({ set }), [set]);
   const covered = layers.size > 0;
+  // small-bugs S03 (issue 128): importantForAccessibility hides what is behind from TalkBack
+  // only; its keyboard (Tab) focus goes through PaneFocus. The sheet layers keep `outer`.
+  const outer = usePaneFocusable();
   return (
     <SheetHostContext.Provider value={api}>
       <View style={styles.fill}>
@@ -196,7 +200,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
           importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
           accessibilityElementsHidden={covered}
         >
-          {children}
+          <PaneFocus.Provider value={outer && !covered}>{children}</PaneFocus.Provider>
         </View>
         {[...layers].map(([id, node]) => (
           // Not flattened away: this layer is what catches touches meant for the page behind.

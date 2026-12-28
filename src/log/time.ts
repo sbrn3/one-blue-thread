@@ -10,9 +10,16 @@ export function deviceTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-/** 'YYYY-MM-DD' the given instant counts for, honouring the 4 AM boundary. */
+/**
+ * 'YYYY-MM-DD' the given instant counts for, honouring the 4 AM boundary.
+ * Reads the wall clock (#123): before 04:00 local is the previous calendar
+ * day, from 04:00 the current one, on clock-change days too. Subtracting four
+ * elapsed hours instead would move the turn to 05:00 or 03:00 on those days
+ * and disagree with logicalDateFromOffset, which the reconcile check uses.
+ */
 export function logicalDate(ts: number, timeZone: string = deviceTimeZone()): string {
-  return formatInTimeZone(new Date(ts - BOUNDARY_MS), timeZone, 'yyyy-MM-dd');
+  const [date, hour] = formatInTimeZone(new Date(ts), timeZone, 'yyyy-MM-dd HH').split(' ');
+  return Number(hour) < DAY_BOUNDARY_HOUR ? addDays(date, -1) : date;
 }
 
 export function logicalToday(now: () => number = Date.now): string {
@@ -40,9 +47,9 @@ export function tzOffsetMinutes(ts: number): number {
  * `ts`/`tz_offset` pair directly (no IANA zone lookup, no dependence
  * on the device's CURRENT timezone), so a past event can be checked
  * for internal consistency even if the device has since travelled.
- * Mathematically the same operation logicalDate() does via
- * formatInTimeZone — offset the instant, then read UTC calendar
- * fields — just fed a raw offset instead of a zone name.
+ * Gives the same answer as logicalDate() at every instant (#123): both
+ * read the local wall clock, this one from a raw offset instead of a
+ * zone name.
  */
 export function logicalDateFromOffset(ts: number, tzOffsetMin: number): string {
   const localMs = ts + tzOffsetMin * 60_000 - BOUNDARY_MS;

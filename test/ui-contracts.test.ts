@@ -54,7 +54,6 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/knot/Knot.tsx',
   'src/knot/MemoryModal.tsx',
   'src/knot/PassagePicker.tsx',
-  'src/knot/ReminderSection.tsx', // each switch row is the press target, at least tokens.control.minTarget tall (memory-reminders D34)
   'src/knot/TranslationSection.tsx',
   // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
   'src/library/BookShelf.tsx',
@@ -73,6 +72,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/ui/HeadnoteEditor.tsx', // links and Delete at tokens.control.minTarget; the field is multi-line
   'src/ui/KeyGuide.tsx', // the signup link sits at tokens.control.minTarget
   'src/ui/OverviewLink.tsx', // each part link sits at tokens.control.minTarget
+  'src/ui/SwitchRow.tsx', // the whole row is the switch's press target, at least tokens.control.minTarget tall (memory-reminders D34; small-bugs S01)
   'src/ui/ThreadTabs.tsx', // interface-audit S04: each tab is taller than tokens.control.minTarget
   'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the backdrop tap fills the scrim; Close is an ActionButton
   'src/ui/controls.tsx',
@@ -469,7 +469,9 @@ describe('edition checkpoint (interface-audit S04)', () => {
     expect(tabs).toMatch(/dueCount > 0/);
     expect(tabs).toMatch(/cards? due/);
     expect(tabs).toMatch(/minHeight: tokens\.control\.minTarget/);
-    expect(tabs).not.toMatch(/numberOfLines/);
+    // small-bugs S04: the label's one line shrinks to fit (adjustsFontSizeToFit), so nothing is clipped.
+    expect(tabs.match(/numberOfLines/g)).toHaveLength(1);
+    expect(tabs).toMatch(/numberOfLines=\{1\}\r?\n\s*adjustsFontSizeToFit/);
   });
 
   it('ChapterOpening takes all behaviour as props, never clips a long name and keeps its art optional', () => {
@@ -2215,28 +2217,49 @@ describe('the first reading (interface-audit S16)', () => {
     expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
   });
 
-  it('memory-reminders D34: each reminder switch row is the whole target and one switch element', () => {
-    const rem = read('src/knot/ReminderSection.tsx');
-    const row = rem.slice(rem.indexOf('function SwitchRow'), rem.indexOf('export function ReminderSection'));
+  it('memory-reminders D34: each switch row is the whole target and one switch element (moved to src/ui/SwitchRow.tsx, small-bugs S01)', () => {
+    const file = read('src/ui/SwitchRow.tsx');
+    const start = file.indexOf('export function SwitchRow');
+    expect(start).toBeGreaterThan(-1);
+    const end = file.indexOf('const styles = StyleSheet.create', start);
+    expect(end).toBeGreaterThan(start);
+    const row = file.slice(start, end);
     // The row is the press target and the one accessible element.
     expect(row).toMatch(/<Pressable\s[\s\S]*onPress=\{\(\) => onToggle\(!value\)\}/);
+    expect(row).toMatch(/disabled=\{disabled\}/);
     expect(row).toMatch(/accessibilityRole="switch"/);
     expect(row).toMatch(/accessibilityLabel=\{label\}/);
     expect(row).toMatch(/accessibilityHint=\{hint\}/);
-    expect(row).toMatch(/accessibilityState=\{\{ checked: value \}\}/);
+    expect(row).toMatch(/accessibilityState=\{\{ checked: value, disabled \}\}/);
     expect(row).toMatch(/style=\{\(\{ pressed \}\) => \[styles\.switchRow,/);
     // The inner Switch only draws: no touches, hidden from TalkBack, no handler or label of its own.
     expect(row).toMatch(/<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">\s*<Switch/);
-    const sw = row.slice(row.indexOf('<Switch'), row.indexOf('/>', row.indexOf('<Switch')));
+    const swAt = row.indexOf('<Switch');
+    expect(swAt).toBeGreaterThan(-1);
+    const sw = row.slice(swAt, row.indexOf('/>', swAt));
     expect(sw).not.toMatch(/onValueChange|accessibilityLabel/);
     // Never under the floor; grows with the label at any font scale (minHeight, no fixed height).
-    const style = rem.slice(rem.indexOf('switchRow: {'), rem.indexOf('},', rem.indexOf('switchRow: {')));
+    const styleAt = file.indexOf('switchRow: {');
+    expect(styleAt).toBeGreaterThan(-1);
+    const style = file.slice(styleAt, file.indexOf('},', styleAt));
     expect(style).toMatch(/minHeight: tokens\.control\.minTarget/);
     expect(style).not.toMatch(/\bheight:/);
-    // Both switches use the row; no bare Switch outside it.
+    expect(file.match(/<Switch\b/g)).toHaveLength(1);
+    // Both reminder switches use the shared row; no bare Switch or local copy left behind.
+    const rem = read('src/knot/ReminderSection.tsx');
+    expect(rem).toMatch(/import \{ SwitchRow \} from '\.\.\/ui\/SwitchRow';/);
+    expect(rem).not.toMatch(/function SwitchRow/);
     expect(rem.match(/<SwitchRow\b/g)).toHaveLength(2);
-    expect(rem.match(/<Switch\b/g)).toHaveLength(1);
+    expect(rem).not.toMatch(/<Switch\b/);
     expect(rem).toMatch(/hint="Once, when cards on a short wait are ready\."/);
+  });
+
+  it('small-bugs S01 (#126): "Encrypt backups" is one SwitchRow, disabled while busy, with no bare Switch', () => {
+    const backup = read('src/knot/BackupSection.tsx');
+    expect(backup).toMatch(/import \{ SwitchRow \} from '\.\.\/ui\/SwitchRow';/);
+    expect(backup).toMatch(/<SwitchRow label="Encrypt backups" value=\{encryptionEnabled\} onToggle=\{handleToggleEncryption\} disabled=\{busy\} \/>/);
+    expect(backup).not.toMatch(/<Switch\b/);
+    expect(backup.match(/<SwitchRow\b/g)).toHaveLength(1);
   });
 
   it('memory-reminders S01: the "When cards are ready" switch asks permission and Pause covers both kinds', () => {
@@ -3297,12 +3320,14 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     // Swallowed while the journal slides back; otherwise the journal's Back.
     expect(flow).toMatch(/const fn = \(\) => \{\s*if \(!active\) return false;\s*if \(pageRef\.current\?\.view === 'returning'\) return true;\s*return leaveJournal\('sealed'\);\s*\};/);
     // The page off screen takes no keyboard focus either (Android has no subtree-wide block).
-    expect(flow).toMatch(/<PaneFocus\.Provider value=\{pageKey === 'passage'\}>/);
-    expect(flow).toMatch(/<PaneFocus\.Provider value=\{pageKey === 'journal'\}>/);
+    // small-bugs S03 (issue 128): and only while no in-tree sheet covers the screen.
+    expect(flow).toMatch(/const hostFocusable = usePaneFocusable\(\);/);
+    expect(flow).toMatch(/<PaneFocus\.Provider value=\{hostFocusable && pageKey === 'passage'\}>/);
+    expect(flow).toMatch(/<PaneFocus\.Provider value=\{hostFocusable && pageKey === 'journal'\}>/);
     expect(read('src/ui/controls.tsx').match(/focusable=\{ring\.focusable\}/g)).toHaveLength(4);
     expect(read('src/ui/controls.tsx').match(/accessible=\{ring\.focusable\}/g)).toHaveLength(4);
     expect(read('src/ui/art/Tapestry.tsx')).toMatch(/style=\{\{ width: '100%', height: '100%' \}\}[\s\S]{0,400}?collapsable=\{false\}\s*accessible=\{paneFocusable && accessible\}/);
-    for (const f of ['src/flow/SealZone.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx']) {
+    for (const f of ['src/flow/SealZone.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx', 'src/ui/ThreadTabs.tsx']) {
       const src = read(f);
       expect(src.match(/<Pressable\b/g)?.length, f).toBe(src.match(/focusable=\{paneFocusable(?: && [^}]+)?\}/g)?.length);
       // On Android `accessible` makes a view keyboard-focusable and focusable=false never clears it:
@@ -3318,6 +3343,41 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(flow).toMatch(/if \(after === 'readAgain'\) scrollRef\.current\?\.scrollTo\(\{ y: 0, animated: false \}\);\s*else if \(after === 'top'\) scrollToTop\(\);/);
     // No new tab or route.
     expect(read('src/state/navigation.ts')).not.toMatch(/'journal'|readJournal/);
+  });
+
+  it('small-bugs S03 (issue 128): Tab stays inside an open in-tree sheet and focus comes home after it', () => {
+    const sheet = read('src/ui/Sheet.tsx');
+    const host = sheet.indexOf('export function SheetHost(');
+    expect(host).toBeGreaterThan(-1);
+    const hostBody = sheet.slice(host, sheet.indexOf('function InTreeSheet(', host));
+    // What is behind a sheet takes no keyboard focus; the sheet layers keep the outer value.
+    expect(hostBody).toMatch(/const outer = usePaneFocusable\(\);/);
+    expect(hostBody).toMatch(/<PaneFocus\.Provider value=\{outer && !covered\}>\s*\{children\}\s*<\/PaneFocus\.Provider>/);
+    expect(hostBody).not.toMatch(/<PaneFocus\.Provider[^>]*>\s*\{node\}/);
+    const tabs = read('src/ui/ThreadTabs.tsx');
+    expect(tabs).toMatch(/const paneFocusable = usePaneFocusable\(\);/);
+    const zone = read('src/flow/DismissalZone.tsx');
+    // Choose, Skip and Remove each ask for focus to come home, to the control now in the opener's place.
+    expect(zone).toMatch(/const closePicker = useCallback\(\(\) => \{\r?\n\s+pickerReturnRef\.current = \{ verse: currentPickVerse \};/);
+    expect(zone).toMatch(/if \(res\.ok\) \{\r?\n\s+pickerReturnRef\.current = \{ verse \};/);
+    expect(zone).toMatch(/if \(action === 'close'\) \{\r?\n\s+pickerReturnRef\.current = \{ verse: 'any' \};/);
+    // Once the sheet has gone (the zone may take focus again) and the opener in place is the expected one.
+    expect(zone).toMatch(/if \(!want \|\| pickerOpen \|\| !paneFocusable \|\| !pickerOpener\) return;/);
+    expect(zone).toMatch(/if \(want\.verse !== 'any' && want\.verse !== currentPickVerse\) return;/);
+    expect(zone).toMatch(/focusOn\(pickerOpenerRef\)/);
+    expect(zone.match(/ref=\{attachPickerOpener\}/g)).toHaveLength(2);
+    expect(zone).not.toMatch(/ref=\{pickerOpenerRef\}/);
+    // S03 device check: the book-end question behind the sheet (BookPicker) and both page
+    // scrollers were still Tab stops. Every control there reads the pane's focus too.
+    const picker = read('src/ui/BookPicker.tsx');
+    expect(picker.match(/const focusable = usePaneFocusable\(\);/g)).toHaveLength(2);
+    for (const el of ['<Pressable', '<TextInput']) {
+      const opens = picker.split(el).slice(1);
+      expect(opens.length).toBeGreaterThan(0);
+      for (const o of opens) expect(o).toMatch(/^\s+focusable=\{focusable\}\s+accessible=\{focusable\}/);
+    }
+    // Android ignores focusable on an EditText: the search box is disabled behind a sheet.
+    expect(picker).toMatch(/<TextInput\s+focusable=\{focusable\}\s+accessible=\{focusable\}[\s\S]*?editable=\{focusable\}/);
   });
 
   it('back on the passage, the sealed row is one ruled journal link, never an enabled seal', () => {
@@ -3548,12 +3608,13 @@ describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
     expect(read('src/log/tapestry.ts')).toMatch(/failed: 'Couldn’t save your choice\. Your reading is still sealed\.'/);
   });
 
-  it('E08/E14: "Reading sealed" and the count share one row; the count wraps inside its own space, never cropped', () => {
+  // small-bugs S04 (issue 121) supersedes the one-row rule: a count that cannot fit takes its own line.
+  it('E08/E14: "Reading sealed" keeps its words; a count that cannot fit beside it wraps to its own line, never cropped', () => {
     const zone = read('src/flow/DismissalZone.tsx');
     const row = zone.slice(zone.indexOf('  statusRow: {'), zone.indexOf('  journal: {'));
-    expect(row).not.toMatch(/flexWrap/);
+    expect(row).toMatch(/flexWrap: 'wrap'/);
     expect(row).toMatch(/statusLeadRow: \{[^}]*flexShrink: 0/);
-    expect(row).toMatch(/statusCount: \{ flexShrink: 1, textAlign: 'right'/);
+    expect(row).toMatch(/statusCount: \{ flexGrow: 1, flexShrink: 0, maxWidth: '100%', textAlign: 'right'/);
     expect(zone.slice(zone.indexOf("{chaptersWovenLine(journal.summary)}") - 200, zone.indexOf("{chaptersWovenLine(journal.summary)}"))).not.toMatch(/numberOfLines/);
   });
 
@@ -3764,3 +3825,54 @@ describe('tapestry-art pre-release accessibility fixes (S14 TalkBack items 1 and
     expect(library).toMatch(/ {2}tab: \{ minHeight: tokens\.control\.minTarget,/);
   });
 });
+
+// small-bugs S04 (issue 121): at font scale 2.0 no tab label, verse number or journal count breaks mid-word.
+describe('No words split at the largest font scale (small-bugs S04)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+  // The Text element holding the given style marker, up to its closing tag.
+  const textAt = (code: string, marker: string) => {
+    const at = code.indexOf(marker);
+    expect(at).toBeGreaterThan(-1);
+    const open = code.lastIndexOf('<Text', at);
+    expect(open).toBeGreaterThan(-1);
+    const close = code.indexOf('</Text>', at);
+    expect(close).toBeGreaterThan(-1);
+    return code.slice(open, close);
+  };
+  const styleOf = (code: string, name: string) => {
+    // Only the StyleSheet: a palette table above it may use the same key.
+    const sheet = code.indexOf('StyleSheet.create(');
+    expect(sheet).toBeGreaterThan(-1);
+    const m = code.slice(sheet).match(new RegExp(String.raw`\r?\n  ${name}: \{[\s\S]*?\}(?:,|\r?\n)`));
+    expect(m).not.toBeNull();
+    return m![0];
+  };
+  const shrinksOnOneLine = /numberOfLines=\{1\}[\s\S]*adjustsFontSizeToFit[\s\S]*minimumFontScale=\{0\.5\}/;
+
+  it('a tab label shrinks on one line and gives way to the badge; the spoken label is unchanged', () => {
+    const tabs = read('src/ui/ThreadTabs.tsx');
+    expect(textAt(tabs, 'style={[styles.label,')).toMatch(shrinksOnOneLine);
+    expect(styleOf(tabs, 'label')).toMatch(/flexShrink: 1/);
+    expect(tabs).toMatch(/accessibilityLabel=\{spoken\}/);
+  });
+
+  it('a verse number shrinks on one line; the gutter width is unchanged', () => {
+    const zone = read('src/flow/ScriptureZone.tsx');
+    expect(textAt(zone, 'style={[styles.number,')).toMatch(shrinksOnOneLine);
+    expect(styleOf(zone, 'number')).toMatch(/width: NUM\.width,/);
+  });
+
+  it('the sealed row wraps: the woven count takes its own line, right-aligned, only when it cannot fit', () => {
+    const zone = read('src/flow/DismissalZone.tsx');
+    const row = styleOf(zone, 'statusRow');
+    expect(row).toMatch(/flexDirection: 'row',/);
+    expect(row).toMatch(/flexWrap: 'wrap',/);
+    expect(row).toMatch(/rowGap: tokens\.space\[1\],/);
+    const count = styleOf(zone, 'statusCount');
+    expect(count).toMatch(/flexGrow: 1/);
+    // S04 device check: with flexShrink 1 the count squeezed beside the lead and split its words.
+    expect(count).toMatch(/flexShrink: 0/);
+    expect(count).toMatch(/textAlign: 'right'/);
+  });
+});
+

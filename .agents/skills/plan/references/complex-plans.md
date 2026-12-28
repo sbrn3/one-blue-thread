@@ -21,8 +21,7 @@ that section independently against the queued plans' own `exec.md` or `plan.md` 
 from each row's branch and commit) and the `Now:` branch. A missed overlap, a broken
 dependency or a wrong queue position is a finding like any other.
 
-Feed the reviewer the Phase 2 evidence (including Repowise `get_risk` results
-if Repowise was available).
+Feed the reviewer the Phase 2 evidence.
 
 ## Slices `[C3-C4]`
 
@@ -40,7 +39,7 @@ operation; it must already fail and recover safely. Later slices expand supporte
 behavior, recipient count or destinations. When a slice is too large, narrow its
 end-to-end behavior rather than create separate schema/adapter/UI/recovery slices.
 A final audit/acceptance checkpoint may stand alone; justify any other exception.
-Size a slice by work as well as by instruction tokens: it changes at most about 8 files, at most 3 of them shared hotspots (the project's busiest files, named in its adapted `SKILL.md`), and fits one builder's turn cap. When it is bigger, narrow it by behaviour, not by layer. A project plan linter, if it has one, flags slices over these limits.
+Size a slice by work as well as by instruction tokens: it changes at most about 8 files, at most 3 of them shared hotspots (the project's busiest files, named in its adapted `SKILL.md`), and fits one builder's turn cap. When it is bigger, narrow it by behaviour, not by layer.
 For backend-only work, the observable CLI/API journey is the vertical slice. For removal work, one retired behaviour end to end (its UI, logic and tests) is the vertical slice.
 
 Each slice records: ID/title, `Depends:`, `Worker:`, usable outcome and demo,
@@ -60,8 +59,7 @@ hands each slice to a worker, and verifies; it does not build delegated slices.
 Each worker is a fresh context per slice: a subagent if the tool has one (Claude Code
 subagents, defined in `.claude/agents/`; Codex subagents; Antigravity `invoke_subagent`),
 otherwise a new session given only `AGENTS.md`, the exec protocol and the slice. The
-`Worker:` names below are roles; in Claude Code they match `.claude/agents/`, which
-`/new-project` copies from the kit's `project-template/.claude/agents/`:
+`Worker:` names below are roles; in Claude Code they match `.claude/agents/`:
 
 | Slice | `Worker:` | Model |
 | --- | --- | --- |
@@ -81,7 +79,8 @@ The gain is cost, not speed; do not claim savings without telemetry.
 3. Runs the gate itself (the `AGENTS.md` gate). A slice is `done` only on
    the coordinator's green run.
 4. Runs `$code-review` from the slice's starting commit, then updates the
-   `plan.html` card.
+   `plan.html` card. A risky slice gets the `proofreader` instead
+   (`docs/agents/orchestrator.md`).
 
 **Parallel waves are opt-in.** Add an `Execution waves` table only when two ready
 slices share no files (check the real files, including shared CSS and the
@@ -91,9 +90,6 @@ worker runs in its own worktree (`isolation: "worktree"`); and Phase 9 asks once
 whether worktrees are allowed, recorded in `exec.md` § Standing decisions as
 "Worktrees for parallel waves: approved". Merge worktree branches in slice order,
 then run the gate. Without that recorded yes, run serially.
-
-If the project has a plan linter, run it on `exec.md` before asking for approval;
-it must print no problems.
 
 Present the slices, their order and workers (and any waves) as part of approval.
 Phase 9's approval covers the slices and their seams; there is no separate
@@ -105,10 +101,8 @@ the owner's summary, why and decisions. Commits follow `AGENTS.md`.
 For each slice on the frontier (all its blockers `done`), build it with a TDD
 red-green loop rather than writing all its code in one pass:
 
-1. Write one failing test at a seam using the shared `$write-tests` skill's
-   per-seam mode when available, or its equivalent workflow (mock-pattern lookup
-   against the closest existing test file, same review checklist) — never a
-   whole-file test written blind after the fact.
+1. Write one failing test at a seam, following the closest existing test file's
+   fakes and patterns — never a whole-file test written blind after the fact.
 2. Write the minimal code to pass it.
 3. Repeat per seam until the slice's acceptance-story IDs are all satisfied.
 4. Don't refactor mid-loop. Once the slice is green, invoke the shared
@@ -122,7 +116,7 @@ the worker/slice context. Append one bounded result to `PROGRESS.md`, and in
 `plan.html` change only that card's `state` and `NOW`. Mark the slice `done` once its
 acceptance-story IDs pass, then move to the next frontier slice.
 
-Run `auto` checks in the gate per slice. The Phase 6 builder checklist is the whole-feature rollup, run once after the slices. Owner-only `you` items live in `checks.json` (shown in the app's owner-check strip if it has one, otherwise in `plan.html` Try it); obtain answers once before merge. Skips and failed answers do not close the work. Cite `in_use` counts with sample sizes and their limits.
+Run `auto` checks in the gate per slice. The Phase 6 builder checklist is the whole-feature rollup, run once after the slices. Owner-only `you` items live in `checks.json` and appear in `plan.html` Try it; obtain answers once before merge. Skips and failed answers do not close the work. Cite `in_use` counts with sample sizes and their limits.
 
 After a parallel wave joins, validate ownership, resolve conflicts inline, and
 run its integration gate. C4 completion also requires an independent final diff

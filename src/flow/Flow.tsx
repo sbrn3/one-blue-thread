@@ -75,7 +75,7 @@ import {
 } from './sealPage';
 import { afterDrawnFrame, afterFirstFrame } from '../ui/frames';
 import { SlideLayer, SlideMoving, SlideSection, usePageSlide } from '../ui/PageSlide';
-import { PaneFocus } from '../ui/paneFocus';
+import { PaneFocus, usePaneFocusable } from '../ui/paneFocus';
 import type { WeaveSnapshot } from '../tapestry/scene';
 import { HeadnoteSheet, type DraftGuard, type NarrowedRange } from './HeadnoteSheet';
 import { showReturnLink } from './returnLink';
@@ -708,6 +708,8 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   else if (!sameLive(pageRef.current.live, sealLive)) pageRef.current = reduceSealPage(pageRef.current, { type: 'live', live: sealLive });
   const page = pageRef.current;
   const pageKey = sealPageKey(page);
+  // small-bugs S03 (issue 128): false while an in-tree sheet covers the screen (SheetHost).
+  const hostFocusable = usePaneFocusable();
   // Reading events, the seal and the scroll worklet belong to the passage only while it owns Read.
   const passageLive = active && pageKey === 'passage';
   activeRef.current = passageLive;
@@ -1353,7 +1355,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
           the slide shows takes touch, focus and reading events. */}
       <SlideLayer slide={pages} style={styles.pages} ribbon={false}>
         <SlideSection slide={pages} id="passage" shown={pageKey === 'passage'} restStyle={styles.paneAway} {...pagePane('passage')}>
-          <PaneFocus.Provider value={pageKey === 'passage'}>
+          <PaneFocus.Provider value={hostFocusable && pageKey === 'passage'}>
           <Animated.ScrollView
             focusable={pageKey === 'passage'}
             ref={scrollRef}
@@ -1473,7 +1475,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
           </PaneFocus.Provider>
         </SlideSection>
         <SlideSection slide={pages} id="journal" shown={pageKey === 'journal'} restStyle={styles.paneAway} {...pagePane('journal')}>
-          <PaneFocus.Provider value={pageKey === 'journal'}>
+          <PaneFocus.Provider value={hostFocusable && pageKey === 'journal'}>
           {journalMounted ? (
             <ScrollView ref={journalScrollRef} focusable={pageKey === 'journal'} style={styles.scroll} contentContainerStyle={styles.journalContent}>
               <DismissalZone

@@ -76,60 +76,34 @@ export function summarize(text,limit=90){
   return flat.length>limit?`${flat.slice(0,limit-1)}…`:flat;
 }
 
-/** Plan status by slug from the STATUS.md "Active plans" bullets: `- **slug** — marker …`. */
-export function statusPlans(statusMarkdown){
-  const plans=new Map();
-  for(const item of markdownItems(statusMarkdown)){
-    if(!/^active plans$/i.test(item.section))continue;
-    const slug=/^[-*]\s+\*\*([a-z0-9-]+)\*\*/.exec(item.text)?.[1];
-    if(slug)plans.set(slug,item.marker);
-  }
-  return plans;
-}
-
-/** Plan status by slug from the docs/plans/README.md ledger table. */
-export function ledgerPlans(ledgerMarkdown){
-  const plans=new Map();
+/** Slugs in the docs/plans/README.md ledger table, in order and with repeats. Reads `slug` and `[slug](slug/plan.html)`. */
+export function ledgerSlugs(ledgerMarkdown){
+  const slugs=[];
   for(const line of ledgerMarkdown.split(/\r?\n/)){
     const cells=line.split('|').map((cell)=>cell.trim());
-    if(cells.length<5||!/^[a-z0-9-]+$/.test(cells[1])||cells[1]==='slug')continue;
-    plans.set(cells[1],markerOf(cells[3]));
+    if(cells.length<5)continue;
+    const slug=/^\[([a-z0-9-]+)\]\([^)]*\)$/.exec(cells[1])?.[1]??cells[1];
+    if(!/^[a-z0-9][a-z0-9-]*$/.test(slug)||slug==='slug')continue;
+    slugs.push(slug);
   }
-  return plans;
+  return slugs;
 }
 
-/** Differences between the two plan indexes, plus plan folders neither lists. */
-export function planDrift(status,ledger,folders){
+/** Slugs the ledger lists more than once, and plan folders it doesn't list. */
+export function planDrift(ledger,folders){
+  const counts=new Map();
+  for(const slug of ledger)counts.set(slug,(counts.get(slug)??0)+1);
   const drift=[];
-  for(const [slug,marker] of ledger){
-    if(!status.has(slug))continue;
-    if(status.get(slug)!==marker)drift.push(`\`${slug}\`: STATUS says ${status.get(slug)??'no marker'}, plans ledger says ${marker??'no marker'}`);
-  }
-  for(const slug of status.keys())if(!ledger.has(slug))drift.push(`\`${slug}\`: in STATUS Active plans, missing from the plans ledger`);
-  for(const slug of folders)if(!ledger.has(slug)&&!status.has(slug))drift.push(`\`docs/plans/${slug}/\`: in neither index`);
+  for(const [slug,count] of counts)if(count>1)drift.push(`\`${slug}\`: listed ${count} times in the plans ledger`);
+  for(const slug of folders)if(!counts.has(slug))drift.push(`\`docs/plans/${slug}/\`: missing from the plans ledger`);
   return drift;
 }
 
-export function lastUpdated(statusMarkdown){
-  return /_Last updated:\s*(\d{4}-\d{2}-\d{2})/.exec(statusMarkdown)?.[1]??null;
-}
-
-/** The SHA STATUS.md's "Branch state" section claims `main` is at. */
-export function claimedMainSha(statusMarkdown){
-  const section=/##\s+Branch state\s*\n([\s\S]*?)(?=\n##\s)/.exec(statusMarkdown)?.[1]??'';
-  return /`main`\s+at\s+`([0-9a-f]{7,40})`/.exec(section)?.[1]??null;
-}
-
-export function duplicateHeadings(markdown){
-  const seen=new Map();
-  for(const match of markdown.matchAll(/^(#{1,6}\s+.+?)\s*$/gm))seen.set(match[1],(seen.get(match[1])??0)+1);
-  return [...seen].filter(([,count])=>count>1).map(([heading])=>heading);
-}
-
-export function uncheckedActions(statusMarkdown){
+/** The STATUS.md "Needs the owner" bullets, each flattened to one line. */
+export function ownerItems(statusMarkdown){
   return markdownItems(statusMarkdown)
-    .filter((item)=>/^next actions$/i.test(item.section)&&/^[-*]\s+\[ \]/.test(item.text))
-    .map((item)=>summarize(item.text.replace(/^[-*]\s+\[ \]\s*/,''),110));
+    .filter((item)=>/^needs the owner$/i.test(item.section)&&/^[-*]\s+/.test(item.text))
+    .map((item)=>clean(item.text.replace(/^[-*]\s+/,'').replace(/\*\*/g,'')));
 }
 
 export function journalHeadings(journalMarkdown,count=3){
