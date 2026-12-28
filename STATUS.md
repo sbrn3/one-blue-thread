@@ -25,6 +25,7 @@ This page holds one thing: what needs the owner. Every fact has one home, and ev
 - **Licensed translations:** with a real key, smoke-test NIV/ESV and the switch (no duplicate reminders). [OUTCOME](docs/plans/memory-reminders/OUTCOME.md)
 - **end-of-book:** final review of D2, D5/D6, D10, D18 and LOW 6; the live-region fix is unheard on a device. [OUTCOME](docs/plans/end-of-book/OUTCOME.md)
 - **small-bugs:** final review of D8, D13 and the hidden drawing Switch in uiautomator. [OUTCOME](docs/plans/small-bugs/OUTCOME.md)
+- **study-notes:** judge study-note scroll/drop smoothness on real hardware (software rendering p90 was 85 ms closed, 121 ms following, 150 ms drop/raise). [PROGRESS](docs/plans/study-notes/PROGRESS.md)
 - **Old remote branches:** say yes before the merged ones (such as `origin/feat/reading-motion`) are deleted; it can't be undone.
 - **Cultural review:** find someone competent in Jewish biblical practice to review the origin context line. [plan](docs/plans/one-blue-thread-rebrand/plan.html)
 - **Component renderer:** decide whether tests may add `react-native-web` for real render tests.
