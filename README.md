@@ -1,40 +1,56 @@
 # One Blue Thread
 
-_A quiet place to read Scripture._
+**[Try a reading in your browser](https://sbrn3.github.io/one-blue-thread/)** · **[Get the Android app](https://github.com/sbrn3/one-blue-thread/releases/latest)** · [Watch the 30-second film](https://sbrn3.github.io/one-blue-thread/thread/film.mp4)
 
-One Blue Thread helps one reader arrive, read, remember, and return. Scripture
-is the voice: the app writes no devotionals, summaries, or takeaways of its own;
-one flow, no feed, and no streak to defend. See [`docs/BRAND.md`](docs/BRAND.md)
-for the origin of the name and the product's editorial rule.
+[![One Blue Thread. A simpler way to read the Bible every day. Free. Offline. No ads. No feed. No account.](docs/thread/morning.jpg)](https://sbrn3.github.io/one-blue-thread/)
 
-It is a free, open-source **Bible reading app for Android**. The World English
-Bible is bundled, so it works fully offline; memory passages come back as cloze
-cards, scheduled on the phone by FSRS; and there is no account, no feed, no ads, and no
-telemetry. The network is used only for a licensed translation (NIV or ESV) you
-add your own free key for, and for links you choose to open.
+One Blue Thread is a free, open-source Bible app for Android. Whether you
+already read every day or want to start, choose a book and a pace. The app
+divides longer chapters into daily readings. If you miss a day, there’s
+nothing extra to catch up on.
 
-**[Try the demo →](https://sbrn3.github.io/one-blue-thread/)**
-a browser preview of the daily flow — scripture with study notes, the seal, the
-weave, headnotes, and the book end.
-Nothing to install.
+## Make it your morning
 
-**[Get the app →](https://github.com/sbrn3/one-blue-thread/releases/latest)**
-download `one-blue-thread.apk`, allow "install unknown apps," done. Android, free,
-no account, no telemetry.
+1. **Read today’s passage.** Tap a verse to open its study note, or a tinted
+   word to look it up in the Bible dictionary.
+2. **Weave your own tapestry.** Pick an image from a verse that stayed with
+   you. As you read through a book, your choices shape its landscape.
+3. **Remember the words.** Save a passage and try recalling the missing
+   words. Rate how it went. Spaced repetition brings harder verses back sooner.
+4. **Make time to pray.** Keep the people you pray for every day alongside
+   requests for a particular date.
 
-## First run
+### Try it with a friend
 
-First run is three pages: a title page, a book, and a chapter to start from.
-Choose them and the first reading opens. It asks for no permission and no
-account. A reminder, a sitting length, a licensed translation and backups are
-all optional, and all live in Settings.
+Read [James 3](https://sbrn3.github.io/one-blue-thread/#days) together.
+Which image stayed with you — the ship, the fire, the bird or the olive?
+Choose **Compare with a friend** under your tapestry in the browser demo.
+Your friend picks a verse before seeing the two pictures side by side.
+[Try a sample invitation](https://sbrn3.github.io/one-blue-thread/#together-12-dusk).
 
-After that it's the same each day: open Read, read, then hold to seal. Memory
-reviews and prayer points wait in their own tabs. Miss a day and nothing happens: no streak, no
-catch-up. The only irreversible thing in the app is a deliberate, held-down
-reset that starts you over from scratch.
+The invitation link contains just the picture and light you chose. Your
+notes, prayer points and review ratings stay out of the link. The demo
+clears when you refresh.
 
-## What's in it
+### Get started on Android
+
+Download `one-blue-thread.apk` from the
+[latest release](https://github.com/sbrn3/one-blue-thread/releases/latest)
+under **Assets**. Choose a book and a starting chapter. In **Settings →
+Sitting length**, choose short, standard, long or whole chapter. Reminders
+and backups are optional.
+
+**Free. Offline. No ads. No feed. No account.** The World English Bible,
+Tyndale Open Study Notes, Bible dictionary, Memory and Pray work offline.
+The app has no telemetry. Optional NIV and ESV access requires your own
+key and a connection to fetch chapters. External videos open in your browser.
+
+Scripture is central. The app offers attributed study resources and space
+for your own notes. It generates no devotionals, summaries or prayers.
+Read the [story behind the name and editorial principles](docs/BRAND.md).
+
+<details>
+<summary><strong>Explore the app’s features and settings</strong></summary>
 
 - **Four tabs: Read · Memory · Pray · Library.** Each keeps its place when you
   switch away and come back. Settings opens from the gear in each tab's header.
@@ -63,9 +79,8 @@ reset that starts you over from scratch.
   readings, search, your bookmarks, verse notes and headnotes, and the study
   library.
 - **The seal.** Hold to seal the day along the fell line; two taps work too.
-- **The weave.** Each book is a bolt of cloth: one warp thread per chapter,
-  one weft pass per day read, and gaps that stay visible without counting
-  against you.
+- **The weave.** Your reading adds to the tapestry of each book. You can
+  weave in a picture from a verse or leave that detail out.
 - **Headnotes and contents.** After you seal, you may keep one line about
   the day in your own words — a headnote, optional and editable. Each book's
   headnotes read back as its contents page: at "You finished" and, for every
@@ -103,7 +118,7 @@ reset that starts you over from scratch.
   file from a newer version, or a damaged one, is refused and nothing is
   changed.
 
-Curious how it's built, or want to run it yourself? Read on.
+</details>
 
 ---
 
@@ -120,6 +135,14 @@ npm run android    # run on Android (dev build required for notifications)
 npm test           # vitest — the simulation/invariant suite
 npm run typecheck  # tsc --noEmit, strict
 ```
+
+### Website
+
+GitHub Pages serves [`docs/index.html`](docs/index.html) and its
+[local assets](docs/thread/) from `main`. Open the HTML file in a browser
+to try the animated reading. On disk, **Compare with a friend** lets you
+try both sides of an invitation on one device. On the hosted site, you can
+copy the invitation link.
 
 ### Repository shape (plan §05)
 
@@ -163,12 +186,11 @@ npm run typecheck  # tsc --noEmit, strict
 
 ### Cutting a release
 
-Every push to `main` builds `one-blue-thread.apk` in GitHub Actions (Actions → latest
-run → Artifacts). Tagging a version publishes it under **Releases** — the
-link this README's "Get the app" points people to. Check
-[GitHub releases](https://github.com/sbrn3/one-blue-thread/releases) for the
-latest tag; bump the patch/minor number for the next one, and add its What's
-new entry first (see `AGENTS.md`):
+GitHub Actions builds `one-blue-thread.apk` on app changes pushed to `main`.
+Documentation-only pushes are excluded. Tagging a version publishes it
+under [Releases](https://github.com/sbrn3/one-blue-thread/releases).
+Check the latest tag, bump the version and add its What’s new entry
+according to [AGENTS.md](AGENTS.md) before tagging.
 
 ```sh
 git tag vX.Y.Z && git push --tags
