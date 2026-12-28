@@ -112,7 +112,7 @@ Keep this list and `docs/plans/README.md` in sync. The live build order is the p
 - **prayer-repeat**: ✅ shipped v0.14.7 (#110). Prayer points repeat on chosen weekdays. C4 (V17 adds a `weekdays` column).
 - [**memory-reminders**](docs/plans/memory-reminders/plan.html): ✅ shipped v0.14.14 (#118, C4). One quiet notification when waiting memory cards are ready, and the daily reminder covers ready cards. S01–S05 on `feat/memory-reminders` (stacked on `feat/seal-flow`); emulator checklist 13/13, item 13 after a fix. Owner phone checks and follow-ups #125, #126 in `docs/plans/memory-reminders/OUTCOME.md`.
 - [**end-of-book**](docs/plans/end-of-book/plan.html): ✅ shipped v0.14.16 (#96, C3). Finishing a book asks what to read next and waits; quick picks with reasons; a simpler closing screen. See `docs/plans/end-of-book/OUTCOME.md`.
-- [**small-bugs**](docs/plans/small-bugs/plan.html): 📋 queued (C3, 4 slices, approved 2026-12-28). Fixes #126, #123, #128 and #121; #125 and #122 stay open for their own plans.
+- [**small-bugs**](docs/plans/small-bugs/plan.html): ✅ shipped v0.14.17 (C3, 4 slices). See `docs/plans/small-bugs/OUTCOME.md`. Fixes #126, #123, #128 and #121; #125 and #122 stay open for their own plans.
 - **interface-audit**: ✅ shipped `v0.13.0`, with the seal crash fixed in `v0.13.1`.
 - **reading-screen-and-motion** — ✅ built (C4). Waves 1–2 in `v0.12.0`; waves 3–4 on `main`, unreleased. Open: next actions 1 and 3.
 - **experiment-suite-review** — ❄️ superseded by match-the-mockup.

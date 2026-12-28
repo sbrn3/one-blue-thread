@@ -225,7 +225,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How the four fixes work</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built: shipped in v0.14.17</span>
 <p class="lead">The question it answers: <strong>does the app behave the same for everyone, every day?</strong> Each bug only shows up for some readers, or on some days, and that's why they're easy to miss.</p>
 
 <div class="who-legend">
@@ -273,13 +273,13 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <script>
 const UNIT = 'slice';
-const NOW = "Approved and queued. Waiting for the orchestrator";
+const NOW = "Shipped in v0.14.17";
 const GROUPS = [
   { title: 'Four fixes', goal: 'Each is its own slice and can ship on its own.', steps: [
-    { no: '1', name: 'Backup switch', state: 'planned', does: 'Makes "Encrypt backups" one large, named switch row.', get: 'Easy to tap, and TalkBack says what it is.' },
-    { no: '2', name: 'Clock-change days', state: 'planned', does: 'The reading day turns at 04:00 on your clock, every day.', get: 'No hour of drift twice a year, and no false check failures.' },
-    { no: '3', name: 'Keyboard in a sheet', state: 'planned', does: 'Keeps keyboard focus inside an open sheet and brings it back afterwards.', get: 'Keyboard users can reach Skip and the choices.' },
-    { no: '4', name: 'Largest text', state: 'planned', does: 'Stops tab labels, verse numbers and the journal count splitting mid-word.', get: 'Clean screens at the biggest text size.' },
+    { no: '1', name: 'Backup switch', state: 'done', does: 'Makes "Encrypt backups" one large, named switch row.', get: 'Easy to tap, and TalkBack says what it is.' },
+    { no: '2', name: 'Clock-change days', state: 'done', does: 'The reading day turns at 04:00 on your clock, every day.', get: 'No hour of drift twice a year, and no false check failures.' },
+    { no: '3', name: 'Keyboard in a sheet', state: 'done', does: 'Keeps keyboard focus inside an open sheet and brings it back afterwards.', get: 'Keyboard users can reach Skip and the choices.' },
+    { no: '4', name: 'Largest text', state: 'done', does: 'Stops tab labels, verse numbers and the journal count splitting mid-word.', get: 'Clean screens at the biggest text size.' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
