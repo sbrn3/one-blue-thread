@@ -11,7 +11,9 @@ const readerTone = byPalette((p) => {
     detail: { color: p.muted },
     trackOn: p.accent,
     trackOff: p.edge,
-    thumbOn: p.onAccent,
+    // Android SwitchCompat extends the thumb past the track edge, so on Night a dark
+    // onAccent thumb blends into the navy sheet and leaves the left track reading as OFF.
+    thumbOn: night ? p.accent : p.onAccent,
     thumbOff: night ? p.ink : p.paper,
     pressed: { backgroundColor: p.soft },
   };

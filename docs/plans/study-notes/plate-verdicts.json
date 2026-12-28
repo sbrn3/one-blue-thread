@@ -103,5 +103,50 @@
     "verdict": "PASS",
     "note": "Scroll to 43 with a note open: low John 4:43, No study note covers this verse. + Next note: verse 44 fit inside the low sheet; 43 tinted + bar. Next row is the extra Beatitudes*, the (S04 deferred, as A06).",
     "shot": ".device/study-notes/s2/B08-low-no-note.png"
+  },
+  "C01-top-of-chapter": {
+    "verdict": "PASS",
+    "note": "017b42a: Aa in the header ([807,178][922,294]), no title strip; only 1 Reading options node in a11y tree (strip Aa absent). Fresh day-1 DB shows Set a reminder and Got it banner.",
+    "shot": ".device/study-notes/s3/C01-top-of-chapter.png"
+  },
+  "C02-title-strip-with-Aa": {
+    "verdict": "PASS",
+    "note": "017b42a: scrolled to verse 9 ([32,285][1017,720]); compact John 4 strip shows Aa cleanly on the right ([923,136][1038,242]).",
+    "shot": ".device/study-notes/s3/C02-title-strip-with-Aa.png"
+  },
+  "C03-reading-options": {
+    "verdict": "PASS",
+    "note": "017b42a: Text size (4 As, Standard), Reading light (Auto/Dawn/Day/Dusk/Night, 'Follows the time, day now'), On the page (Artwork, Reduce motion; Note marks & Dictionary words arrive in S04). Single docked sheet, no Done.",
+    "shot": ".device/study-notes/s3/C03-reading-options.png"
+  },
+  "C04-largest-same-verse": {
+    "verdict": "PASS",
+    "note": "Recheck b1b90b0: tapping Largest from Standard with verse 9 at top under strip ([32,260][1017,695], strip bottom 242) keeps verse 9 locked at top ([32,241][1017,1177]). Full 4-size matrix (Std→Largest→Large→Std→Small→Std) held verse 9 at y=241 with 0 px drift across all 5 transitions. Artwork ON→OFF→ON also held verse 9 at y=241 (0 px drift).",
+    "shot": ".device/study-notes/s3r/C04-largest-same-verse.png"
+  },
+  "C05-dawn": {
+    "verdict": "PASS",
+    "note": "017b42a: sheet and reading page change together to Dawn warm palette; caption reads 'Stays until you change it'; Dawn segment selected.",
+    "shot": ".device/study-notes/s3/C05-dawn.png"
+  },
+  "C06-dusk": {
+    "verdict": "PASS",
+    "note": "017b42a: sheet and reading page change together to Dusk palette; caption reads 'Stays until you change it'; Dusk segment selected.",
+    "shot": ".device/study-notes/s3/C06-dusk.png"
+  },
+  "C07-night": {
+    "verdict": "FAIL",
+    "note": "Recheck b1b90b0: sheet and page switch together cleanly to Night (verse 9 stayed locked at y=241, 0 px shift) and Reduce motion (OFF) is now high-contrast (#F0EAD5 thumb on #989DAD track vs #141F3A bg). However, Artwork (ON) still fails contrast: thumbOn (p.onAccent, rendered #142244) blends into the #141F3A sheet background, leaving only the left gold track (#F3D391) clearly visible so the ON switch reads like a knob on the left. Plate C07 shows a solid gold pill track enclosing a dark circle on the right.",
+    "shot": ".device/study-notes/s3r/C07-night.png"
+  },
+  "C08-options-at-top": {
+    "verdict": "PASS",
+    "note": "017b42a: same Reading options sheet docked over the engraving, blue top accent border, grab handle, no Done. Taller 914 dp screen shows Set a reminder above the sheet.",
+    "shot": ".device/study-notes/s3/C08-options-at-top.png"
+  },
+  "C09-artwork-off": {
+    "verdict": "PASS",
+    "note": "017b42a: toggling Artwork off hides the engraving immediately; switch clearly off.",
+    "shot": ".device/study-notes/s3/C09-artwork-off.png"
   }
 }
