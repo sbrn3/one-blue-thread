@@ -42,9 +42,12 @@ reset that starts you over from scratch.
   you left: the Scripture itself, then the seal, the weave, and the Reading
   journal. Choose how much to read each day in Settings → Sitting length:
   short, standard, long or the whole chapter.
-- **Scripture as the voice.** One paragraph per verse. Tap a verse to study
-  it: Tyndale study notes, Add to Memory, a bookmark or a note of your
-  own. A dotted word opens the Bible dictionary. Book introductions and the
+- **Scripture as the voice.** One paragraph per verse. Tap a verse and its
+  study note opens over the page, following you as you read (Library chapters
+  have the same notes), with Add to Memory, a bookmark or a note of your own.
+  Small marks show which verses have a note, and **Aa** opens **Reading
+  options** (text size, light, note marks, dictionary words, artwork and reduce
+  motion). A tinted word opens the Bible dictionary. Book introductions and the
   full dictionary, with search, are offline.
 - **Memory.** Passages you choose to learn come back as cloze cards: a few key
   words hidden, then most, then all of it. Reveal the answer, then rate it
@@ -72,7 +75,8 @@ reset that starts you over from scratch.
 - **The book end.** When you finish a book, Read asks what to read next, with
   up to four quick picks and their reasons, and waits until you choose.
 - **Settings** (the gear). A full-screen index, each row a page with Back:
-  reading appearance and light (Auto, Dawn, Day, Dusk or Night), Bible
+  reading appearance (text size, light, artwork and motion — also under **Aa**
+  in Read), Bible
   translation (WEB bundled; NIV or ESV with your own key, with a short guide),
   Reminder (a time you set; it fires only if you haven't read), Sitting
   length, Seal gesture, Safekeeping (backups and on-device recovery
@@ -161,12 +165,13 @@ npm run typecheck  # tsc --noEmit, strict
 
 Every push to `main` builds `one-blue-thread.apk` in GitHub Actions (Actions → latest
 run → Artifacts). Tagging a version publishes it under **Releases** — the
-link this README's "Get the app" points people to. Latest is `v0.14.5`; bump
-the patch/minor number for the next one, and add its What's new entry first
-(see `AGENTS.md`):
+link this README's "Get the app" points people to. Check
+[GitHub releases](https://github.com/sbrn3/one-blue-thread/releases) for the
+latest tag; bump the patch/minor number for the next one, and add its What's
+new entry first (see `AGENTS.md`):
 
 ```sh
-git tag v0.14.6 && git push --tags
+git tag vX.Y.Z && git push --tags
 ```
 
 The signing key is stable across builds, so updates install over the old
@@ -199,10 +204,11 @@ refuses the save on failure, so the first real key doubles as the smoke test.
 Tyndale Open Study Notes and the Tyndale Open Bible Dictionary ship as
 partitioned offline data. Reproducible JSON remains under `assets/tyndale`, while
 the app loads checksum-verified gzip modules lazily to keep the APK compact.
-While reading, a few exact dictionary matches receive
-a dotted underline; tapping a verse opens study context and explicit
-single-verse or same-chapter passage remembering. The Library contains full
-title/alias dictionary search.
+While reading, a few exact dictionary matches are
+tinted; tapping a verse opens its study note over the page (following your
+scrolling) along with Add to Memory, bookmarking and personal notes, and note
+marks sit under verses that have a note. Library chapters share the same notes,
+and the Library contains full title/alias dictionary search.
 
 Validate committed assets with `npm run check:tyndale`. To rebuild them, download
 the two reviewed archives from <https://tyndaleopenresources.com/> and run:
