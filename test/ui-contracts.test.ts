@@ -1093,13 +1093,19 @@ describe('the reader (interface-audit S11)', () => {
     expect(flow).toMatch(/const holdKey = `\$\{appearance\.textScale\}\|\$\{appearance\.artwork\}`;/);
     const take = flow.slice(flow.indexOf('const lastHoldKey'), flow.indexOf('}, [holdKey]);'));
     expect(take).toMatch(/useLayoutEffect\(/);
-    expect(take).toMatch(/const anchor = boxes \? anchorAt\(boxes, scrollY\.value\) : null;/);
-    expect(take).toMatch(/heldPlace\.current = anchor;\r?\n\s*restoring\.value = true;\r?\n\s*quietHold\(\);/);
-    // Re-applied with offsetFor as boxes re-measure, until 300 ms quiet or the reader drags.
-    expect(flow).toMatch(/const y = boxes \? offsetFor\(heldPlace\.current, boxes\) : null;/);
+    expect(take).toMatch(/if \(heldPlace\.current === null\)/);
+    expect(take).toMatch(/const stripOffset = visibleStripOffset\(scrollY\.value, headingBottom\.value, RUNNING_TITLE_OFFSET\);/);
+    expect(take).toMatch(/const anchor = boxes \? anchorAt\(boxes, scrollY\.value \+ stripOffset\) : null;/);
+    expect(take).toMatch(/heldPlace\.current = anchor;\r?\n\s*heldStripOffset\.current = stripOffset;\r?\n\s*\}\r?\n\s*restoring\.value = true;\r?\n\s*armHoldTimer\(PLACE_HOLD_MAX_MS\);/);
+    // Re-applied with offsetUnderStrip in a coalesced frame, until 300 ms quiet (1500 ms ceiling) or the reader drags.
+    expect(flow).toMatch(/const y = boxes \? offsetUnderStrip\(heldPlace\.current, boxes, heldStripOffset\.current\) : null;/);
     expect(flow).toMatch(/const PLACE_HOLD_QUIET_MS = 300;/);
-    expect(flow).toMatch(/holdTimer\.current = setTimeout\(releaseHold, PLACE_HOLD_QUIET_MS\);/);
-    expect(flow).toMatch(/heldPlace\.current = null;\r?\n\s*restoring\.value = false;/);
+    expect(flow).toMatch(/const PLACE_HOLD_MAX_MS = 1500;/);
+    expect(flow).toMatch(/holdTimer\.current = setTimeout\(releaseHold, ms\);/);
+    expect(flow).toMatch(/armHoldTimer\(PLACE_HOLD_QUIET_MS\);/);
+    expect(flow).toMatch(/holdFrame\.current = requestAnimationFrame\(/);
+    expect(flow).toMatch(/if \(holdFrame\.current !== null\) cancelAnimationFrame\(holdFrame\.current\);/);
+    expect(flow).toMatch(/heldPlace\.current = null;\r?\n\s*heldStripOffset\.current = 0;\r?\n\s*restoring\.value = false;/);
     expect(flow).toMatch(/restoring\.value = false; \/\/ the reader's own hand from here on\r?\n\s*runOnJS\(releaseHold\)\(\);/);
     expect(flow.match(/applyHold\(\);/g)).toHaveLength(3);
   });

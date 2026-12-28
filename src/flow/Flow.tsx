@@ -78,7 +78,7 @@ import {
   PLACE_KEY,
   anchorAt,
   canPersistPlace,
-  offsetFor,
+  offsetUnderStrip,
   openingOffset,
   parsePlace,
   placeFor,
@@ -86,6 +86,7 @@ import {
   sameVerse,
   serializePlace,
   verseKey,
+  visibleStripOffset,
   type Anchor,
   type VerseBox,
   type VerseId,
@@ -398,32 +399,48 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   useEffect(() => scheduleRestore(), [scheduleRestore]);
 
   // study-notes S03: a text-size or artwork change keeps the line on top. The anchor is
-  // taken before the boxes re-measure (a layout effect, ahead of any onLayout), then
-  // re-applied with offsetFor as they report, until PLACE_HOLD_QUIET_MS pass with no
-  // re-measure or the reader drags. `restoring` marks those moves as the app's, never reading.
+  // taken before the boxes re-measure (a layout effect, ahead of any onLayout), under the
+  // running title strip if shown, and held across rapid consecutive taps until
+  // PLACE_HOLD_QUIET_MS pass after a coalesced re-measure (or PLACE_HOLD_MAX_MS before
+  // any layout arrives) or the reader drags. `restoring` marks those moves as the app's.
   const heldPlace = useRef<Anchor | null>(null);
+  const heldStripOffset = useRef(0);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdFrame = useRef<number | null>(null);
   const releaseHold = useCallback(() => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = null;
+    if (holdFrame.current !== null) cancelAnimationFrame(holdFrame.current);
+    holdFrame.current = null;
     if (heldPlace.current === null) return;
     heldPlace.current = null;
+    heldStripOffset.current = 0;
     restoring.value = false;
   }, [restoring]);
-  const quietHold = useCallback(() => {
-    if (holdTimer.current) clearTimeout(holdTimer.current);
-    holdTimer.current = setTimeout(releaseHold, PLACE_HOLD_QUIET_MS);
-  }, [releaseHold]);
-  const applyHold = useCallback(() => {
+  const armHoldTimer = useCallback(
+    (ms: number) => {
+      if (holdTimer.current) clearTimeout(holdTimer.current);
+      holdTimer.current = setTimeout(releaseHold, ms);
+    },
+    [releaseHold],
+  );
+  const flushHold = useCallback(() => {
     if (heldPlace.current === null) return;
     const boxes = contentBoxes();
-    const y = boxes ? offsetFor(heldPlace.current, boxes) : null;
+    const y = boxes ? offsetUnderStrip(heldPlace.current, boxes, heldStripOffset.current) : null;
     if (y !== null && Math.abs(y - scrollY.value) > 0.5) {
       restoring.value = true;
       scrollRef.current?.scrollTo({ y, animated: false });
     }
-    quietHold();
-  }, [contentBoxes, scrollY, restoring, scrollRef, quietHold]);
+    armHoldTimer(PLACE_HOLD_QUIET_MS);
+  }, [contentBoxes, scrollY, restoring, scrollRef, armHoldTimer]);
+  const applyHold = useCallback(() => {
+    if (heldPlace.current === null || holdFrame.current !== null) return;
+    holdFrame.current = requestAnimationFrame(() => {
+      holdFrame.current = null;
+      flushHold();
+    });
+  }, [flushHold]);
   const holdKey = `${appearance.textScale}|${appearance.artwork}`;
   const lastHoldKey = useRef(holdKey);
   useLayoutEffect(() => {
@@ -431,16 +448,21 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     lastHoldKey.current = holdKey;
     // Until the opening's own restore has run, that restore places the page.
     if (restoredFor.current !== placeKey) return;
-    const boxes = contentBoxes();
-    const anchor = boxes ? anchorAt(boxes, scrollY.value) : null;
-    if (!anchor) return; // at the top: the page opens at the top again by itself
-    heldPlace.current = anchor;
+    if (heldPlace.current === null) {
+      const stripOffset = visibleStripOffset(scrollY.value, headingBottom.value, RUNNING_TITLE_OFFSET);
+      const boxes = contentBoxes();
+      const anchor = boxes ? anchorAt(boxes, scrollY.value + stripOffset) : null;
+      if (!anchor) return; // at the top: the page opens at the top again by itself
+      heldPlace.current = anchor;
+      heldStripOffset.current = stripOffset;
+    }
     restoring.value = true;
-    quietHold();
+    armHoldTimer(PLACE_HOLD_MAX_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holdKey]);
   useEffect(() => () => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (holdFrame.current !== null) cancelAnimationFrame(holdFrame.current);
   }, []);
 
   // Tab exit and background keep the place too.
@@ -1689,6 +1711,10 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
 const STUDY_VERSE_TOP = 54;
 /** study-notes S03: the place is held until the boxes have been this quiet (ms) after a size or artwork change. */
 const PLACE_HOLD_QUIET_MS = 300;
+/** Safety ceiling (ms) waiting for the first native layout batch after a size or artwork change. */
+const PLACE_HOLD_MAX_MS = 1500;
+/** RunningTitle's vertical height: paddingVertical (space[2] * 2) + lineHeight (24) in ArrivalZone. */
+const RUNNING_TITLE_OFFSET = tokens.space[2] * 2 + 24;
 
 // Timing logs for device checks: on in dev, or in a release-speed bundle served
 // with EXPO_PUBLIC_DEBUG_STARTUP=1 (docs/plans/reading-screen-and-motion).

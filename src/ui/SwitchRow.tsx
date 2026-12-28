@@ -4,14 +4,18 @@ import { usePaneFocusable } from './paneFocus';
 import { byPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
-const readerTone = byPalette((p) => ({
-  label: { color: p.ink },
-  detail: { color: p.muted },
-  trackOn: p.accent,
-  trackOff: p.rule,
-  thumb: p.paper,
-  pressed: { backgroundColor: p.soft },
-}));
+const readerTone = byPalette((p) => {
+  const night = p === tokens.light.palette.night;
+  return {
+    label: { color: p.ink },
+    detail: { color: p.muted },
+    trackOn: p.accent,
+    trackOff: p.edge,
+    thumbOn: p.onAccent,
+    thumbOff: night ? p.ink : p.paper,
+    pressed: { backgroundColor: p.soft },
+  };
+});
 
 interface SwitchRowProps {
   label: string;
@@ -69,7 +73,7 @@ export function SwitchRow({ label, value, onToggle, detail, hint = detail, leadi
             false: t?.trackOff ?? tokens.color.ink15,
             true: t?.trackOn ?? tokens.color.thread,
           }}
-          thumbColor={t?.thumb ?? tokens.color.paper}
+          thumbColor={t ? (value ? t.thumbOn : t.thumbOff) : tokens.color.paper}
         />
       </View>
     </Pressable>

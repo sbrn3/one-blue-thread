@@ -67,6 +67,20 @@ export function offsetFor(anchor: Anchor, boxes: readonly VerseBox[]): number | 
 }
 
 /**
+ * study-notes S03: how far down the top visible line sits under a pinned strip.
+ * Zero while the heading is still in view (matching RunningTitle's own rule).
+ */
+export function visibleStripOffset(scrollY: number, headingBottom: number, stripHeight: number): number {
+  return headingBottom > 0 && scrollY > headingBottom ? Math.max(0, stripHeight) : 0;
+}
+
+/** Where to scroll so `anchor` sits directly beneath a pinned strip of `stripOffset` dp. */
+export function offsetUnderStrip(anchor: Anchor, boxes: readonly VerseBox[], stripOffset: number): number | null {
+  const y = offsetFor(anchor, boxes);
+  return y === null ? null : Math.max(0, y - Math.max(0, stripOffset));
+}
+
+/**
  * Where to scroll on restore, or null for none. A sitting that fits in the
  * viewport is never scrolled (Flow's layout check marks it read instead), and
  * the viewport is the measured tab, above the ribbon, not the window.

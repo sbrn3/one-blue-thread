@@ -37,3 +37,4 @@ S03 built | files 12 (+ src/ui/SwitchRow.tsx: optional `detail` caption + `leadi
 - D1: Reading options is docked (page live to touch/focus) but counts as blocked for the end and the seal (`endBlocked = studyOnFullPage || optionsOpen`); closing re-runs the end checks.
 - D2: notes hide via `verse={pickerOpen ? null : contextVerse}`; the follow pauses meanwhile.
 - D3: Note marks / Dictionary words rows left for S04 (README). Settings' Reading light row removed.
+S03 device fixes (builder) | files 5 (+readingPlace.ts, readingPlace.test.ts) | place hold anchors under RunningTitle (40 dp), keeps original anchor across rapid taps, rAF-coalesces applyHold, 1500 ms ceiling / 300 ms quiet; Night SwitchRow uses edge track + ink/onAccent thumb | focused 379 pass | suite 2249 pass | types clean | gap: device recheck | turns used: 14 (approx)
