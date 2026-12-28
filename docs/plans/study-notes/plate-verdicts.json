@@ -90,9 +90,9 @@
     "shot": ".device/study-notes/s2/B05-last-verse.png"
   },
   "B06-current-beside-bookmark": {
-    "verdict": "FAIL",
-    "note": "Tint matches (11 tinted + bar, bookmarked 12 tinted without bar). But the status row \"Bookmarked.\" from verse 12 stays on the followed John 4:11 sheet (still after 5 s); the plate has none. Likely cause: useVerseStudy.handleOpenVerse (used by the follow onVerse) does not clear verseStatus.",
-    "shot": ".device/study-notes/s2/B06-current-beside-bookmark.png"
+    "verdict": "PASS",
+    "note": "Recheck 6933cbb: bookmark 12 on the raised sheet (status \"Bookmarked.\" shown there), slow drag down until 11 at the top [248..596]: low sheet John 4:11, THIS VERSE 'Jacob's well was more than 100 feet…'; 11 tinted + bar, 12 tinted without bar; no \"Bookmarked.\" status on the 4:11 sheet (still none after 5 s). Verse-number underlines on the plate are stitches (S04), not judged.",
+    "shot": ".device/study-notes/s2r/B06-current-beside-bookmark.png"
   },
   "B07-closed-bookmark-only": {
     "verdict": "PASS",
