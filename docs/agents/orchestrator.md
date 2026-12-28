@@ -159,8 +159,12 @@ changes when the app's code changes is an app bug, not an emulator quirk.
     release tag push succeeds — only if `git status --porcelain` is empty and `HEAD` is an
     ancestor of `origin/main` (never remove the primary clone `thread`). During its visit, the
     `librarian` automatically fixes clear factual doc drift (never changing rules or doing major
-    public-page rewrites) and lodges GitHub issues — deduplicated against open issues — for minor
-    build bugs (`bug`) and grouped owner-approval big-tidy items (`documentation` or `question`).
+    public-page rewrites) and performs **issue-tracker stewardship** on non-`#84` issues:
+    enforces the standard format and labels (`bug`, `enhancement`, `documentation`, `question`;
+    preserving owner-written prose), deduplicates against open issues (closing clearly identical
+    duplicates with a link), closes issues explicitly completed by a merged PR/shipped plan
+    (citing PR/tag), comments without closing on partly completed or stale issues, and lodges
+    grouped owner-approval big-tidy issues.
   - *Owner-approved only (never automatic):* deleting dirty or unmerged worktrees or remote
     branches, reconciling contradicting rules, major public-page rewrites (`docs/index.html`,
     `docs/what-thread-asks-you.html`), and closing open `STATUS.md` items. The librarian lodges
