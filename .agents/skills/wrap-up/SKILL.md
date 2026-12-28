@@ -1,6 +1,6 @@
 ---
 name: wrap-up
-description: Close a One Blue Thread work session by verifying the current slice, reconciling STATUS/ROADMAP/JOURNAL, checking worktrees, and handing off remaining work without assuming commit or push permission.
+description: Close a One Blue Thread work session by verifying the current slice, reconciling the project documents and issues, checking worktrees, and handing off remaining work without assuming commit or push permission.
 ---
 
 # Wrap up
@@ -22,12 +22,12 @@ committing, pushing, merging, deploying, changing providers, or discarding work.
 3. Run the gate: `npm test` and `npm run typecheck`. If the change is contained,
    `npx vitest run test/<file>.test.ts` first. Report skipped checks explicitly.
 4. Reconcile only the documents this change actually touched:
-   - `STATUS.md` — current work, working tree, next actions. It is a snapshot:
-     replace the previous "just shipped" line, don't stack.
-   - `ROADMAP.md` — flip shipped items to ✅ with evidence (SHA/date); re-order
-     planned items if priorities moved.
-   - `JOURNAL.md` — one entry for durable completed history or a hard-to-reverse
-     decision.
+   Every fact has one home (`AGENTS.md` → Project documents); link to it, don't copy it.
+   - `STATUS.md` — only its "Needs the owner" list: add what this session left
+     for the owner, drop what is done.
+   - GitHub issues — open one for each new idea or bug found; close the ones this
+     change finished.
+   - `JOURNAL.md` — one entry for a lasting decision and why.
    - `README.md` — only if the repo shape, commands, or hard rules changed.
    - `docs/plans/README.md` — plan index status; `PROGRESS.md` — bounded live
      slice result; C4 `OUTCOME.md` — final result. Never update approved

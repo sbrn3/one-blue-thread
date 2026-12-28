@@ -15,7 +15,7 @@ is already clear, skip to `/visual-surgery`.
 
 Only `docs/plans/<slug>/level-up.md`, an optional `docs/plans/<slug>/mockup.html`,
 and the conversation may change. This runs before `/plan`, so it doesn't touch
-`STATUS.md` or `ROADMAP.md`.
+`STATUS.md`, the plans ledger or the issues.
 
 ## 1. Frame the dissatisfaction
 

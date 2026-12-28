@@ -11,7 +11,7 @@ skill and to this file on any conflict.
 no account, nothing leaves the device. The full product spec is
 `../thread-plan_3.html` (v3.0), outside this repo. `README.md` covers only how to
 run the repo. Work packages W1–W13 from the plan's table are all landed; current
-effort is polish, verification, and the items in `ROADMAP.md`.
+effort is polish, verification, and the ideas in GitHub issues.
 
 ## Stack
 
@@ -86,11 +86,20 @@ Reanimated and must honour the OS reduce-motion setting.
 
 ## Project documents — keep these current
 
+Every fact has one home, and everywhere else links to it.
+
+| Fact | Home |
+|---|---|
+| What is released | GitHub releases |
+| What is being built, and what's next | Build queue, issue #84 |
+| Status of each plan | `docs/plans/README.md` |
+| Ideas and bugs | GitHub issues |
+| Lasting decisions, and why | `JOURNAL.md`, with details in the plan |
+| What needs the owner | `STATUS.md` |
+
 | File | Role |
 |---|---|
-| `STATUS.md` | Snapshot: current phase, working tree, next actions, Active Plans table. Not a log — replace the "just shipped" line, don't stack. |
-| `ROADMAP.md` | Future features / larger changes. `📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked`. New feature ideas land here. |
-| `JOURNAL.md` | One short entry per working session, newest first. Durable decisions and completed-work history. |
+| `JOURNAL.md` | Lasting decisions and why, newest first. Details stay in the plan. |
 | `README.md` | Public pitch + how to run the repo + hard rules. |
 | `docs/CONTEXT.md` | Glossary of canonical project terms. Created on first use by `/grill`; absent until then. |
 | `docs/plans/<slug>/` | One folder per C2-C4 change: `plan.html` owns approved intent/scope; `exec.md` owns recipes; `PROGRESS.md` owns live status; C4 adds `OUTCOME.md` after completion. `grill-summary.md` / `level-up.md` / `mockup.html` remain evidence/scratch. |

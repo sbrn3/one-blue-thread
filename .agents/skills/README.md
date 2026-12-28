@@ -12,7 +12,7 @@ single-user). If a step still reads like a different project, fix it here.
 
 | Skill | Use |
 |---|---|
-| `catch-me-up` | Orient a new session from `scripts/catch-me-up.mjs`; `--fix` reconciles stale docs and triages bugs and the roadmap |
+| `catch-me-up` | Orient a new session from `scripts/catch-me-up.mjs`; `--fix` reconciles stale docs and triages bugs and ideas |
 | `grill` | Interview to sharpen an unresolved design before planning |
 | `plan` | Graded plan before implementation (5.3): owner page with How it works, exec.md recipes, vertical slices handed to fresh per-slice workers (a subagent where the tool has one) |
 | `save-plan` | Retain an approved-but-deferred plan and sync the ledgers |

@@ -22,8 +22,8 @@ Body layout:
 
 The order is the owner's. Only the orchestrator edits the body; re-read it right before
 editing so concurrent edits are not overwritten blindly.
-`docs/plans/README.md` is the permanent plan ledger/archive, and `STATUS.md` is the
-short human snapshot; neither replaces the Build queue issue for live execution state.
+`docs/plans/README.md` is the permanent plan ledger/archive, and `STATUS.md` lists only what
+needs the owner; neither replaces the Build queue issue for live execution state.
 
 **One orchestrator.** Only the session on the `Orchestrator:` line builds, merges, tags
 and uses the emulator (AVD `edition`), directly or through its own checker worker. Planning sessions use their own worktrees. A

@@ -26,7 +26,7 @@ Shared hotspots (count toward the slice budget): `src/flow/Flow.tsx`, `src/state
 
 ## Before Phase 1
 
-Read `AGENTS.md` and `git status`, and check the branch against `main` (`git log --oneline <branch>..main`). For C2+ also read `STATUS.md`, the relevant `ROADMAP.md`/`JOURNAL.md` entries, `docs/plans/README.md`, `docs/CONTEXT.md`, and only the relevant sections of `../thread-plan_3.html`. Reuse an existing `docs/plans/<slug>/` folder and its companion files (`grill-summary.md`, `level-up.md`, `mockup.html`); their confirmed decisions are inputs, not questions.
+Read `AGENTS.md` and `git status`, and check the branch against `main` (`git log --oneline <branch>..main`). For C2+ also read `STATUS.md`, the related GitHub issues and `JOURNAL.md` entries, `docs/plans/README.md`, `docs/CONTEXT.md`, and only the relevant sections of `../thread-plan_3.html`. Reuse an existing `docs/plans/<slug>/` folder and its companion files (`grill-summary.md`, `level-up.md`, `mockup.html`); their confirmed decisions are inputs, not questions.
 
 ## Phase 1 — Intent
 
@@ -71,5 +71,5 @@ After Phase 5, re-check the grade against the evidenced files, layers, slices an
 5. `PROGRESS.md`: the title plus the format `SNN status | files N | focused result | suite result | types result | gap …`.
 6. One authority per concern: `plan.html` the owner's summary, how it works, why, and what to try; `exec.md` requirements and execution (and Smart Review for C4); `PROGRESS.md` the build log; `OUTCOME.md` C4 results. Cite, don't duplicate. Keep `grill-summary.md`/`level-up.md` until approval, then delete them once `plan.html` + `exec.md` hold every decision. After each slice, update only that card's `state` and `NOW` in `plan.html`.
 7. After the last slice (and the C4 final audit's fixes), redraw How it works from the code as built. Mark it Built with the date, change every step that moved, and add real counts from `PROGRESS.md` (counts only).
-8. Update `docs/plans/README.md` and `STATUS.md` only after approval (`/save-plan` if approved but deferred). A tag that changes anything a reader notices adds a What's new entry (AGENTS.md).
+8. Add or update the plan's row in `docs/plans/README.md` only after approval (`/save-plan` if approved but deferred). Plan status lives there; never copy it into `STATUS.md`. A tag that changes anything a reader notices adds a What's new entry (AGENTS.md).
 9. Present grade, scope, file and commit count, estimate, slices, gates, links and, for C3-C4, how it fits the build queue (overlaps and recommended position). For C3-C4 also show each slice's worker; only if the plan has parallel waves, ask once whether they may use worktrees (record the answer in `exec.md` § Standing decisions). Then ask for approval. Build only after explicit approval; C3-C4 follow the execution contract in `references/complex-plans.md`.
