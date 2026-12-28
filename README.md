@@ -1,13 +1,6 @@
 # One Blue Thread
 
-<picture>
-  <source media="(prefers-color-scheme: dark) and (max-width: 560px)" srcset="docs/readme/evening-compact.webp">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/evening.webp">
-  <source media="(max-width: 560px)" srcset="docs/readme/morning-compact.webp">
-  <img src="docs/readme/morning.webp" alt="A sailboat crosses a lake between two hills." width="100%">
-</picture>
-
-## A simpler way to read the Bible every day.
+[![A simpler way to read the Bible every day. Try One Blue Thread in your browser.](docs/thread/morning.jpg)](https://sbrn3.github.io/one-blue-thread/)
 
 Whether you read daily or want to start, choose a book and a pace.
 One Blue Thread gives you a passage for today, brings back verses
