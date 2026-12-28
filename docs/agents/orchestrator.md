@@ -142,6 +142,11 @@ changes when the app's code changes is an app bug, not an emulator quirk.
   crypto, gets a fresh read-only `proofreader` in place of your own `$code-review`. Fix its HIGH and
   MEDIUM findings before the checker starts.
 - **Rechecks.** Recheck what failed and what the fix touched. Do one full check at the end.
+- **Every handoff, every time.** Handoffs often land while a build runs, several close together.
+  Before saying the queue is empty, after each release and when a build finishes, list every
+  `Handoff:` slug on #84 that has no queue row (empty output means none is missed):
+  `gh issue view 84 --json body,comments --jq '([.body | split("\n")[] | select(startswith("| ")) | split("|")[2] | gsub(" "; "")]) as $rows | [.comments[] | select(.author.login == "sbrn3") | .body | select(startswith("Handoff: ")) | capture("^Handoff: (?<slug>[^ ]+)").slug] | unique | map(select(. as $s | $rows | index($s) | not)) | .[]'`.
+  A later handoff for the same slug replaces the earlier one.
 - **When a plan ships,** check #84 for new handoffs, remove the finished detail from the queue,
   and send a fresh `librarian` before the next plan starts. If several ship together, one visit
   covers them. Pass its note to the owner unchanged.

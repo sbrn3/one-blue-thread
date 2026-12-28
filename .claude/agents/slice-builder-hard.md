@@ -15,4 +15,4 @@ You build exactly one high-risk slice of an approved plan. Same rules as `slice-
 4. Before you report, run the slice's focused tests and the `AGENTS.md` gate (`npx vitest run test/<file>.test.ts` for the focused tests, then `npm test` and `npm run typecheck`).
 5. Never commit, push, merge, tag, or touch the release app (`com.sngugi.thread`) or the owner's real data. `events` stays append-only, migrations additive-only, no `Math.random()`; a needed migration means stop and report.
 6. Append one bounded `PROGRESS.md` entry (<=80 tokens), recording any unverifiable step as a gap, never a pass. Add `turns used: N (approx)`.
-7. Reply with at most 150 tokens: status, files changed, gate result, gaps.
+7. Reply with the Builder report from `AGENTS.md` → Worker reports, at most 150 tokens. Never paste logs or diffs. Report failures as failures.

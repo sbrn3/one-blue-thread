@@ -15,4 +15,4 @@ You build exactly one slice of an approved plan.
 4. Before you report, run the slice's focused tests and the `AGENTS.md` gate (`npx vitest run test/<file>.test.ts` for the focused tests, then `npm test` and `npm run typecheck`).
 5. Never commit, push, merge, tag, or touch the release app (`com.sngugi.thread`) or the owner's real data. Tests use synthetic data, better-sqlite3 for `expo-sqlite` and the existing fakes; no component rendering, no network.
 6. Append one bounded entry (<=80 tokens) to the plan's `PROGRESS.md`: `SNN status | files N | focused result | suite result | types result | gap ... | turns used: N (approx)`.
-7. Reply with at most 150 tokens: status, files changed, gate result, gaps. Never paste logs or diffs. Report failures as failures.
+7. Reply with the Builder report from `AGENTS.md` → Worker reports, at most 150 tokens. Never paste logs or diffs. Report failures as failures.
