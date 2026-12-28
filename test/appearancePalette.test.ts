@@ -42,6 +42,7 @@ const SHARED = [
   'src/ui/HeadnoteEditor.tsx',
   'src/ui/KeyGuide.tsx',
   'src/ui/UnravelRing.tsx',
+  'src/ui/SwitchRow.tsx', // small-bugs S01: moved from ReminderSection; also the Backup encryption row
   'src/brand/BrandOrigin.tsx',
   'src/flow/HeadnoteSheet.tsx',
   'src/library/Library.tsx',

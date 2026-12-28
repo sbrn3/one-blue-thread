@@ -27,7 +27,7 @@ import { NextBook } from './NextBook';
 import type { QuickPick } from '../library/nextBook';
 import { Contents } from '../ui/Contents';
 import { ActionButton, IconButton, RuledRow } from '../ui/controls';
-import { PageHeader } from '../ui/Page';
+import { PageHeader, focusOn } from '../ui/Page';
 import { LineIcon, type LineIconName } from '../ui/LineIcon';
 import { useMotion } from '../ui/motion';
 import { Ornament } from '../ui/Ornament';
@@ -667,12 +667,22 @@ export function DismissalZone({
   const [retryTarget, setRetryTarget] = useState<{ verse: number | null; previewKey: string | null } | null>(null);
   const pickerHeaderRef = useRef<Text | null>(null);
   const pickerOpenerRef = useRef<View | null>(null);
+  // small-bugs S03 (issue 128): after Choose, Skip or Remove focus comes home to the control
+  // now in the opener's place (the chosen-detail row, or the opener again), once it is mounted.
+  const currentPickVerse = pickState?.currentPick?.verse ?? null;
+  const pickerReturnRef = useRef<{ verse: number | null | 'any' } | null>(null);
+  const [pickerOpener, setPickerOpener] = useState<View | null>(null);
+  const attachPickerOpener = useCallback((node: View | null) => {
+    pickerOpenerRef.current = node;
+    setPickerOpener(node);
+  }, []);
 
   // Generation change (tab blur, restore, day switch, reading change) closes any open sheet.
   const lastPickGenRef = useRef(pickGeneration);
   useEffect(() => {
     if (lastPickGenRef.current === pickGeneration) return;
     lastPickGenRef.current = pickGeneration;
+    pickerReturnRef.current = null;
     setPickerOpen(false);
     setPickError(null);
     setRetryTarget(null);
@@ -726,6 +736,7 @@ export function DismissalZone({
       }
       setPickError(null);
       setRetryTarget(null);
+      pickerReturnRef.current = null;
       setPickerOpen(true);
       onPickOfferConsumed?.();
     };
@@ -739,16 +750,31 @@ export function DismissalZone({
   }, [offerKey, onPickOfferConsumed]);
 
   const openPicker = useCallback(() => {
+    pickerReturnRef.current = null;
     setPickError(null);
     setRetryTarget(null);
     setPickerOpen(true);
   }, []);
 
   const closePicker = useCallback(() => {
+    pickerReturnRef.current = { verse: currentPickVerse };
     setPickerOpen(false);
     setPickError(null);
     setRetryTarget(null);
-  }, []);
+  }, [currentPickVerse]);
+
+  // The sheet has gone once this zone may take focus again (SheetHost's PaneFocus); a saved
+  // pick shows its row only after the journal reloads, so wait for the expected one.
+  useEffect(() => {
+    const want = pickerReturnRef.current;
+    if (!want || pickerOpen || !paneFocusable || !pickerOpener) return;
+    if (want.verse !== 'any' && want.verse !== currentPickVerse) return;
+    const frame = requestAnimationFrame(() => {
+      pickerReturnRef.current = null;
+      focusOn(pickerOpenerRef);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pickerOpen, paneFocusable, pickerOpener, currentPickVerse]);
 
   const attemptSave = useCallback(
     (verse: number | null, previewKey: string | null) => {
@@ -757,6 +783,7 @@ export function DismissalZone({
       const expectedSeal: ExpectedSeal = { ...pickState.expectedSeal, generation: pickGeneration };
       const res = onSavePick(expectedSeal, pickState.latestPickId, eligibleIds, verse, previewKey);
       if (res.ok) {
+        pickerReturnRef.current = { verse };
         setPickError(null);
         setRetryTarget(null);
         setPickerOpen(false);
@@ -764,6 +791,7 @@ export function DismissalZone({
         // S14: "Try again" only where a retry can succeed (pickFailure.ts).
         const action = pickFailureAction(res.reason);
         if (action === 'close') {
+          pickerReturnRef.current = { verse: 'any' };
           setPickError(null);
           setRetryTarget(null);
           setPickerOpen(false);
@@ -995,7 +1023,7 @@ export function DismissalZone({
               </View>
             ) : currentPick && currentPickExcerpt && canOpenPicker ? (
               <Pressable
-                ref={pickerOpenerRef}
+                ref={attachPickerOpener}
                 focusable={paneFocusable}
                 collapsable={false} accessible={paneFocusable}
                 onPress={openPicker}
@@ -1008,7 +1036,7 @@ export function DismissalZone({
               </Pressable>
             ) : canOpenPicker && endState ? (
               <ActionButton
-                ref={pickerOpenerRef}
+                ref={attachPickerOpener}
                 label={pickerActionLabel}
                 icon={currentPick ? undefined : 'plus'}
                 variant="link"
@@ -1230,18 +1258,21 @@ const styles = StyleSheet.create({
   // As large as the IconButton it stands in for (controls.tsx iconButton).
   replayPlace: { flexShrink: 0, minWidth: tokens.control.minTarget, minHeight: tokens.control.minTarget },
   // The plates' small sealed row: "✓ Reading sealed" left, the woven count right.
-  // seal-flow S04 (E08, E14): one row at narrow width and large type, as the plates: the
-  // lead keeps its words, the count takes what is left and wraps inside it (never cropped).
+  // seal-flow S04 (E08, E14): the lead keeps its words. small-bugs S04 (issue 121): when the
+  // count cannot fit beside it, the count takes its own line, right-aligned, instead of
+  // splitting its words; at the default scale it stays beside "Reading sealed".
   statusRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     columnGap: tokens.space[2],
+    rowGap: tokens.space[1],
     minHeight: 24,
   },
   statusLeadRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space[1] + 2, flexShrink: 0 },
   statusLead: { flexShrink: 1, fontFamily: tokens.font.display, fontWeight: '600', fontSize: 13, lineHeight: 18 },
-  statusCount: { flexShrink: 1, textAlign: 'right', fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
+  statusCount: { flexGrow: 1, flexShrink: 0, maxWidth: '100%', textAlign: 'right', fontFamily: tokens.font.display, fontSize: 13, lineHeight: 18 },
   journal: { alignSelf: 'stretch', gap: tokens.space[1] },
   journalLine: { fontFamily: tokens.font.display, fontSize: 12, lineHeight: 17 },
   // The caption under the row: a verse's words or a pause's dates, centred over short rules.
