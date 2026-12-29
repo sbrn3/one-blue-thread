@@ -172,9 +172,14 @@ kept for Memory, became bookmarks in save-merge, 2026-12.)
 chapter in the book's own order. A chapter with no headnote shows only its
 number. Each reading of a book keeps its own contents.
 
-**Overview** — BibleProject's video overview of a book, linked (never
-embedded) before the first sitting and after finishing. External, attributed
-human commentary.
+**Book context** — the optional “About [book]” page. It brings together
+Tyndale’s short summary and full introduction and BibleProject’s video
+overview. “At a glance” gives the book’s purpose, author, date and setting.
+
+**Overview** — BibleProject’s video introduction to a book, sometimes
+in two parts. BibleProject provides this commentary. The approved About
+design opens the player paused when videos are enabled. The reader
+chooses whether to play it.
 
 ## Memory
 

@@ -8,6 +8,7 @@ Created by `/plan`; parked by `plan`'s `references/parking.md`.
 
 | Slug | Intent | Status | Next action |
 |------|--------|--------|-------------|
+| [bibleproject-overviews](bibleproject-overviews/plan.html) | #108 · Current book shelf, illustrated chapters and a shared About page with Tyndale introductions and optional inline BibleProject videos | Approved 2026-12-29 | C4, S01–S10 after quiet-journal-close in [#84](https://github.com/sbrn3/one-blue-thread/issues/84). [Library study](library-design/mockup.html?view=flow) |
 | [seal-flow](seal-flow/plan.html) | Seal with the swallow and thread, keep the gesture in Reading settings and reveal the new cloth in the journal | ✅ shipped v0.14.13 (APK in v0.14.15) | C3, S01–S05 after tapestry art and page transitions in #84. [50 reference pictures](seal-flow/pictures.html#B02). |
 | [page-transitions](page-transitions/plan.html) | Slide between pages, show tap feedback and let the swallow carry the loading progress thread | ✅ shipped v0.14.12 | C3, #104. Build S01–S05 in the order set by #84. [Reference images](page-transitions/references/README.md). |
 | [tapestry-art](tapestry-art/plan.html) | Weave reading history, undyed linen and optional verse details into book landscapes. | ✅ shipped v0.14.8 | C4, S01–S14, no schema change. Phone speed and TalkBack checks skipped by the owner; follow-ups in [OUTCOME.md](tapestry-art/OUTCOME.md). |

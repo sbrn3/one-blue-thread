@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data:; font-src 'self' file: data:; style-src 'self' file: 'unsafe-inline'; script-src 'self' file: 'unsafe-inline'">
+<title>About the book · One Blue Thread</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<header class="mast">
+  <div class="brand"><img src="../../thread/bird.png" alt=""> One Blue Thread</div>
+  <span class="folio">Design study &nbsp; / &nbsp; 108</span>
+</header>
+<main>
+  <div class="opening">
+    <h1>About the <i>book</i></h1>
+    <p>Earlier concepts. <a style="color:var(--accent)" href="landscape.html">Open the revised B · Landscape</a> for the continuous introduction and inline player.</p>
+  </div>
+  <div class="toolbar" role="group" aria-label="Preview settings">
+    <label><span>Book</span>
+      <select id="book"><option value="genesis">Genesis</option><option value="ruth">Ruth</option><option value="2kings">2 Kings</option></select>
+    </label>
+    <label><span>View</span>
+      <select id="scene">
+        <option value="about">About page</option><option value="read">First sitting</option>
+        <option value="end">Book finished</option><option value="library">Library</option>
+        <option value="notes">Verse notes</option><option value="video">Inline video</option>
+        <option value="error">Player unavailable</option><option value="intro">Full introduction</option>
+      </select>
+    </label>
+    <label><span>Layout</span>
+      <select id="layout"><option value="all">Compare all</option><option value="a">A · Cover</option><option value="b">B · Landscape</option><option value="c">C · Reference</option></select>
+    </label>
+    <div class="modes" role="group" aria-label="Reading light">
+      <button data-mode="day" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.6 1.6M17.4 17.4 19 19M5 19l1.6-1.6M17.4 6.6 19 5"/></svg>Day</button>
+      <button data-mode="night" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.4A9.2 9.2 0 0 1 9.6 3.2 9 9 0 1 0 20.8 14.4Z"/></svg>Night</button>
+    </div>
+    <button id="scale" aria-pressed="false" aria-label="Large text" title="Large text">Aa</button>
+    <button id="reset" title="Reset all three previews" aria-label="Reset previews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8.5 8.5 0 1 1 1 6"/></svg></button>
+  </div>
+  <div id="designs"></div>
+  <p class="fine">The player and browser are offline simulations. The surrounding screens show excerpts. Only the book context controls are interactive.</p>
+  <details class="credits"><summary>Sources &amp; credits</summary>
+    <p>Scripture quotations from the World English Bible (WEB), public domain. The bindings and engravings are from One Blue Thread’s illustrated edition.</p>
+    <p>Adapted from Tyndale Open Study Notes. Copyright © 2022 Tyndale House Publishers. The original work by Tyndale House Publishers is available for free at www.tyndaleopenresources.com. The summary fields are grouped, headings styled and references simplified from the bundled edition. Those texts are licensed under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0/).</p>
+    <p>BibleProject is the author and owner of its videos. Visit bibleproject.com for the originals. These mockups contain no video, thumbnails or live players.</p>
+  </details>
+</main>
+<dialog id="browser" aria-labelledby="browser-title">
+  <form method="dialog"><button>Close</button><strong>Browser preview</strong></form>
+  <h2 id="browser-title"></h2><code></code>
+  <p>This preview stays offline. In the app, the browser would open the address above. Close to return to the same place.</p>
+</dialog>
+<noscript>Enable JavaScript to try the mockups.</noscript>
+<!-- Reuse the local illustrated edition's vector drawing routines. -->
+<script src="../interface-audit/edition/index/js/_prelude.js"></script>
+<script src="../interface-audit/edition/index/js/sin.js"></script>
+<script src="../interface-audit/edition/index/js/star.js"></script>
+<script src="../interface-audit/edition/index/js/seed.js"></script>
+<script src="../interface-audit/edition/index/js/gallery.js"></script>
+<script src="../interface-audit/edition/index/js/letterpress.js"></script>
+<script src="../interface-audit/edition/index/js/bindings.js"></script>
+<script src="../interface-audit/edition/index/js/rotated.js"></script>
+<script src="../interface-audit/edition/index/js/sprig.js"></script>
+<script src="../interface-audit/edition/index/js/emblemFor.js"></script>
+<script src="../interface-audit/edition/index/js/jacket.js"></script>
+<script src="../interface-audit/edition/index/js/byBook.js"></script>
+<script src="../interface-audit/edition/index/js/families.js"></script>
+<script src="../interface-audit/edition/index/js/plates.js"></script>
+<script src="../interface-audit/edition/index/js/familyOf.js"></script>
+<script src="../interface-audit/edition/index/js/points.js"></script>
+<script src="../interface-audit/edition/index/js/layer.js"></script>
+<script src="../interface-audit/edition/index/js/details.js"></script>
+<script src="../interface-audit/edition/index/js/ink.js"></script>
+<script src="../interface-audit/edition/index/js/stroke.js"></script>
+<script src="../interface-audit/edition/index/js/starfield.js"></script>
+<script src="../interface-audit/edition/index/js/sky.js"></script>
+<script src="../interface-audit/edition/index/js/wheat.js"></script>
+<script src="../interface-audit/edition/index/js/landscape.js"></script>
+<script src="books.js"></script>
+<script src="mockup.js"></script>
+</body>
+</html>

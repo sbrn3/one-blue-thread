@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan — About the book</title>
+<style>
+@font-face{font-family:"Newsreader";src:url(../../../assets/fonts/static/NewsreaderDisplay-Medium.ttf)}
+@font-face{font-family:"Schibsted Grotesk";src:url(../../../assets/fonts/SchibstedGrotesk.ttf);font-weight:400 800}
+</style>
+<style>
+/* Plan document styles — One Blue Thread identity, mirrors docs/index.html; not the app's RN tokens */
+:root {
+  --bg:            #FBFAF7;
+  --surface:       #ffffff;
+  --card-bg:       #ffffff;
+  --border:        #E6E5E1;
+  --border-strong: #d8d7d2;
+  --text:          #16161A;
+  --text-2:        #5E5D66;
+  --text-muted:    #9C9BA3;
+  --primary:       #1F3FFF;
+  --primary-dark:  #1732cc;
+  --primary-tint:  #EEF0FF;
+  --success:       #155724;
+  --success-bg:    #d4edda;
+  --warning:       #856404;
+  --warning-bg:    #fff3cd;
+  --danger:        #c0392b;
+  --danger-bg:     #fde8e8;
+  --font-head:     'Newsreader', Georgia, serif;
+  --font-body:     'Schibsted Grotesk', system-ui, -apple-system, sans-serif;
+  --radius:        12px;
+  --shadow:        0 4px 6px rgba(0,0,0,0.1);
+  --shadow-lg:     0 8px 32px rgba(0,0,0,0.2);
+}
+* { box-sizing: border-box; }
+body {
+  font-family: var(--font-body);
+  background:
+    radial-gradient(600px 400px at 0% -5%, var(--glow), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  line-height: 1.65;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 2.2rem 1.6rem 4rem;
+}
+h1 { font-family: var(--font-head); font-size: 2rem; font-weight: 400; margin: 0 0 .3rem; letter-spacing: .01em; }
+h2 { font-family: var(--font-head); font-size: 1.25rem; font-weight: 400; color: var(--primary); margin: 1.8rem 0 .8rem; }
+h3 { font-size: .95rem; font-weight: 600; color: var(--text); margin: 1.3rem 0 .4rem; }
+a { color: var(--primary); }
+code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: .85em; color: var(--primary-dark); background: var(--primary-tint); padding: .1em .4em; border-radius: 5px; }
+.meta { font-size: .82rem; color: var(--text-muted); margin-bottom: 1.6rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.badge { display: inline-block; padding: .25em .7em; border-radius: 999px; font-size: .74rem; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
+.badge.navy   { color: var(--primary); border-color: var(--primary); background: var(--primary-tint); }
+.badge.green  { color: var(--success); background: var(--success-bg); border-color: var(--border-ok); }
+.badge.yellow { color: var(--warning); background: var(--warning-bg); border-color: var(--border-warn); }
+.badge.red    { color: var(--danger);  background: var(--danger-bg);  border-color: var(--border-bad); }
+/* Tabs */
+.tabs { display: flex; gap: .4rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 1.6rem; }
+.tab { padding: .5rem 1rem; border: none; background: none; cursor: pointer; font-family: var(--font-body); font-size: .87rem; color: var(--text-2); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--text); background: var(--primary-tint); }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; background: var(--primary-tint); }
+.panel { display: none; animation: fade .25s ease; }
+.panel.active { display: block; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* Checklist */
+.checklist { list-style: none; padding: 0; margin: .5rem 0; }
+.checklist li { display: flex; align-items: flex-start; gap: .6rem; padding: .4rem 0; font-size: .9rem; border-bottom: 1px solid var(--border); }
+.checklist li:last-child { border-bottom: none; }
+.checklist input { margin-top: .3rem; flex-shrink: 0; accent-color: var(--primary); width: 16px; height: 16px; }
+.checklist input:checked + span { color: var(--text-muted); text-decoration: line-through; }
+/* Notes / callouts */
+.note { background: var(--warning-bg); border: 1px solid var(--border-warn); border-radius: var(--radius); padding: .7rem 1rem; font-size: .86rem; margin: .8rem 0; color: var(--text); }
+.mockup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap: .9rem; margin: 1rem 0; }
+.mockup-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; box-shadow: var(--shadow); }
+.mockup-card.chosen { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), var(--shadow-lg); }
+.mockup-card h3 { margin-top: 0; }
+.requirements { font-size: .92rem; line-height: 2; padding-left: 1.3rem; }
+.evidence-table { width: 100%; border-collapse: collapse; margin: .8rem 0 1.2rem; font-size: .84rem; }
+.evidence-table th, .evidence-table td { border: 1px solid var(--border); padding: .55rem .65rem; text-align: left; vertical-align: top; }
+.evidence-table th { background: var(--primary-tint); color: var(--primary); }
+/* Overview */
+.progress-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; align-items: baseline; }
+.progress-count { font-family: var(--font-head); font-size: 1.5rem; color: var(--primary); }
+.progress-now { font-size: .88rem; color: var(--text-2); }
+.progress-bar { display: flex; gap: 3px; margin: .6rem 0 .5rem; }
+.progress-bar span { flex: 1; height: 14px; background: var(--border); }
+.progress-bar span:first-child { border-radius: 7px 0 0 7px; }
+.progress-bar span:last-child { border-radius: 0 7px 7px 0; }
+.progress-bar .done { background: var(--success); }
+.progress-bar .active { background: repeating-linear-gradient(45deg, var(--primary), var(--primary) 5px, #4f77a3 5px, #4f77a3 10px); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .78rem; color: var(--text-2); margin: 0 0 1.2rem; padding: 0; list-style: none; }
+.phase { margin-top: 1.5rem; }
+.phase h2 { margin: 0; }
+.phase-goal { margin: .1rem 0 .7rem; font-size: .88rem; color: var(--text-2); }
+.stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: .75rem; list-style: none; margin: 0; padding: 0; }
+.stage-card { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius); padding: .75rem .85rem; box-shadow: var(--shadow); }
+.stage-card.done { border-left-color: var(--success); }
+.stage-card.active { border-left-color: var(--primary); }
+.stage-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.stage-no { font-size: .74rem; font-weight: 600; color: var(--text-muted); }
+.stage-state { font-size: .7rem; font-weight: 600; padding: .1em .55em; border-radius: 999px; background: var(--bg); color: var(--text-2); white-space: nowrap; }
+.done .stage-state { background: var(--success-bg); color: var(--success); }
+.active .stage-state { background: var(--primary-tint); color: var(--primary); }
+.stage-card h3 { margin: .25rem 0 .2rem; font-size: .98rem; }
+.stage-card p { margin: 0; font-size: .84rem; line-height: 1.45; color: var(--text-2); }
+.stage-card .stage-get { margin-top: .4rem; color: var(--text); }
+.stage-card:has(details[open]) { grid-column: 1 / -1; }
+.stage-card details { margin-top: .4rem; font-size: .84rem; line-height: 1.5; color: var(--text-2); }
+.stage-card summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.stage-card details div { margin-top: .3rem; }
+/* How it works tab */
+#how {
+  --ink: #1d2733; --soft: #5b6775; --line: #9aa7b5; --bg: #f5f7fa; --card: #fff;
+  --code: #2f6db5; --code-bg: #e8f1fb;
+  --ai: #7b4fb5; --ai-bg: #f1eafa;
+  --you: #b5651d; --you-bg: #fdf0e3;
+  --o1: #2c7a4b; --o1-bg: #e6f4ec;
+  --o2: #4a5a6b; --o2-bg: #e9edf1;
+  --o3: #0f7f86; --o3-bg: #e1f4f5;
+  --o4: #b53a3a; --o4-bg: #fbe9e9;
+}
+#how h2 { font-size: 1.2rem; margin: 2.6rem 0 .6rem; }
+#how .lead { color: var(--soft); margin: 0 0 1.2rem; font-size: 1.05rem; }
+#how .state { display: inline-block; font-size: .78rem; font-weight: 700; padding: .15em .7em; border-radius: 999px; margin-bottom: .8rem; }
+#how .state.planned { background: var(--plan-bg); color: var(--plan-fg); }
+#how .state.built { background: var(--o1-bg); color: var(--o1); }
+#how .who-legend { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: 1.6rem; font-size: .9rem; }
+#how .who-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+#how .dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+#how .flow { display: flex; flex-direction: column; align-items: center; }
+#how .box { width: min(560px, 100%); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: .75rem 1rem; }
+#how .box h3 { margin: 0 0 .15rem; font-size: 1rem; }
+#how .box p { margin: 0; font-size: .92rem; color: var(--soft); }
+#how .who { float: right; font-size: .72rem; font-weight: 700; letter-spacing: .03em; margin-left: .6rem; }
+#how .code { border-color: var(--code); background: var(--code-bg); }
+#how .code .who { color: var(--code); }
+#how .ai { border-color: var(--ai); background: var(--ai-bg); }
+#how .ai .who { color: var(--ai); }
+#how .you { border-color: var(--you); background: var(--you-bg); }
+#how .you .who { color: var(--you); }
+#how .arrow { width: 2px; height: 26px; background: var(--line); position: relative; }
+#how .arrow::after { content: ""; position: absolute; left: -6px; bottom: -1px; border: 7px solid transparent; border-top: 9px solid var(--line); border-bottom: 0; }
+#how .ask { width: min(560px, 100%); background: var(--code-bg); border: 2px dashed var(--code); border-radius: 12px; padding: .7rem 1rem; text-align: center; font-weight: 600; }
+#how .fork { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: .6rem; }
+#how .fork .path { display: flex; flex-direction: column; align-items: center; }
+#how .tag { font-size: .8rem; font-weight: 700; color: var(--soft); margin-bottom: .2rem; }
+#how .fork .box { width: 100%; }
+#how .outcomes { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .8rem; margin-top: .4rem; }
+#how .out { border-radius: 12px; border: 2px solid; padding: .7rem .8rem; background: var(--card); }
+#how .out h3 { margin: 0 0 .3rem; font-size: 1rem; }
+#how .out .means { font-size: .87rem; margin: 0 0 .5rem; }
+#how .out .then { font-size: .85rem; margin: 0; padding-top: .45rem; border-top: 1px solid var(--hair); }
+#how .o1 { border-color: var(--o1); background: var(--o1-bg); }
+#how .o1 h3 { color: var(--o1); }
+#how .o2 { border-color: var(--o2); background: var(--o2-bg); }
+#how .o2 h3 { color: var(--o2); }
+#how .o3 { border-color: var(--o3); background: var(--o3-bg); }
+#how .o3 h3 { color: var(--o3); }
+#how .o4 { border-color: var(--o4); background: var(--o4-bg); }
+#how .o4 h3 { color: var(--o4); }
+#how table { width: 100%; border-collapse: collapse; background: var(--card); font-size: .92rem; }
+#how th, #how td { border: 1px solid var(--tbl-line); padding: .5rem .65rem; text-align: left; vertical-align: top; }
+#how th { background: var(--tbl-head); }
+#how .ex { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .8rem; }
+#how .ex .out p { font-size: .9rem; margin: .25rem 0; }
+#how .ex q { quotes: none; font-style: italic; }
+#how .note { font-size: .85rem; color: var(--soft); }
+@media (max-width: 520px) { #how .fork { grid-template-columns: 1fr; } }
+#how { color: var(--ink); }
+#how h2 { margin-top: 0; }
+#how .who-legend { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: 1.6rem; font-size: .9rem; }
+
+/* Theme: light default; dark by system setting or the toggle */
+:root{color-scheme:light;--border-ok:#c3e6cb;--border-warn:#ffeeba;--border-bad:#f5c6cb;--glow:rgba(26,58,92,0.06);--tbl-line:#d8dfe6;--tbl-head:#eef2f6;--plan-bg:#fff6d6;--plan-fg:#8a6a00;--hair:rgba(0,0,0,.14);--mini-bg:#fff;--mini-line:#c8c8c8;--mini-fg:#6b6b6b;--mini-warn-bg:#fff1dc;--mini-warn-line:#9a5400;--built:#6fae7f;}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;--hair:rgba(255,255,255,.18);--mini-bg:#2f2f31;--mini-line:#5c5c5c;--mini-fg:#a6a6a6;--mini-warn-bg:#47361c;--mini-warn-line:#ffb454;--built:#4f9a62;}:root:not([data-theme="light"]) #how{--ink:#e8ecf1;--soft:#b6c0cb;--line:#66727f;--bg:#2c2c2c;--card:#363636;--code:#6ea8ff;--code-bg:#243449;--ai:#b9a2f0;--ai-bg:#352d4a;--you:#ffb454;--you-bg:#47361c;--o1:#6fcf7c;--o1-bg:#1f3a27;--o2:#b8c3cf;--o2-bg:#33383e;--o3:#4fd1d8;--o3-bg:#1b3a3d;--o4:#ff8a80;--o4-bg:#4a2624;}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;--hair:rgba(255,255,255,.18);--mini-bg:#2f2f31;--mini-line:#5c5c5c;--mini-fg:#a6a6a6;--mini-warn-bg:#47361c;--mini-warn-line:#ffb454;--built:#4f9a62;}:root[data-theme="dark"] #how{--ink:#e8ecf1;--soft:#b6c0cb;--line:#66727f;--bg:#2c2c2c;--card:#363636;--code:#6ea8ff;--code-bg:#243449;--ai:#b9a2f0;--ai-bg:#352d4a;--you:#ffb454;--you-bg:#47361c;--o1:#6fcf7c;--o1-bg:#1f3a27;--o2:#b8c3cf;--o2-bg:#33383e;--o3:#4fd1d8;--o3-bg:#1b3a3d;--o4:#ff8a80;--o4-bg:#4a2624;}
+
+.theme-toggle{position:fixed;top:.6rem;right:.6rem;z-index:50;font:600 .75rem system-ui,sans-serif;padding:.3em .8em;border-radius:999px;border:1px solid var(--border,var(--line,#c8c8c8));background:var(--surface,var(--panel,var(--card,#fff)));color:var(--text,var(--ink,#1f1f1f));cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.theme-toggle:hover{border-color:var(--primary,var(--blue,#2f7ae5))}
+</style>
+<script>try{var t=localStorage.getItem('plan-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<style>
+#overview .intro{font-size:1.08rem;line-height:1.55;max-width:47rem;margin-bottom:.65rem}
+#overview .previews{display:flex;flex-wrap:wrap;gap:.65rem 1.2rem;margin:0 0 1.4rem}
+.previews a{font-weight:600}
+.stage-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:780px){.stage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:540px){.stage-grid{grid-template-columns:1fr}}
+label{cursor:pointer}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.panel{animation:none}}
+</style></head>
+<body><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Colour theme: Auto, Light or Dark">Theme: Auto</button>
+
+<!-- This page is for the owner. Models work from exec.md, so plain language here, and no recipes, stories or live detail.
+     Only a Check tab is used during a build. Delete any block marked "only". -->
+
+<h1>About the book</h1>
+<div class="meta">
+  29 December 2026 · #108
+  <span class="badge navy">C4</span>
+  <span class="badge navy">10 commits</span>
+  <span class="badge yellow">7–10 engineering days</span>
+  <span class="badge green">Approved 29 December 2026</span>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="overview" onclick="show('overview')">Overview</button>
+  <button class="tab" data-tab="how" onclick="show('how')">How it works</button>
+  <button class="tab" data-tab="why" onclick="show('why')">Why</button>
+  <!-- Only when the owner has something to judge -->
+  <button class="tab" data-tab="check" onclick="show('check')">Try it</button>
+</div>
+
+<div id="overview" class="panel active">
+  <p class="intro">Open a book for its story, its chapters or a place to resume. One <strong>About Genesis</strong> page brings together Tyndale’s introduction and the BibleProject video.</p>
+  <div class="previews"><a href="../library-design/mockup.html?view=flow">Shelf → chapters → About</a><a href="../library-design/mockup.html?view=setup">Setup and upgrade</a><a href="landscape.html">Landscape and return paths</a></div>
+  <div class="progress-head">
+    <div class="progress-count" id="progress-count"></div>
+    <div class="progress-now" id="progress-now"></div>
+  </div>
+  <div class="progress-bar" id="progress-bar" aria-hidden="true"></div>
+  <ul class="legend">
+    <li>✓ Done</li>
+    <li>● In progress</li>
+    <li>○ Planned</li>
+  </ul>
+  <div id="stage-map"></div>
+  <noscript><p>The summary needs JavaScript.</p></noscript>
+  <p><a href="mockup.html">Earlier designs</a> · <a href="exec.md">Build steps</a> · <a href="PROGRESS.md">Build log</a> · <a href="OUTCOME.md">Results</a></p>
+</div>
+<div id="stage-details" hidden>
+  <div data-stage="1">The edition’s landscape opens the page. Tyndale’s short introduction comes first. If a film cannot play here, its original page opens in the app’s browser when you choose it.</div>
+  <div data-stage="2">Open the cover for chapters, Resume for your place or About for context. Wider text can move the other covers into one column. The list view stays available.</div>
+  <div data-stage="3">About sits beside the book title. The ribbon marks the chapter you are reading. Separate dots can tell you which chapters are ready offline.</div>
+  <div data-stage="4">If you look up a dictionary entry, Back first returns to About, then to the note and the selected verse or range.</div>
+  <div data-stage="5">The chapter title still opens chapters. Opening About does not start a reading. At the end of Genesis, About still refers to Genesis even after you have picked Exodus.</div>
+  <div data-stage="6">Your video choice stays on this device. Reset clears it. Restoring a Bible backup does not grant permission. If a change cannot be saved, the app explains what to retry.</div>
+  <div data-stage="7">Try Psalm 23 stays one tap away. Existing readers see the same choice in What’s new. Leaving the box empty keeps videos off.</div>
+  <div data-stage="8">Start with Genesis, Ruth and the shared Kings overview. The player stops when you leave. Its artwork belongs to the video, separate from the landscape.</div>
+  <div data-stage="9">Genesis has two parts. Ruth has one. The two books of Kings share an overview. Every original page is checked before release.</div>
+  <div data-stage="10">The final review compares the app with the chosen designs, checks sound stops, and verifies that reading progress and earlier data are safe.</div>
+</div>
+<div id="how" class="panel">
+<h2>How About works</h2>
+<span class="state planned">Planned</span>
+<p class="lead">Imagine you’re starting Genesis. You can go straight to verse one or look up the book first.</p>
+<div class="flow">
+  <div class="box you"><span class="who">You</span><h3>1. Choose once</h3><p>During setup or in What’s new, you can allow videos. Leave the box empty to keep them off. You can change this later in Settings.</p></div>
+  <div class="arrow"></div>
+  <div class="box you"><span class="who">You</span><h3>2. Open About Genesis</h3><p>Use the current book on the shelf, the book title area, the opening chapter, a verse note or the finished-book journal.</p></div>
+  <div class="arrow"></div>
+  <div class="box code"><span class="who">Thread</span><h3>3. Show the introduction</h3><p>The landscape sits above Purpose, Author, Date and Setting. The whole Tyndale introduction follows the video space. Scroll straight through it, even in flight mode.</p></div>
+  <div class="arrow"></div>
+  <div class="ask">Are videos on and can the film load?</div>
+  <div class="outcomes">
+    <div class="out o1"><h3>Videos off</h3><p class="means">Thread loads no player. The page shows where to change the setting.</p><p class="then">Keep reading Genesis.</p></div>
+    <div class="out o2"><h3>Ready to watch</h3><p class="means">The official picture and Play button appear together. Nothing plays automatically.</p><p class="then">Choose chapters 1–11 or 12–50, then Play.</p></div>
+    <div class="out o3"><h3>Video unavailable</h3><p class="means">The text stays open. Retry online or open the matching original in the app’s browser.</p><p class="then">If the browser fails, the address is still there.</p></div>
+  </div>
+  <div class="arrow"></div>
+  <div class="box you"><span class="who">You</span><h3>4. Go back</h3><p>Back leaves fullscreen first. Leaving About stops the film. Return to the same cover, chapter or note. If you finished Genesis and chose Exodus for tomorrow, that choice stays put.</p></div>
+</div>
+<h2>What comes first</h2>
+<p>First comes the complete article with the browser link. A small group of films will test playback before the full catalogue is added.</p>
+</div>
+<div id="why" class="panel">
+<h2>One picture for the book, one for the film</h2>
+<p>The landscape belongs to the edition. A Play symbol on it could suggest that the film shares its art style. The official thumbnail gives an honest preview. Only the player looks playable.</p>
+<h3>Why put About at the top?</h3>
+<p>Someone opening Psalms for the first time should be able to find context before scrolling past 150 chapters. The current volume gets a dedicated row. Inside each book, the emblem, quiet rules and ribbon carry the cover’s design onto the chapter page.</p>
+<h3>Why ask during setup?</h3>
+<p>A paused player can contact YouTube before Play. The unchecked box on the opening page or in What’s new keeps About free of prompts. The tradeoff is asking before someone has tried the feature. Settings lets them decide later. The final privacy copy and <a href="https://developers.google.com/youtube/terms/developer-policies">provider requirements</a> still need review.</p>
+<h3>Not doing</h3>
+<p>No drawn video card, extra Watch button, collapsed introduction, downloaded films or new reading history. The separate concern about pictures inside tapestries is tracked in <a href="https://github.com/sbrn3/one-blue-thread/issues/168">#168</a>.</p>
+<h3>Where it fits</h3>
+<p>The owner approved one build after the five queued changes, ending with the quieter journal. Keep their translation labels, offline marks, large-text layout and keyboard fixes. Older journal illustrations show rows that will have retired by then.</p>
+<p>The estimate covers 43 files in ten ordered changes. Review and any wait for provider approval are extra. See the <a href="exec.md">build plan</a> for assignments and checks.</p>
+</div>
+<div id="check" class="panel">
+  <h2>Try it on the development app</h2>
+  <p>8 automatic checks, 5 observations in use and 3 reader judgements. All app checks are pending.</p>
+  <ul class="checklist">
+    <li><input type="checkbox" id="Y1"><span><label for="Y1"><strong>In Books, find your current volume, open About and return. Find Psalm 150 without help.</strong></label><br>Pass if Resume and About are easy to tell apart. You recognise the current chapter and can press any number.<br>Flag a problem if the shelf feels crowded, the numbers look like plain text or the ribbon looks like a saved bookmark.</span></li>
+    <li><input type="checkbox" id="Y2"><span><label for="Y2"><strong>Open About Genesis from the chapter and scroll through the introduction in Day and Night.</strong></label><br>Pass if the picture feels like part of the edition. It is obvious what plays, and the text flows without another tap.<br>Flag a problem if you expect the landscape to play, hunt for the rest of the text or struggle with contrast.</span></li>
+    <li><input type="checkbox" id="Y3"><span><label for="Y3"><strong>Try setup and the update notice with videos off and on. Then open About.</strong></label><br>Pass if you know what the choice does, can skip it, and see one Play button after enabling.<br>Flag a problem if you feel obliged to agree, see technical clutter or have to answer again inside About.</span></li>
+  </ul>
+  <p>The desktop study showed paused previews for both Genesis parts. It cannot establish Android playback, accessibility, consent handling or safe upgrades. The full catalogue and device review are pending.</p>
+  <p><a href="checks.json">All checks</a> · <a href="PROGRESS.md">Build log</a> · <a href="OUTCOME.md">Results</a></p>
+</div>
+<script>
+const UNIT = 'slice';
+const NOW = 'Approved for the build queue · after quiet-journal-close';
+const GROUPS = [
+  {
+    "title": "Open a book in the Library",
+    "goal": "Find the right book, chapter or introduction.",
+    "steps": [
+      {
+        "no": "1",
+        "name": "Read the whole introduction",
+        "state": "planned",
+        "does": "Bring the summary and full text together in one scroll.",
+        "get": "You can read both offline."
+      },
+      {
+        "no": "2",
+        "name": "Give this book its own row",
+        "state": "planned",
+        "does": "Put the current cover, Resume and About first.",
+        "get": "The other covers stay together below."
+      },
+      {
+        "no": "3",
+        "name": "Choose a chapter",
+        "state": "planned",
+        "does": "Use the book emblem, fine rules and a ribbon for your place.",
+        "get": "The numbers keep their full tap area."
+      }
+    ]
+  },
+  {
+    "title": "Return to the same place",
+    "goal": "Keep a verse, a journal entry and your choices intact.",
+    "steps": [
+      {
+        "no": "4",
+        "name": "Keep your verse",
+        "state": "planned",
+        "does": "Open About while reading a note in Read or Library.",
+        "get": "Back restores the same lines."
+      },
+      {
+        "no": "5",
+        "name": "Start and finish quietly",
+        "state": "planned",
+        "does": "Offer one About row below the first opening and at the end of a finished book.",
+        "get": "The journal keeps your next choice."
+      },
+      {
+        "no": "6",
+        "name": "Change your mind",
+        "state": "planned",
+        "does": "Keep video controls in Sources and licences.",
+        "get": "Reading still works with videos off."
+      }
+    ]
+  },
+  {
+    "title": "Watch when you choose",
+    "goal": "Ask at setup or upgrade, then keep one Play button on the page.",
+    "steps": [
+      {
+        "no": "7",
+        "name": "Ask just once",
+        "state": "planned",
+        "does": "Offer an optional choice in setup or the update notice.",
+        "get": "No interruption when you open About."
+      },
+      {
+        "no": "8",
+        "name": "Show the real player",
+        "state": "planned",
+        "does": "With videos on, open About with the film paused.",
+        "get": "One Play button starts the film."
+      },
+      {
+        "no": "9",
+        "name": "Match every book",
+        "state": "planned",
+        "does": "Check the title, chapter range and destination for all 66 books.",
+        "get": "Each part has the right film."
+      }
+    ]
+  },
+  {
+    "title": "Before release",
+    "goal": "Check the experience on phones and tablets.",
+    "steps": [
+      {
+        "no": "10",
+        "name": "Check the whole journey",
+        "state": "planned",
+        "does": "Try real controls, older readings, large text and interrupted connections on Android.",
+        "get": "Any remaining problems stay visible."
+      }
+    ]
+  }
+];
+const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function renderOverview() {
+  const steps = GROUPS.flatMap(group => group.steps);
+  const done = steps.filter(step => step.state === 'done').length;
+  document.getElementById('progress-count').textContent = `${done} of ${steps.length} ${UNIT}s done`;
+  document.getElementById('progress-now').textContent = NOW;
+  document.getElementById('progress-bar').append(...steps.map(step => make('span', step.state)));
+  document.getElementById('stage-map').append(...GROUPS.map(group => {
+    const section = make('section', 'phase');
+    const list = make('ol', 'stage-grid');
+    list.append(...group.steps.map(step => {
+      const card = make('li', `stage-card ${step.state}`);
+      const top = make('div', 'stage-top');
+      top.append(make('span', 'stage-no', `${UNIT[0].toUpperCase()}${UNIT.slice(1)} ${step.no}`), make('span', 'stage-state', STATES[step.state]));
+      card.append(top, make('h3', '', step.name), make('p', '', step.does), make('p', 'stage-get', step.get));
+      const more = make('details');
+      more.append(make('summary', '', 'More detail'), document.querySelector(`[data-stage="${step.no}"]`));
+      card.append(more);
+      return card;
+    }));
+    section.append(make('h2', '', group.title), make('p', 'phase-goal', group.goal), list);
+    return section;
+  }));
+}
+renderOverview();
+
+function show(id){
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === id));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === id));
+}
+if (document.getElementById(location.hash.slice(1))?.classList.contains('panel')) show(location.hash.slice(1));
+// Persist checklist state per plan file
+const KEY = 'plan-checks-' + location.pathname;
+document.querySelectorAll('.checklist input[type=checkbox]').forEach((cb, i) => {
+  cb.checked = localStorage.getItem(KEY + i) === '1';
+  cb.addEventListener('change', () => localStorage.setItem(KEY + i, cb.checked ? '1' : '0'));
+});
+</script>
+<script>(function(){var b=document.getElementById('theme-toggle'),r=document.documentElement,o=['auto','light','dark'];function g(){try{var t=localStorage.getItem('plan-theme');return o.indexOf(t)>0?t:'auto'}catch(e){return'auto'}}function s(t){if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);b.textContent='Theme: '+t.charAt(0).toUpperCase()+t.slice(1)}s(g());b.addEventListener('click',function(){var t=o[(o.indexOf(g())+1)%3];try{if(t==='auto')localStorage.removeItem('plan-theme');else localStorage.setItem('plan-theme',t)}catch(e){}s(t)})})();</script></body>
+</html>

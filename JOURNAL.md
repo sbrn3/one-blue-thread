@@ -5,6 +5,29 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-29 — Book context and optional online playback (#108, design discussion)
+
+**Decision.** Use the landscape on About. With videos allowed, About loads the official
+BibleProject video player, paused. The player provides its own thumbnail
+and Play button. Keep the full Tyndale introduction in the same scroll.
+If playback fails, offer the matching page in the in-app browser.
+
+**Why.** A drawing with a play mark could look like a frame from the film.
+The reader should know whose video will load and be able to return to
+Tyndale’s summary on the same page.
+
+**Tradeoff.** The video host can receive a request when someone opens
+About, even if they only read. Offer videos once during setup or on
+upgrade for existing readers. Keep the choice in Settings and keep
+technical wording off chapter links. Both Tyndale sections work offline.
+
+**Library.** Include the dedicated current book with Resume and About,
+the illustrated contents with unboxed chapter numbers and the current
+chapter ribbon in #108. Follow the Library light everywhere, including
+Night. The owner approved the [plan](docs/plans/bibleproject-overviews/plan.html)
+on 2026-12-29 for the queue after quiet-journal-close. Check provider
+terms and privacy copy before enabling video.
+
 ## 2026-12-26 — save-merge: Later becomes Bookmark (built, not yet released)
 
 Orchestrator `claude-20261225-0609` built the approved save-merge plan (`adbc4b9`) on `feat/save-merge`, based on `feat/tapestry` (its book-end slice edits code tapestry changed; the PR follows tapestry's merge).

@@ -1,0 +1,120 @@
+[
+  {
+    "id": "A1",
+    "kind": "auto",
+    "ask": "Full repository gate",
+    "expect": "All tests pass and TypeScript reports no errors.",
+    "test": "npm test && npm run typecheck"
+  },
+  {
+    "id": "A2",
+    "kind": "auto",
+    "ask": "Read the bundled introduction",
+    "expect": "Both resource types, ordered rich text and attribution survive. No reader-generated commentary or duplicate raw video link appears.",
+    "test": "npx vitest run test/study.test.ts test/studyAssets.test.ts test/uiContracts.test.ts test/brandVoice.test.ts"
+  },
+  {
+    "id": "A3",
+    "kind": "auto",
+    "ask": "Find the current book and open a chapter",
+    "expect": "The ordered list contains every book once across layouts. The last singleton keeps the same width as its neighbours. Chapter targets retain order, size, focus, selection and offline status at every tested width.",
+    "test": "npx vitest run test/shelfLayout.test.ts test/navigation.test.ts test/uiContracts.test.ts"
+  },
+  {
+    "id": "A4",
+    "kind": "auto",
+    "ask": "Return from About",
+    "expect": "Verse, range, offset and part survive nested pages. First sitting and sealed-day rules, guard order and follow pause remain intact.",
+    "test": "npx vitest run test/studyReturn.test.ts test/sealPage.test.ts test/studySelection.test.ts test/followPause.test.ts test/uiContracts.test.ts"
+  },
+  {
+    "id": "A5",
+    "kind": "auto",
+    "ask": "Remember the video choice safely",
+    "expect": "No implicit permission, late opt-in or grant imported from backup. Errors are visible and retryable. Cleanup order and database safety hold. Setup only saves on creation. Upgrade never assumes access from dismissing release notes.",
+    "test": "npx vitest run test/videoChoice.test.ts test/reset.test.ts test/backup.test.ts test/initialise.test.ts test/whatsNew.test.ts"
+  },
+  {
+    "id": "A6",
+    "kind": "auto",
+    "ask": "Constrain the player",
+    "expect": "Only an eligible, visible player loads. Stale callbacks, small windows, denied playback and an unready host cannot displace the article.",
+    "test": "npx vitest run test/overviewPlayer.test.ts test/uiContracts.test.ts test/boundaries.test.ts"
+  },
+  {
+    "id": "A7",
+    "kind": "auto",
+    "ask": "Verify the bundled catalogue",
+    "expect": "All 66 books resolve to 76 bindings and exactly 71 distinct pages. Check shared titles, split ranges, wrong-part rejection and fallback links.",
+    "test": "npx vitest run test/overviews.test.ts test/overviewPlayer.test.ts"
+  },
+  {
+    "id": "A8",
+    "kind": "auto",
+    "ask": "Keep the reading light and words consistent",
+    "expect": "Palette contracts, voice classification and release entry limits pass.",
+    "test": "npx vitest run test/appearancePalette.test.ts test/brandVoice.test.ts test/whatsNew.test.ts"
+  },
+  {
+    "id": "I1",
+    "kind": "in_use",
+    "ask": "Open and return through every host",
+    "expect": "Return to the same place, focus, reading and journal state with no extra progress.",
+    "observe": "Count successful returns over attempts on Read, journal, both Library routes and verse sheets in both tabs. Include a range, dictionary detour, staged next book, missed day and 04:00 change."
+  },
+  {
+    "id": "I2",
+    "kind": "in_use",
+    "ask": "Inspect viewer privacy and control",
+    "expect": "No unsolicited provider contact, auto-play or sound after leaving. Fullscreen Back and labels work.",
+    "observe": "Record attempts and outcomes for both setup paths, skipped updates, absent marker, dismissals, opt-in, revoke and failed writes. Test closing, backgrounding, overlapping sheets and switching parts on the dev app."
+  },
+  {
+    "id": "I3",
+    "kind": "in_use",
+    "ask": "Try a real fallback",
+    "expect": "Correct browser target, readable introduction, usable retry and no playback on return.",
+    "observe": "Record outcomes separately for offline, blocked embed, timeout, lost connection and browser failure. Try Ruth, both Genesis parts and 2 Kings."
+  },
+  {
+    "id": "I4",
+    "kind": "in_use",
+    "ask": "Check catalogue identity at release",
+    "expect": "Each reviewed page matches the approved channel, film, coverage and embed status.",
+    "observe": "Compare the live verification report to all 71 pages. Report verified, disputed and unchecked counts. A sample is insufficient to release."
+  },
+  {
+    "id": "I5",
+    "kind": "in_use",
+    "ask": "Compare layouts and stored data",
+    "expect": "Readable controls in all lights and retained data after upgrade and restore. No video grant arrives with a backup.",
+    "observe": "Record successful runs over attempts on phone and tablet with large text, TalkBack, keyboard, reduced motion and artwork off. Rehearse upgrade, old synthetic backup, reset failure and retry on disposable profiles."
+  },
+  {
+    "id": "Y1",
+    "kind": "you",
+    "ask": "In Books, find your current volume, open About and return. Find Psalm 150 without help.",
+    "expect": "The current volume reads as part of the same shelf and About is easy to find.",
+    "why": "Only a reader can judge whether the larger row earns its space.",
+    "pass": "Resume and About are easy to tell apart. You recognise the current chapter and can press any number.",
+    "fail": "The shelf feels crowded, the numbers look like plain text or the ribbon looks like a saved bookmark."
+  },
+  {
+    "id": "Y2",
+    "kind": "you",
+    "ask": "Open About Genesis from the chapter and scroll through the introduction in Day and Night.",
+    "expect": "The landscape belongs to the book. The official thumbnail clearly belongs to the film.",
+    "why": "The artwork could still look like a misleading preview.",
+    "pass": "The picture feels like part of the edition. It is obvious what plays, and the text flows without another tap.",
+    "fail": "You expect the landscape to play, hunt for the rest of the text or struggle with contrast."
+  },
+  {
+    "id": "Y3",
+    "kind": "you",
+    "ask": "Try setup and the update notice with videos off and on. Then open About.",
+    "expect": "The choice is understandable and optional. About goes straight to the text and, if enabled, the paused player.",
+    "why": "The tone and interruption cost need a human judgement.",
+    "pass": "You know what the choice does, can skip it, and see one Play button after enabling.",
+    "fail": "You feel obliged to agree, see technical clutter or have to answer again inside About."
+  }
+]
