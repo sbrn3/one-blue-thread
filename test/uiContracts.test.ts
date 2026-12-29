@@ -4313,3 +4313,22 @@ describe('study notes in Library chapters (study-notes S05)', () => {
     expect(viewer).toMatch(/box\.y - STUDY_VERSE_TOP/);
   });
 });
+
+// deep-bugs S01 (#122): one SQLite handle alive across Android activity recreation.
+describe('sqlite handle lifetime (deep-bugs S01)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('expoDb caches one handle per name via createCachedDbOpener and closes on PRAGMA error', () => {
+    const expoDb = read('src/log/expoDb.ts');
+    expect(expoDb).toMatch(/import \{ createCachedDbOpener \} from '\.\/dbHandle';/);
+    expect(expoDb).toMatch(/export const openAppDb = createCachedDbOpener\(/);
+    expect(expoDb).toMatch(/try \{\s*raw\.execSync\('PRAGMA journal_mode = WAL'\);\s*raw\.execSync\('PRAGMA foreign_keys = ON'\);\s*\} catch \(e\) \{\s*try \{\s*raw\.closeSync\(\);\s*\} catch \{\s*(?:\/\/[^\n]*\n\s*)?\}\s*throw e;\s*\}/);
+  });
+
+  it('services openDb runs migrate via runOncePerHandle(db, migrate)', () => {
+    const services = read('src/services/index.ts');
+    expect(services).toMatch(/import \{ runOncePerHandle \} from '\.\.\/log\/dbHandle';/);
+    const openDbBody = services.slice(services.indexOf('export function openDb()'), services.indexOf('export function createServices('));
+    expect(openDbBody).toMatch(/const db = openAppDb\(\);\s*runOncePerHandle\(db, migrate\);\s*return db;/);
+  });
+});
