@@ -189,7 +189,8 @@
             ]
           }
         }
-      ]
+      ],
+      "./plugins/withAndroidKeyboardFocus"
     ]
   }
 }
