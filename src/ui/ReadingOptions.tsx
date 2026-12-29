@@ -41,6 +41,9 @@ function toneFor(p: LightPalette) {
   };
 }
 
+/** Maximum height of Reading options as a share of window height. */
+export const OPTIONS_MAX = 0.76;
+
 export function ReadingOptions() {
   const a = useAppearance();
   const p = a.palette;
@@ -55,6 +58,7 @@ export function ReadingOptions() {
       inTree
       docked
       visible={a.pickerOpen}
+      maxHeightRatio={OPTIONS_MAX}
       onRequestClose={a.closePicker}
       initialFocusRef={titleRef}
       statusBar={a.resolved === 'night' ? 'light' : 'dark'}
@@ -70,7 +74,7 @@ export function ReadingOptions() {
           </IconButton>
         </View>
         {/* Scrolls when the system font scale makes it taller than the sheet's cap. */}
-        <ScrollView style={styles.scroller} contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 8) + 12 }]}>
+        <ScrollView style={styles.scroller} contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}>
           <View style={styles.labelRow}>
             <Text style={[styles.label, t.ink]}>Text size</Text>
             <Text style={[styles.caption, t.muted]}>{sizeName}</Text>
@@ -218,8 +222,8 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1, fontFamily: tokens.font.scriptureDisplay, fontSize: 32, lineHeight: 38, fontWeight: '500', letterSpacing: -1 },
   scroller: { flexShrink: 1 },
-  content: { paddingHorizontal: 24, paddingTop: 16 },
-  section: { marginTop: 22 },
+  content: { paddingHorizontal: 24, paddingTop: 12 },
+  section: { marginTop: 18 },
   labelRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 10 },
   label: { fontFamily: tokens.font.display, fontWeight: '600', fontSize: 15, lineHeight: 21 },
   pageLabel: { marginBottom: 10 },
