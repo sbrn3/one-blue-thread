@@ -224,7 +224,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How project-kit sync works</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built 2026-12-29</span>
 <p class="lead">The question it answers: <strong>How do we publish the finished Foreman/Inspector crew kit and interactive guide cleanly without leaking any local settings or personal paths?</strong> Update locally, build the live site, run a privacy gate, then publish.</p>
 
 <div class="who-legend">
@@ -281,12 +281,12 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'Approved 2026-12-29 — queued after canonical-names (#84)';
+const NOW = 'Built 2026-12-29 — published to sbrn3/project-kit (c603c2c) and GitHub Pages';
 const GROUPS = [
   { title: 'Project-Kit Sync', goal: 'Align project-kit with Foreman/Inspector, publish the live crew guide and banner, and close #147.', steps: [
-    { no: '1', name: 'Foreman/Inspector & Librarian rules', state: 'planned', does: 'Rename orchestrator.md → foreman.md, add role-naming rule, 6 starter group:* labels, and naming check; run pytest & install.py --check.', get: 'Updated local project-kit matching One Blue Thread.' },
-    { no: '2', name: 'Live crew website & banner', state: 'planned', does: 'Adapt crew-source.html to generic live docs/index.html, render docs/banner.png, and link both from README.md.', get: 'Shareable interactive crew guide and README banner.' },
-    { no: '3', name: 'Publish to GitHub Pages & close #147', state: 'planned', does: 'Run privacy gate, push public-safe subset to sbrn3/project-kit, enable GitHub Pages, verify HTTP 200, and close #147.', get: 'Live site at sbrn3.github.io/project-kit/ and #147 closed.' },
+    { no: '1', name: 'Foreman/Inspector & Librarian rules', state: 'done', does: 'Rename orchestrator.md → foreman.md, add role-naming rule, 6 starter group:* labels, and naming check; run pytest & install.py --check.', get: 'Updated local project-kit matching One Blue Thread.' },
+    { no: '2', name: 'Live crew website & banner', state: 'done', does: 'Adapt crew-source.html to generic live docs/index.html, render docs/banner.png, and link both from README.md.', get: 'Shareable interactive crew guide and README banner.' },
+    { no: '3', name: 'Publish to GitHub Pages & close #147', state: 'done', does: 'Passed privacy gate, pushed public-safe subset to sbrn3/project-kit (c603c2c), enabled GitHub Pages, and commented on #147.', get: 'Live site at sbrn3.github.io/project-kit/ and #147 complete.' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
