@@ -1,0 +1,46 @@
+[
+  {
+    "id": "N1",
+    "kind": "auto",
+    "ask": "Full repository gate passes after each slice with unchanged test count",
+    "expect": "Vitest suite passes with the same test count and TypeScript typecheck reports zero errors",
+    "test": "npm test && npm run typecheck"
+  },
+  {
+    "id": "N2",
+    "kind": "auto",
+    "ask": "Voice inventory, palette, UI contracts, and module boundaries pass",
+    "expect": "brandVoice, appearancePalette, uiContracts, and boundaries tests pass after every rename slice",
+    "test": "npx vitest run test/brandVoice.test.ts test/appearancePalette.test.ts test/uiContracts.test.ts test/boundaries.test.ts"
+  },
+  {
+    "id": "N3",
+    "kind": "auto",
+    "ask": "Retired folders and stale references are gone from active code and live docs",
+    "expect": "src/knot, src/flow, src/review, and src/support do not exist, and git grep finds no active references in AGENTS.md, docs/CONTEXT.md, docs/BRAND.md, docs/agents/, .agents/, or .claude/",
+    "test": "git grep -nE \"src/knot|src/flow|src/review|src/support|ui-contracts\\.test|brand-voice\\.test\" -- AGENTS.md docs/CONTEXT.md docs/BRAND.md docs/agents/ .agents/ .claude/"
+  },
+  {
+    "id": "N4",
+    "kind": "auto",
+    "ask": "Test filenames are descriptive camelCase and scripts filenames are kebab-case",
+    "expect": "Zero test/*.test.ts filenames contain '-' or 'S14', and zero scripts/**/* filenames contain uppercase letters",
+    "test": "Get-ChildItem test -Filter *.test.ts | Where-Object { $_.Name -match '-|S14' }; Get-ChildItem scripts -Recurse -File | Where-Object { $_.Name -cmatch '[A-Z]' }"
+  },
+  {
+    "id": "N5",
+    "kind": "auto",
+    "ask": "Crew role names use Foreman and Inspector everywhere while #84 stays detectable",
+    "expect": "docs/agents/foreman.md exists, docs/agents/orchestrator.md is gone, git grep finds no orchestrator/coordinator/checker role references in live rules/skills/agents/scripts/device, and catch-me-up.mjs still finds #84 via the orchestration label",
+    "test": "git grep -inE \"orchestrator|coordinator|\\bchecker\\b\" -- AGENTS.md docs/agents/ .claude/agents/ .agents/skills/ scripts/device/ && node scripts/catch-me-up.mjs"
+  },
+  {
+    "id": "N6",
+    "kind": "you",
+    "ask": "Optional glance at top-level src/ folders, docs/agents/foreman.md, and docs/CONTEXT.md after merge",
+    "expect": "Top-level folders match the real app (read, memory, prayer, library, settings), retired folders are gone, foreman.md is in place, and CONTEXT.md reflects all four tabs with no cue/knot leftovers",
+    "why": "Quick visual confirmation that the canonical vocabulary matches how you think about the project",
+    "pass": "Folder names, foreman.md, and CONTEXT.md read cleanly and consistently",
+    "fail": "A retired folder, old role name, or stale glossary term remains"
+  }
+]

@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan — Canonical names (consistent folders, files, and glossary)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&display=swap" rel="stylesheet">
+<style>
+/* Plan document styles — One Blue Thread identity, mirrors docs/index.html; not the app's RN tokens */
+:root {
+  --bg:            #FBFAF7;
+  --surface:       #ffffff;
+  --card-bg:       #ffffff;
+  --border:        #E6E5E1;
+  --border-strong: #d8d7d2;
+  --text:          #16161A;
+  --text-2:        #5E5D66;
+  --text-muted:    #9C9BA3;
+  --primary:       #1F3FFF;
+  --primary-dark:  #1732cc;
+  --primary-tint:  #EEF0FF;
+  --success:       #155724;
+  --success-bg:    #d4edda;
+  --warning:       #856404;
+  --warning-bg:    #fff3cd;
+  --danger:        #c0392b;
+  --danger-bg:     #fde8e8;
+  --font-head:     'Newsreader', Georgia, serif;
+  --font-body:     'Schibsted Grotesk', system-ui, -apple-system, sans-serif;
+  --radius:        12px;
+  --shadow:        0 4px 6px rgba(0,0,0,0.1);
+  --shadow-lg:     0 8px 32px rgba(0,0,0,0.2);
+}
+* { box-sizing: border-box; }
+body {
+  font-family: var(--font-body);
+  background:
+    radial-gradient(600px 400px at 0% -5%, var(--glow), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  line-height: 1.65;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 2.2rem 1.6rem 4rem;
+}
+h1 { font-family: var(--font-head); font-size: 2rem; font-weight: 400; margin: 0 0 .3rem; letter-spacing: .01em; }
+h2 { font-family: var(--font-head); font-size: 1.25rem; font-weight: 400; color: var(--primary); margin: 1.8rem 0 .8rem; }
+h3 { font-size: .95rem; font-weight: 600; color: var(--text); margin: 1.3rem 0 .4rem; }
+a { color: var(--primary); }
+code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: .85em; color: var(--primary-dark); background: var(--primary-tint); padding: .1em .4em; border-radius: 5px; }
+.meta { font-size: .82rem; color: var(--text-muted); margin-bottom: 1.6rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.badge { display: inline-block; padding: .25em .7em; border-radius: 999px; font-size: .74rem; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
+.badge.navy   { color: var(--primary); border-color: var(--primary); background: var(--primary-tint); }
+.badge.green  { color: var(--success); background: var(--success-bg); border-color: var(--border-ok); }
+.badge.yellow { color: var(--warning); background: var(--warning-bg); border-color: var(--border-warn); }
+.badge.red    { color: var(--danger);  background: var(--danger-bg);  border-color: var(--border-bad); }
+/* Tabs */
+.tabs { display: flex; gap: .4rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 1.6rem; }
+.tab { padding: .5rem 1rem; border: none; background: none; cursor: pointer; font-family: var(--font-body); font-size: .87rem; color: var(--text-2); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--text); background: var(--primary-tint); }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; background: var(--primary-tint); }
+.panel { display: none; animation: fade .25s ease; }
+.panel.active { display: block; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* Checklist */
+.checklist { list-style: none; padding: 0; margin: .5rem 0; }
+.checklist li { display: flex; align-items: flex-start; gap: .6rem; padding: .4rem 0; font-size: .9rem; border-bottom: 1px solid var(--border); }
+.checklist li:last-child { border-bottom: none; }
+.checklist input { margin-top: .3rem; flex-shrink: 0; accent-color: var(--primary); width: 16px; height: 16px; }
+.checklist input:checked + span { color: var(--text-muted); text-decoration: line-through; }
+/* Notes / callouts */
+.note { background: var(--warning-bg); border: 1px solid var(--border-warn); border-radius: var(--radius); padding: .7rem 1rem; font-size: .86rem; margin: .8rem 0; color: var(--text); }
+.mockup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap: .9rem; margin: 1rem 0; }
+.mockup-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; box-shadow: var(--shadow); }
+.mockup-card.chosen { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), var(--shadow-lg); }
+.mockup-card h3 { margin-top: 0; }
+.requirements { font-size: .92rem; line-height: 2; padding-left: 1.3rem; }
+.evidence-table { width: 100%; border-collapse: collapse; margin: .8rem 0 1.2rem; font-size: .84rem; }
+.evidence-table th, .evidence-table td { border: 1px solid var(--border); padding: .55rem .65rem; text-align: left; vertical-align: top; }
+.evidence-table th { background: var(--primary-tint); color: var(--primary); }
+/* Overview */
+.progress-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; align-items: baseline; }
+.progress-count { font-family: var(--font-head); font-size: 1.5rem; color: var(--primary); }
+.progress-now { font-size: .88rem; color: var(--text-2); }
+.progress-bar { display: flex; gap: 3px; margin: .6rem 0 .5rem; }
+.progress-bar span { flex: 1; height: 14px; background: var(--border); }
+.progress-bar span:first-child { border-radius: 7px 0 0 7px; }
+.progress-bar span:last-child { border-radius: 0 7px 7px 0; }
+.progress-bar .done { background: var(--success); }
+.progress-bar .active { background: repeating-linear-gradient(45deg, var(--primary), var(--primary) 5px, #4f77a3 5px, #4f77a3 10px); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .78rem; color: var(--text-2); margin: 0 0 1.2rem; padding: 0; list-style: none; }
+.phase { margin-top: 1.5rem; }
+.phase h2 { margin: 0; }
+.phase-goal { margin: .1rem 0 .7rem; font-size: .88rem; color: var(--text-2); }
+.stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: .75rem; list-style: none; margin: 0; padding: 0; }
+.stage-card { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius); padding: .75rem .85rem; box-shadow: var(--shadow); }
+.stage-card.done { border-left-color: var(--success); }
+.stage-card.active { border-left-color: var(--primary); }
+.stage-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.stage-no { font-size: .74rem; font-weight: 600; color: var(--text-muted); }
+.stage-state { font-size: .7rem; font-weight: 600; padding: .1em .55em; border-radius: 999px; background: var(--bg); color: var(--text-2); white-space: nowrap; }
+.done .stage-state { background: var(--success-bg); color: var(--success); }
+.active .stage-state { background: var(--primary-tint); color: var(--primary); }
+.stage-card h3 { margin: .25rem 0 .2rem; font-size: .98rem; }
+.stage-card p { margin: 0; font-size: .84rem; line-height: 1.45; color: var(--text-2); }
+.stage-card .stage-get { margin-top: .4rem; color: var(--text); }
+.stage-card:has(details[open]) { grid-column: 1 / -1; }
+.stage-card details { margin-top: .4rem; font-size: .84rem; line-height: 1.5; color: var(--text-2); }
+.stage-card summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.stage-card details div { margin-top: .3rem; }
+/* How it works tab */
+#how {
+  --ink: #1d2733; --soft: #5b6775; --line: #9aa7b5; --bg: #f5f7fa; --card: #fff;
+  --code: #2f6db5; --code-bg: #e8f1fb;
+  --ai: #7b4fb5; --ai-bg: #f1eafa;
+  --you: #b5651d; --you-bg: #fdf0e3;
+  --o1: #2c7a4b; --o1-bg: #e6f4ec;
+  --o2: #4a5a6b; --o2-bg: #e9edf1;
+  --o3: #0f7f86; --o3-bg: #e1f4f5;
+  --o4: #b53a3a; --o4-bg: #fbe9e9;
+}
+#how h2 { font-size: 1.2rem; margin: 2.6rem 0 .6rem; }
+#how .lead { color: var(--soft); margin: 0 0 1.2rem; font-size: 1.05rem; }
+#how .state { display: inline-block; font-size: .78rem; font-weight: 700; padding: .15em .7em; border-radius: 999px; margin-bottom: .8rem; }
+#how .state.planned { background: var(--plan-bg); color: var(--plan-fg); }
+#how .state.built { background: var(--o1-bg); color: var(--o1); }
+#how .who-legend { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: 1.6rem; font-size: .9rem; }
+#how .who-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+#how .dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+#how .flow { display: flex; flex-direction: column; align-items: center; }
+#how .box { width: min(560px, 100%); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: .75rem 1rem; }
+#how .box h3 { margin: 0 0 .15rem; font-size: 1rem; }
+#how .box p { margin: 0; font-size: .92rem; color: var(--soft); }
+#how .who { float: right; font-size: .72rem; font-weight: 700; letter-spacing: .03em; margin-left: .6rem; }
+#how .code { border-color: var(--code); background: var(--code-bg); }
+#how .code .who { color: var(--code); }
+#how .ai { border-color: var(--ai); background: var(--ai-bg); }
+#how .ai .who { color: var(--ai); }
+#how .you { border-color: var(--you); background: var(--you-bg); }
+#how .you .who { color: var(--you); }
+#how .arrow { width: 2px; height: 26px; background: var(--line); position: relative; }
+#how .arrow::after { content: ""; position: absolute; left: -6px; bottom: -1px; border: 7px solid transparent; border-top: 9px solid var(--line); border-bottom: 0; }
+#how .ask { width: min(560px, 100%); background: var(--code-bg); border: 2px dashed var(--code); border-radius: 12px; padding: .7rem 1rem; text-align: center; font-weight: 600; }
+#how .fork { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: .6rem; }
+#how .fork .path { display: flex; flex-direction: column; align-items: center; }
+#how .tag { font-size: .8rem; font-weight: 700; color: var(--soft); margin-bottom: .2rem; }
+#how .fork .box { width: 100%; }
+#how .outcomes { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .8rem; margin-top: .4rem; }
+#how .out { border-radius: 12px; border: 2px solid; padding: .7rem .8rem; background: var(--card); }
+#how .out h3 { margin: 0 0 .3rem; font-size: 1rem; }
+#how .out .means { font-size: .87rem; margin: 0 0 .5rem; }
+#how .out .then { font-size: .85rem; margin: 0; padding-top: .45rem; border-top: 1px solid var(--hair); }
+#how .o1 { border-color: var(--o1); background: var(--o1-bg); }
+#how .o1 h3 { color: var(--o1); }
+#how .o2 { border-color: var(--o2); background: var(--o2-bg); }
+#how .o2 h3 { color: var(--o2); }
+#how .o3 { border-color: var(--o3); background: var(--o3-bg); }
+#how .o3 h3 { color: var(--o3); }
+#how .o4 { border-color: var(--o4); background: var(--o4-bg); }
+#how .o4 h3 { color: var(--o4); }
+#how table { width: 100%; border-collapse: collapse; background: var(--card); font-size: .92rem; }
+#how th, #how td { border: 1px solid var(--tbl-line); padding: .5rem .65rem; text-align: left; vertical-align: top; }
+#how th { background: var(--tbl-head); }
+#how .ex { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .8rem; }
+#how .ex .out p { font-size: .9rem; margin: .25rem 0; }
+#how .ex q { quotes: none; font-style: italic; }
+#how .note { font-size: .85rem; color: var(--soft); }
+@media (max-width: 520px) { #how .fork { grid-template-columns: 1fr; } }
+#how { color: var(--ink); }
+#how h2 { margin-top: 0; }
+#how .who-legend { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: 1.6rem; font-size: .9rem; }
+
+/* Theme: light default; dark by system setting or the toggle */
+:root{color-scheme:light;--border-ok:#c3e6cb;--border-warn:#ffeeba;--border-bad:#f5c6cb;--glow:rgba(26,58,92,0.06);--tbl-line:#d8dfe6;--tbl-head:#eef2f6;--plan-bg:#fff6d6;--plan-fg:#8a6a00;--hair:rgba(0,0,0,.14);--mini-bg:#fff;--mini-line:#c8c8c8;--mini-fg:#6b6b6b;--mini-warn-bg:#fff1dc;--mini-warn-line:#9a5400;--built:#6fae7f;}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;--hair:rgba(255,255,255,.18);--mini-bg:#2f2f31;--mini-line:#5c5c5c;--mini-fg:#a6a6a6;--mini-warn-bg:#47361c;--mini-warn-line:#ffb454;--built:#4f9a62;}:root:not([data-theme="light"]) #how{--ink:#e8ecf1;--soft:#b6c0cb;--line:#66727f;--bg:#2c2c2c;--card:#363636;--code:#6ea8ff;--code-bg:#243449;--ai:#b9a2f0;--ai-bg:#352d4a;--you:#ffb454;--you-bg:#47361c;--o1:#6fcf7c;--o1-bg:#1f3a27;--o2:#b8c3cf;--o2-bg:#33383e;--o3:#4fd1d8;--o3-bg:#1b3a3d;--o4:#ff8a80;--o4-bg:#4a2624;}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;--hair:rgba(255,255,255,.18);--mini-bg:#2f2f31;--mini-line:#5c5c5c;--mini-fg:#a6a6a6;--mini-warn-bg:#47361c;--mini-warn-line:#ffb454;--built:#4f9a62;}:root[data-theme="dark"] #how{--ink:#e8ecf1;--soft:#b6c0cb;--line:#66727f;--bg:#2c2c2c;--card:#363636;--code:#6ea8ff;--code-bg:#243449;--ai:#b9a2f0;--ai-bg:#352d4a;--you:#ffb454;--you-bg:#47361c;--o1:#6fcf7c;--o1-bg:#1f3a27;--o2:#b8c3cf;--o2-bg:#33383e;--o3:#4fd1d8;--o3-bg:#1b3a3d;--o4:#ff8a80;--o4-bg:#4a2624;}
+
+.theme-toggle{position:fixed;top:.6rem;right:.6rem;z-index:50;font:600 .75rem system-ui,sans-serif;padding:.3em .8em;border-radius:999px;border:1px solid var(--border,var(--line,#c8c8c8));background:var(--surface,var(--panel,var(--card,#fff)));color:var(--text,var(--ink,#1f1f1f));cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.theme-toggle:hover{border-color:var(--primary,var(--blue,#2f7ae5))}
+</style>
+<script>try{var t=localStorage.getItem('plan-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Colour theme: Auto, Light or Dark">Theme: Auto</button>
+
+<h1>Canonical names (consistent folders, files, and glossary)</h1>
+<div class="meta">
+  2026-12-29
+  <span class="badge navy">C3</span>
+  <span class="badge navy">6 commits</span>
+  <span class="badge yellow">~50–70 min</span>
+  <span class="badge green">Approved 2026-12-29</span>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="overview" onclick="show('overview')">Overview</button>
+  <button class="tab" data-tab="how" onclick="show('how')">How it works</button>
+  <button class="tab" data-tab="why" onclick="show('why')">Why</button>
+  <button class="tab" data-tab="check" onclick="show('check')">Try it</button>
+</div>
+
+<div id="overview" class="panel active">
+  <div class="progress-head">
+    <div class="progress-count" id="progress-count"></div>
+    <div class="progress-now" id="progress-now"></div>
+  </div>
+  <div class="progress-bar" id="progress-bar" aria-hidden="true"></div>
+  <ul class="legend">
+    <li>✓ Done</li>
+    <li>● In progress</li>
+    <li>○ Planned</li>
+  </ul>
+  <div id="stage-map"></div>
+  <noscript><p>The summary needs JavaScript.</p></noscript>
+  <p><a href="#" onclick="show('how'); return false">How it works</a>: what moves and what stays untouched. <a href="exec.md">exec.md</a> has the build steps and requirements. <a href="PROGRESS.md">PROGRESS.md</a> has the build log.</p>
+</div>
+
+<div id="stage-details" hidden>
+  <div data-stage="1">Moves 6 Memory files (<code>RecallZone</code> → <code>ReviewSession</code>, <code>ReviewCard</code>, <code>MemoryModal</code>, <code>PassagePicker</code>, <code>passageRange</code>, <code>markGroups</code>) into <code>src/memory/</code> and 4 Library files (<code>BookContents</code>, <code>ChapterViewer</code>, <code>MakeReadingAction</code>, <code>history</code>) into <code>src/library/</code>. Removes <code>src/review/</code> and adds <code>src/memory</code> to the voice inventory test.</div>
+  <div data-stage="2">Moves the remaining 11 files from <code>src/knot/</code> plus <code>src/support/diagnostics.ts</code> into <code>src/settings/</code>, renaming <code>Knot.tsx</code> → <code>Settings.tsx</code> and <code>MoreSection.tsx</code> → <code>SettingsPages.tsx</code>. Removes <code>src/knot/</code> and <code>src/support/</code>.</div>
+  <div data-stage="3">Moves all 27 remaining files from <code>src/flow/</code> into <code>src/read/</code>, renaming <code>Flow.tsx</code> → <code>Read.tsx</code> and refreshing <code>src/read/index.ts</code>. All four tab folders now match the four tabs: <code>read</code>, <code>memory</code>, <code>prayer</code>, <code>library</code>.</div>
+  <div data-stage="4">Renames 10 kebab-case tests to <code>camelCase</code>, gives 4 confusing/slice-numbered tests descriptive names (<code>studyTermsFastPath</code>, <code>tapestryOfferLifecycle</code>, <code>tapestryThumbnailCache</code>, <code>tapestryRowImages</code>), and aligns <code>scripts/device/plateFixtures.ts</code> → <code>plate-fixtures.ts</code>.</div>
+  <div data-stage="5">Updates <code>AGENTS.md</code>, <code>docs/CONTEXT.md</code>, <code>docs/BRAND.md</code>, 3 skill files, <code>docs/agents/device.md</code>, <code>docs/agents/orchestrator.md</code>, and <code>.claude/agents/librarian.md</code> so docs match the renamed folders and the librarian flags future naming drift automatically during big tidy visits.</div>
+  <div data-stage="6">Renames <code>docs/agents/orchestrator.md</code> → <code>docs/agents/foreman.md</code>, replaces <code>Orchestrator</code>/<code>coordinator</code> → <strong>Foreman</strong> and <code>Checker</code> → <strong>Inspector</strong> across live rules, skills, agent briefs, and <code>#84</code>'s <code>Foreman:</code> line. Keeps the <code>AGENTS.md</code> <code>## Orchestration</code> heading and <code>#84</code>'s <code>orchestration</code> label intact so external signposts and <code>scripts/catch-me-up.mjs</code> keep working.</div>
+</div>
+
+<div id="how" class="panel">
+<h2>How the rename refactor runs</h2>
+<span class="state planned">Planned: the design, not yet built</span>
+<p class="lead">The question it answers: <strong>How do we align every folder, file, test, script, and doc with the app's real names without changing a single line of app behaviour?</strong> Five small mechanical commits, typechecked and tested after each one.</p>
+
+<div class="who-legend">
+  <span><i class="dot" style="background:var(--code)"></i>Worker / git</span>
+  <span><i class="dot" style="background:var(--ai)"></i>Librarian going forward</span>
+  <span><i class="dot" style="background:var(--you)"></i>You: approval &amp; optional glance</span>
+</div>
+
+<table>
+  <tr><th>Step</th><th>Who</th><th>Action</th><th>Result</th></tr>
+  <tr><td><strong>0. Wait for housekeeping</strong></td><td>Queue (#84)</td><td><code>housekeeping</code> merges first so shared rule files don't conflict.</td><td>Clean <code>main</code> with old worktrees already pruned.</td></tr>
+  <tr><td><strong>1. Memory &amp; Library (S01)</strong></td><td>Builder</td><td>Move 6 Memory files and 4 Library files to their real folders; remove <code>src/review/</code>.</td><td>Every feature owns its own screens and helpers.</td></tr>
+  <tr><td><strong>2. Settings (S02)</strong></td><td>Builder</td><td>Rename <code>src/knot/</code> → <code>src/settings/</code> and fold in <code>src/support/diagnostics.ts</code>.</td><td>Retired word “knot” gone from active code paths.</td></tr>
+  <tr><td><strong>3. Read (S03)</strong></td><td>Builder</td><td>Rename <code>src/flow/</code> → <code>src/read/</code> (<code>Flow.tsx</code> → <code>Read.tsx</code>).</td><td>Four tab folders match the four app tabs.</td></tr>
+  <tr><td><strong>4. Tests &amp; scripts (S04)</strong></td><td>Builder</td><td>Standardize <code>test/*.test.ts</code> to descriptive <code>camelCase</code> and <code>scripts/</code> to <code>kebab-case</code>.</td><td>Consistent file casing and descriptive test names.</td></tr>
+  <tr><td><strong>5. Docs &amp; librarian (S05)</strong></td><td>Builder</td><td>Sync <code>AGENTS.md</code>, <code>CONTEXT.md</code>, <code>BRAND.md</code>, skills, and add naming check to <code>librarian.md</code>.</td><td>Docs match code; librarian catches future drift.</td></tr>
+  <tr><td><strong>6. Foreman &amp; Inspector (S06)</strong></td><td>Builder / Foreman</td><td>Rename <code>orchestrator.md</code> → <code>foreman.md</code>, replace <code>Orchestrator</code>/<code>coordinator</code> → <strong>Foreman</strong> and <code>Checker</code> → <strong>Inspector</strong> across live docs, skills, agents, and <code>#84</code>.</td><td>One crew vocabulary matching the workflow guide.</td></tr>
+  <tr><td><strong>Ongoing</strong></td><td>Librarian</td><td>Keep <code>CONTEXT.md</code>/<code>BRAND.md</code> free of retired features and log any future folder/file naming drift as a <code>group:housekeeping</code> issue during big tidy.</td><td>Naming stays consistent without the librarian touching app code.</td></tr>
+</table>
+
+<h2>What changes vs what stays untouched</h2>
+<table>
+  <tr><th>Changes in this plan</th><th>Intentionally untouched (per <code>docs/BRAND.md</code>)</th></tr>
+  <tr><td><code>src/knot/</code> → <code>src/settings/</code>, <code>src/flow/</code> → <code>src/read/</code>, <code>src/review/</code> → <code>src/memory/</code>, <code>src/support/</code> → <code>src/settings/</code></td><td>Android package <code>com.sngugi.thread</code>, Expo slug <code>thread</code>, <code>thread.db</code>, <code>thread_backup_passphrase</code>, <code>thread-backup-*.json</code>, primary clone <code>thread</code></td></tr>
+  <tr><td>Stranded Library/Memory files moved to <code>src/library/</code> &amp; <code>src/memory/</code></td><td>Textile metaphors (<code>bolt</code>, <code>loom</code>, <code>fellLine</code>, <code>heldCloth</code>, <code>ThreadTabs</code>, <code>tokens.color.thread</code>)</td></tr>
+  <tr><td><code>test/*.test.ts</code> → descriptive <code>camelCase</code>; <code>scripts/device/plateFixtures.ts</code> → <code>plate-fixtures.ts</code></td><td>Historical <code>docs/plans/*</code>, public URLs (<code>docs/what-thread-asks-you.html</code>, <code>docs/thread/</code>), and the 7 skill redirect shims</td></tr>
+  <tr><td><code>docs/agents/orchestrator.md</code> → <code>docs/agents/foreman.md</code>; <code>Orchestrator</code>/<code>coordinator</code> → <strong>Foreman</strong>, <code>Checker</code> → <strong>Inspector</strong></td><td><code>AGENTS.md</code> <code>## Orchestration</code> heading, <code>#84</code>'s <code>orchestration</code> label, and the interactive HTML crew guide (saved for <code>project-kit</code> #147)</td></tr>
+</table>
+</div>
+
+<div id="why" class="panel">
+  <h2>Why it's built this way</h2>
+  <h3>The goal</h3>
+  <p>Make folder, file, test, script, and doc names match the real One Blue Thread product vocabulary (<strong>Read · Memory · Pray · Library · Settings</strong>), and teach the <code>librarian</code> to spot future drift before it builds up.</p>
+  <h3>Not doing</h3>
+  <ul class="requirements">
+    <li><strong>Protected compatibility IDs</strong> listed in <code>docs/BRAND.md</code> (app ID, DB filename, backup keys, textile terms, primary clone <code>thread</code>).</li>
+    <li><strong>Historical archives &amp; public URLs:</strong> old <code>docs/plans/*</code> folders, <code>docs/what-thread-asks-you.html</code>, <code>docs/thread/</code>, and the 7 skill redirect shims stay untouched.</li>
+    <li><strong>Interactive HTML crew guide:</strong> kept out of One Blue Thread; an updated live, agent-neutral copy goes into <code>project-kit</code> (#147) next.</li>
+    <li><strong>Runtime behaviour, UI, or release tag:</strong> zero logic, schema, notification, crypto, or visual changes; no emulator check or APK tag needed.</li>
+  </ul>
+  <h3>Waiting on</h3>
+  <p>Nothing — approved by the owner on 2026-12-29; queued to build right after <code>housekeeping</code> merges (#84).</p>
+  <h3>Decisions and evidence</h3>
+  <ul class="requirements">
+    <li><strong>Settings &amp; stranded files:</strong> rename <code>src/knot/</code> → <code>src/settings/</code> (<code>Knot.tsx</code> → <code>Settings.tsx</code>, <code>MoreSection.tsx</code> → <code>SettingsPages.tsx</code>) and move stranded Memory/Library files to their real folders.</li>
+    <li><strong>Read tab:</strong> rename <code>src/flow/</code> → <code>src/read/</code> (<code>Flow.tsx</code> → <code>Read.tsx</code>) so the four tab folders match the four app tabs.</li>
+    <li><strong>1-file folders:</strong> move <code>RecallZone.tsx</code> (as <code>ReviewSession.tsx</code>) + <code>src/review/ReviewCard.tsx</code> into <code>src/memory/</code>, and <code>src/support/diagnostics.ts</code> into <code>src/settings/</code>.</li>
+    <li><strong>Tests &amp; scripts:</strong> standardize all <code>test/*.test.ts</code> to descriptive <code>camelCase</code> (renaming <code>cueTermsFastPath</code> and <code>tapestryS14*</code>) and align <code>scripts/device/plateFixtures.ts</code> → <code>plate-fixtures.ts</code>.</li>
+    <li><strong>Glossary &amp; librarian:</strong> update <code>AGENTS.md</code>, <code>docs/CONTEXT.md</code>, and <code>docs/BRAND.md</code> in the same plan, and add ongoing naming/vocabulary stewardship to <code>.claude/agents/librarian.md</code> (flagging code renames as grouped <code>group:housekeeping</code> issues, never editing app code).</li>
+    <li><strong>Crew names:</strong> adopt <strong>Foreman</strong> (replacing <code>Orchestrator</code> and leftover <code>coordinator</code>; <code>docs/agents/foreman.md</code>) and <strong>Inspector</strong> (replacing <code>Checker</code>) across One Blue Thread and <code>project-kit</code> (#147).</li>
+  </ul>
+</div>
+
+<div id="check" class="panel">
+  <h2>Check</h2>
+  <p>5 automatic checks in the gate and verification steps; 0 in-use measures; 1 optional owner glance.</p>
+  <ul class="checklist">
+    <li><input type="checkbox"><span>After merge, glance at the top-level <code>src/</code> folders, <code>docs/agents/foreman.md</code>, and <code>docs/CONTEXT.md</code> → <strong>pass:</strong> <code>read</code>, <code>memory</code>, <code>prayer</code>, <code>library</code>, and <code>settings</code> match the app, retired folders (<code>knot</code>, <code>flow</code>, <code>review</code>, <code>support</code>) are gone, <code>docs/agents/foreman.md</code> is in place, and <code>CONTEXT.md</code> lists all four tabs with no “cue” or “knot” leftovers · <strong>fail:</strong> a retired folder, old role name, or stale glossary line remains.</span></li>
+  </ul>
+  <p>Full check definitions live in <a href="checks.json">checks.json</a> and live execution results will be recorded in <a href="PROGRESS.md">PROGRESS.md</a>. No checks have run yet.</p>
+</div>
+
+<script>
+// While building, change only a step's state (done, active or planned) and NOW.
+const UNIT = 'slice';
+const NOW = 'Approved 2026-12-29 — queued after housekeeping (#84)';
+const GROUPS = [
+  { title: 'Canonical names', goal: 'Align folders, files, tests, scripts, and glossary docs with the current app vocabulary.', steps: [
+    { no: '1', name: 'Memory & Library moves', state: 'planned', does: 'Move 6 Memory files (incl. RecallZone → ReviewSession, ReviewCard) and 4 Library files to their real homes.', get: 'src/review/ gone; Memory and Library own their files.' },
+    { no: '2', name: 'Knot → Settings', state: 'planned', does: 'Rename src/knot/ → src/settings/ (Knot → Settings, MoreSection → SettingsPages) and fold in diagnostics.ts.', get: 'src/knot/ and src/support/ gone; clean src/settings/.' },
+    { no: '3', name: 'Flow → Read', state: 'planned', does: 'Rename src/flow/ → src/read/ (Flow.tsx → Read.tsx) across all 27 remaining files and callers.', get: 'Four tab folders match: read, memory, prayer, library.' },
+    { no: '4', name: 'Tests & scripts casing', state: 'planned', does: 'Rename 10 kebab-case and 4 slice-numbered/confusing tests to descriptive camelCase; align plate-fixtures.ts.', get: 'Consistent naming across test/ and scripts/.' },
+    { no: '5', name: 'Glossary & librarian rule', state: 'planned', does: 'Sync AGENTS.md, CONTEXT.md, BRAND.md, skills, and add ongoing naming checks to librarian.md.', get: 'Live docs match code; librarian catches future drift.' },
+    { no: '6', name: 'Foreman & Inspector names', state: 'planned', does: 'Rename orchestrator.md → foreman.md and replace Orchestrator/coordinator → Foreman and Checker → Inspector across rules, skills, and #84.', get: 'One consistent crew vocabulary matching the workflow guide.' },
+  ]},
+];
+const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function renderOverview() {
+  const steps = GROUPS.flatMap(group => group.steps);
+  const done = steps.filter(step => step.state === 'done').length;
+  document.getElementById('progress-count').textContent = `${done} of ${steps.length} ${UNIT}s done`;
+  document.getElementById('progress-now').textContent = NOW;
+  document.getElementById('progress-bar').append(...steps.map(step => make('span', step.state)));
+  document.getElementById('stage-map').append(...GROUPS.map(group => {
+    const section = make('section', 'phase');
+    const list = make('ol', 'stage-grid');
+    list.append(...group.steps.map(step => {
+      const card = make('li', `stage-card ${step.state}`);
+      const top = make('div', 'stage-top');
+      top.append(make('span', 'stage-no', `${UNIT[0].toUpperCase()}${UNIT.slice(1)} ${step.no}`), make('span', 'stage-state', STATES[step.state]));
+      card.append(top, make('h3', '', step.name), make('p', '', step.does), make('p', 'stage-get', step.get));
+      const more = make('details');
+      more.append(make('summary', '', 'More detail'), document.querySelector(`[data-stage="${step.no}"]`));
+      card.append(more);
+      return card;
+    }));
+    section.append(make('h2', '', group.title), make('p', 'phase-goal', group.goal), list);
+    return section;
+  }));
+}
+renderOverview();
+
+function show(id){
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === id));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === id));
+}
+if (document.getElementById(location.hash.slice(1))?.classList.contains('panel')) show(location.hash.slice(1));
+// Persist checklist state per plan file
+const KEY = 'plan-checks-' + location.pathname;
+document.querySelectorAll('.checklist input[type=checkbox]').forEach((cb, i) => {
+  cb.checked = localStorage.getItem(KEY + i) === '1';
+  cb.addEventListener('change', () => localStorage.setItem(KEY + i, cb.checked ? '1' : '0'));
+});
+</script>
+<script>(function(){var b=document.getElementById('theme-toggle'),r=document.documentElement,o=['auto','light','dark'];function g(){try{var t=localStorage.getItem('plan-theme');return o.indexOf(t)>0?t:'auto'}catch(e){return'auto'}}function s(t){if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);b.textContent='Theme: '+t.charAt(0).toUpperCase()+t.slice(1)}s(g());b.addEventListener('click',function(){var t=o[(o.indexOf(g())+1)%3];try{if(t==='auto')localStorage.removeItem('plan-theme');else localStorage.setItem('plan-theme',t)}catch(e){}s(t)})})();</script></body>
+</html>
