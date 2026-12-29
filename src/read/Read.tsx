@@ -819,6 +819,14 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
       study.termsForVerses(vs, 4).map((cue): ChapterTermCue => ({ ...cue, chapter })),
     );
   }, [sittingVerses, study]);
+  const anchorVerse = rangeAnchor?.verse ?? null;
+  const visibleTerms = useMemo(
+    () =>
+      appearance.dictionaryWords
+        ? (visibleTermCues(termsByChapter, anchorVerse) as ChapterTermCue[])
+        : [],
+    [appearance.dictionaryWords, termsByChapter, anchorVerse],
+  );
 
 
   // docs/plans/bibleproject-book-videos — today's headnote, offered after the
@@ -1399,6 +1407,61 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
     dispatchPage({ type: 'offerConsumed' });
   }, [dispatchPage]);
 
+  // deep-bugs S03 (#148): stable callbacks so memoised ArrivalZone/ScriptureZone skip seal-moment renders.
+  const handleChapters = useCallback(() => onChapters?.(session.book), [onChapters, session.book]);
+  const handleSettings = useCallback(() => openSettingsFromRead(), [openSettingsFromRead]);
+  const handleTranslation = useCallback(() => setTranslationOpen(true), []);
+  const handleReminder = useCallback(() => openSettingsFromRead('reminder'), [openSettingsFromRead]);
+  const handleHeadingLayout = useCallback((bottom: number) => {
+    headingBottom.value = bottom;
+  }, [headingBottom]);
+  const layoutActionsRef = useRef({
+    checkFitsOnScreen,
+    scheduleRestore,
+    applyHold,
+    refreshFollow: follow.refresh,
+  });
+  layoutActionsRef.current = {
+    checkFitsOnScreen,
+    scheduleRestore,
+    applyHold,
+    refreshFollow: follow.refresh,
+  };
+  const handleScriptureLayout = useCallback(
+    (y: number, height: number) => {
+      scriptureTop.value = y;
+      scriptureBottom.value = y + height;
+      scriptureBottomRef.current = y + height;
+      scriptureTopRef.current = y;
+      const actions = layoutActionsRef.current;
+      actions.checkFitsOnScreen();
+      actions.scheduleRestore();
+      actions.applyHold();
+      actions.refreshFollow();
+    },
+    [scriptureTop, scriptureBottom],
+  );
+  const handleVerseLayout = useCallback((box: VerseBox) => {
+    verseBoxes.current.set(verseKey(box), box);
+    const actions = layoutActionsRef.current;
+    actions.scheduleRestore();
+    actions.applyHold();
+    actions.refreshFollow();
+  }, []);
+  const handleCancelSelection = useCallback(() => verseStudy.setRangeAnchor(null), [verseStudy.setRangeAnchor]);
+  const handleScrollLock = useCallback((locked: boolean) => {
+    holdLocked.current = locked;
+    setScrollEnabled(!locked);
+  }, []);
+  const handleSealLineLayout = useCallback(
+    (y: number) => {
+      // The line's Y in the stage; the stage's own Y makes it the scroll content's.
+      sealLineInStage.current = y;
+      sealLineY.value = sealStageY.current + y;
+    },
+    [sealLineY],
+  );
+
   if (session.status === 'error') {
     return (
       <ErrorState
@@ -1502,14 +1565,12 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
               daysInBook={session.daysInBook}
               translation={provider ? provider.toUpperCase() : 'WEB'}
               translationName={translationName(provider)}
-              onChapters={() => onChapters?.(session.book)}
-              onSettings={() => openSettingsFromRead()}
+              onChapters={handleChapters}
+              onSettings={handleSettings}
               settingsAttention={settingsAttention}
-              onTranslation={() => setTranslationOpen(true)}
-              onReminder={() => openSettingsFromRead('reminder')}
-              onHeadingLayout={(bottom) => {
-                headingBottom.value = bottom;
-              }}
+              onTranslation={handleTranslation}
+              onReminder={handleReminder}
+              onHeadingLayout={handleHeadingLayout}
             />
             {/* About tapping verses, so it sits right above them. */}
             {sittingVerses.length > 0 && !studyHintSeen && (
@@ -1519,31 +1580,17 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
               ref={scriptureRef}
               verses={sittingVerses}
               attribution={session.attribution}
-              onLayout={(y, height) => {
-                scriptureTop.value = y;
-                scriptureBottom.value = y + height;
-                scriptureBottomRef.current = y + height;
-                scriptureTopRef.current = y;
-                checkFitsOnScreen();
-                scheduleRestore();
-                applyHold();
-                follow.refresh();
-              }}
-              onVerseLayout={(box) => {
-                verseBoxes.current.set(verseKey(box), box);
-                scheduleRestore();
-                applyHold();
-                follow.refresh();
-              }}
+              onLayout={handleScriptureLayout}
+              onVerseLayout={handleVerseLayout}
               currentStyle={follow.tintStyle}
               onOpenVerse={openVerse}
               onOpenTerm={openTerm}
               onSelectEndpoint={verseStudy.handleSelectEndpoint}
-              onCancelSelection={() => verseStudy.setRangeAnchor(null)}
+              onCancelSelection={handleCancelSelection}
               selectionAnchor={rangeAnchor}
               remembered={portionBookmarks}
               // Grouped by chapter above; visibleTermCues only hides them all while selecting.
-              terms={appearance.dictionaryWords ? (visibleTermCues(termsByChapter, rangeAnchor?.verse ?? null) as ChapterTermCue[]) : []}
+              terms={visibleTerms}
               noted={noted}
               opening
               textScale={appearance.textScale}
@@ -1563,10 +1610,7 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
                 reducedMotion={reducedMotion}
                 onSeal={rehearsing ? useSealRehearsal.getState().finish : handleSeal}
                 onHoldCancel={rehearsing ? () => undefined : handleHoldCancel}
-                onScrollLock={(locked) => {
-                  holdLocked.current = locked;
-                  setScrollEnabled(!locked);
-                }}
+                onScrollLock={handleScrollLock}
                 busy={session.sealing}
                 error={sealError}
                 canSeal={rehearsing || canSeal}
@@ -1578,11 +1622,7 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
                 frozen={sealRowFrozen(page)}
                 onOpenJournal={rehearsing ? undefined : openJournal}
                 linkRef={sealLinkRef}
-                onLineLayout={(y) => {
-                  // The line's Y in the stage; the stage's own Y makes it the scroll content's.
-                  sealLineInStage.current = y;
-                  sealLineY.value = sealStageY.current + y;
-                }}
+                onLineLayout={handleSealLineLayout}
               />
               {/* Dev rehearsal: the journal's cloth with today's row stitched in, so the
                   seal can be watched without sealing. Nothing is logged or saved. */}

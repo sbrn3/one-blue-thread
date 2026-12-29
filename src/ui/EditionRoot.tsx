@@ -414,12 +414,14 @@ export function EditionRoot({ services, reviews, day, onTranslationChanged }: Ed
 
   // A headnote, note or bookmark committed anywhere refreshes the Library (S12).
   const headnoteEpoch = useHeadnoteEpoch((s) => s.epoch);
-  const session = useSession();
+  const sessionStatus = useSession((s) => s.status);
+  const sessionBook = useSession((s) => s.book);
+  const sessionChapter = useSession((s) => s.chapter);
   // end-of-book S01: while a finished book waits for its next one, no book is the current reading.
-  const choosing = session.status === 'choosing';
+  const choosing = sessionStatus === 'choosing';
   const place = useMemo(
-    () => (!choosing && session.book && session.chapter ? { book: session.book, chapter: session.chapter } : null),
-    [choosing, session.book, session.chapter],
+    () => (!choosing && sessionBook && sessionChapter ? { book: sessionBook, chapter: sessionChapter } : null),
+    [choosing, sessionBook, sessionChapter],
   );
 
   // What's new after an update (whats-new-popup S01): decided once per launch,
@@ -621,7 +623,7 @@ function EditionShell({
   closeWhatsNew: () => void;
 }) {
   const { palette } = useAppearance();
-  const session = useSession();
+  const sessionStatus = useSession((s) => s.status);
   const { db, text } = services;
   // seal-flow S05: stable, so the memoised Flow is not re-rendered by a shell render.
   const openMemory = useCallback(() => select('memory'), [select]);
@@ -654,7 +656,7 @@ function EditionShell({
               onOpenSettings={openSettings}
               settingsAttention={settingsAttention}
               draftGuard={draftGuard}
-              overlayOpen={launched && (session.status === 'ready' || session.status === 'choosing') && whatsNew.length > 0}
+              overlayOpen={launched && (sessionStatus === 'ready' || sessionStatus === 'choosing') && whatsNew.length > 0}
               onMemory={openMemory}
               // seal-flow S04 (D11): the journal's quiet Memory link, from the ribbon's own badge.
               dueCount={badge}
@@ -767,7 +769,7 @@ function EditionShell({
       />
 
       {/* Never over the launch weave or a load error; a fault inside hides only the card. */}
-      {launched && (session.status === 'ready' || session.status === 'choosing') && <WhatsNewPopup releases={whatsNew} onClose={closeWhatsNew} />}
+      {launched && (sessionStatus === 'ready' || sessionStatus === 'choosing') && <WhatsNewPopup releases={whatsNew} onClose={closeWhatsNew} />}
 
       {ribbon ? (
         <View

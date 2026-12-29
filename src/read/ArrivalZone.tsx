@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef, useState } from 'react';
+import { memo, useContext, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -67,7 +67,8 @@ export function portionLabel(verses: readonly VerseId[]): string | null {
   return first.verse === last.verse ? `verse ${first.verse}` : `verses ${first.verse}–${last.verse}`;
 }
 
-export function ArrivalZone({
+export const ArrivalZone = memo(
+  function ArrivalZone({
   today,
   returnLink,
   book,
@@ -156,7 +157,8 @@ export function ArrivalZone({
       )}
     </View>
   );
-}
+  },
+);
 
 /**
  * The chapter's engraving as the reading-light control. A tap opens the

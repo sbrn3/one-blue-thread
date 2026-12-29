@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
+import { forwardRef, memo, useImperativeHandle, useRef, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import Animated, { type AnimatedStyle } from 'react-native-reanimated';
 import type { TermCue } from '../study';
@@ -57,7 +57,8 @@ const NUM = tokens.reading.hangingNumber;
 // openingInitial): the words, the term offsets and the accessible text stay
 // exactly the verse. Every id is chapter-qualified, so the second chapter of
 // a merged portion never answers for the first.
-export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>(function ScriptureZone(
+export const ScriptureZone = memo(
+  forwardRef<ScriptureZoneHandle, ScriptureZoneProps>(function ScriptureZone(
   {
     verses,
     attribution,
@@ -252,7 +253,8 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
       {attribution ? <Text style={[styles.attribution, { color: palette.muted }]}>{attribution}</Text> : null}
     </View>
   );
-});
+  }),
+);
 
 /** The current verse's accent bar (study-notes Standing decisions). */
 const CURRENT_BAR = 3;

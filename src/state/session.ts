@@ -243,6 +243,10 @@ class DayChanged extends Error {}
 // attempt can never clobber a faster retry that superseded it.
 let loadGeneration = 0;
 
+// Guards synchronous re-entrancy into seal()/previewReadingChange() without
+// emitting an intermediate sealing: true store notification before commit.
+let sealInFlight = false;
+
 // The services the reading was last loaded with, so "Make this my reading"
 // can run from a page that holds no log (the Library, history). Set by load().
 let bound: { db: SqlDb; log: Log; text: TextProvider } | null = null;
@@ -440,7 +444,7 @@ export const useSession = create<SessionState>((set, get) => ({
     const s = get();
     const refuse = (reason: SealFailure): SealResult => ({ ok: false, reason, message: SEAL_MESSAGES[reason] });
     // Validate before any write: one seal in flight, for the loaded day and the reading on screen, once a day.
-    if (s.sealing) return refuse('busy');
+    if (s.sealing || sealInFlight) return refuse('busy');
     if (s.status !== 'ready' || s.changing) return refuse('not-ready');
     if (s.day !== today) return refuse('stale-day');
     if (expected && expected.readingId !== s.readingId) return refuse('stale-reading');
@@ -454,10 +458,10 @@ export const useSession = create<SessionState>((set, get) => ({
     // The verses of the session chapter actually read — the next-day probe
     // may only ask about these (recall-cloze-ladder).
     const readNums = (sittings[sittingIndex] ?? []).filter((v) => v.chapter === chapter).map((v) => v.verse);
-    set({ sealing: true });
 
     let finishedBook: string | null = null;
     let staged: StagedReading | null = null;
+    sealInFlight = true;
     try {
       db.tx(() => {
         log.write({
@@ -520,8 +524,9 @@ export const useSession = create<SessionState>((set, get) => ({
         meta.set(db, 'book_started_local_date', bookStarted);
       });
     } catch (e) {
-      set({ sealing: false });
       return refuse(e instanceof DayChanged ? 'day-changed' : 'failed');
+    } finally {
+      sealInFlight = false;
     }
 
     set({
@@ -636,7 +641,7 @@ function assess(target: ReadingTarget): ReadingChangePreview {
 /** What making `target` the reading would do, said before anything is written. */
 export function previewReadingChange(target: ReadingTarget): ReadingChangePreview {
   const s = useSession.getState();
-  if (s.sealing || s.changing) return { ok: false, message: 'Today’s reading is being saved. Try again in a moment.' };
+  if (s.sealing || sealInFlight || s.changing) return { ok: false, message: 'Today’s reading is being saved. Try again in a moment.' };
   return assess(target);
 }
 
