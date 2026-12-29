@@ -45,6 +45,7 @@ Created by `/plan`; parked by `plan`'s `references/parking.md`.
 | [memory-one-tap](memory-one-tap/plan.md) | Add to Memory in one tap from the verse sheet, with Undo (#111) | ✅ shipped v0.14.10 | C1, PR #130. |
 | [crew-rulebook](crew-rulebook/plan.md) | Each agent reads only its part of the rulebook, and each project fact has one home | ✅ done | C2, documents and one script. Merged in PR #150, no tag. S01–S03 built and verified; see [PROGRESS.md](crew-rulebook/PROGRESS.md). |
 | [study-notes](study-notes/plan.html) | One press for a verse's study note, which follows your scrolling; note marks; one Reading options sheet; the same notes in Library chapters | ✅ shipped v0.14.18 | C3, 5 slices, PR #153. 42/42 plates pass; S05 proofreader CLEAR. See [PROGRESS.md](study-notes/PROGRESS.md). |
+| [bible-translations](bible-translations/plan.html) | Zero-key NIV & NLT via $0 Cloudflare Worker proxy, 14-chapter travel cache with 30-day refresh, Settings/Library offline visualizer, onboarding translation picker, and BYOK ESV guide (#167) | 📋 planned | C3, 5 slices, after everyday-bugs in #84; release tag + What's new. Approved 2026-12-29. |
 
 Status: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked.
 `knot-translation-switch` is absorbed into `knot-opener-icon` at the owner's request; its plan.html stays as the code-level recipe reference.

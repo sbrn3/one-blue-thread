@@ -1,0 +1,55 @@
+[
+  {
+    "id": "T1",
+    "kind": "auto",
+    "ask": "Full repository gate passes after each slice",
+    "expect": "Vitest suite passes and TypeScript typecheck reports zero errors",
+    "test": "npm test && npm run typecheck"
+  },
+  {
+    "id": "T2",
+    "kind": "auto",
+    "ask": "Cloudflare Worker proxy enforces allowlist, caching, rate limit, and key masking",
+    "expect": "All unit tests in test/bibleProxy.test.ts pass with zero API_BIBLE_KEY leakage",
+    "test": "npx vitest run test/bibleProxy.test.ts"
+  },
+  {
+    "id": "T3",
+    "kind": "auto",
+    "ask": "NLT, 30-day cache TTL, proxy/BYOK modes, and 14-chapter lookahead work safely",
+    "expect": "text, translationService, and lookahead tests pass including next_book rollover and ESV <=50% / <=450-verse cap",
+    "test": "npx vitest run test/text.test.ts test/translationService.test.ts test/lookahead.test.ts test/boundaries.test.ts"
+  },
+  {
+    "id": "T4",
+    "kind": "auto",
+    "ask": "Onboarding picker, Settings offline summary, Library dots, and Read fallback pass contracts",
+    "expect": "initialise, uiContracts, appearancePalette, and brandVoice tests pass",
+    "test": "npx vitest run test/initialise.test.ts test/uiContracts.test.ts test/appearancePalette.test.ts test/brandVoice.test.ts"
+  },
+  {
+    "id": "T5",
+    "kind": "auto",
+    "ask": "What's new release note format is valid",
+    "expect": "test/whatsNew.test.ts passes with 1-3 plain lines <=120 chars each",
+    "test": "npx vitest run test/whatsNew.test.ts"
+  },
+  {
+    "id": "T6",
+    "kind": "you",
+    "ask": "Create a free API.Bible Starter account (add NIV & NLT) and deploy proxy/api-bible-worker/ with wrangler secret put API_BIBLE_KEY",
+    "expect": "GET /v1/health returns { ok: true, translations: [\"niv\",\"nlt\"] } and Worker URL is ready for src/text/proxyConfig.ts",
+    "why": "API_BIBLE_KEY must stay strictly in Cloudflare secrets outside the repo and APK",
+    "pass": "Health endpoint returns 200 with niv and nlt listed",
+    "fail": "Deploy error, 401/403 from API.Bible, or missing NIV/NLT entitlement"
+  },
+  {
+    "id": "T7",
+    "kind": "you",
+    "ask": "On the dev build, read a real NIV and NLT chapter, tap Prepare next 14 chapters, check Library offline dots, and test airplane mode on an uncached chapter",
+    "expect": "Verses and copyright notice render cleanly, Library dots update, and airplane mode shows WEB with the quiet fallback notice",
+    "why": "Confirms live API.Bible responses (previously mocked only) and real offline travel UX",
+    "pass": "Real NIV/NLT reading, travel top-up, Library dots, and offline WEB fallback all work smoothly",
+    "fail": "Crash, missing copyright notice, broken dots, or blank chapter when offline"
+  }
+]
