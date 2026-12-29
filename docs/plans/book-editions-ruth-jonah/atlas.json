@@ -1,0 +1,112 @@
+{
+  "wave": 1,
+  "slug": "book-editions-ruth-jonah",
+  "books": ["ruth", "jonah"],
+  "grid": {
+    "w": 760,
+    "h": 504,
+    "y0": 41,
+    "y1": 420,
+    "headerRatio": "292/760"
+  },
+  "bindings": {
+    "ruth": {
+      "dye": "#315747",
+      "emblem": "ruth-sheaf",
+      "description": "Deep Bethlehem sage with nodding tied barley sheaf & Bethlehem star in gold foil"
+    },
+    "jonah": {
+      "dye": "#1f4e5f",
+      "emblem": "jonah-fish",
+      "description": "Deep storm-teal with arching great fish, dorsal fin, varied waves & centered vine sprig in gold foil"
+    }
+  },
+  "views": {
+    "ruth": [
+      [20, 56, 520],
+      [0, 128, 520],
+      [145, 112, 510],
+      [0, 45, 760]
+    ],
+    "jonah": [
+      [0, 68, 620],
+      [30, 148, 480],
+      [270, 68, 490],
+      [0, 45, 760]
+    ]
+  },
+  "wordMapVersion": 2,
+  "wordMapV2Tier2": [
+    {
+      "symbol": "sheaf",
+      "label": "Barley sheaf",
+      "phrases": ["sheaf", "sheaves"],
+      "wave1Triggers": ["ruth:2:7", "ruth:2:15"],
+      "canonReach": { "books": 7, "verses": 9 }
+    },
+    {
+      "symbol": "threshing",
+      "label": "Threshing floor",
+      "phrases": ["threshing floor", "threshing floors", "winnowing"],
+      "wave1Triggers": ["ruth:3:3", "ruth:3:6", "ruth:3:14"],
+      "canonReach": { "books": 13, "verses": 25 }
+    },
+    {
+      "symbol": "sandal",
+      "label": "Leather sandal",
+      "phrases": ["sandal", "sandals"],
+      "wave1Triggers": ["ruth:4:7", "ruth:4:8"],
+      "canonReach": { "books": 16, "verses": 32 }
+    },
+    {
+      "symbol": "gate",
+      "label": "City gate",
+      "phrases": ["city gate", "gate", "gates"],
+      "wave1Triggers": ["ruth:4:1", "ruth:4:10", "ruth:4:11"],
+      "canonReach": { "books": 34, "verses": 247 }
+    },
+    {
+      "symbol": "bread",
+      "label": "Loaves of bread",
+      "phrases": ["bread", "loaf", "loaves"],
+      "wave1Triggers": ["ruth:1:6"],
+      "canonReach": { "books": 38, "verses": 301 }
+    },
+    {
+      "symbol": "vine",
+      "label": "Climbing vine",
+      "phrases": ["vine", "vines"],
+      "wave1Triggers": ["jonah:4:6", "jonah:4:9", "jonah:4:10"],
+      "canonReach": { "books": 22, "verses": 44 }
+    },
+    {
+      "symbol": "sackcloth",
+      "label": "Sackcloth",
+      "phrases": ["sackcloth"],
+      "wave1Triggers": ["jonah:3:5", "jonah:3:6", "jonah:3:8"],
+      "canonReach": { "books": 20, "verses": 40 }
+    }
+  ],
+  "plates": [
+    { "id": "covers-shelf", "file": "plates/covers-shelf.png", "book": "both", "kind": "cover", "attests": "Ruth & Jonah covers and bookmarks beside Psalms, Mark, and Genesis" },
+    { "id": "covers-zoom", "file": "plates/covers-zoom.png", "book": "both", "kind": "cover", "attests": "Enlarged foil stamp centering and bookmark diamond-lozenge clearance" },
+    { "id": "ruth-complete", "file": "plates/ruth-complete.png", "book": "ruth", "kind": "cloth", "attests": "Ruth Day cloth with Bethlehem village, threshing floor, terebinth, and woven Tier-2 flourishes" },
+    { "id": "ruth-dawn", "file": "plates/ruth-dawn.png", "book": "ruth", "kind": "cloth", "attests": "Ruth Dawn dye palette without flourishes" },
+    { "id": "ruth-dusk", "file": "plates/ruth-dusk.png", "book": "ruth", "kind": "cloth", "attests": "Ruth Dusk dye palette without flourishes" },
+    { "id": "ruth-night", "file": "plates/ruth-night.png", "book": "ruth", "kind": "cloth", "attests": "Ruth Night crescent moon & starlight cloth with woven flourishes" },
+    { "id": "ruth-mixed", "file": "plates/ruth-mixed.png", "book": "ruth", "kind": "cloth", "attests": "Ruth 4-band mixed reading-light cloth (dawn, day, dusk, night)" },
+    { "id": "ruth-partial", "file": "plates/ruth-partial.png", "book": "ruth", "kind": "cloth", "attests": "Ruth 2-of-4 partial weave showing bare warp threads and fell line" },
+    { "id": "ruth-engravings", "file": "plates/ruth-engravings.png", "book": "ruth", "kind": "ink", "attests": "Ruth Ch 1-4 Read header ink crops in Night and Day ink" },
+    { "id": "ruth-flourishes-close", "file": "plates/ruth-flourishes-close.png", "book": "ruth", "kind": "swatch", "attests": "216:156 in-situ zoomed swatches for bread, threshing, sandal, and sheaf" },
+    { "id": "jonah-complete", "file": "plates/jonah-complete.png", "book": "jonah", "kind": "cloth", "attests": "Jonah Day cloth with storm sea, Tarshish ship, Assyrian Nineveh, vine booth, and woven flourishes" },
+    { "id": "jonah-dawn", "file": "plates/jonah-dawn.png", "book": "jonah", "kind": "cloth", "attests": "Jonah Dawn dye palette without flourishes" },
+    { "id": "jonah-dusk", "file": "plates/jonah-dusk.png", "book": "jonah", "kind": "cloth", "attests": "Jonah Dusk dye palette without flourishes" },
+    { "id": "jonah-night", "file": "plates/jonah-night.png", "book": "jonah", "kind": "cloth", "attests": "Jonah Night crescent moon & starlight cloth with woven flourishes" },
+    { "id": "jonah-mixed", "file": "plates/jonah-mixed.png", "book": "jonah", "kind": "cloth", "attests": "Jonah 4-band mixed reading-light cloth (dawn, day, dusk, night)" },
+    { "id": "jonah-partial", "file": "plates/jonah-partial.png", "book": "jonah", "kind": "cloth", "attests": "Jonah 2-of-4 partial weave showing bare warp threads and fell line" },
+    { "id": "jonah-engravings", "file": "plates/jonah-engravings.png", "book": "jonah", "kind": "ink", "attests": "Jonah Ch 1-4 Read header ink crops in Night and Day ink" },
+    { "id": "jonah-flourishes-close", "file": "plates/jonah-flourishes-close.png", "book": "jonah", "kind": "swatch", "attests": "216:156 in-situ zoomed swatches for fish, sackcloth, and vine-draped booth" },
+    { "id": "motifs-v2", "file": "plates/motifs-v2.png", "book": "both", "kind": "motif", "attests": "Specimen sheet of all 7 strictly-additive Tier-2 reusable motifs" },
+    { "id": "supports-map", "file": "plates/supports-map.png", "book": "both", "kind": "geometry", "attests": "760x504 supports and protected-zone map for Ruth and Jonah" }
+  ]
+}

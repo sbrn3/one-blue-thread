@@ -1,0 +1,111 @@
+{
+  "plan": "book-editions-ruth-jonah",
+  "checks": [
+    {
+      "id": "covers-unique",
+      "kind": "auto",
+      "test": "test/artRegistry.test.ts",
+      "ask": "Do Ruth and Jonah get bespoke unborrowed cover emblems (#315747 ruth-sheaf, #1F4E5F jonah-fish) with bounded path counts?",
+      "expect": "bindingFor returns exact dyes/emblems, no other book borrows them, COVER_PALETTE includes #1F4E5F, and coverPaths/markPaths stay under MAX_ART_PATHS."
+    },
+    {
+      "id": "edition-registry",
+      "kind": "auto",
+      "test": "test/tapestryEditions.test.ts",
+      "ask": "Does src/tapestry/editions.ts centralize bespoke dispatch and guard chapterTotal mismatches?",
+      "expect": "editionOf/isDedicatedBook/editionInk/editionCloth work for James & Ecclesiastes (then Ruth & Jonah) and hasCloth rejects mismatched chapter counts."
+    },
+    {
+      "id": "word-map-v1-invariant",
+      "kind": "auto",
+      "test": "test/tapestryWords.test.ts",
+      "ask": "Does WORD_MAP_VERSION 2 preserve every single WORD_MAP_V1 match across all 1,189 chapters?",
+      "expect": "WORD_MAP_V1 and STOP_PHRASES remain untouched; every verse matched under v1 returns the exact same symbol under matchVerse."
+    },
+    {
+      "id": "v2-motifs-fit",
+      "kind": "auto",
+      "test": "test/tapestryV2Motifs.test.ts",
+      "ask": "Do all 7 new Tier-2 motifs trigger accurately, fit scene supports across the canon, and draw deterministically?",
+      "expect": "Exact Ruth/Jonah triggers match atlas.json, cross-canon shared family scenes place them clear of protected zones, zero Math.random."
+    },
+    {
+      "id": "ruth-edition",
+      "kind": "auto",
+      "test": "test/tapestryRuth.test.ts",
+      "ask": "Does Ruth render a continuous 4-band bespoke tapestry, 4 cropped Read engravings, and undyed linen terrace inlays with zero framed thumbnails?",
+      "expect": "textileFamily('ruth') is null; all lights/partial/linen snapshots render deterministically; bread/sheaf/threshing/sandal resolve clear of protected landmarks."
+    },
+    {
+      "id": "jonah-edition",
+      "kind": "auto",
+      "test": "test/tapestryJonah.test.ts",
+      "ask": "Does Jonah render a continuous 4-band bespoke tapestry, 4 cropped Read engravings, and undyed linen inlays with protected boat/Nineveh/booth?",
+      "expect": "textileFamily('jonah') is null; all lights/partial/linen snapshots render deterministically; fish/sackcloth/vine resolve clear of protected landmarks."
+    },
+    {
+      "id": "plate-serializer",
+      "kind": "auto",
+      "test": "test/editionPlateScript.test.ts",
+      "ask": "Does scripts/render-edition-plates.mjs produce valid deterministic SVG without requiring npm image packages?",
+      "expect": "sceneToSvg emits valid viewBox, zero NaN coordinates, and identical output across runs for Ruth & Jonah."
+    },
+    {
+      "id": "journey-backup-restore",
+      "kind": "auto",
+      "test": "test/tapestryJourney.test.ts",
+      "ask": "Do Ruth & Jonah seals and Tier-2 picks survive encrypted backup export/restore and 4 AM boundaries identically?",
+      "expect": "Draw-plan SHA-256 digests match before and after restore; 4 AM guard holds."
+    },
+    {
+      "id": "whats-new-entry",
+      "kind": "auto",
+      "test": "test/whatsNew.test.ts",
+      "ask": "Does What's new announce Wave 1 in quiet Scripture-first voice?",
+      "expect": "Top entry passes copy and ordering checks."
+    },
+    {
+      "id": "full-gate",
+      "kind": "auto",
+      "test": "npm test && npm run typecheck",
+      "ask": "Does the full logic suite and TypeScript check pass with zero errors?",
+      "expect": "Exit 0 on both commands."
+    },
+    {
+      "id": "plate-verdicts-20",
+      "kind": "in_use",
+      "ask": "Do all 20 app-rendered plates match their frozen reference plates in docs/plans/book-editions-ruth-jonah/plates/?",
+      "expect": "20/20 PASS or owner-ACCEPTED recorded in plate-verdicts.json (comparison against frozen references only)."
+    },
+    {
+      "id": "phone-frame-time",
+      "kind": "in_use",
+      "ask": "How smoothly do enlarged Ruth and Jonah tapestries open and pan on real phone hardware?",
+      "expect": "Watch first-open delay and scroll smoothness in everyday use (record real sample timings once observed; never extrapolate from emulator)."
+    },
+    {
+      "id": "you-covers-bookmarks",
+      "kind": "you",
+      "ask": "Open Library › Books in Day and Night light and compare Ruth and Jonah covers next to Psalms, Mark, and Genesis; then open each book to view its opening bookmark.",
+      "why": "Foil balance, shelf harmony, and optical centering are human aesthetic judgements.",
+      "pass": "Both covers feel hand-bound alongside existing books, with crisp foil and centered emblems inside both the cover frame and bookmark lozenge.",
+      "fail": "Emblem looks cramped, off-center, dull, or visually mismatched against neighbouring books."
+    },
+    {
+      "id": "you-tapestry-engravings",
+      "kind": "you",
+      "ask": "Read and seal chapters of Ruth and Jonah (picking new motifs such as barley sheaf, threshing floor, sandal, sackcloth, or vine) and open each hanging in Library › Tapestries.",
+      "why": "Recognizability of Bethlehem and Nineveh, seamless transitions, and Read-header continuity need human eyes on a real screen.",
+      "pass": "Continuous landscape with no framed chapter thumbnails, Read engravings match the woven world, and flourishes sit naturally on terraces/sea/slope.",
+      "fail": "Visible seam, floating/overlapping flourish, or mismatched Read crop."
+    },
+    {
+      "id": "you-reduce-motion",
+      "kind": "you",
+      "ask": "Turn on Reduce motion and open a finished Ruth or Jonah tapestry on both a narrow phone and a wider view.",
+      "why": "Accessibility comfort and layout stability under Reduce motion must be confirmed by eye.",
+      "pass": "Finished hanging displays immediately with zero replay animation and zero clipped borders or text.",
+      "fail": "Animation still plays or the hanging/captions clip."
+    }
+  ]
+}

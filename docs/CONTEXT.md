@@ -76,6 +76,12 @@ and resume. It writes nothing. Reduce motion shows the finished cloth instead.
 **My tapestries** — the Library's Tapestries section: every piece, books by
 latest seal, each opening an enlarged page with dates, verses and replay.
 
+**Book edition** — a book's unified bespoke visual upgrade: its own
+gold-stamped cover and opening bookmark, a continuous woven tapestry with no
+framed chapter thumbnails, cropped Read ink engravings from that same
+landscape, and strictly additive reusable verse flourishes added to the shared
+motif library.
+
 ## The text
 
 **The World English Bible (WEB)** — the public-domain translation bundled in the

@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan — Book Editions · Wave 1 (Ruth &amp; Jonah)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&display=swap" rel="stylesheet">
+<style>
+/* Plan document styles — One Blue Thread identity, mirrors docs/index.html; not the app's RN tokens */
+:root {
+  --bg:            #FBFAF7;
+  --surface:       #ffffff;
+  --card-bg:       #ffffff;
+  --border:        #E6E5E1;
+  --border-strong: #d8d7d2;
+  --text:          #16161A;
+  --text-2:        #5E5D66;
+  --text-muted:    #9C9BA3;
+  --primary:       #1F3FFF;
+  --primary-dark:  #1732cc;
+  --primary-tint:  #EEF0FF;
+  --success:       #155724;
+  --success-bg:    #d4edda;
+  --warning:       #856404;
+  --warning-bg:    #fff3cd;
+  --danger:        #c0392b;
+  --danger-bg:     #fde8e8;
+  --font-head:     'Newsreader', Georgia, serif;
+  --font-body:     'Schibsted Grotesk', system-ui, -apple-system, sans-serif;
+  --radius:        12px;
+  --shadow:        0 4px 6px rgba(0,0,0,0.1);
+  --shadow-lg:     0 8px 32px rgba(0,0,0,0.2);
+}
+* { box-sizing: border-box; }
+body {
+  font-family: var(--font-body);
+  background: radial-gradient(600px 400px at 0% -5%, var(--glow), transparent 60%), var(--bg);
+  color: var(--text);
+  line-height: 1.65;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 2.2rem 1.6rem 4rem;
+}
+h1 { font-family: var(--font-head); font-size: 2rem; font-weight: 400; margin: 0 0 .3rem; letter-spacing: .01em; }
+h2 { font-family: var(--font-head); font-size: 1.25rem; font-weight: 400; color: var(--primary); margin: 1.8rem 0 .8rem; }
+h3 { font-size: .95rem; font-weight: 600; color: var(--text); margin: 1.3rem 0 .4rem; }
+a { color: var(--primary); }
+code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: .85em; color: var(--primary-dark); background: var(--primary-tint); padding: .1em .4em; border-radius: 5px; }
+.meta { font-size: .82rem; color: var(--text-muted); margin-bottom: 1.6rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.badge { display: inline-block; padding: .25em .7em; border-radius: 999px; font-size: .74rem; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
+.badge.navy { color: var(--primary); border-color: var(--primary); background: var(--primary-tint); }
+.badge.green { color: var(--success); background: var(--success-bg); border-color: var(--border-ok); }
+.badge.yellow { color: var(--warning); background: var(--warning-bg); border-color: var(--border-warn); }
+.badge.red { color: var(--danger); background: var(--danger-bg); border-color: var(--border-bad); }
+.tabs { display: flex; gap: .4rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 1.6rem; }
+.tab { padding: .5rem 1rem; border: none; background: none; cursor: pointer; font-family: var(--font-body); font-size: .87rem; color: var(--text-2); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--text); background: var(--primary-tint); }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; background: var(--primary-tint); }
+.panel { display: none; animation: fade .25s ease; }
+.panel.active { display: block; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.checklist { list-style: none; padding: 0; margin: .5rem 0; }
+.checklist li { display: flex; align-items: flex-start; gap: .6rem; padding: .4rem 0; font-size: .9rem; border-bottom: 1px solid var(--border); }
+.checklist li:last-child { border-bottom: none; }
+.checklist input { margin-top: .3rem; flex-shrink: 0; accent-color: var(--primary); width: 16px; height: 16px; }
+.checklist input:checked + span { color: var(--text-muted); text-decoration: line-through; }
+.requirements { font-size: .92rem; line-height: 2; padding-left: 1.3rem; }
+.progress-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; align-items: baseline; }
+.progress-count { font-family: var(--font-head); font-size: 1.5rem; color: var(--primary); }
+.progress-now { font-size: .88rem; color: var(--text-2); }
+.progress-bar { display: flex; gap: 3px; margin: .6rem 0 .5rem; }
+.progress-bar span { flex: 1; height: 14px; background: var(--border); }
+.progress-bar span:first-child { border-radius: 7px 0 0 7px; }
+.progress-bar span:last-child { border-radius: 0 7px 7px 0; }
+.progress-bar .done { background: var(--success); }
+.progress-bar .active { background: repeating-linear-gradient(45deg, var(--primary), var(--primary) 5px, #4f77a3 5px, #4f77a3 10px); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .78rem; color: var(--text-2); margin: 0 0 1.2rem; padding: 0; list-style: none; }
+.phase { margin-top: 1.5rem; }
+.phase h2 { margin: 0; }
+.phase-goal { margin: .1rem 0 .7rem; font-size: .88rem; color: var(--text-2); }
+.stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: .75rem; list-style: none; margin: 0; padding: 0; }
+.stage-card { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius); padding: .75rem .85rem; box-shadow: var(--shadow); }
+.stage-card.done { border-left-color: var(--success); }
+.stage-card.active { border-left-color: var(--primary); }
+.stage-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.stage-no { font-size: .74rem; font-weight: 600; color: var(--text-muted); }
+.stage-state { font-size: .7rem; font-weight: 600; padding: .1em .55em; border-radius: 999px; background: var(--bg); color: var(--text-2); white-space: nowrap; }
+.done .stage-state { background: var(--success-bg); color: var(--success); }
+.active .stage-state { background: var(--primary-tint); color: var(--primary); }
+.stage-card h3 { margin: .25rem 0 .2rem; font-size: .98rem; }
+.stage-card p { margin: 0; font-size: .84rem; line-height: 1.45; color: var(--text-2); }
+.stage-card .stage-get { margin-top: .4rem; color: var(--text); }
+.stage-card:has(details[open]) { grid-column: 1 / -1; }
+.stage-card details { margin-top: .4rem; font-size: .84rem; line-height: 1.5; color: var(--text-2); }
+.stage-card summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.stage-card details div { margin-top: .3rem; }
+/* Reference plate strip */
+.ref-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: .75rem; margin: 1.1rem 0 1.3rem; }
+.ref-card { display: block; text-decoration: none; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+.ref-card img { width: 100%; height: 112px; object-fit: cover; display: block; background: #0c1627; }
+.ref-card span { display: block; padding: .42rem .6rem; font-size: .78rem; color: var(--text-2); }
+/* How it works */
+#how {
+  --ink: #1d2733; --soft: #5b6775; --line: #9aa7b5; --bg: #f5f7fa; --card: #fff;
+  --code: #2f6db5; --code-bg: #e8f1fb;
+  --ai: #7b4fb5; --ai-bg: #f1eafa;
+  --you: #b5651d; --you-bg: #fdf0e3;
+  --o1: #2c7a4b; --o1-bg: #e6f4ec;
+  --o2: #4a5a6b; --o2-bg: #e9edf1;
+  --o3: #0f7f86; --o3-bg: #e1f4f5;
+  --o4: #b53a3a; --o4-bg: #fbe9e9;
+  color: var(--ink);
+}
+#how h2 { font-size: 1.2rem; margin: 2.2rem 0 .6rem; }
+#how h2:first-child { margin-top: 0; }
+#how .lead { color: var(--soft); margin: 0 0 1.2rem; font-size: 1.05rem; }
+#how .state { display: inline-block; font-size: .78rem; font-weight: 700; padding: .15em .7em; border-radius: 999px; margin-bottom: .8rem; }
+#how .state.planned { background: var(--plan-bg); color: var(--plan-fg); }
+#how .state.built { background: var(--o1-bg); color: var(--o1); }
+#how .who-legend { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-bottom: 1.6rem; font-size: .9rem; }
+#how .who-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+#how .dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+#how .flow { display: flex; flex-direction: column; align-items: center; }
+#how .box { width: min(560px, 100%); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: .75rem 1rem; }
+#how .box h3 { margin: 0 0 .15rem; font-size: 1rem; }
+#how .box p { margin: 0; font-size: .92rem; color: var(--soft); }
+#how .who { float: right; font-size: .72rem; font-weight: 700; letter-spacing: .03em; margin-left: .6rem; }
+#how .code { border-color: var(--code); background: var(--code-bg); }
+#how .code .who { color: var(--code); }
+#how .you { border-color: var(--you); background: var(--you-bg); }
+#how .you .who { color: var(--you); }
+#how .arrow { width: 2px; height: 26px; background: var(--line); position: relative; }
+#how .arrow::after { content: ""; position: absolute; left: -6px; bottom: -1px; border: 7px solid transparent; border-top: 9px solid var(--line); border-bottom: 0; }
+#how .ask { width: min(560px, 100%); background: var(--code-bg); border: 2px dashed var(--code); border-radius: 12px; padding: .7rem 1rem; text-align: center; font-weight: 600; }
+#how .fork { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: .6rem; }
+#how .fork .path { display: flex; flex-direction: column; align-items: center; }
+#how .tag { font-size: .8rem; font-weight: 700; color: var(--soft); margin-bottom: .2rem; }
+#how .fork .box { width: 100%; }
+#how .outcomes { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .8rem; margin-top: .4rem; }
+#how .out { border-radius: 12px; border: 2px solid; padding: .7rem .8rem; background: var(--card); }
+#how .out h3 { margin: 0 0 .3rem; font-size: 1rem; }
+#how .out .means { font-size: .87rem; margin: 0 0 .5rem; }
+#how .out .then { font-size: .85rem; margin: 0; padding-top: .45rem; border-top: 1px solid var(--hair); }
+#how .o1 { border-color: var(--o1); background: var(--o1-bg); }
+#how .o1 h3 { color: var(--o1); }
+#how .o2 { border-color: var(--o2); background: var(--o2-bg); }
+#how .o2 h3 { color: var(--o2); }
+#how .o3 { border-color: var(--o3); background: var(--o3-bg); }
+#how .o3 h3 { color: var(--o3); }
+#how table { width: 100%; border-collapse: collapse; background: var(--card); font-size: .92rem; }
+#how th, #how td { border: 1px solid var(--tbl-line); padding: .5rem .65rem; text-align: left; vertical-align: top; }
+#how th { background: var(--tbl-head); }
+#how .ex { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .8rem; }
+#how .ex .out p { font-size: .9rem; margin: .25rem 0; }
+#how .ex q { quotes: none; font-style: italic; }
+#how .note { font-size: .85rem; color: var(--soft); }
+@media (max-width: 520px) { #how .fork { grid-template-columns: 1fr; } }
+:root{color-scheme:light;--border-ok:#c3e6cb;--border-warn:#ffeeba;--border-bad:#f5c6cb;--glow:rgba(26,58,92,0.06);--tbl-line:#d8dfe6;--tbl-head:#eef2f6;--plan-bg:#fff6d6;--plan-fg:#8a6a00;--hair:rgba(0,0,0,.14);}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;--hair:rgba(255,255,255,.18);}:root:not([data-theme="light"]) #how{--ink:#e8ecf1;--soft:#b6c0cb;--line:#66727f;--bg:#2c2c2c;--card:#363636;--code:#6ea8ff;--code-bg:#243449;--ai:#b9a2f0;--ai-bg:#352d4a;--you:#ffb454;--you-bg:#47361c;--o1:#6fcf7c;--o1-bg:#1f3a27;--o2:#b8c3cf;--o2-bg:#33383e;--o3:#4fd1d8;--o3-bg:#1b3a3d;--o4:#ff8a80;--o4-bg:#4a2624;}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;--hair:rgba(255,255,255,.18);}:root[data-theme="dark"] #how{--ink:#e8ecf1;--soft:#b6c0cb;--line:#66727f;--bg:#2c2c2c;--card:#363636;--code:#6ea8ff;--code-bg:#243449;--ai:#b9a2f0;--ai-bg:#352d4a;--you:#ffb454;--you-bg:#47361c;--o1:#6fcf7c;--o1-bg:#1f3a27;--o2:#b8c3cf;--o2-bg:#33383e;--o3:#4fd1d8;--o3-bg:#1b3a3d;--o4:#ff8a80;--o4-bg:#4a2624;}
+.theme-toggle{position:fixed;top:.6rem;right:.6rem;z-index:50;font:600 .75rem system-ui,sans-serif;padding:.3em .8em;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.theme-toggle:hover{border-color:var(--primary)}
+</style>
+<script>try{var t=localStorage.getItem('plan-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Colour theme: Auto, Light or Dark">Theme: Auto</button>
+
+<h1>Book Editions · Wave 1 (Ruth &amp; Jonah)</h1>
+<div class="meta">
+  2026-12-29
+  <span class="badge navy">C4 Programme</span>
+  <span class="badge navy">7 slices · 20 frozen plates</span>
+  <span class="badge green">Approved 2026-12-29</span>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="overview" onclick="show('overview')">Overview</button>
+  <button class="tab" data-tab="how" onclick="show('how')">How it works</button>
+  <button class="tab" data-tab="why" onclick="show('why')">Why</button>
+  <button class="tab" data-tab="check" onclick="show('check')">Try it</button>
+</div>
+
+<div id="overview" class="panel active">
+  <div class="progress-head">
+    <div class="progress-count" id="progress-count"></div>
+    <div class="progress-now" id="progress-now"></div>
+  </div>
+  <div class="progress-bar" id="progress-bar" aria-hidden="true"></div>
+  <ul class="legend">
+    <li>✓ Done</li>
+    <li>● In progress</li>
+    <li>○ Planned</li>
+  </ul>
+
+  <h3>Frozen visual references (20 plates)</h3>
+  <div class="ref-strip">
+    <a class="ref-card" href="plates/covers-shelf.png"><img src="plates/covers-shelf.png" alt="Ruth and Jonah shelf covers beside Psalms, Mark, and Genesis"><span>Covers &amp; bookmarks</span></a>
+    <a class="ref-card" href="plates/ruth-complete.png"><img src="plates/ruth-complete.png" alt="Ruth bespoke tapestry with Bethlehem village and barley fields"><span>Ruth tapestry (Day)</span></a>
+    <a class="ref-card" href="plates/jonah-complete.png"><img src="plates/jonah-complete.png" alt="Jonah bespoke tapestry with Tarshish ship and Assyrian Nineveh"><span>Jonah tapestry (Day)</span></a>
+    <a class="ref-card" href="plates/motifs-v2.png"><img src="plates/motifs-v2.png" alt="Seven new reusable Tier-2 motifs specimen sheet"><span>7 new reusable motifs</span></a>
+    <a class="ref-card" href="plates/supports-map.png"><img src="plates/supports-map.png" alt="760x504 supports and protected-zone map"><span>Supports &amp; protected map</span></a>
+  </div>
+  <p style="font-size:.86rem;margin:-.4rem 0 1rem;color:var(--text-2)">
+    Interactive study: <a href="mockup.html">mockup.html</a> · Full 20-plate manifest: <a href="atlas.json">atlas.json</a> · Build recipe: <a href="exec.md">exec.md</a> · Build log: <a href="PROGRESS.md">PROGRESS.md</a>
+  </p>
+
+  <div id="stage-map"></div>
+  <noscript><p>The summary needs JavaScript.</p></noscript>
+  <p><a href="#" onclick="show('how'); return false">How it works</a> explains the flow in plain words.</p>
+</div>
+
+<div id="stage-details" hidden>
+  <div data-stage="S01">Adds an acyclic Book Edition registry (<code>src/tapestry/dedicated.ts</code>, <code>editions.ts</code>, extracted <code>ecclesiastes.ts</code>), replaces scattered James/Ecclesiastes checks, fixes the chapter-count guard in <code>hasCloth</code>, and gives Ruth (<code>#315747</code> nodding barley sheaf &amp; star) and Jonah (<code>#1f4e5f</code> curving great fish, waves &amp; vine sprig) bespoke covers and bookmarks that neighbouring books never borrow.</div>
+  <div data-stage="S02">Bumps <code>WORD_MAP_VERSION</code> to 2 while keeping every frozen v1 phrase untouched. Seven concrete reusable motifs (<code>sheaf</code>, <code>threshing</code>, <code>sandal</code>, <code>gate</code>, <code>bread</code>, <code>vine</code>, <code>sackcloth</code>) run strictly as a Tier-2 fallback when v1 returns nothing, and work across the whole 66-book Bible.</div>
+  <div data-stage="S03">Replaces Ruth's shared <code>fields</code> scene with a bespoke 4-band tapestry: Moab hills, clustered Judean Bethlehem village, gnarled terebinth, irregular-flagstone threshing floor, nodding barley, and wild poppies/flax — plus 4 cropped Read ink engravings and undyed linen inlays.</div>
+  <div data-stage="S04">Replaces Jonah's shared <code>sea</code> scene with a bespoke 4-band tapestry: breaking storm sky, pitching swells, Phoenician Tarshish ship, rocky cliff plateau, Assyrian Nineveh with ziggurat and date palms, and a grounded gourd-vine booth — plus 4 cropped Read ink engravings and undyed linen inlays.</div>
+  <div data-stage="S05">Adds a zero-dependency headless Chromium/Edge plate script (<code>scripts/render-edition-plates.mjs</code>) and a concise playbook (<code>docs/agents/book-editions-playbook.md</code>) so Wave 2+ (Philippians, Colossians, etc.) follow the exact same fast workflow.</div>
+  <div data-stage="S06">Prepends a quiet, Scripture-first <code>What's new</code> entry and extends the offline synthetic journey test to prove Ruth &amp; Jonah seals, Tier-2 picks, 4 AM rules, and encrypted export/restore produce identical draw-plan hashes.</div>
+  <div data-stage="S07">Compares all 20 app-rendered plates against the 20 frozen references (<code>plate-verdicts.json</code>), checks Library, Read, journal, Tapestries, Reduce motion, and TalkBack on the emulator, runs an independent C4 diff audit, writes <code>OUTCOME.md</code>, and collects your 3 visual checks before release.</div>
+</div>
+
+<div id="how" class="panel">
+<h2>How Book Editions works</h2>
+<span class="state planned">Planned: the design, not yet built</span>
+<p class="lead">The question it answers: <strong>How do we gradually turn every Bible book into a hand-bound edition without breaking already-saved tapestries?</strong> Each wave upgrades 1–2 books together and adds reusable flourishes that benefit the whole canon.</p>
+
+<div class="who-legend">
+  <span><i class="dot" style="background:var(--code)"></i>Code: fixed rules, same result every time</span>
+  <span><i class="dot" style="background:var(--you)"></i>You: visual sign-off and verse choices</span>
+</div>
+
+<div class="flow">
+  <div class="box code"><span class="who">CODE</span><h3>1. Open a book in Library or Read</h3><p>The app checks <code>editions.ts</code> and <code>registry.ts</code>. Ruth and Jonah now return their own cover stamp, opening bookmark, and 4 cropped Read header engravings (instead of shared family art).</p></div>
+  <div class="arrow"></div>
+  <div class="box code"><span class="who">CODE</span><h3>2. Seal today's chapter</h3><p>The tapestry weaves that chapter's band across the continuous 760×504 landscape in the reading hour's dye (Dawn, Day, Dusk, or Night), with plain linen for days away. No framed chapter thumbnails.</p></div>
+  <div class="arrow"></div>
+  <div class="ask">Does the verse already match frozen WORD_MAP_V1?</div>
+  <div class="fork">
+    <div class="path">
+      <div class="tag">YES (V1 match)</div>
+      <div class="box code"><span class="who">CODE</span><h3>Keep exact V1 picture</h3><p>Already-saved picks never shift meaning. Frozen stop phrases (like "bronze sea") stay excluded.</p></div>
+    </div>
+    <div class="path">
+      <div class="tag">NO (V1 returned null)</div>
+      <div class="box code"><span class="who">CODE</span><h3>3. Check Tier-2 motifs</h3><p>Matches the 7 new concrete motifs (<code>sheaf</code>, <code>threshing</code>, <code>sandal</code>, <code>gate</code>, <code>bread</code>, <code>vine</code>, <code>sackcloth</code>) from bundled WEB text only.</p></div>
+    </div>
+  </div>
+  <div class="arrow" style="margin-top:.6rem"></div>
+  <div class="outcomes">
+    <div class="out o1"><h3>Fits cleanly</h3><p class="means">The scene has a matching support clear of sun, ship, city, and saved picks.</p><p class="then"><strong>Then:</strong> Offered in "Weave a verse in?" with a zoomed 216:156 swatch.</p></div>
+    <div class="out o2"><h3>No room / no match</h3><p class="means">The chapter stays clean with no awkward overlap.</p><p class="then"><strong>Then:</strong> Your reading still seals normally.</p></div>
+    <div class="out o3"><h3>Restored from backup</h3><p class="means">Saved <code>tapestry_pick</code> rows store only verse coordinates.</p><p class="then"><strong>Then:</strong> Replays the exact same drawing offline.</p></div>
+  </div>
+  <div class="arrow"></div>
+  <div class="box you"><span class="who">YOU</span><h3>4. Choose a verse picture (or skip it)</h3><p>Open any finished hanging in Library › Tapestries to inspect dates, verses, and replay (or the finished cloth directly with Reduce motion on).</p></div>
+</div>
+
+<h2>An example</h2>
+<p class="note">Bundled WEB verse triggers on Wave 1 (synthetic reading history).</p>
+<div class="ex">
+  <div class="out o1"><h3>Ruth 3:3 · Tier 2</h3><p><q>"go down to the threshing floor"</q></p><p>V1 returns nothing → Tier 2 offers <strong>Threshing floor</strong>, placed right on Ruth's concentric flagstone terrace pad.</p></div>
+  <div class="out o3"><h3>Jonah 1:17 · Frozen V1</h3><p><q>"Yahweh prepared a great fish to swallow up Jonah"</q></p><p>V1 matches <strong>Fish</strong> first and keeps its exact saved identity in the storm swells, clear of the Tarshish ship.</p></div>
+  <div class="out o1"><h3>Jonah 4:6 · Tier 2</h3><p><q>"Yahweh God prepared a vine"</q></p><p>V1 returns nothing → Tier 2 offers <strong>Climbing vine</strong>, which also unlocks automatically across 22 books (44 verses).</p></div>
+</div>
+
+<h2>What works now and what comes later</h2>
+<table>
+  <tr><th></th><th>After Wave 1 (this plan)</th><th>Wave 2+ (future waves)</th></tr>
+  <tr><td><strong>Bespoke editions</strong></td><td>James, Ecclesiastes, <strong>Ruth</strong>, and <strong>Jonah</strong></td><td>1–2 books per wave as you read them (e.g. Philippians, Colossians)</td></tr>
+  <tr><td><strong>Shared motif library</strong></td><td>31 frozen V1 + 7 strictly-additive Tier-2 motifs across all 66 books</td><td>Grows additively with each wave</td></tr>
+  <tr><td><strong>Tooling &amp; checks</strong></td><td>Central <code>editions.ts</code> registry + headless plate script + playbook + 20 frozen plates</td><td>Reused verbatim by every future wave</td></tr>
+</table>
+</div>
+
+<div id="why" class="panel">
+  <h2>Why it's built this way</h2>
+  <h3>The goal</h3>
+  <p>Gradually upgrade every book of the Bible into one unified, hand-crafted edition (cover, bookmark, continuous tapestry with no framed chapter thumbnails, cropped Read engravings, and additive reusable verse flourishes) without risking already-saved reading history or adding heavy dependencies.</p>
+  <h3>Not doing</h3>
+  <ul class="requirements">
+    <li>Not changing James's or Ecclesiastes's curated verse lists or existing frozen <code>WORD_MAP_V1</code> entries.</li>
+    <li>Not adding any SQLite schema migration (<code>tapestry_pick</code> already stores coordinates append-only).</li>
+    <li>Not adding any npm image library (reference plates render through local headless Edge/Chrome, matching <code>scripts/build-icons.mjs</code>).</li>
+    <li>Not upgrading all 66 books in one giant batch.</li>
+  </ul>
+  <h3>Waiting on</h3>
+  <p>Build queue #84; 3 visual <code>you</code> checks after S07 completes.</p>
+  <h3>Decisions and evidence</h3>
+  <ul class="requirements">
+    <li>Fold cover art (<code>#101</code>), continuous tapestries without framed thumbnails (<code>#168</code>), Read engravings, and additive flourishes into 1–2 book waves ordered by upcoming reading (<code>JOURNAL.md</code>, 2026-12-29).</li>
+    <li>Visual alignment &amp; variety approved by the owner across 20 frozen plates (<code>plates/*.png</code>, <code>atlas.json</code>) before drafting this recipe.</li>
+    <li>Independent read-only C4 Smart Review completed: all 8 HIGH, 7 MEDIUM, and 4 LOW findings resolved in <code>exec.md</code>, <code>atlas.json</code>, <code>study.js</code>, and <code>plan.html</code>.</li>
+    <li>Queue position: 6th on Build queue <code>#84</code> (after <code>bibleproject-overviews</code> <code>145c359</code>), using post-<code>canonical-names</code> paths.</li>
+  </ul>
+  <h3>Contract changes</h3>
+  <p><code>WORD_MAP_VERSION</code> bumps <code>1 → 2</code> strictly additively (Tier 2 runs only when frozen V1 returns <code>null</code>); <code>EmblemTheme</code> gains unborrowed bespoke IDs <code>'ruth-sheaf'</code> and <code>'jonah-fish'</code>. Full details in <a href="exec.md">exec.md</a>.</p>
+</div>
+
+<div id="check" class="panel">
+  <h2>Try it</h2>
+  <p>10 automatic checks in the gate · 2 in-use measures (20/20 frozen plate verdicts + real-phone smoothness) · 3 owner judgements.</p>
+  <ul class="checklist">
+    <li><input type="checkbox"><span>Open Library › Books in Day and Night light and compare Ruth and Jonah covers next to Psalms, Mark, and Genesis; then open each book to view its opening bookmark → <strong>pass:</strong> crisp foil and centered emblems inside cover frame &amp; bookmark lozenge · <strong>fail:</strong> cramped, off-center, dull, or visually mismatched.</span></li>
+    <li><input type="checkbox"><span>Read and seal chapters of Ruth and Jonah (picking new motifs such as barley sheaf, threshing floor, sandal, sackcloth, or vine) and open each hanging in Library › Tapestries → <strong>pass:</strong> continuous landscape with no framed thumbnails, matching Read header, grounded flourishes · <strong>fail:</strong> visible seam, floating/overlapping flourish, or mismatched Read crop.</span></li>
+    <li><input type="checkbox"><span>Turn on Reduce motion and open a finished Ruth or Jonah tapestry on both a narrow phone and a wider view → <strong>pass:</strong> finished hanging displays immediately with zero replay animation and zero clipped borders or text · <strong>fail:</strong> animation still plays or layout clips.</span></li>
+  </ul>
+  <p>Full machine-readable check list: <a href="checks.json">checks.json</a> · Live build log: <a href="PROGRESS.md">PROGRESS.md</a>. All checks are pending until built.</p>
+</div>
+
+<script>
+const UNIT = 'slice';
+const NOW = 'Approved 2026-12-29 — queued on #84.';
+const GROUPS = [
+  { title: '1. Foundation & shared motifs', goal: 'One central Book Edition registry, bespoke bindings, and strictly-additive reusable flourishes.', steps: [
+    { no: 'S01', name: 'Registry & covers', state: 'planned', does: 'Central editions.ts registry plus bespoke Ruth & Jonah covers and bookmarks.', get: 'Hand-bound Ruth and Jonah covers & bookmarks that no other book borrows.' },
+    { no: 'S02', name: 'Tier-2 motifs', state: 'planned', does: 'WORD_MAP_VERSION 2 (strictly additive) and 7 reusable motif renderers.', get: 'Sheaf, threshing, sandal, gate, bread, vine, and sackcloth across all 66 books.' },
+  ]},
+  { title: '2. Ruth & Jonah bespoke editions', goal: 'Continuous 760×504 landscapes and 4 cropped Read engravings per book.', steps: [
+    { no: 'S03', name: 'Ruth edition', state: 'planned', does: 'Bethlehem village, threshing floor, terebinth, barley terraces & 4 Read crops.', get: 'Unified Ruth hanging with no framed chapter thumbnails and matching Read headers.' },
+    { no: 'S04', name: 'Jonah edition', state: 'planned', does: 'Storm sea, Tarshish ship, Assyrian Nineveh, vine booth & 4 Read crops.', get: 'Unified Jonah hanging with no framed chapter thumbnails and matching Read headers.' },
+  ]},
+  { title: '3. Tooling, polish & verification', goal: 'Repeatable pipeline for Wave 2+, release note, and 20-plate visual sign-off.', steps: [
+    { no: 'S05', name: 'Plate script & playbook', state: 'planned', does: 'Headless Edge/Chrome renderer script plus Wave 2+ playbook.', get: 'Fast, consistent reference workflow for Philippians, Colossians, and beyond.' },
+    { no: 'S06', name: "What's new & journey", state: 'planned', does: 'Wave 1 release note plus encrypted backup/restore journey test.', get: 'Quiet announcement and proven determinism across 4 AM and restores.' },
+    { no: 'S07', name: 'Verify & audit', state: 'planned', does: '20/20 plate verdicts, emulator checks, C4 audit & OUTCOME.md.', get: 'Verified visual fidelity before your 3 quick checks and release.' },
+  ]},
+];
+const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function renderOverview() {
+  const steps = GROUPS.flatMap(group => group.steps);
+  const done = steps.filter(step => step.state === 'done').length;
+  document.getElementById('progress-count').textContent = `${done} of ${steps.length} ${UNIT}s done`;
+  document.getElementById('progress-now').textContent = NOW;
+  document.getElementById('progress-bar').append(...steps.map(step => make('span', step.state)));
+  document.getElementById('stage-map').append(...GROUPS.map(group => {
+    const section = make('section', 'phase');
+    const list = make('ol', 'stage-grid');
+    list.append(...group.steps.map(step => {
+      const card = make('li', `stage-card ${step.state}`);
+      const top = make('div', 'stage-top');
+      top.append(make('span', 'stage-no', `Slice ${step.no}`), make('span', 'stage-state', STATES[step.state]));
+      card.append(top, make('h3', '', step.name), make('p', '', step.does), make('p', 'stage-get', step.get));
+      const more = make('details');
+      more.append(make('summary', '', 'More detail'), document.querySelector(`[data-stage="${step.no}"]`));
+      card.append(more);
+      return card;
+    }));
+    section.append(make('h2', '', group.title), make('p', 'phase-goal', group.goal), list);
+    return section;
+  }));
+}
+renderOverview();
+
+function show(id){
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === id));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === id));
+}
+if (document.getElementById(location.hash.slice(1))?.classList.contains('panel')) show(location.hash.slice(1));
+const KEY = 'plan-checks-' + location.pathname;
+document.querySelectorAll('.checklist input[type=checkbox]').forEach((cb, i) => {
+  cb.checked = localStorage.getItem(KEY + i) === '1';
+  cb.addEventListener('change', () => localStorage.setItem(KEY + i, cb.checked ? '1' : '0'));
+});
+</script>
+<script>(function(){var b=document.getElementById('theme-toggle'),r=document.documentElement,o=['auto','light','dark'];function g(){try{var t=localStorage.getItem('plan-theme');return o.indexOf(t)>0?t:'auto'}catch(e){return'auto'}}function s(t){if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);b.textContent='Theme: '+t.charAt(0).toUpperCase()+t.slice(1)}s(g());b.addEventListener('click',function(){var t=o[(o.indexOf(g())+1)%3];try{if(t==='auto')localStorage.removeItem('plan-theme');else localStorage.setItem('plan-theme',t)}catch(e){}s(t)})})();</script>
+</body>
+</html>

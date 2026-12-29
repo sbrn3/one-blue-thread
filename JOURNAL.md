@@ -5,6 +5,14 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-29 — Book Editions programme (Wave 1: Ruth & Jonah grilled)
+
+Owner settled the multi-wave **Book Editions** programme to gradually upgrade every Bible book in 1–2 book waves (ordered by upcoming reading; Wave 1: **Ruth & Jonah**, next candidates: Philippians & Colossians).
+
+- **Decision:** Fold bespoke cover art (#101), continuous bespoke tapestries without framed chapter thumbnails (#168 per upgraded book), cropped Read header ink engravings, and strictly-additive reusable verse flourishes into one unified per-book upgrade.
+- **Decision:** New reusable verse motifs (`WORD_MAP_V2`) run strictly as a Tier 2 fallback only when frozen `WORD_MAP_V1` returns `null`, guaranteeing zero already-saved `tapestry_pick` rows ever shift motif.
+- **Decision:** Wave 1 establishes a single per-book edition registry (`src/tapestry/editions.ts`) and a zero-dependency headless Chromium/Edge plate generator modeled on `scripts/build-icons.mjs` so future waves stay fast and preserve `tapestry-art`'s frozen-plate + `plate-verdicts.json` verification discipline.
+
 ## 2026-12-26 — save-merge: Later becomes Bookmark (built, not yet released)
 
 Orchestrator `claude-20261225-0609` built the approved save-merge plan (`adbc4b9`) on `feat/save-merge`, based on `feat/tapestry` (its book-end slice edits code tapestry changed; the PR follows tapestry's merge).

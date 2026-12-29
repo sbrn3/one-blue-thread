@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Book Editions · Wave 1 (Ruth &amp; Jonah) — Reference Plate Gallery</title>
+<style>
+  :root {
+    --bg: #0c1627;
+    --surface: #132138;
+    --surface-2: #192b47;
+    --border: rgba(239, 206, 138, 0.22);
+    --text: #f3ede0;
+    --muted: #b6c2d6;
+    --gold: #efce8a;
+    --paper: #f4f1e9;
+    --ink: #1b3884;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 36px 28px 80px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Georgia, "Times New Roman", serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header.hero {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 22px;
+    margin-bottom: 34px;
+  }
+  .eyebrow {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin: 0 0 8px;
+  }
+  h1 { margin: 0 0 8px; font-size: 36px; font-weight: 400; letter-spacing: 0.01em; }
+  h2 { margin: 0 0 6px; font-size: 26px; font-weight: 400; color: var(--gold); }
+  h3 { margin: 0 0 4px; font-size: 17px; font-weight: 600; color: var(--text); }
+  .lead { margin: 0; color: var(--muted); max-width: 780px; font-size: 15.5px; }
+  section.plate-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 26px;
+    margin-bottom: 32px;
+  }
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    padding-bottom: 14px;
+  }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; font-family: system-ui, -apple-system, sans-serif; }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  button.ctrl {
+    background: var(--surface-2);
+    color: var(--muted);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 5px;
+    padding: 6px 11px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button.ctrl.active {
+    background: var(--gold);
+    color: #0e192d;
+    border-color: var(--gold);
+    font-weight: 600;
+  }
+  label.toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text);
+    margin-left: 8px;
+    cursor: pointer;
+  }
+  /* Covers & bookmarks */
+  .shelf-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 20px;
+    align-items: end;
+    margin-bottom: 24px;
+  }
+  .book-card { text-align: center; }
+  .book-card svg {
+    width: 100%;
+    max-width: 156px;
+    height: auto;
+    display: block;
+    margin: 0 auto 10px;
+    box-shadow: 0 10px 24px rgba(0,0,0,0.42);
+    border-radius: 4px;
+  }
+  .book-card.featured svg {
+    outline: 2px solid var(--gold);
+    outline-offset: 4px;
+  }
+  .book-title { font-size: 15px; margin: 0; }
+  .book-meta { font-family: system-ui, -apple-system, sans-serif; font-size: 11px; color: var(--muted); margin: 2px 0 0; }
+  .badge-new {
+    display: inline-block;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--gold);
+    color: #0e192d;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .bookmarks-row {
+    display: flex;
+    gap: 36px;
+    justify-content: center;
+    padding-top: 20px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+  .bm-card { display: flex; align-items: center; gap: 18px; }
+  .bm-card svg { width: 108px; height: auto; filter: drop-shadow(0 8px 16px rgba(0,0,0,0.45)); }
+  /* Tapestry canvas */
+  .tapestry-frame {
+    background: #0a1220;
+    border-radius: 6px;
+    padding: 14px;
+    margin-bottom: 18px;
+  }
+  .tapestry-frame canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 2px;
+  }
+  .engraving-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .eng-card {
+    background: #0e192b;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .eng-card.day { background: var(--paper); border-color: rgba(27,56,132,0.22); }
+  .eng-card canvas { width: 100%; height: auto; display: block; }
+  .eng-cap {
+    padding: 7px 11px;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .eng-card.day .eng-cap { color: #2b3e63; }
+  /* Motifs specimen grid */
+  .motifs-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .motif-card {
+    background: #0e192b;
+    border: 1px solid rgba(239, 206, 138, 0.2);
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  .motif-card canvas { width: 100%; height: auto; display: block; }
+  .motif-body { padding: 11px 12px 13px; }
+  .motif-body p { margin: 4px 0 0; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .motif-phrases { color: var(--gold) !important; font-weight: 600; font-size: 11.5px !important; }
+  .motif-meta { font-size: 11px !important; opacity: 0.9; }
+  /* Isolated headless capture modes */
+  body.capture { padding: 16px; background: #0c1627; }
+  body.capture .wrap { max-width: 1140px; }
+  body.capture header.hero,
+  body.capture .controls { display: none !important; }
+  body.capture section.plate-section { display: none; margin: 0; }
+  body.capture section.plate-section.show { display: block; }
+  body.capture.only-cloth .engraving-grid,
+  body.capture.only-cloth .eng-head { display: none !important; }
+  body.capture.only-engravings .tapestry-frame { display: none !important; }
+  body.capture.dual-eng .engraving-pair { display: grid; grid-template-columns: 1fr; gap: 18px; }
+  .eng-head { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 10px; }
+  @media (max-width: 900px) {
+    .shelf-grid { grid-template-columns: repeat(3, 1fr); }
+    .motifs-grid { grid-template-columns: repeat(2, 1fr); }
+    .engraving-grid { grid-template-columns: 1fr; }
+    .bookmarks-row { flex-direction: column; align-items: center; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <p class="eyebrow">One Blue Thread · Book Editions · Wave 1</p>
+    <h1>Ruth &amp; Jonah — Visual Reference Gallery</h1>
+    <p class="lead">
+      Interactive design study matching the exact tapestry loom grammar (760 × 504 continuous cloth, diamond-braid borders, knotted warp fringe, woven linen grain), shelf bindings (156 × 200 foil stamps &amp; woven bookmarks), cropped Read engravings, and seven strictly-additive Tier-2 reusable motifs (<code>WORD_MAP_V2</code>).
+    </p>
+  </header>
+
+  <!-- 1. COVERS & BOOKMARKS -->
+  <section id="sec-covers" class="plate-section">
+    <div class="section-head">
+      <div>
+        <h2>Shelf Covers &amp; Opening Bookmarks</h2>
+        <p class="sub">Ruth (#315747 · tied barley sheaf &amp; star) and Jonah (#1F4E5F · great fish, waves &amp; vine leaf) beside existing app bindings</p>
+      </div>
+    </div>
+    <div class="shelf-grid" id="shelf-grid"></div>
+    <div class="bookmarks-row" id="bookmarks-row"></div>
+  </section>
+
+  <!-- 2. RUTH TAPESTRY & ENGRAVINGS -->
+  <section id="sec-ruth" class="plate-section">
+    <div class="section-head">
+      <div>
+        <h2>Ruth · Bespoke Tapestry (4 chapters)</h2>
+        <p class="sub">Moab ridges → Bethlehem arched gate → stone threshing floor &amp; terebinth → terraced barley fields</p>
+      </div>
+      <div class="controls" data-book="ruth">
+        <button class="ctrl active" data-mode="day">Day</button>
+        <button class="ctrl" data-mode="dawn">Dawn</button>
+        <button class="ctrl" data-mode="dusk">Dusk</button>
+        <button class="ctrl" data-mode="night">Night</button>
+        <button class="ctrl" data-mode="mixed">Mixed 4-band</button>
+        <button class="ctrl" data-mode="partial">2/4 Bare warp</button>
+        <label class="toggle"><input type="checkbox" class="fl-toggle" checked> Woven flourishes</label>
+      </div>
+    </div>
+    <div class="tapestry-frame"><canvas id="cv-ruth"></canvas></div>
+    <div class="eng-head">
+      <h3>Read Header Ink Engravings — cropped from the same drawing</h3>
+      <div class="controls" data-eng="ruth">
+        <button class="ctrl active" data-light="night">Night ink</button>
+        <button class="ctrl" data-light="day">Day ink</button>
+      </div>
+    </div>
+    <div class="engraving-pair" id="eng-wrap-ruth"></div>
+  </section>
+
+  <!-- 3. JONAH TAPESTRY & ENGRAVINGS -->
+  <section id="sec-jonah" class="plate-section">
+    <div class="section-head">
+      <div>
+        <h2>Jonah · Bespoke Tapestry (4 chapters)</h2>
+        <p class="sub">Breaking storm sky &amp; Tarshish ship → rolling swells &amp; rocky shore → walled Nineveh → vine-draped booth</p>
+      </div>
+      <div class="controls" data-book="jonah">
+        <button class="ctrl active" data-mode="day">Day</button>
+        <button class="ctrl" data-mode="dawn">Dawn</button>
+        <button class="ctrl" data-mode="dusk">Dusk</button>
+        <button class="ctrl" data-mode="night">Night</button>
+        <button class="ctrl" data-mode="mixed">Mixed 4-band</button>
+        <button class="ctrl" data-mode="partial">2/4 Bare warp</button>
+        <label class="toggle"><input type="checkbox" class="fl-toggle" checked> Woven flourishes</label>
+      </div>
+    </div>
+    <div class="tapestry-frame"><canvas id="cv-jonah"></canvas></div>
+    <div class="eng-head">
+      <h3>Read Header Ink Engravings — cropped from the same drawing</h3>
+      <div class="controls" data-eng="jonah">
+        <button class="ctrl active" data-light="night">Night ink</button>
+        <button class="ctrl" data-light="day">Day ink</button>
+      </div>
+    </div>
+    <div class="engraving-pair" id="eng-wrap-jonah"></div>
+  </section>
+
+  <!-- 4. MOTIFS V2 -->
+  <section id="sec-motifs" class="plate-section">
+    <div class="section-head">
+      <div>
+        <h2>Seven New Reusable Verse Flourishes (WORD_MAP_V2 · Tier 2)</h2>
+        <p class="sub">Strictly additive: Tier 2 matches only when frozen WORD_MAP_V1 returns null — zero existing picks ever shift</p>
+      </div>
+    </div>
+    <div class="motifs-grid" id="motifs-grid"></div>
+  </section>
+
+  <!-- 5. COVERS ZOOM -->
+  <section id="sec-covers-zoom" class="plate-section">
+    <div class="section-head">
+      <div>
+        <h2>Covers &amp; Bookmarks — High-Resolution Foil Inspection</h2>
+        <p class="sub">Ruth (#315747 · nodding barley sheaf &amp; star) and Jonah (#1F4E5F · arching great fish, waves &amp; vine sprig)</p>
+      </div>
+    </div>
+    <div id="covers-zoom-grid" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:42px;padding:12px 0"></div>
+  </section>
+
+  <!-- 6. FLOURISH CLOSEUPS -->
+  <section id="sec-close-ruth" class="plate-section">
+    <div class="section-head">
+      <div>
+        <h2>Ruth · Zoomed In-Situ Verse Flourish Swatches (216:156)</h2>
+        <p class="sub">Cropped straight from the woven 760 × 504 Day cloth — matches the picker thumbnail geometry</p>
+      </div>
+    </div>
+    <div class="motifs-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))" id="close-grid-ruth"></div>
+  </section>
+
+  <section id="sec-close-jonah" class="plate-section">
+    <div class="section-head">
+      <div>
+        <h2>Jonah · Zoomed In-Situ Verse Flourish Swatches (216:156)</h2>
+        <p class="sub">Cropped straight from the woven 760 × 504 Day cloth — matches the picker thumbnail geometry</p>
+      </div>
+    </div>
+    <div class="motifs-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))" id="close-grid-jonah"></div>
+  </section>
+
+  <!-- 7. SUPPORTS & PROTECTED ZONES MAP -->
+  <section id="sec-supports" class="plate-section">
+    <div class="section-head">
+      <div>
+        <h2>Supports &amp; Protected Zones (760 × 504 Logical Grid)</h2>
+        <p class="sub">Dashed teal/gold = support surfaces emitted by drawing code · Dashed coral = protected landmarks kept clear of overlays</p>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr;gap:18px">
+      <div class="tapestry-frame" style="margin:0"><h3 style="margin:0 0 8px;color:var(--gold)">Ruth — supports &amp; protected zones</h3><canvas id="cv-sup-ruth"></canvas></div>
+      <div class="tapestry-frame" style="margin:0"><h3 style="margin:0 0 8px;color:var(--gold)">Jonah — supports &amp; protected zones</h3><canvas id="cv-sup-jonah"></canvas></div>
+    </div>
+  </section>
+</div>
+
+<script src="./study.js"></script>
+<script>
+(function () {
+  'use strict';
+  const S = window.BookEditionsStudy;
+
+  // Populate covers shelf
+  const shelf = [
+    { name: 'Psalms', dye: '#263982', theme: 'harp', meta: 'Existing · Harp', isNew: false },
+    { name: 'Mark', dye: '#9e402a', theme: 'boat', meta: 'Existing · Boat', isNew: false },
+    { name: 'Ruth', dye: '#315747', theme: 'ruth-sheaf', meta: 'NEW · Sheaf & Star', isNew: true },
+    { name: 'Jonah', dye: '#1F4E5F', theme: 'jonah-fish', meta: 'NEW · Fish & Vine', isNew: true },
+    { name: 'Genesis', dye: '#405879', theme: 'star', meta: 'Existing · Star', isNew: false },
+  ];
+  document.getElementById('shelf-grid').innerHTML = shelf.map((b) => `
+    <div class="book-card ${b.isNew ? 'featured' : ''}">
+      ${b.isNew ? '<div class="badge-new">Wave 1</div>' : '<div style="height:22px"></div>'}
+      ${S.coverSVG(b.dye, b.theme)}
+      <p class="book-title">${b.name}</p>
+      <p class="book-meta">${b.meta}</p>
+    </div>
+  `).join('');
+
+  document.getElementById('bookmarks-row').innerHTML = [
+    { name: 'Ruth opening bookmark', dye: '#315747', theme: 'ruth-sheaf', desc: 'Deep Bethlehem sage (#315747) with tied barley sheaf & Bethlehem star in gold foil.' },
+    { name: 'Jonah opening bookmark', dye: '#1F4E5F', theme: 'jonah-fish', desc: 'Deep storm-teal (#1F4E5F) with curving great fish, storm waves & vine leaf in gold foil.' },
+  ].map((bm) => `
+    <div class="bm-card">
+      ${S.bookmarkSVG(bm.dye, bm.theme)}
+      <div style="max-width:250px">
+        <h3>${bm.name}</h3>
+        <p class="sub" style="margin-top:6px">${bm.desc}</p>
+      </div>
+    </div>
+  `).join('');
+
+  // Render engraving grid helper
+  function buildEngravings(book, lights) {
+    const wrap = document.getElementById('eng-wrap-' + book);
+    wrap.innerHTML = '';
+    for (const light of lights) {
+      const grid = document.createElement('div');
+      grid.className = 'engraving-grid';
+      for (let ch = 1; ch <= 4; ch++) {
+        const card = document.createElement('div');
+        card.className = 'eng-card ' + (light === 'day' ? 'day' : 'night');
+        const cv = document.createElement('canvas');
+        const cap = document.createElement('div');
+        cap.className = 'eng-cap';
+        cap.textContent = S.VIEW_LABELS[book][ch - 1] + ' · ' + (light === 'day' ? 'Day ink' : 'Night ink');
+        card.appendChild(cv);
+        card.appendChild(cap);
+        grid.appendChild(card);
+        S.renderEngraving(cv, book, ch, light);
+      }
+      wrap.appendChild(grid);
+    }
+  }
+
+  // Render motifs specimen cards
+  const mgrid = document.getElementById('motifs-grid');
+  for (const m of S.MOTIFS_V2) {
+    const card = document.createElement('div');
+    card.className = 'motif-card';
+    const cv = document.createElement('canvas');
+    card.appendChild(cv);
+    const body = document.createElement('div');
+    body.className = 'motif-body';
+    body.innerHTML = `
+      <h3>${m.title}</h3>
+      <p class="motif-phrases">${m.phrases}</p>
+      <p>${m.note}</p>
+      <p class="motif-meta"><strong>Wave 1:</strong> ${m.wave1}<br><strong>Canon:</strong> ${m.reach}</p>
+    `;
+    card.appendChild(body);
+    mgrid.appendChild(card);
+    S.renderMotifSpecimen(cv, m.key);
+  }
+
+  // State & interactive controls
+  const state = {
+    ruth: { mode: 'day', fl: true, light: 'night' },
+    jonah: { mode: 'day', fl: true, light: 'night' },
+  };
+  const drawBook = (book) => {
+    S.renderTapestry(document.getElementById('cv-' + book), book, state[book].mode, state[book].fl);
+  };
+
+  document.querySelectorAll('.controls[data-book]').forEach((bar) => {
+    const book = bar.dataset.book;
+    bar.querySelectorAll('button.ctrl').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        bar.querySelectorAll('button.ctrl').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state[book].mode = btn.dataset.mode;
+        drawBook(book);
+      });
+    });
+    const tog = bar.querySelector('.fl-toggle');
+    tog.addEventListener('change', () => {
+      state[book].fl = tog.checked;
+      drawBook(book);
+    });
+  });
+
+  document.querySelectorAll('.controls[data-eng]').forEach((bar) => {
+    const book = bar.dataset.eng;
+    bar.querySelectorAll('button.ctrl').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        bar.querySelectorAll('button.ctrl').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state[book].light = btn.dataset.light;
+        buildEngravings(book, [state[book].light]);
+      });
+    });
+  });
+
+  // Populate enlarged cover & bookmark foil inspection view
+  document.getElementById('covers-zoom-grid').innerHTML = [
+    { label: 'Ruth cover (156×200)', html: S.coverSVG('#315747', 'ruth-sheaf'), w: 230 },
+    { label: 'Ruth bookmark (178×313)', html: S.bookmarkSVG('#315747', 'ruth-sheaf'), w: 148 },
+    { label: 'Jonah cover (156×200)', html: S.coverSVG('#1F4E5F', 'jonah-fish'), w: 230 },
+    { label: 'Jonah bookmark (178×313)', html: S.bookmarkSVG('#1F4E5F', 'jonah-fish'), w: 148 },
+  ].map((it) => `
+    <div style="text-align:center">
+      <div style="width:${it.w}px;margin:0 auto 10px;filter:drop-shadow(0 12px 24px rgba(0,0,0,0.48))">${it.html}</div>
+      <p class="book-meta">${it.label}</p>
+    </div>
+  `).join('');
+
+  // URL hash capture mode for render-plates.mjs
+  const plate = (location.hash || '').replace(/^#plate=/, '');
+  if (plate && location.hash.startsWith('#plate=')) {
+    document.body.classList.add('capture');
+    if (plate === 'covers-shelf') {
+      document.getElementById('sec-covers').classList.add('show');
+    } else if (plate === 'covers-zoom') {
+      document.getElementById('sec-covers-zoom').classList.add('show');
+    } else if (plate === 'motifs-v2') {
+      document.getElementById('sec-motifs').classList.add('show');
+    } else if (plate === 'supports-map') {
+      document.getElementById('sec-supports').classList.add('show');
+      S.renderSupportsOverlay(document.getElementById('cv-sup-ruth'), 'ruth');
+      S.renderSupportsOverlay(document.getElementById('cv-sup-jonah'), 'jonah');
+    } else if (plate === 'ruth-flourishes-close') {
+      document.getElementById('sec-close-ruth').classList.add('show');
+      S.renderFlourishCloseups(document.getElementById('close-grid-ruth'), 'ruth');
+    } else if (plate === 'jonah-flourishes-close') {
+      document.getElementById('sec-close-jonah').classList.add('show');
+      S.renderFlourishCloseups(document.getElementById('close-grid-jonah'), 'jonah');
+    } else if (plate === 'ruth-complete' || plate === 'ruth-dawn' || plate === 'ruth-dusk' || plate === 'ruth-night' || plate === 'ruth-mixed' || plate === 'ruth-partial') {
+      document.body.classList.add('only-cloth');
+      document.getElementById('sec-ruth').classList.add('show');
+      const m = plate.replace('ruth-', '');
+      state.ruth.mode = m === 'complete' ? 'day' : m;
+      state.ruth.fl = m === 'complete' || m === 'night';
+      drawBook('ruth');
+    } else if (plate === 'ruth-engravings') {
+      document.body.classList.add('only-engravings', 'dual-eng');
+      document.getElementById('sec-ruth').classList.add('show');
+      buildEngravings('ruth', ['night', 'day']);
+    } else if (plate === 'jonah-complete' || plate === 'jonah-dawn' || plate === 'jonah-dusk' || plate === 'jonah-night' || plate === 'jonah-mixed' || plate === 'jonah-partial') {
+      document.body.classList.add('only-cloth');
+      document.getElementById('sec-jonah').classList.add('show');
+      const m = plate.replace('jonah-', '');
+      state.jonah.mode = m === 'complete' ? 'day' : m;
+      state.jonah.fl = m === 'complete' || m === 'night';
+      drawBook('jonah');
+    } else if (plate === 'jonah-engravings') {
+      document.body.classList.add('only-engravings', 'dual-eng');
+      document.getElementById('sec-jonah').classList.add('show');
+      buildEngravings('jonah', ['night', 'day']);
+    }
+    window.__PLATE_READY__ = true;
+    return;
+  }
+
+  // Normal interactive page render
+  drawBook('ruth');
+  drawBook('jonah');
+  buildEngravings('ruth', ['night']);
+  buildEngravings('jonah', ['night']);
+  S.renderFlourishCloseups(document.getElementById('close-grid-ruth'), 'ruth');
+  S.renderFlourishCloseups(document.getElementById('close-grid-jonah'), 'jonah');
+  S.renderSupportsOverlay(document.getElementById('cv-sup-ruth'), 'ruth');
+  S.renderSupportsOverlay(document.getElementById('cv-sup-jonah'), 'jonah');
+  window.__PLATE_READY__ = true;
+})();
+</script>
+</body>
+</html>
