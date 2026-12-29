@@ -2,13 +2,13 @@
 
 - **Grade:** C4 Programme
 - **Release:** `v0.14.19` (closes `#122`, `#125`, `#148`)
-- **Branch:** `fix/deep-bugs` (merged into `main`)
+- **Branch:** `fix/deep-bugs` (merged into `main` via PR #175, `9000008`)
 - **Commits:**
   - `efab3c8` — merge `origin/docs/deep-bugs` (`850cd47`) into `fix/deep-bugs`
   - `caf0fae` — S01: keep one SQLite handle across Android activity recreation (`#122`)
   - `efbbead` — S02: re-register OS alarms once per process start (`#125`)
   - `bef8ccb` — S03: cut redundant renders and intermediate sealing emit (`#148`)
-  - S04 commit — 10-item checklist, `OUTCOME.md`, Built `plan.html`, `README.md`, `PROGRESS.md`, `v0.14.19` `What's new`
+  - `52adf94` — S04: 10-item checklist, `OUTCOME.md`, Built `plan.html`, `README.md`, `PROGRESS.md`, `v0.14.19` `What's new`
 - **Disposition:** Shipped in `v0.14.19`.
 
 ## What changed

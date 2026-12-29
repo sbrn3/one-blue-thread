@@ -280,7 +280,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <li>No new dependencies.</li>
   </ul>
   <h3>Waiting on</h3>
-  <p>Queued on #84 after <code>housekeeping</code>, <code>canonical-names</code> (which moves <code>src/flow/*</code> to <code>src/read/*</code> and renames test files to camelCase), and <code>project-kit-sync</code>. Conditional <code>PRAGMA synchronous = NORMAL</code> durability tradeoff applies only if S03's baseline proves <code>db.tx &gt; 50 ms</code>.</p>
+  <p>None — shipped in <code>v0.14.19</code> (PR #175, <code>9000008</code>) after <code>housekeeping</code>, <code>canonical-names</code>, and <code>project-kit-sync</code>. <code>db.tx</code> measured <code>14–23.5 ms</code> (&lt;50 ms), so <code>PRAGMA synchronous = NORMAL</code> was skipped.</p>
   <h3>Decisions and evidence</h3>
   <ul class="requirements">
     <li><strong>#122 root cause verified in native source:</strong> <code>SQLiteModule.kt</code> returns the same cached Kotlin <code>NativeDatabase</code> on a second open, registering a second JS <code>SharedObjectId</code>; Hermes GC later closes the underlying C++ binding while <code>isClosed</code> stays false. A module-level singleton handle prevents the duplicate registration.</li>
@@ -299,7 +299,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <ul class="checklist">
     <li><input type=checkbox><span><strong>C6:</strong> On your phone after release, seal one reading and judge whether moving from the seal button to the reading journal feels prompt and smooth → <strong>pass:</strong> the journal slides in promptly with no ~1 s hang, no flash at the origin, and the cloth reveals normally · <strong>fail:</strong> the screen still pauses noticeably before the journal slides in, flashes, or drops the cloth reveal</span></li>
   </ul>
-  <p>All checks are currently pending approval and execution. Details: <a href="checks.json">checks.json</a> · <a href="exec.md">exec.md</a> · <a href="PROGRESS.md">PROGRESS.md</a>.</p>
+  <p>C1–C4 passed in the gate (102 files / 2,279 tests, typecheck clean); C5 (in-use) and C6 (owner phone check) remain pending. Details: <a href="checks.json">checks.json</a> · <a href="exec.md">exec.md</a> · <a href="PROGRESS.md">PROGRESS.md</a>.</p>
 </div>
 
 <script>
