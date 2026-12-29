@@ -1610,6 +1610,9 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
             />
             <View
               style={styles.sealStage}
+              collapsable={false}
+              importantForAccessibility={studyDocked ? 'no-hide-descendants' : 'auto'}
+              accessibilityElementsHidden={studyDocked}
               onLayout={(e) => {
                 sealStageY.current = e.nativeEvent.layout.y;
                 if (sealLineInStage.current !== null) sealLineY.value = sealStageY.current + sealLineInStage.current;

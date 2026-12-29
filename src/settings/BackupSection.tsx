@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Backup, BackupStatus } from '../backup';
 import type { RecoverySnapshotHandle, RecoverySnapshotInfo } from '../backup/io';
 import { ActionButton } from '../ui/controls';
+import { focusOn } from '../ui/Page';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { SwitchRow } from '../ui/SwitchRow';
 import { tokens } from '../ui/tokens';
@@ -77,6 +78,8 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
   const [snapshotPassphrase, setSnapshotPassphrase] = useState('');
   // True right after a manual export, while asking whether it was actually saved anywhere.
   const [confirmingExternal, setConfirmingExternal] = useState(false);
+  const encryptRowRef = useRef<View | null>(null);
+  const recoveryHeadingRef = useRef<Text | null>(null);
 
   const refresh = () => {
     setStatus(backup.status());
@@ -229,7 +232,7 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
   return (
     <View style={styles.wrap}>
       {/* small-bugs S01 (issue 126): the whole row is one named switch, at least tokens.control.minTarget tall. */}
-      <SwitchRow label="Encrypt backups" value={encryptionEnabled} onToggle={handleToggleEncryption} disabled={busy} />
+      <SwitchRow label="Encrypt backups" value={encryptionEnabled} onToggle={handleToggleEncryption} disabled={busy} rowRef={encryptRowRef} />
 
       {newPassphrase !== null && (
         <View style={[styles.form, t?.form]}>
@@ -248,7 +251,14 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
             autoFocus
           />
           <View style={styles.formRow}>
-            <ActionButton label="Cancel" variant="secondary" onPress={() => setNewPassphrase(null)} />
+            <ActionButton
+              label="Cancel"
+              variant="secondary"
+              onPress={() => {
+                setNewPassphrase(null);
+                requestAnimationFrame(() => focusOn(encryptRowRef));
+              }}
+            />
             <ActionButton label="Save" onPress={handleSavePassphrase} disabled={!newPassphrase} busy={busy} />
           </View>
         </View>
@@ -257,7 +267,7 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
       <View style={[styles.divider, t?.divider]} />
 
       <View style={styles.sectionHead}>
-        <Text style={[styles.sectionTitle, t?.sectionTitle]}>Recovery on this phone</Text>
+        <Text ref={recoveryHeadingRef} style={[styles.sectionTitle, t?.sectionTitle]}>Recovery on this phone</Text>
         {status.snapshotAttentionNeeded && <View style={[styles.attentionDot, t?.attentionDot]} accessibilityLabel="Needs attention" />}
       </View>
       <Text style={[styles.hint, t?.hint]}>
@@ -297,7 +307,14 @@ export function BackupSection({ backup, onRestored }: BackupSectionProps) {
             autoFocus
           />
           <View style={styles.formRow}>
-            <ActionButton label="Cancel" variant="secondary" onPress={() => setRestoreSnapshot(null)} />
+            <ActionButton
+              label="Cancel"
+              variant="secondary"
+              onPress={() => {
+                setRestoreSnapshot(null);
+                requestAnimationFrame(() => focusOn(recoveryHeadingRef));
+              }}
+            />
             <ActionButton
               label="Restore"
               onPress={() => confirmAndRestoreSnapshot(restoreSnapshot, snapshotPassphrase)}

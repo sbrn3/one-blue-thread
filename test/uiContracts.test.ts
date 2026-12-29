@@ -2359,7 +2359,7 @@ describe('the first reading (interface-audit S16)', () => {
   it('small-bugs S01 (#126): "Encrypt backups" is one SwitchRow, disabled while busy, with no bare Switch', () => {
     const backup = read('src/settings/BackupSection.tsx');
     expect(backup).toMatch(/import \{ SwitchRow \} from '\.\.\/ui\/SwitchRow';/);
-    expect(backup).toMatch(/<SwitchRow label="Encrypt backups" value=\{encryptionEnabled\} onToggle=\{handleToggleEncryption\} disabled=\{busy\} \/>/);
+    expect(backup).toMatch(/<SwitchRow label="Encrypt backups" value=\{encryptionEnabled\} onToggle=\{handleToggleEncryption\} disabled=\{busy\} rowRef=\{encryptRowRef\} \/>/);
     expect(backup).not.toMatch(/<Switch\b/);
     expect(backup.match(/<SwitchRow\b/g)).toHaveLength(1);
   });
@@ -4469,5 +4469,49 @@ describe('immediate follow catch-up on Back from full study page (everyday-bugs 
     expect(viewer).toMatch(/if \(next && studyEnabled && !verseStudy\.docked && !verseStudy\.rangePreview && !pickerOpen\)/);
     expect(viewer).toMatch(/verseStudy\.setDocked\(true\);\s*follow\.catchUp\(\);/);
     expect(viewer).toMatch(/onDocked=\{handleStudyDocked\}/);
+  });
+});
+
+// docs/plans/accessibility S01 (#149, #159) — TalkBack Cancel focus, headnote backdrop Tab stop,
+// Night switch contrast pin, and docked-sheet Seal TalkBack guard.
+describe('accessibility S01 (#149, #159)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('SwitchRow exposes rowRef wired to Pressable and retains Night switch palette colours', () => {
+    const sw = read('src/ui/SwitchRow.tsx');
+    expect(sw).toMatch(/import type \{ ReactNode, RefObject \} from 'react';/);
+    expect(sw).toMatch(/rowRef\?: RefObject<View \| null>;/);
+    expect(sw).toMatch(/export function SwitchRow\(\{[^}]*\browRef\b[^}]*\}: SwitchRowProps\)/);
+    expect(sw).toMatch(/<Pressable\s+ref=\{rowRef\}/);
+    expect(sw).toMatch(/trackOff: p\.edge,/);
+    expect(sw).toMatch(/thumbOn: night \? p\.accent : p\.onAccent,/);
+    expect(sw).toMatch(/thumbOff: night \? p\.ink : p\.paper,/);
+  });
+
+  it('BackupSection returns TalkBack focus on Cancel for passphrase setup and snapshot restore', () => {
+    const backup = read('src/settings/BackupSection.tsx');
+    expect(backup).toMatch(/import \{ useEffect, useRef, useState \} from 'react';/);
+    expect(backup).toMatch(/import \{ focusOn \} from '\.\.\/ui\/Page';/);
+    expect(backup).toMatch(/const encryptRowRef = useRef<View \| null>\(null\);/);
+    expect(backup).toMatch(/const recoveryHeadingRef = useRef<Text \| null>\(null\);/);
+    expect(backup).toMatch(/<SwitchRow[^>]*label="Encrypt backups"[^>]*rowRef=\{encryptRowRef\}/);
+    expect(backup).toMatch(/<Text ref=\{recoveryHeadingRef\}[^>]*>Recovery on this phone<\/Text>/);
+    expect(backup).toMatch(/setNewPassphrase\(null\);\s*requestAnimationFrame\(\(\) => focusOn\(encryptRowRef\)\);/);
+    expect(backup).toMatch(/setRestoreSnapshot\(null\);\s*requestAnimationFrame\(\(\) => focusOn\(recoveryHeadingRef\)\);/);
+  });
+
+  it('HeadnoteSheet scrimTap sets focusable={false} so hardware Tab skips the backdrop', () => {
+    const sheet = read('src/read/HeadnoteSheet.tsx');
+    expect(sheet).toMatch(/<Pressable[^>]*style=\{styles\.scrimTap\}[^>]*focusable=\{false\}[^>]*\/>/);
+  });
+
+  it('Read sealStage hides the Seal from TalkBack while a study sheet is docked', () => {
+    const flow = read('src/read/Read.tsx');
+    const stageAt = flow.indexOf('style={styles.sealStage}');
+    expect(stageAt).toBeGreaterThan(-1);
+    const stageTag = flow.slice(stageAt, flow.indexOf('onLayout=', stageAt));
+    expect(stageTag).toMatch(/collapsable=\{false\}/);
+    expect(stageTag).toMatch(/importantForAccessibility=\{studyDocked \? 'no-hide-descendants' : 'auto'\}/);
+    expect(stageTag).toMatch(/accessibilityElementsHidden=\{studyDocked\}/);
   });
 });

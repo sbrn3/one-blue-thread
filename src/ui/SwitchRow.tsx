@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { usePaneFocusable } from './paneFocus';
 import { byPalette, useReaderPalette } from './readerPalette';
@@ -30,6 +30,8 @@ interface SwitchRowProps {
   leading?: ReactNode;
   /** The row stays visible but takes no presses (e.g. while Backup is busy). */
   disabled?: boolean;
+  /** Optional ref to the outer Pressable row for returning TalkBack focus (accessibility S01). */
+  rowRef?: RefObject<View | null>;
 }
 
 /**
@@ -39,11 +41,12 @@ interface SwitchRowProps {
  * The inner Switch only draws: it takes no touches and is hidden from TalkBack.
  * Moved from src/knot/ReminderSection.tsx so Backup's encryption row shares it (small-bugs S01, issue 126).
  */
-export function SwitchRow({ label, value, onToggle, detail, hint = detail, leading, disabled }: SwitchRowProps) {
+export function SwitchRow({ label, value, onToggle, detail, hint = detail, leading, disabled, rowRef }: SwitchRowProps) {
   const t = readerTone(useReaderPalette());
   const focusable = usePaneFocusable();
   return (
     <Pressable
+      ref={rowRef}
       onPress={() => onToggle(!value)}
       disabled={disabled}
       focusable={focusable}
