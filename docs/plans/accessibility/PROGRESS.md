@@ -2,7 +2,7 @@
 
 Plan: `docs/plans/accessibility/` (`C3 Sliced`, issues **#149**, **#145**, **#159**).
 Deferred to follow-up native plan (`native-keyboard-focus`): **#137**, **#152**.
-Status: **Built 2026-12-30** — shipped in `v0.14.21` (fix-only, no `What's new`).
+Status: **Built 2026-12-30** — shipped in `v0.14.21`, PR #179 (`0eb6646`; fix-only, no `What's new`).
 
 | Slice | Scope | Status | Notes |
 | --- | --- | --- | --- |

@@ -29,7 +29,7 @@ effort is polish, verification, and the ideas in GitHub issues.
 npm start          # Expo dev server (Metro) — QR / press a for Android
 npm run android    # build+run on Android (dev build required for notifications)
 npm run ios | web  # other targets
-npm test           # vitest run — the invariant/simulation suite (currently 102 files / 2297 passed | 2 todo)
+npm test           # vitest run — the invariant/simulation suite (currently 103 files / 2313 passed | 2 todo)
 npm run typecheck  # tsc --noEmit, strict
 ```
 
