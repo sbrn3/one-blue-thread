@@ -14,3 +14,4 @@ This page holds one thing: what needs the owner. Every fact has one home, and ev
 
 - **Cultural review:** find someone competent in Jewish biblical practice to review the origin context line. [plan](docs/plans/one-blue-thread-rebrand/plan.html)
 - **Component renderer:** decide whether tests may add `react-native-web` for real render tests.
+- **everyday-bugs phone check (C7):** on your phone, open Reading options and scroll to the bottom (the Reduce motion caption sits clearly above the gesture bar), and press Back from a Background article after scrolling to a later verse (the low note opens immediately with no brief raised flash). [checks.json](docs/plans/everyday-bugs/checks.json)
