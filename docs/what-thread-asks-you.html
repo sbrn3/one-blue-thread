@@ -421,6 +421,18 @@
     </ul>
   </div>
 
+  <div class="aside">
+    <div class="kicker">translations &amp; network access</div>
+    <h3>What leaves your device when you pick a Bible translation</h3>
+    <p>Reading in the bundled <strong>World English Bible (WEB)</strong> is 100% offline with zero network calls. If you switch to a licensed translation in onboarding or Settings, only the translation, book, and chapter leave your device:</p>
+    <ul>
+      <li><strong>NIV &amp; NLT (built-in access):</strong> fetches one chapter at a time through a stateless translation proxy (zero reading history, zero notes, zero accounts, zero persistent logs). Your device keeps a rolling 14-chapter offline buffer refreshed within 30 days.</li>
+      <li><strong>Personal API.Bible key (optional):</strong> if you enter your own API.Bible key in Settings, requests go straight from your device to <code>rest.api.bible</code> under your key.</li>
+      <li><strong>ESV (your own key):</strong> fetches directly from <code>api.esv.org</code> using your free personal Crossway key, staying within Crossway&rsquo;s verse and chapter limits.</li>
+    </ul>
+    <p style="margin-top:12px;">If you are offline or a licensed service is temporarily unavailable, any uncached chapter falls back quietly to bundled WEB so reading is never blocked.</p>
+  </div>
+
   <footer>
     <span>src/lab/probe.ts · src/lab/srbai.ts · src/memory (Leitner, cloze ladder) · src/lab/ladder.ts</span>
     <span>rendered by src/flow/ProbeZone, RecallZone, SrbaiZone, LapseZone</span>

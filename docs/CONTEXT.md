@@ -82,9 +82,11 @@ latest seal, each opening an enlarged page with dates, verses and replay.
 app binary. Both the offline floor that serves when a licensed provider fails,
 and a translation the reader may choose outright: it is named, not hidden.
 
-**Licensed translation** — a copyrighted translation (NIV via API.Bible, ESV via
-api.esv.org) that the reader unlocks with their own free, non-commercial API key
-from the publisher. Its source is the **licensed provider**.
+**Licensed translation** — a copyrighted translation: **NIV** or **NLT** via
+API.Bible (built-in stateless proxy by default, or the reader's own free key,
+with a rolling 14-chapter offline buffer refreshed within 30 days), or **ESV**
+via `api.esv.org` with the reader's own free, non-commercial key. Its source is
+the **licensed provider**.
 
 **Sitting** — one day's part of a chapter. The daily reading is one chapter; a
 chapter longer than one and a half sitting lengths is split into balanced
