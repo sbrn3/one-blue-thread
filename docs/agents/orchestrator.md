@@ -21,7 +21,11 @@ Body layout:
 - Ordered table: `# | Slug | Branch | Commit | Status`
 
 The order is the owner's. Only the orchestrator edits the body; re-read it right before
-editing so concurrent edits are not overwritten blindly.
+editing so concurrent edits are not overwritten blindly. Keep the top table to active and
+queued work only — when a plan ships, move its row into the collapsed `<details>` archive
+at the bottom (so the queue stays scannable while the handoff check still sees finished
+slugs). Keep every table valid Markdown (no blank lines between rows) and omit duplicate
+release-summary footers (GitHub Releases is the home for releases).
 `docs/plans/README.md` is the permanent plan ledger/archive, and `STATUS.md` lists only what
 needs the owner; neither replaces the Build queue issue for live execution state.
 
