@@ -1764,6 +1764,8 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
         <Page header={<PageHeader title="Translation" onBack={closeTranslation} backLabel="Close" />}>
           <TranslationSection
             translation={services.translation}
+            lookahead={services.lookahead}
+            db={services.db}
             onChanged={() => {
               closeTranslation();
               onTranslationChanged?.();

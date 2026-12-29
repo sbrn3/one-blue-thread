@@ -271,7 +271,15 @@ export function SettingsPageBody({
     case 'reminder':
       return <ReminderSection reminder={services.reminder} notifier={services.notifier} />;
     case 'translation':
-      return <TranslationSection translation={services.translation} onChanged={onTranslationChanged} onDirty={onDirty} />;
+      return (
+        <TranslationSection
+          translation={services.translation}
+          lookahead={services.lookahead}
+          db={services.db}
+          onChanged={onTranslationChanged}
+          onDirty={onDirty}
+        />
+      );
     case 'length':
       // The same reload path as a translation switch, so the unread rest re-splits at once.
       return <SittingLengthSection db={db} onChanged={onTranslationChanged} />;

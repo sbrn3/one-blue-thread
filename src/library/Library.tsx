@@ -24,7 +24,7 @@ import { MovingRule, PressThread, SlideLayer, SlideMoving, SlideSection, StackSl
 import { ruleTarget, type Span } from '../ui/pageMotion';
 import type { StudyProvider } from '../study';
 import { BookIntroductions, DictionaryArticle, DictionarySearch, StudySources } from '../study/DictionaryLibrary';
-import { bundledChapterCount, bundledPassage, bundledVerseIds, UNLABELLED_SOURCE } from '../text';
+import { API_BIBLE_CACHE_MAX_AGE_MS, bundledChapterCount, bundledPassage, bundledVerseIds, listValidCachedChapters, UNLABELLED_SOURCE } from '../text';
 import { bookName } from '../text/canon';
 import type { TextProvider } from '../text/provider';
 import { BookCloth, BookCover } from '../ui/art/Binding';
@@ -52,6 +52,9 @@ const readerTone = byPalette((p) => ({
   cellCurrent: { borderColor: p.accent, backgroundColor: p.accent },
   cellText: { color: p.ink },
   cellTextCurrent: { color: p.onAccent },
+  offlineCount: { color: p.muted },
+  cachedDot: { backgroundColor: p.accent },
+  cachedDotCurrent: { backgroundColor: p.onAccent },
 }));
 import { BookShelf, type ShelfBook } from './BookShelf';
 import { listEntries, type EntryCursor, type EntryKind, type LibraryEntry } from './entries';
@@ -624,7 +627,22 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
     InteractionManager.runAfterInteractions(() => focusOn(continueRef));
     setSwitched(null);
   }, [here, switched]);
-  const source = p.text.sourceId && p.text.sourceId !== UNLABELLED_SOURCE ? p.text.sourceId : 'WEB';
+  const activeProvider = useMemo(() => {
+    const raw = meta.get(db, 'text_provider');
+    return raw === 'niv' || raw === 'nlt' || raw === 'esv' ? raw : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, refreshKey]);
+  const source = activeProvider
+    ? activeProvider.toUpperCase()
+    : p.text.sourceId && p.text.sourceId !== UNLABELLED_SOURCE
+      ? p.text.sourceId
+      : 'WEB';
+  const isLicensed = source === 'NIV' || source === 'NLT' || source === 'ESV';
+  const cachedSet = useMemo(() => {
+    if (!isLicensed) return null;
+    return new Set(listValidCachedChapters(db, source, book, { maxAgeMs: API_BIBLE_CACHE_MAX_AGE_MS }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, source, book, isLicensed, refreshKey]);
   // Square cells that fill the row, as many across as fit at 48 pt or more (six on a phone).
   const { fontScale } = useWindowDimensions();
   const [gridWidth, setGridWidth] = useState(0);
@@ -664,21 +682,40 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
       <Text style={[styles.chaptersHeading, t?.chaptersHeading]} accessibilityRole="header">
         Chapters
       </Text>
+      {cachedSet !== null && (
+        <Text style={[styles.offlineCount, t?.offlineCount]}>
+          {cachedSet.size} of {n} chapters ready offline in {source}
+        </Text>
+      )}
       <View style={styles.grid} onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}>
         {Array.from({ length: n }, (_, i) => i + 1).map((c) => {
           const current = here?.chapter === c;
+          const cached = cachedSet?.has(c) ?? false;
+          const label = [
+            referenceLabel({ book, chapter: c }),
+            current ? 'where you are reading' : null,
+            cached ? 'ready offline' : null,
+          ]
+            .filter(Boolean)
+            .join(', ');
           return (
             <Pressable
               key={c}
               onPress={() => p.openChapter({ book, chapter: c })}
               accessibilityRole="button"
-              accessibilityLabel={current ? `${referenceLabel({ book, chapter: c })}, where you are reading` : referenceLabel({ book, chapter: c })}
+              accessibilityLabel={label}
               accessibilityState={{ selected: current }}
               style={({ pressed }) => [styles.cell, t?.cell, { width: cellWidth, height: Math.max(CELL, Math.min(cellWidth, CELL * 1.25)) }, current && [styles.cellCurrent, t?.cellCurrent], pressed && styles.pressed]}
             >
               {({ pressed }) => (
                 <>
                   <Text style={[styles.cellText, t?.cellText, current && [styles.cellTextCurrent, t?.cellTextCurrent]]}>{c}</Text>
+                  {cached && (
+                    <View
+                      pointerEvents="none"
+                      style={[styles.cachedDot, t?.cachedDot, current && [styles.cachedDotCurrent, t?.cachedDotCurrent]]}
+                    />
+                  )}
                   {/* page-transitions S02: the contact thread under a pressed cell; selection is unchanged. */}
                   {current ? null : <PressThread pressed={pressed} />}
                 </>
@@ -1348,6 +1385,23 @@ const styles = StyleSheet.create({
   cellCurrent: { borderColor: tokens.color.thread, backgroundColor: tokens.color.thread },
   cellText: { fontFamily: tokens.font.display, fontSize: 15, fontVariant: ['tabular-nums'], color: tokens.color.ink },
   cellTextCurrent: { fontFamily: tokens.font.display, color: tokens.color.paper, fontWeight: '700' },
+  offlineCount: {
+    fontFamily: tokens.font.mono,
+    fontSize: 11,
+    color: tokens.color.ink40,
+    marginTop: -tokens.space[2],
+  },
+  cachedDot: {
+    position: 'absolute',
+    bottom: 6,
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: tokens.color.thread,
+  },
+  cachedDotCurrent: {
+    backgroundColor: tokens.color.paper,
+  },
   search: { gap: tokens.space[2], paddingBottom: tokens.space[8] },
   // S13 — My tapestries (plates screen-library, screen-day-library, proposal-*, screen-zoom).
   gallery: { paddingHorizontal: tokens.reading.gutter, paddingTop: tokens.space[2], paddingBottom: tokens.space[8] },

@@ -12,10 +12,11 @@ const readerTone = byPalette((p) => ({
 // Signup pages and steps verified against api.bible (FAQ, API key guide) and
 // api.esv.org/docs (2026-10-07). Shared by onboarding and the knot so the two
 // can't drift (docs/plans/translation-key-guide).
-const KEY_GUIDE: Record<Provider, { url: string; host: string; steps: string[] }> = {
+const KEY_GUIDE: Record<Provider, { url: string; host: string; intro: string; steps: string[] }> = {
   niv: {
     url: 'https://api.bible/sign-up/starter',
     host: 'api.bible',
+    intro: 'NIV works without a key. If you prefer your own quota, you can use a free personal Starter key from api.bible:',
     steps: [
       'Create a free Starter account at api.bible (non-commercial use only).',
       'In your dashboard, click Plan, edit your plan, and add the NIV as one of your Bibles.',
@@ -25,6 +26,7 @@ const KEY_GUIDE: Record<Provider, { url: string; host: string; steps: string[] }
   nlt: {
     url: 'https://api.bible/sign-up/starter',
     host: 'api.bible',
+    intro: 'NLT works without a key. If you prefer your own quota, you can use a free personal Starter key from api.bible:',
     steps: [
       'Create a free Starter account at api.bible (non-commercial use only).',
       'In your dashboard, click Plan, edit your plan, and add the NLT as one of your Bibles.',
@@ -34,6 +36,7 @@ const KEY_GUIDE: Record<Provider, { url: string; host: string; steps: string[] }
   esv: {
     url: 'https://api.esv.org/account/create-application/',
     host: 'api.esv.org',
+    intro: "The publisher licenses this translation, so you'll need your own key — it's free.",
     steps: [
       "Sign in or create an account at api.esv.org — you'll be asked to accept Crossway's statement of faith.",
       'Create an API application; any name and description will do.',
@@ -59,7 +62,7 @@ export function KeyGuide({ provider }: KeyGuideProps) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={[styles.body, t?.body]}>The publisher licenses this translation, so you&apos;ll need your own key — it&apos;s free.</Text>
+      <Text style={[styles.body, t?.body]}>{guide.intro}</Text>
       {guide.steps.map((step, i) => (
         <Text key={step} style={[styles.body, t?.body]}>
           {i + 1}. {step}

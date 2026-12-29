@@ -4471,3 +4471,61 @@ describe('immediate follow catch-up on Back from full study page (everyday-bugs 
     expect(viewer).toMatch(/onDocked=\{handleStudyDocked\}/);
   });
 });
+
+// bible-translations S03: Settings 1-tap translation cards, offline readiness,
+// optional BYOK disclosure, KeyGuide copy, and Library cached-chapter visualizer.
+describe('translation offline availability and key guide (bible-translations S03)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('TranslationSection offers 1-tap NIV/NLT/WEB/ESV cards, offline readiness, travel top-up, and optional BYOK', () => {
+    const s = read('src/settings/TranslationSection.tsx');
+    for (const phrase of [
+      'New International Version — free, fetches chapters online',
+      'New Living Translation — free, fetches chapters online',
+      'Public domain — always offline',
+      'English Standard Version — requires free api.esv.org key',
+      'Offline availability',
+      'Entire Bible always offline in WEB.',
+      'Prepare next 14 chapters',
+      'Prepare upcoming chapters',
+      'Use my own API.Bible key',
+      'Use built-in access instead',
+      'Fetches one chapter at a time; your reading history and notes stay on your device.',
+      'translation.setBuiltIn(picked)',
+      'translation.clearKey(picked)',
+      'computeLookaheadTargets(',
+      'abortRef.current?.abort()',
+    ]) {
+      expect(s, phrase).toContain(phrase);
+    }
+    expect(s).toMatch(/Caching \{progress\.cached\} of \{progress\.total\}/);
+    expect(s).toMatch(/meta\.get\(db, 'current_book'\)/);
+    expect(s).toMatch(/meta\.get\(db, 'current_chapter'\)/);
+    expect(s).toMatch(/meta\.get\(db, 'next_book'\)/);
+    expect(s).toMatch(/showOwnKey && apiKey\.trim\(\) !== \(translation\.keyFor\(picked\) \?\? ''\)/);
+  });
+
+  it('SettingsPages and Read pass lookahead and db into TranslationSection', () => {
+    const settingsPages = read('src/settings/SettingsPages.tsx');
+    expect(settingsPages).toMatch(/<TranslationSection[\s\S]*lookahead=\{services\.lookahead\}[\s\S]*db=\{services\.db\}/);
+    const readScreen = read('src/read/Read.tsx');
+    expect(readScreen).toMatch(/<TranslationSection[\s\S]*lookahead=\{services\.lookahead\}[\s\S]*db=\{services\.db\}/);
+  });
+
+  it('KeyGuide distinguishes optional personal api.bible keys for NIV/NLT from required api.esv.org keys', () => {
+    const g = read('src/ui/KeyGuide.tsx');
+    expect(g).toMatch(/niv:\s*\{[\s\S]*intro: 'NIV works without a key\./);
+    expect(g).toMatch(/nlt:\s*\{[\s\S]*intro: 'NLT works without a key\./);
+    expect(g).toMatch(/esv:\s*\{[\s\S]*url: 'https:\/\/api\.esv\.org\/account\/create-application\/'/);
+  });
+
+  it('Library BookPage shows offline cached count and dot only for licensed translations', () => {
+    const lib = read('src/library/Library.tsx');
+    expect(lib).toMatch(/meta\.get\(db, 'text_provider'\)/);
+    expect(lib).toMatch(/listValidCachedChapters\(db, source, book, \{ maxAgeMs: API_BIBLE_CACHE_MAX_AGE_MS \}\)/);
+    expect(lib).toMatch(/const isLicensed = source === 'NIV' \|\| source === 'NLT' \|\| source === 'ESV';/);
+    expect(lib).toMatch(/\{cachedSet\.size\} of \{n\} chapters ready offline in \{source\}/);
+    expect(lib).toMatch(/cached \? 'ready offline' : null/);
+    expect(lib).toMatch(/pointerEvents="none"[\s\S]*styles\.cachedDot/);
+  });
+});
