@@ -1,0 +1,11 @@
+name = "one-blue-thread-bible"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+
+# Required secret (set via `wrangler secret put API_BIBLE_KEY`, never commit it here):
+#   API_BIBLE_KEY
+
+# Optional non-secret Bible resource IDs to skip the once-per-isolate /v1/bibles lookup:
+# [vars]
+# NIV_BIBLE_ID = "..."
+# NLT_BIBLE_ID = "..."
