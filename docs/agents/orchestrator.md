@@ -106,6 +106,12 @@ protocol and the slice (a checker also gets `docs/agents/device.md`). A slice ha
   local, uncommitted helper scripts (for example, one that makes a chapter today's
   reading) so they don't re-learn the app's navigation.
 
+**Name workers by role.** Start every worker's label with its crew role, then the plan, slice and
+job: `Checker: study-notes S02 recheck`. The label is what the owner sees in the agent list
+(Claude Code: the Agent tool's `description`). The roles are `Builder`, `Checker`,
+`Proofreader`, `Librarian` and `Scout` (read-only lookups). A worker fixing a slice is still a
+`Builder`. Use one of these for every worker; don't invent a role for a single job.
+
 **Watch workers' pace.** Every worker brief gives an expected time per item (or for the
 whole job) and tells the worker to write results as it goes, not only at the end. About
 15 minutes after launch, the orchestrator checks real progress (files written, results
@@ -164,8 +170,10 @@ changes when the app's code changes is an app bug, not an emulator quirk.
     ancestor of `origin/main` (never remove the primary clone `thread`). During its visit, the
     `librarian` automatically fixes clear factual doc drift (never changing rules or doing major
     public-page rewrites) and performs **issue-tracker stewardship** on non-`#84` issues:
-    enforces the standard format and labels (`bug`, `enhancement`, `documentation`, `question`;
-    preserving owner-written prose), deduplicates against open issues (closing clearly identical
+    enforces the standard format and labels (`bug`, `enhancement`, `documentation`, `question`,
+    plus one `group:*` planning-group label from `group:small-bugs`, `group:accessibility`,
+    `group:deep-bug`, `group:product-public`, `group:visual-polish`, `group:big-feature`,
+    `group:housekeeping`; preserving owner-written prose), deduplicates against open issues (closing clearly identical
     duplicates with a link), closes issues explicitly completed by a merged PR/shipped plan
     (citing PR/tag), comments without closing on partly completed or stale issues, and lodges
     grouped owner-approval big-tidy issues.

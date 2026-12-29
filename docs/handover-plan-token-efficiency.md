@@ -1,6 +1,8 @@
 # Implement token-efficient plans
 
-**Status:** implemented 2026-09-05
+> **Historical / archived** — superseded by `.agents/skills/plan/` and `AGENTS.md`. Live rules (including updating `plan.html` slice cards during execution and Windows PowerShell-compatible verification commands instead of POSIX `tail -5`) live in `.agents/skills/plan/SKILL.md` and `.agents/skills/plan/references/complex-plans.md`.
+
+**Status:** implemented 2026-09-05 (archived; kept for historical context only)
 
 ## Goal
 
@@ -126,7 +128,7 @@ Owns: <exclusive paths>
 
 ### Verify
 - focused test
-- `npm test -- --reporter=dot 2>&1 | tail -5`
+- `npm test -- --reporter=dot` *(historical note: original doc used POSIX `| tail -5`; on Windows PowerShell use `Select-Object -Last 5` or plain `npm test`)*
 - `npm run typecheck`
 
 ### Done when

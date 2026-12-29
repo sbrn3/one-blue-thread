@@ -107,9 +107,11 @@ red-green loop rather than writing all its code in one pass:
 3. Repeat per seam until the slice's acceptance-story IDs are all satisfied.
 4. Don't refactor mid-loop. Once the slice is green, invoke the shared
    `$code-review` skill when available, or an equivalent fixed-point review from
-   the commit at the start of the slice, before marking it `done`. Confirmed
-   Standards-axis fixes may be applied; Spec-axis findings return as judgement
-   calls.
+   the commit at the start of the slice, before marking it `done`. Risky slices
+   (🟡 or touching the event log, migrations, notifications, or backup crypto)
+   use a fresh read-only `proofreader` *instead of* `$code-review`
+   (`docs/agents/orchestrator.md`). Confirmed Standards-axis fixes may be applied;
+   Spec-axis findings return as judgement calls.
 
 Use one fresh session (or one delegated worker) per slice. Keep full searches, diffs, and test output in
 the worker/slice context. Append one bounded result to `PROGRESS.md`, and in

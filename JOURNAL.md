@@ -62,6 +62,28 @@ Built F6–F9 on `feat/edition-fidelity-b` from `f6618f1` (`v0.14.0`). Each stag
 - **F7 reader and Memory home (`1e36855`):** updated `openingInitial` and `ScriptureZone` so drop caps render even when verse 1 starts with a dictionary term (Psalm 23:1 `"Yahweh"`); removed `ThreadRail.tsx`, `src/ui/rail.ts`, `test/rail.test.ts` while keeping the edge-to-edge seal line; removed the floating bottom-right gear and unused `KnotIcon.tsx`, placing the Settings gear + attention dot in Read, Memory and Library headers; gave Memory home the full-bleed blue `#162E76` due band with gold `RecallRosette` and `+`/gear header; moved Suggested batch size to Settings (`memory` page).
 - **F7 fix + F8 (`d71b866`):** caught on emulator that `IconButton onPress={onOpenSettings}` passed `GestureResponderEvent` as `page`, opening a blank Settings subpage. Fixed at callers, `openSettings`, and `reduceSettings` with a regression test. Adjusted rosette offset, removed stale `"for the experiments"` copy from `TranslationSection.tsx`, set Reading journal headings to Newsreader Display, and replaced bare post-seal buttons with `RuledRow`s. Verified Day and Night across Read, Seal line, Memory empty & due, Journal, Book page, and Settings opened from Read, Memory and Library.
 
+## 2026-12-20 — the picture follows the reader (grill: tapestry-art)
+
+The owner, on a concept mockup that joined the art and the cloth: "I'm a big fan of
+the idea of the procedurally generated art based on the user's interaction and
+reading history."
+
+- **Decision:** a book's picture is generated from the reader's own history and
+  merges with the cloth into one tapestry, woven band by band as chapters are sealed.
+  This reverses the edition rule that art is keyed by reference "and never by date"
+  (`src/ui/art/registry.ts`). The owner chose this over a fixed picture with added details.
+- **Also decided:** an optional verse pick per seal adds that verse's detail, which makes
+  this new stored input. The texture needs React Native Skia, a new dependency.
+- **Missed days:** a gap stays open until the reader returns, then a gold mend closes it
+  and the thread comes back pale, regaining colour day by day. Chosen from six options in
+  `docs/plans/tapestry-art/mockup.html` because a missed week should still leave the
+  piece beautiful.
+- **Rereading** weaves over the same tapestry: embroidery on top and deeper colour.
+- **Past reading:** every tapestry, finished books included, is woven from the existing
+  seal events. Nothing new is stored for the past.
+- **Verse pictures** come only from hand-chosen pictures (bespoke books) or plain words in
+  the verse matched to a motif library. The app never decides what a verse means.
+
 ## 2026-12-20 — v0.14.0: match the mockup
 
 Built S00–S08 and the S09 audit on `feat/match-the-mockup` from `ebb37c0` (`v0.13.2` + PR #85).

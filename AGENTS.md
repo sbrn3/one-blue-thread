@@ -148,7 +148,7 @@ DETAILS: <results file, up to three screenshots>
 - Commits: narrow, by concern, agent-neutral message body. End with a `Co-Authored-By:`
   line naming the model that wrote the change, in its tool's own format; PR descriptions
   end with that tool's generation line if it has one. Never name another tool or model.
-- Commit/push/merge/deploy each require explicit user authorization — verifying
+- Commit/push/merge/deploy each require explicit user authorization (for plans in the Build queue, standing authority in `docs/agents/orchestrator.md` provides this authorization) — verifying
   and handing off does not.
 - Use a sibling **worktree** for broad, risky, multi-session, or 10+ commit work.
   Two or more active worktrees/agents → separate branches, merge via PR in order.
