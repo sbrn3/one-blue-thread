@@ -190,7 +190,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <span class="badge navy">C3 Sliced</span>
   <span class="badge navy">2 commits</span>
   <span class="badge navy">Pure JS · No APK rebuild</span>
-  <span class="badge green">Approved 2026-12-29</span>
+  <span class="badge green">Built 2026-12-30 · v0.14.21</span>
 </div>
 
 <div class="tabs">
@@ -224,7 +224,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How the accessibility fixes work</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built 2026-12-30 · v0.14.21</span>
 <p class="lead">The question it answers: <strong>Does the app stay readable and predictable with TalkBack, a keyboard, Night light, and 2.0× text — without rebuilding the Android APK?</strong></p>
 
 <div class="who-legend">
@@ -311,16 +311,16 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <li><input type="checkbox"><span><strong>T3 (#149, #159) — TalkBack, Night &amp; keyboard:</strong> Cancel Backup passphrase setup with TalkBack on; view Backup &amp; Reminder off switches in Night; Tab inside a headnote sheet with a hardware keyboard; swipe through Read with a docked study note and TalkBack on → <strong>pass:</strong> focus returns to "Encrypt backups", off switches clearly legible, Tab skips the scrim, verses stay readable and Seal is unreachable until the sheet closes · <strong>fail:</strong> focus jumps to Back, dark-on-dark off switch, silent scrim stop, or Seal reachable while docked.</span></li>
     <li><input type="checkbox"><span><strong>T4 (#145) — 2.0× large text &amp; 1.0× regression:</strong> On 320 dp and 360 dp at <code>font_scale 2.0</code> check Memory, Library, all 4 wrapped sub-tabs, and Covers shelf; then reset to <code>font_scale 1.0</code> → <strong>pass:</strong> "Memory" and "Library" stay single-line intact, underline matches every selected tab, Covers uses 1 column with intact "Leviticus"/"Numbers"/"Deuteronomy"/"1 Thessalonians", and 1.0× restores 2 columns + animated <code>MovingRule</code> · <strong>fail:</strong> any mid-word break, mismatched underline, or broken 1.0× layout.</span></li>
   </ul>
-  <p>Approved 2026-12-29; checks pending build. Live status lives in <a href="PROGRESS.md">PROGRESS.md</a>.</p>
+  <p>Built 2026-12-30 · 9/9 emulator checks PASS (AVD <code>edition</code>, <code>com.sngugi.thread.dev</code>, synthetic data; visually inspected screenshots). Live status lives in <a href="PROGRESS.md">PROGRESS.md</a>.</p>
 </div>
 
 <script>
 const UNIT = 'slice';
-const NOW = 'Approved 2026-12-29 — handed off to the Foreman (#84), queued after bible-translations (59a941a).';
+const NOW = 'Built 2026-12-30 · shipped in v0.14.21 (closes #149, #145, #159; fix-only, no What\'s new).';
 const GROUPS = [
-  { title: 'Pure-JS Accessibility Fixes', goal: 'Zero APK rebuild · queued after bible-translations (59a941a)', steps: [
-    { no: '1', name: 'Focus & docked Seal guard', state: 'planned', does: 'Cancel returns TalkBack focus, scrim skips Tab, Night switch pinned, Seal hidden from TalkBack while study sheet is docked (#149, #159).', get: 'Predictable focus and no accidental seal unlocks.' },
-    { no: '2', name: '2.0× large-text layout', state: 'planned', does: 'Single-line Memory/Library headings, wrapped tab underline fix, and 1-column Covers shelf at ≥ 1.7× (#145).', get: 'Whole headings, accurate tab underlines, and whole book titles.' },
+  { title: 'Pure-JS Accessibility Fixes', goal: 'Zero APK rebuild · shipped in v0.14.21', steps: [
+    { no: '1', name: 'Focus & docked Seal guard', state: 'done', does: 'Cancel returns TalkBack focus, scrim skips Tab, Night switch pinned, Seal hidden from TalkBack while study sheet is docked (#149, #159).', get: 'Predictable focus and no accidental seal unlocks (666a683).' },
+    { no: '2', name: '2.0× large-text layout', state: 'done', does: 'Single-line Memory/Library headings, wrapped tab underline fix, and 1-column Covers shelf at ≥ 1.7× (#145).', get: 'Whole headings, accurate tab underlines, and whole book titles (32213b4).' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
