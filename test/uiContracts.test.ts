@@ -4529,3 +4529,45 @@ describe('translation offline availability and key guide (bible-translations S03
     expect(lib).toMatch(/pointerEvents="none"[\s\S]*styles\.cachedDot/);
   });
 });
+
+describe('bible-translations S04 (onboarding picker, Read fallback notice & background lookahead)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('FirstReadingScreen turns Bible translation into a tappable Sheet picker with WEB, NIV, NLT and an ESV note', () => {
+    const books = read('src/onboarding/screens/BooksScreen.tsx');
+    for (const phrase of [
+      'World English Bible (WEB)',
+      'New International Version',
+      'New Living Translation',
+      'ESV is available later in Settings with a free key.',
+      'accessibilityHint="Opens the list of translations"',
+      'name="next"',
+    ]) {
+      expect(books, phrase).toContain(phrase);
+    }
+    expect(books).toMatch(/accessibilityLabel=\{`Bible translation, \$\{chosenTranslation\.title\}`\}/);
+  });
+
+  it('OnboardingFlow wires draft.translation through initialiseReading while keeping Try Psalm 23 offline WEB', () => {
+    const flow = read('src/onboarding/OnboardingFlow.tsx');
+    expect(flow).toMatch(/const SAMPLE: FirstReadingChoice = \{ book: 'psalms', chapter: 23, nextBook: null \};/);
+    expect(flow).toMatch(/translation=\{draft\.translation\}/);
+    expect(flow).toMatch(/onTranslation=\{\(translation\) => \{/);
+    expect(flow).toMatch(/translation: draft\.translation/);
+  });
+
+  it('Read derives servedSource and fallbackNotice, passes them to memoised ArrivalZone, and schedules cancellable background lookahead', () => {
+    const readScreen = read('src/read/Read.tsx');
+    expect(readScreen).toMatch(/session\.portionSources\[0\]\?\.source \?\? \(provider \? provider\.toUpperCase\(\) : 'WEB'\)/);
+    expect(readScreen).toMatch(/`Showing WEB — \$\{provider\.toUpperCase\(\)\} unavailable right now`/);
+    expect(readScreen).toMatch(/<ArrivalZone[\s\S]*translation=\{servedSource\}[\s\S]*translationName=\{translationName\(servedProvider\)\}[\s\S]*fallbackNotice=\{fallbackNotice\}/);
+    expect(readScreen).toMatch(/services\.lookahead[\s\S]*computeLookaheadTargets\([\s\S]*new AbortController\(\)[\s\S]*lookahead\.prefetch\(\{ targets, signal: controller\.signal \}\)[\s\S]*return \(\) => controller\.abort\(\)/);
+
+    const arrival = read('src/read/ArrivalZone.tsx');
+    expect(arrival).toMatch(/export const ArrivalZone = memo\(\s*function ArrivalZone\(/);
+    expect(arrival).toMatch(/fallbackNotice\?: string \| null;/);
+    expect(arrival).toMatch(/accessibilityLiveRegion="polite"/);
+    expect(arrival).toMatch(/numberOfLines=\{1\}/);
+    expect(arrival).toMatch(/styles\.fallbackNotice, \{ color: palette\.muted \}/);
+  });
+});

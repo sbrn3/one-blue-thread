@@ -77,6 +77,23 @@ describe('initialiseReading (interface-audit S16)', () => {
     expect(db.all("SELECT * FROM events WHERE type = 'cue_changed'")).toEqual([]);
   });
 
+  it('saves text_provider inside the transaction when niv or nlt is chosen, and leaves it unset for WEB', () => {
+    const niv = setup();
+    expect(initialiseReading({ db: niv.db, log: niv.log, now: niv.now }, { book: 'john', chapter: 1, translation: 'niv' })).toMatchObject({ ok: true, created: true });
+    expect(meta.get(niv.db, 'text_provider')).toBe('niv');
+    expect(meta.get(niv.db, 'onboarded')).toBe('1');
+
+    const nlt = setup();
+    expect(initialiseReading({ db: nlt.db, log: nlt.log, now: nlt.now }, { book: 'john', chapter: 1, translation: 'nlt' })).toMatchObject({ ok: true, created: true });
+    expect(meta.get(nlt.db, 'text_provider')).toBe('nlt');
+    expect(meta.get(nlt.db, 'onboarded')).toBe('1');
+
+    const web = setup();
+    expect(initialiseReading({ db: web.db, log: web.log, now: web.now }, { book: 'psalms', chapter: 23, translation: null })).toMatchObject({ ok: true, created: true });
+    expect(meta.get(web.db, 'text_provider')).toBeNull();
+    expect(meta.get(web.db, 'onboarded')).toBe('1');
+  });
+
   it('a cancelled or incomplete choice writes nothing', () => {
     const { db, log, now } = setup();
     for (const choice of [
@@ -87,6 +104,7 @@ describe('initialiseReading (interface-audit S16)', () => {
       { book: 'mark', chapter: 1.5 },
       { book: 'mark', chapter: 1, nextBook: 'mark' },
       { book: 'mark', chapter: 1, nextBook: 'nowhere' },
+      { book: 'mark', chapter: 1, translation: 'esv' as 'niv' },
     ]) {
       const result = initialiseReading({ db, log, now }, choice);
       expect(result.ok, JSON.stringify(choice)).toBe(false);

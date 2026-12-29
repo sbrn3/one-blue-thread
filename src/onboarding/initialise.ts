@@ -21,6 +21,8 @@ export interface FirstReadingChoice {
   chapter: number | null;
   /** Optional: a book queued for after this one. */
   nextBook?: string | null;
+  /** Optional: built-in zero-key translation choice; null/omitted keeps bundled WEB. */
+  translation?: 'niv' | 'nlt' | null;
 }
 
 export interface InitialiseDeps {
@@ -66,9 +68,10 @@ export function initialiseReading(deps: InitialiseDeps, choice: FirstReadingChoi
   // A duplicate submission, an existing reader or restored state: nothing to do.
   if (meta.get(db, 'onboarded') === '1') return { ok: true, created: false, today };
 
-  const { book, chapter, nextBook = null } = choice;
+  const { book, chapter, nextBook = null, translation = null } = choice;
   if (!isBook(book) || chapter === null || !Number.isInteger(chapter) || chapter < 1) return fail('invalid');
   if (nextBook !== null && (!isBook(nextBook) || nextBook === book)) return fail('invalid');
+  if (translation !== null && translation !== 'niv' && translation !== 'nlt') return fail('invalid');
   // A book with no bundled text, or a chapter past its end, cannot open offline.
   if (chapter > chapters(book) || !loads(book, chapter)) return fail('unavailable');
 
@@ -82,6 +85,7 @@ export function initialiseReading(deps: InitialiseDeps, choice: FirstReadingChoi
       meta.set(db, 'book_started_local_date', today);
       log.write({ type: 'book_start', book, chapter });
       if (nextBook) meta.set(db, 'next_book', nextBook);
+      if (translation) meta.set(db, 'text_provider', translation);
       // reconcile() no-ops forever without a watermark. Nothing has happened
       // yet, so today is the right start: the first day it walks is tomorrow (§13.4).
       if (meta.get(db, 'watermark') === null) meta.set(db, 'watermark', today);

@@ -37,7 +37,7 @@ import { IconButton } from '../ui/controls';
 import { LineIcon } from '../ui/LineIcon';
 import { NextBook } from './NextBook';
 import { chapterBookName, verseReference } from '../text/canon';
-import { bundledChapterCount, bundledVerseIds } from '../text';
+import { bundledChapterCount, bundledVerseIds, computeLookaheadTargets } from '../text';
 import { loadJournal, type Canon, type JournalSnapshot } from '../tapestry/history';
 import type { Verse } from '../text/provider';
 import { TranslationSection, translationName } from '../settings/TranslationSection';
@@ -1301,6 +1301,37 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
   const [translationOpen, setTranslationOpen] = useState(false);
   const closeTranslation = useCallback(() => setTranslationOpen(false), []);
   const provider = services.translation.current();
+  const servedSource = session.portionSources[0]?.source ?? (provider ? provider.toUpperCase() : 'WEB');
+  const servedProvider =
+    servedSource === 'NIV'
+      ? 'niv'
+      : servedSource === 'NLT'
+        ? 'nlt'
+        : servedSource === 'ESV'
+          ? 'esv'
+          : servedSource === 'WEB'
+            ? null
+            : provider;
+  const fallbackNotice =
+    provider && servedSource === 'WEB'
+      ? `Showing WEB — ${provider.toUpperCase()} unavailable right now`
+      : null;
+  // Quietly top up the rolling lookahead window once an online licensed read succeeds.
+  useEffect(() => {
+    if (!active || showLaunch || session.status !== 'ready') return;
+    const lookahead = services.lookahead;
+    if (!lookahead || !provider || servedSource === 'WEB') return;
+    const nextBook = meta.get(db, 'next_book');
+    const targets = computeLookaheadTargets(
+      { book: session.book, chapter: session.chapter },
+      nextBook && nextBook !== '' ? nextBook : null,
+      provider,
+    );
+    if (targets.length === 0) return;
+    const controller = new AbortController();
+    void lookahead.prefetch({ targets, signal: controller.signal }).catch(() => undefined);
+    return () => controller.abort();
+  }, [active, showLaunch, session.status, session.book, session.chapter, servedSource, provider, services.lookahead, db]);
   // study-notes S01: the verse sheet competes only on a full page; docked notes leave Read live.
   const studyFullPage = contextVerse !== null && !verseStudy.docked;
   const competingSheetOpen = headnoteOpen || studyFullPage || translationOpen;
@@ -1574,8 +1605,9 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
               sittingIndex={session.sittingIndex}
               sittingsTotal={sittingCount(session.sittings)}
               daysInBook={session.daysInBook}
-              translation={provider ? provider.toUpperCase() : 'WEB'}
-              translationName={translationName(provider)}
+              translation={servedSource}
+              translationName={translationName(servedProvider)}
+              fallbackNotice={fallbackNotice}
               onChapters={handleChapters}
               onSettings={handleSettings}
               settingsAttention={settingsAttention}

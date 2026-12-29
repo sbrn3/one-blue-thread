@@ -309,14 +309,14 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'S03 done (388/388 focused tests, types clean). Building S04 (onboarding picker, Read lookahead & fallback notice).';
+const NOW = 'S04 done (104/104 tests, 2,335 passed | 2 todo, types clean). Writing S05 privacy docs & running emulator check.';
 const GROUPS = [
   { title: 'Bible Translations', goal: 'Zero-key NIV & NLT via a $0 proxy, 14-chapter travel cache, offline visualizers, onboarding picker, and BYOK ESV.', steps: [
     { no: '1', name: 'Stateless Worker proxy', state: 'done', does: 'Add proxy/api-bible-worker/ with secret key, NIV/NLT allowlist, 7-day edge cache, rate limit, and unit tests.', get: 'Safe $0 proxy ready to deploy with zero key leakage.' },
     { no: '2', name: 'NLT, 30-day cache & lookahead', state: 'done', does: 'Add NLT, 30-day TTL on chapter_cache.fetched_at, proxy + BYOK modes, and 14-chapter rolling lookahead engine.', get: 'Two-week travel buffer with no DB migration.' },
     { no: '3', name: 'Settings & Library offline view', state: 'done', does: '1-tap NIV/NLT/WEB cards, Prepare next 14 chapters, collapsible BYOK/ESV guide, and Library chapter dots.', get: 'See exactly what is ready offline before a trip.' },
-    { no: '4', name: 'Onboarding picker & Read notice', state: 'active', does: 'Add WEB/NIV/NLT sheet to onboarding, background lookahead on Read, and quiet offline WEB fallback note.', get: 'Pick translation at setup; graceful offline reading.' },
-    { no: '5', name: 'Privacy docs, check & smoke test', state: 'planned', does: 'Update privacy disclosures & CONTEXT.md, run Inspector emulator check, live smoke test, and What’s new.', get: 'Verified release with honest privacy docs.' },
+    { no: '4', name: 'Onboarding picker & Read notice', state: 'done', does: 'Add WEB/NIV/NLT sheet to onboarding, background lookahead on Read, and quiet offline WEB fallback note.', get: 'Pick translation at setup; graceful offline reading.' },
+    { no: '5', name: 'Privacy docs, check & smoke test', state: 'active', does: 'Update privacy disclosures & CONTEXT.md, run Inspector emulator check, live smoke test, and What’s new.', get: 'Verified release with honest privacy docs.' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };

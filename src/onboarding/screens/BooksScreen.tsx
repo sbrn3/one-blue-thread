@@ -61,32 +61,62 @@ export function BookListScreen({ query, onQuery, onPick, onBack }: BookListProps
 interface FirstReadingProps {
   book: string;
   chapter: number | null;
+  translation: 'niv' | 'nlt' | null;
   onChapter: (chapter: number) => void;
+  onTranslation: (translation: 'niv' | 'nlt' | null) => void;
   onOpen: () => void;
   onBack: () => void;
   /** Why the reading did not open, if it did not. */
   error?: string | null;
 }
 
-/** Rows in the chapter list are this tall at the default text size, so the list can open at the chosen one. */
+const TRANSLATIONS: ReadonlyArray<{
+  value: 'niv' | 'nlt' | null;
+  title: string;
+  detail: string;
+  summary: string;
+}> = [
+  { value: null, title: 'World English Bible (WEB)', detail: 'Public domain · Always offline', summary: 'World English Bible · Offline' },
+  { value: 'niv', title: 'NIV', detail: 'New International Version', summary: 'NIV · Fetches online' },
+  { value: 'nlt', title: 'NLT', detail: 'New Living Translation', summary: 'NLT · Fetches online' },
+];
+
+/** Rows in the chapter and translation lists are this tall at the default text size, so the list can open at the chosen one. */
 const CHAPTER_ROW = 52;
 
 // edition-fidelity F3 — "Your first reading": the cover, the starting chapter
-// as one select that opens the chapter list, the translation (the bundled WEB:
-// first run offers no other, so the row informs and does not lead anywhere),
-// and the blue Open. Nothing is written until Open.
-export function FirstReadingScreen({ book, chapter, onChapter, onOpen, onBack, error }: FirstReadingProps) {
+// as one select that opens the chapter list, the translation selector (WEB,
+// NIV, or NLT — zero network required during onboarding), and the blue Open.
+// Nothing is written until Open.
+export function FirstReadingScreen({
+  book,
+  chapter,
+  translation,
+  onChapter,
+  onTranslation,
+  onOpen,
+  onBack,
+  error,
+}: FirstReadingProps) {
   const count = bundledChapterCount(book);
   // A book with no bundled text offers no chapter, so it cannot be opened.
   const available = count > 0;
   const [listOpen, setListOpen] = useState(false);
+  const [translationOpen, setTranslationOpen] = useState(false);
   const selectRef = useRef<View>(null);
   const titleRef = useRef<Text>(null);
+  const translationRef = useRef<View>(null);
+  const translationTitleRef = useRef<Text>(null);
   const scrollRef = useRef<ScrollView>(null);
+  const chosenTranslation = TRANSLATIONS.find((item) => item.value === translation) ?? TRANSLATIONS[0];
   const label = chapter ? chapterLabel(book, chapter) : 'Choose a chapter';
   const choose = (c: number) => {
     onChapter(c);
     setListOpen(false);
+  };
+  const chooseTranslation = (next: 'niv' | 'nlt' | null) => {
+    onTranslation(next);
+    setTranslationOpen(false);
   };
   const showList = () => {
     // Open at the chosen chapter, a row or two from the top.
@@ -104,7 +134,7 @@ export function FirstReadingScreen({ book, chapter, onChapter, onOpen, onBack, e
       <View style={styles.confirm}>
         <BookCover book={book} width={150} />
         <Text style={styles.name}>{bookName(book)}</Text>
-        <Text style={styles.small}>World English Bible · Offline</Text>
+        <Text style={styles.small}>{chosenTranslation.summary}</Text>
       </View>
       {available ? (
         <>
@@ -127,13 +157,21 @@ export function FirstReadingScreen({ book, chapter, onChapter, onOpen, onBack, e
       ) : (
         <Text style={styles.none}>This book isn’t available offline. Choose another.</Text>
       )}
-      <View style={styles.info} accessible accessibilityLabel="Bible translation, World English Bible">
+      <Pressable
+        ref={translationRef}
+        onPress={() => setTranslationOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`Bible translation, ${chosenTranslation.title}`}
+        accessibilityHint="Opens the list of translations"
+        style={({ pressed }) => [styles.info, pressed && styles.pressed]}
+      >
         <LineIcon name="read" size={21} color={tokens.color.thread} />
         <View style={styles.infoCopy}>
           <Text style={styles.infoTitle}>Bible translation</Text>
-          <Text style={styles.infoDetail}>World English Bible</Text>
+          <Text style={styles.infoDetail}>{chosenTranslation.title}</Text>
         </View>
-      </View>
+        <LineIcon name="next" size={17} color={tokens.color.ink60} />
+      </Pressable>
 
       <Sheet
         visible={listOpen}
@@ -162,6 +200,45 @@ export function FirstReadingScreen({ book, chapter, onChapter, onOpen, onBack, e
               </Pressable>
             );
           })}
+        </Page>
+      </Sheet>
+
+      <Sheet
+        visible={translationOpen}
+        onRequestClose={() => setTranslationOpen(false)}
+        initialFocusRef={translationTitleRef}
+        returnFocusRef={translationRef}
+      >
+        <Page
+          header={
+            <PageHeader
+              title="Bible translation"
+              onBack={() => setTranslationOpen(false)}
+              backLabel="Close"
+              titleRef={translationTitleRef}
+            />
+          }
+        >
+          {TRANSLATIONS.map((item) => {
+            const on = translation === item.value;
+            return (
+              <Pressable
+                key={item.value ?? 'web'}
+                onPress={() => chooseTranslation(item.value)}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.title}, ${item.detail}`}
+                accessibilityState={{ selected: on }}
+                style={({ pressed }) => [styles.translationRow, pressed && styles.rowPressed]}
+              >
+                <View style={styles.infoCopy}>
+                  <Text style={[styles.chapterText, on && styles.chapterTextOn]}>{item.title}</Text>
+                  <Text style={styles.infoDetail}>{item.detail}</Text>
+                </View>
+                {on ? <LineIcon name="check" size={19} color={tokens.color.thread} /> : null}
+              </Pressable>
+            );
+          })}
+          <Text style={styles.translationNote}>ESV is available later in Settings with a free key.</Text>
         </Page>
       </Sheet>
     </OnboardingScreen>
@@ -252,4 +329,21 @@ const styles = StyleSheet.create({
   rowPressed: { backgroundColor: tokens.color.markSoft },
   chapterText: { flexShrink: 1, fontFamily: tokens.font.display, fontSize: 16, color: tokens.color.ink },
   chapterTextOn: { fontFamily: tokens.font.display, fontWeight: '600', color: tokens.color.thread },
+  translationRow: {
+    minHeight: CHAPTER_ROW,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: tokens.space[3],
+    paddingVertical: tokens.space[3],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.color.ink15,
+  },
+  translationNote: {
+    fontFamily: tokens.font.display,
+    fontSize: 13,
+    lineHeight: 19,
+    color: tokens.color.ink60,
+    marginTop: tokens.space[4],
+  },
 });

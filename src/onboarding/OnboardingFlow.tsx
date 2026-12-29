@@ -94,11 +94,23 @@ export function OnboardingFlow({ services, onDone }: OnboardingFlowProps) {
         <FirstReadingScreen
           book={draft.book}
           chapter={draft.chapter}
+          translation={draft.translation}
           onChapter={(chapter) => {
             setError(null);
             setDraft((d) => ({ ...d, chapter }));
           }}
-          onOpen={() => open({ book: draft.book, chapter: draft.chapter, nextBook: draft.nextBook })}
+          onTranslation={(translation) => {
+            setError(null);
+            setDraft((d) => ({ ...d, translation }));
+          }}
+          onOpen={() =>
+            open({
+              book: draft.book,
+              chapter: draft.chapter,
+              nextBook: draft.nextBook,
+              translation: draft.translation,
+            })
+          }
           onBack={back}
           error={error}
         />

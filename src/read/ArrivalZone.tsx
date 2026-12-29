@@ -35,6 +35,8 @@ interface ArrivalZoneProps {
   /** The translation's short form ("WEB") and full name, for the selector. */
   translation: string;
   translationName: string;
+  /** Quiet single-line notice shown when a licensed translation falls back to WEB. */
+  fallbackNotice?: string | null;
   onChapters: () => void;
   onSettings: () => void;
   settingsAttention?: boolean;
@@ -79,6 +81,7 @@ export const ArrivalZone = memo(
   daysInBook,
   translation,
   translationName,
+  fallbackNotice = null,
   onChapters,
   onSettings,
   settingsAttention = false,
@@ -147,6 +150,15 @@ export const ArrivalZone = memo(
       </View>
       {firstSitting && <OverviewLink book={book} lead="Before you begin:" />}
       {subline !== '' && <Text style={[styles.subline, { color: palette.muted }]}>{subline}</Text>}
+      {fallbackNotice !== null && (
+        <Text
+          style={[styles.fallbackNotice, { color: palette.muted }]}
+          numberOfLines={1}
+          accessibilityLiveRegion="polite"
+        >
+          {fallbackNotice}
+        </Text>
+      )}
       {returnLink !== null && (
         <ActionButton
           label={returnLink === 'set' ? 'Set a reminder' : 'Change reminder'}
@@ -302,6 +314,12 @@ const styles = StyleSheet.create({
     fontFamily: tokens.font.mono,
     fontSize: 13,
     lineHeight: 18,
+  },
+  fallbackNotice: {
+    fontFamily: tokens.font.display,
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: tokens.space[1],
   },
   returnLink: {
     alignSelf: 'flex-start',
