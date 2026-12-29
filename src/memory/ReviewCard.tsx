@@ -61,6 +61,8 @@ export interface ReviewCardProps {
   credit: string;
   onReveal: () => void;
   onGrade: (rating: ReviewRating) => void;
+  /** Shown on the back face instead of the disabled grade strip when loading intervals failed. */
+  onRetryPreview?: () => void;
   /** A grade or the next card is on its way: actions are disabled and say so. */
   pending?: boolean;
   /** Written out above the actions; the card keeps its face so the reader can retry. */
@@ -289,6 +291,7 @@ export function ReviewCard({
   credit,
   onReveal,
   onGrade,
+  onRetryPreview,
   pending = false,
   error = null,
   counts,
@@ -350,9 +353,11 @@ export function ReviewCard({
           {error}
         </Text>
       ) : null}
-      {pending && face.side === 'back' ? <ActivityIndicator size="small" color={tokens.color.reversed} /> : null}
+      {pending && face.side === 'back' && !onRetryPreview ? <ActivityIndicator size="small" color={tokens.color.reversed} /> : null}
       {face.side === 'front' ? (
         <RevealControl onReveal={reveal} pending={pending} />
+      ) : onRetryPreview ? (
+        <ActionButton label="Try again" variant="reversed" onPress={onRetryPreview} />
       ) : (
         <View style={styles.grades}>
           {REVIEW_RATINGS.map((rating, index) => (

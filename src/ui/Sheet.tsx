@@ -58,6 +58,8 @@ interface SheetProps {
    * open, without remounting. In-tree only.
    */
   docked?: boolean;
+  /** Optional override for the docked sheet's height cap as a share of window height (defaults to `DOCKED_MAX`). */
+  maxHeightRatio?: number;
 }
 
 /** The tallest a partial sheet grows, as a share of the window height. */
@@ -243,7 +245,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
   );
 }
 
-function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRef, returnFocusRef, statusBar, partial = false, docked = false }: SheetProps) {
+function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRef, returnFocusRef, statusBar, partial = false, maxHeightRatio, docked = false }: SheetProps) {
   const reader = useReaderPalette();
   const icons = statusBar ?? (reader === tokens.light.palette.night ? 'light' : 'dark');
   const { reduced, ms } = useMotion();
@@ -328,7 +330,7 @@ function InTreeSheet({ visible, onRequestClose, onShow, children, initialFocusRe
       // so switching between them keeps the sheet's own state and its layer.
       <View style={styles.fill} collapsable={false} pointerEvents="box-none">
         <StatusBar style={icons} />
-        <Animated.View style={[styles.partial, { maxHeight: height * DOCKED_MAX }, style, risen ? styles.inPlace : null]}>
+        <Animated.View style={[styles.partial, { maxHeight: height * (maxHeightRatio ?? DOCKED_MAX) }, style, risen ? styles.inPlace : null]}>
           {shown.current}
         </Animated.View>
       </View>

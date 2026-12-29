@@ -211,5 +211,17 @@ export function useNotesFollow({ open, paused, verse, boxes, origin, scrollTo, o
   );
 
   const raise = useCallback(() => setLow(false), []);
-  return { onFrame, onDrag, tintStyle, goTo, settle, refresh, low, raise, screenReader };
+  /** Back from a full study page: catch up with the line immediately in the same event batch. */
+  const catchUp = useCallback(
+    (y?: number) => {
+      if (!open || screenReader || verseRef.current === null || steering.value) return;
+      if (ids.current.length === 0) load();
+      const i = lineIndex(y ?? offsetRef.current());
+      if (i < 0) return;
+      current.value = i;
+      pause.catchUp(ids.current[i]);
+    },
+    [open, screenReader, load, current, steering, pause], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  return { onFrame, onDrag, tintStyle, goTo, settle, catchUp, refresh, low, raise, screenReader };
 }

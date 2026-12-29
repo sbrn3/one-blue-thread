@@ -3168,7 +3168,7 @@ describe('the chapter swallow (page-transitions S05)', () => {
     expect(viewer).toMatch(/importantForAccessibility=\{said \? 'auto' : 'no-hide-descendants'\}\s*accessibilityElementsHidden=\{!said\}/);
     // L5: the request's callback depends only on what it loads.
     expect(viewer).toMatch(/\}, \[text, book, chapter\]\);/);
-    expect(viewer.match(/accessibilityLiveRegion=\{visible \? 'polite' : 'none'\}/g)).toHaveLength(2);
+    expect(viewer.match(/accessibilityLiveRegion=\{visible \? 'polite' : 'none'\}/g)).toHaveLength(3);
     expect(viewer).not.toMatch(/accessibilityLiveRegion="polite"/);
     expect(viewer).toMatch(/Couldn&apos;t load this chapter\.[\s\S]{0,80}<ActionButton label="Retry" onPress=\{load\}/);
     // A covered page's clock stops and its line jumps: nothing animates under the top.
@@ -3995,7 +3995,7 @@ describe('the docked verse sheet (study-notes S01)', () => {
     // The docked branch: box-none root, no scrim and no accessibilityViewIsModal before the partial branch.
     const docked = tree.slice(tree.indexOf('docked && !partial ? ('), tree.indexOf(') : partial ? ('));
     expect(docked).toMatch(/pointerEvents="box-none"/);
-    expect(docked).toMatch(/maxHeight: height \* DOCKED_MAX/);
+    expect(docked).toMatch(/maxHeight: height \* \(maxHeightRatio \?\? DOCKED_MAX\)/);
     expect(docked).not.toMatch(/accessibilityViewIsModal|styles\.scrim|onResponderRelease/);
     expect(tree).toMatch(/host\?\.set\(id, layer, !\(docked && !partial\)\);/);
     expect(sheet).toMatch(/export const DOCKED_MAX = 0\.6;/);
@@ -4054,7 +4054,7 @@ describe('the docked verse sheet (study-notes S01)', () => {
     expect(flow).toMatch(/if \(contextVerse !== null && \(!active \|\| pageKey !== 'passage'\)\) dismissContext\(null\);/);
     expect(flow).toMatch(/const STUDY_VERSE_TOP = 54;/);
     expect(flow).toMatch(/scriptureTopRef\.current \+ box\.y - STUDY_VERSE_TOP/);
-    expect(flow).toMatch(/onHeight=\{setStudyHeight\}\s*onDocked=\{verseStudy\.setDocked\}/);
+    expect(flow).toMatch(/onHeight=\{setStudyHeight\}\s*onDocked=\{handleStudyDocked\}/);
     // For a range, the hook looks up each of its verses.
     expect(read('src/read/useVerseStudy.ts')).toMatch(/targets\.flatMap\(\(v\) => study\.resourcesForVerse\(v\)\)/);
   });
@@ -4251,7 +4251,7 @@ describe('study notes in Library chapters (study-notes S05)', () => {
     expect(viewer).toMatch(/useNotesFollow\(/);
     expect(viewer).toMatch(/<VerseContextSheet\b/);
     expect(viewer).toMatch(/<HeadnoteSheet\b/);
-    expect(viewer).toMatch(/guard=\{draftGuard\}/);
+    expect(viewer).toMatch(/guard=\{editing \? undefined : draftGuard\}/);
     expect(viewer).toMatch(/noun="note"/);
     expect(viewer).toMatch(/onOpenVerse=\{studyEnabled \? openVerse : undefined\}/);
     expect(viewer).toMatch(/onOpenTerm=\{studyEnabled \? openTerm :/);
@@ -4350,5 +4350,124 @@ describe('seal-moment render isolation (deep-bugs S03)', () => {
   it('ScriptureZone and ArrivalZone are wrapped in memo()', () => {
     expect(read('src/read/ScriptureZone.tsx')).toMatch(/export const ScriptureZone = memo\(\s*forwardRef</);
     expect(read('src/read/ArrivalZone.tsx')).toMatch(/export const ArrivalZone = memo\(\s*function ArrivalZone\(/);
+  });
+});
+
+// everyday-bugs S01 (#138): log failed preview and clear busy state with retry.
+describe('memory preview error recovery (everyday-bugs S01)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('ReviewStore logs unexpected errors via logErrorQuietly and skips Refused', () => {
+    const store = read('src/memory/reviewStore.ts');
+    expect(store).toMatch(/import \{ logErrorQuietly \} from '\.\.\/errors';/);
+    expect(store).toMatch(/private refusal\(op: string, e: unknown\)/);
+    expect(store).toMatch(/if \(e instanceof Refused\) return \{ ok: false, reason: e\.reason \};\s*logErrorQuietly\(this\.db, `review \$\{op\} failed`, e\);/);
+    expect(store).not.toMatch(/\nfunction refusal\(/);
+  });
+
+  it('ReviewSession and EarlyReview clear pending on preview failure and pass onRetryPreview to ReviewCard', () => {
+    const session = read('src/memory/ReviewSession.tsx');
+    expect(session).toContain("Couldn't load the intervals. Try again.");
+    expect(session).toMatch(/pending=\{pending \|\| \(snap\.side === 'back' && !shown && !previewFailed\)\}/);
+    expect(session).toMatch(/pending=\{pending \|\| \(side === 'back' && !shown && !previewFailed\)\}/);
+    expect(session.match(/onRetryPreview=\{previewFailed \? retryPreview : undefined\}/g)).toHaveLength(2);
+    expect(session.match(/setPreviewFailed\(true\)/g)).toHaveLength(2);
+    expect(session.match(/setPreviewAttempt\(\(a\) => a \+ 1\)/g)).toHaveLength(2);
+  });
+
+  it('ReviewCard offers Try again on the back face when onRetryPreview is provided', () => {
+    const card = read('src/memory/ReviewCard.tsx');
+    expect(card).toMatch(/onRetryPreview\?: \(\) => void;/);
+    expect(card).toMatch(/onRetryPreview \? \(\s*<ActionButton label="Try again" variant="reversed" onPress=\{onRetryPreview\} \/>\s*\) : \(/);
+  });
+});
+
+// everyday-bugs S02 (#139): guard dirty inline headnote editor Back/Cancel/Close.
+describe('dirty headnote discard guard in Reading history (everyday-bugs S02)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('ChapterPage asks before discarding a dirty inline headnote edit and hands draftGuard to one editor at a time', () => {
+    const viewer = read('src/library/ChapterViewer.tsx');
+    expect(viewer).toMatch(/const editorDirty =/);
+    expect(viewer).toMatch(/guard=\{editing \? undefined : draftGuard\}/);
+    expect(viewer).toContain("Discard what you wrote? It hasn&apos;t been saved.");
+    expect(viewer).toMatch(/label="Keep editing" onPress=\{keepEditing\}/);
+    expect(viewer).toMatch(/accessibilityLabel="Discard what you wrote" onPress=\{discardEdit\}/);
+    expect(viewer).toMatch(/label="Cancel" variant="link" onPress=\{requestLeaveEditor\}/);
+    expect(viewer).toMatch(/else if \(editing\) requestLeaveEditor\(\);/);
+  });
+
+  it('ChapterViewer Close routes through back so dirty edits are guarded', () => {
+    const viewer = read('src/library/ChapterViewer.tsx');
+    expect(viewer).toMatch(/<Pressable ref=\{closeRef\} style=\{styles\.closeRow\} onPress=\{back\} accessibilityRole="button" accessibilityLabel="Close">/);
+  });
+});
+
+// everyday-bugs S03 (#156, #157): dismiss soft keyboard from Library search and give Reading options room + clearance.
+describe('Library keyboard dismissal and Reading options height (everyday-bugs S03)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('Library dismisses the soft keyboard on openChapter, openEntry, and tab leave', () => {
+    const library = read('src/library/Library.tsx');
+    expect(library).toMatch(/import \{[^}]*\bKeyboard\b[^}]*\} from 'react-native';/);
+    const openChapterIdx = library.indexOf('const openChapter =');
+    const dismissInOpenChapter = library.indexOf('Keyboard.dismiss();', openChapterIdx);
+    expect(openChapterIdx).toBeGreaterThan(-1);
+    expect(dismissInOpenChapter).toBeGreaterThan(openChapterIdx);
+    expect(dismissInOpenChapter).toBeLessThan(library.indexOf('p.onResume()', openChapterIdx));
+
+    const openEntryIdx = library.indexOf('function openEntry(');
+    const dismissInOpenEntry = library.indexOf('Keyboard.dismiss();', openEntryIdx);
+    expect(openEntryIdx).toBeGreaterThan(-1);
+    expect(dismissInOpenEntry).toBeGreaterThan(openEntryIdx);
+    expect(dismissInOpenEntry).toBeLessThan(library.indexOf('p.onPush(', openEntryIdx));
+
+    expect(library).toMatch(/wasActive\.current && !props\.active\) Keyboard\.dismiss\(\);/);
+  });
+
+  it('ReadingOptions uses OPTIONS_MAX (0.85) with tightened spacing and gesture-pill bottom clearance while Sheet keeps DOCKED_MAX = 0.6', () => {
+    const sheet = read('src/ui/Sheet.tsx');
+    expect(sheet).toMatch(/maxHeightRatio\?: number;/);
+    expect(sheet).toMatch(/export const DOCKED_MAX = 0\.6;/);
+
+    const options = read('src/ui/ReadingOptions.tsx');
+    expect(options).toMatch(/export const OPTIONS_MAX = 0\.85;/);
+    expect(options).toMatch(/maxHeightRatio=\{OPTIONS_MAX\}/);
+    expect(options).toMatch(/content: \{ paddingHorizontal: 24, paddingTop: 12 \}/);
+    expect(options).toMatch(/section: \{ marginTop: 18 \}/);
+    expect(options).toMatch(/paddingBottom: Math\.max\(insets\.bottom, 16\) \+ 24/);
+  });
+});
+
+// everyday-bugs S04 (#162): eliminate stale raised sheet flash on Back from a full study page.
+describe('immediate follow catch-up on Back from full study page (everyday-bugs S04)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('VerseContextSheet notifies onDocked(true) synchronously when popping back to the verse page', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).toMatch(/if \(stack\.length === 2 && stack\[0\]\?\.kind === 'verse'\) props\.onDocked\?\.\(true\);/);
+  });
+
+  it('useNotesFollow exposes catchUp with open, screenReader, verseRef, and steering guards', () => {
+    const hook = read('src/read/useNotesFollow.ts');
+    expect(hook).toMatch(/const catchUp = useCallback\(/);
+    expect(hook).toMatch(/if \(!open \|\| screenReader \|\| verseRef\.current === null \|\| steering\.value\) return;/);
+    expect(hook).toMatch(/if \(ids\.current\.length === 0\) load\(\);/);
+    expect(hook).toMatch(/pause\.catchUp\(ids\.current\[i\]\);/);
+    expect(hook).toMatch(/return \{ onFrame, onDrag, tintStyle, goTo, settle, catchUp, refresh, low, raise, screenReader \};/);
+  });
+
+  it('Read and ChapterPage catch up synchronously inside handleStudyDocked when returning to docked', () => {
+    const flow = read('src/read/Read.tsx');
+    expect(flow).toMatch(/const handleStudyDocked = useCallback\(/);
+    expect(flow).toMatch(/if \(next && !verseStudy\.docked && !verseStudy\.rangePreview && !appearance\.pickerOpen\)/);
+    expect(flow).toMatch(/verseStudy\.setDocked\(true\);\s*follow\.catchUp\(\);/);
+    expect(flow).toMatch(/onDocked=\{handleStudyDocked\}/);
+
+    const viewer = read('src/library/ChapterViewer.tsx');
+    expect(viewer).toMatch(/const handleStudyDocked = useCallback\(/);
+    expect(viewer).toMatch(/if \(next && studyEnabled && !verseStudy\.docked && !verseStudy\.rangePreview && !pickerOpen\)/);
+    expect(viewer).toMatch(/verseStudy\.setDocked\(true\);\s*follow\.catchUp\(\);/);
+    expect(viewer).toMatch(/onDocked=\{handleStudyDocked\}/);
   });
 });

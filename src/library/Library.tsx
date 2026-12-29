@@ -1,5 +1,5 @@
 import { memo, type MutableRefObject, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, FlatList, InteractionManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
+import { AccessibilityInfo, FlatList, InteractionManager, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
 import type { DraftGuard } from '../read/HeadnoteSheet';
 import { BookReadings } from './BookContents';
 import { ChapterPage, type ChapterReference } from './ChapterViewer';
@@ -171,6 +171,11 @@ export function Library(props: LibraryProps) {
       return next;
     });
   }, [db]);
+  const wasActive = useRef(props.active);
+  useEffect(() => {
+    if (wasActive.current && !props.active) Keyboard.dismiss();
+    wasActive.current = props.active;
+  }, [props.active]);
 
   return (
     // page-transitions S02: the stack slides (StackSlide): only the top page owns touch and speech.
@@ -220,6 +225,7 @@ function LibraryPage(p: PageProps) {
   const titled = top ? titleRef : undefined;
   const header = (title: string, right?: ReactNode) => <PageHeader title={title} onBack={p.onBack} titleRef={titled} right={right} />;
   const openChapter = (target: Place & { verse?: number | null }, replace = false) => {
+    Keyboard.dismiss();
     const intent = chapterIntent(target, p.place);
     if (intent.kind === 'resume') return p.onResume();
     const f: Frame = { key: 'chapter', id: chapterFrameId({ mode: 'browse', book: intent.book, chapter: intent.chapter, verse: intent.verse }) };
@@ -432,6 +438,7 @@ function LibraryHome(p: PageProps) {
 
 /** A headnote opens the sealed day it came from; a note or bookmark browses its passage. */
 function openEntry(p: PageProps, e: LibraryEntry) {
+  Keyboard.dismiss();
   if (e.kind === 'headnote') {
     p.onPush({ key: 'chapter', id: chapterFrameId({ mode: 'history', localDate: e.id }) });
     return;
