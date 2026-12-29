@@ -81,7 +81,7 @@ export const DOCKED_MAX = 0.6;
  * Reduce motion: shown and hidden at once.
  *
  * interface-audit S02: one sheet is the host for its context; deeper screens
- * are routes inside it, never a second sheet (test/ui-contracts.test.ts). Android
+ * are routes inside it, never a second sheet (test/uiContracts.test.ts). Android
  * delivers hardware Back to the topmost window, so Back reaches the open sheet's
  * owner; while the sheet is falling away it is already closed, and Back is
  * ignored rather than closing whatever it was on top of twice. The Modal hides

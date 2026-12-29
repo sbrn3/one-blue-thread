@@ -294,13 +294,13 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'S03 done — verifying full gate before committing and starting S04';
+const NOW = 'S04 done — verifying full gate before committing and starting S05';
 const GROUPS = [
   { title: 'Canonical names', goal: 'Align folders, files, tests, scripts, and glossary docs with the current app vocabulary.', steps: [
     { no: '1', name: 'Memory & Library moves', state: 'done', does: 'Move 6 Memory files (incl. RecallZone → ReviewSession, ReviewCard) and 4 Library files to their real homes.', get: 'src/review/ gone; Memory and Library own their files.' },
     { no: '2', name: 'Knot → Settings', state: 'done', does: 'Rename src/knot/ → src/settings/ (Knot → Settings, MoreSection → SettingsPages) and fold in diagnostics.ts.', get: 'src/knot/ and src/support/ gone; clean src/settings/.' },
     { no: '3', name: 'Flow → Read', state: 'done', does: 'Rename src/flow/ → src/read/ (Flow.tsx → Read.tsx) across all 27 remaining files and callers.', get: 'Four tab folders match: read, memory, prayer, library.' },
-    { no: '4', name: 'Tests & scripts casing', state: 'planned', does: 'Rename 10 kebab-case and 4 slice-numbered/confusing tests to descriptive camelCase; align plate-fixtures.ts.', get: 'Consistent naming across test/ and scripts/.' },
+    { no: '4', name: 'Tests & scripts casing', state: 'done', does: 'Rename 10 kebab-case and 4 slice-numbered/confusing tests to descriptive camelCase; align plate-fixtures-data.ts.', get: 'Consistent naming across test/ and scripts/.' },
     { no: '5', name: 'Glossary & librarian rule', state: 'planned', does: 'Sync AGENTS.md, CONTEXT.md, BRAND.md, skills, and add ongoing naming checks to librarian.md.', get: 'Live docs match code; librarian catches future drift.' },
     { no: '6', name: 'Foreman & Inspector names', state: 'planned', does: 'Rename orchestrator.md → foreman.md and replace Orchestrator/coordinator → Foreman and Checker → Inspector across rules, skills, and #84.', get: 'One consistent crew vocabulary matching the workflow guide.' },
   ]},

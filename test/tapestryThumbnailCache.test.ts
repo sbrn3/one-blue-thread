@@ -24,7 +24,7 @@ import {
   type RasterSkia,
 } from '../src/ui/art/thumbnailImage';
 import { tokens } from '../src/ui/tokens';
-import { buildFixtureDb, plateFixture } from '../scripts/device/plateFixtures';
+import { buildFixtureDb, plateFixture } from '../scripts/device/plate-fixtures-data';
 import { openTestDb } from './util/testDb';
 
 // tapestry-art S14 fix 4 (.device/s14/memory.md, recheck.md): thumbnail

@@ -69,7 +69,7 @@ export function BookReadings({ db, book, refreshKey, onOpen }: BookReadingsProps
 /**
  * Reading history → a book: its readings under the book's name, with Back to
  * the list. A screen inside HistoryModal's one stack, never a Modal of its own
- * (test/ui-contracts.test.ts).
+ * (test/uiContracts.test.ts).
  */
 export function BookContents({ db, book, refreshKey, onBack, onOpen }: BookContentsProps) {
   const t = readerTone(useReaderPalette());

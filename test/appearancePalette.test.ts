@@ -8,7 +8,7 @@ import { tokens } from '../src/ui/tokens';
 // recolours the whole shell — Read, Memory, Library, Settings, tab bar and
 // sheets — while review keeps its own reviewGround and onboarding (outside
 // <Appearance>) keeps fixed paper. Same walk-the-source pattern as
-// test/ui-contracts.test.ts: a zone that draws text, a ground or a meaningful
+// test/uiContracts.test.ts: a zone that draws text, a ground or a meaningful
 // line in a fixed colour would leave dark ink on the Night page.
 
 const ROOT = join(__dirname, '..');

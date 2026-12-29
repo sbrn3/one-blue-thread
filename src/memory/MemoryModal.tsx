@@ -351,7 +351,7 @@ export function MemoryHome({
  * S09): the Memory overview, Browse, a page per passage, the
  * picker and the focused reviewer. Since interface-audit S10 it is the Memory
  * tab: a page, never a modal, and every screen lives inside it
- * (test/ui-contracts.test.ts). EditionRoot hands it hardware Back first. Review goes only through the review store:
+ * (test/uiContracts.test.ts). EditionRoot hands it hardware Back first. Review goes only through the review store:
  * nothing here grades, and every library change is announced once.
  */
 export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal, onOpenSafekeeping, onOpenSettings, settingsAttention, notifier, reminder, onNotifyError }: MemoryTabProps) {

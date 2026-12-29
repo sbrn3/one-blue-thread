@@ -62,7 +62,7 @@ const TITLE: Record<PickerMode, string> = { add: 'Add a passage', edit: 'Edit ve
  * range editor (mockup.html#picker). Book → chapter → tap a first and a
  * last verse, with a live reference line before confirming. Ranges stay
  * inside one chapter. Rendered as a screen inside MemoryModal, never as its
- * own Modal (test/ui-contracts.test.ts).
+ * own Modal (test/uiContracts.test.ts).
  */
 export function PassagePicker({
   mode,
