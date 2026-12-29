@@ -190,8 +190,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <span class="badge navy">C4 Programme</span>
   <span class="badge navy">3 issues (#122, #125, #148)</span>
   <span class="badge navy">4 slices</span>
-  <span class="badge yellow">Queued after canonical-names</span>
-  <span class="badge green">Approved 2026-12-29</span>
+  <span class="badge green">Built 2026-12-29 · v0.14.19</span>
 </div>
 
 <div class="tabs">
@@ -226,8 +225,8 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How these three fixes work</h2>
-<span class="state planned">Planned: the design, not yet built</span>
-<p class="lead">The question it answers: <strong>How does the app stay stable across Android lifecycle events, keep reminders alive after a Force stop, and open the journal promptly after a seal?</strong> Each fix works quietly with no new settings or screens.</p>
+<span class="state built">Built 2026-12-29 · v0.14.19</span>
+<p class="lead">The question it answers: <strong>How does the app stay stable across Android lifecycle events, keep reminders alive after a Force stop, and open the journal promptly after a seal?</strong> Each fix works quietly with no new settings or screens. Verified: 102 test files / 2,279 tests passing, typecheck clean, C4 final audit CLEAR, S04 checklist 9/10 PASS (unrelated RN Fabric teardown issues lodged as #173 and #174).</p>
 
 <div class="who-legend">
   <span><i class="dot" style="background:var(--code)"></i>App: fixed rules, same result every time</span>
@@ -257,7 +256,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <td><strong>3. You seal today's reading (#148)</strong></td>
     <td>App → You</td>
     <td>Commit the seal once without re-rendering unchanged views.</td>
-    <td>App shell and offscreen tabs (Memory, Pray, Library) stay untouched; passage and header stay memoized; no wasted intermediate state emit. The frozen row paints, the journal slides in promptly with its held cloth, and the reveal plays as before.</td>
+    <td>App shell and offscreen tabs (Memory, Pray, Library) stay untouched; passage and header stay memoized; no wasted intermediate state emit. Measured on AVD <code>edition</code> (James 3, Hold, <code>--no-dev --minify</code>): warm median <code>464 → 375 ms</code> (<code>-19.2%</code>, spread <code>132 → 23 ms</code>; cold <code>626 → 526 ms</code>), 0 Davey, 0 origin flashes. <code>db.tx</code> was <code>14–23.5 ms</code> (&lt;50 ms), so <code>PRAGMA synchronous = NORMAL</code> was intentionally skipped.</td>
   </tr>
 </table>
 
@@ -306,13 +305,13 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'Approved 2026-12-29 — handed off to #84 (queued after housekeeping, canonical-names and project-kit-sync; includes What\'s new at release).';
+const NOW = 'Built 2026-12-29 · shipped in v0.14.19 (closes #122, #125, #148; follow-ups #173, #174). See OUTCOME.md.';
 const GROUPS = [
   { title: 'Stability, reminders and seal responsiveness', goal: 'Fix Android activity-recreation crashes, Force-stop reminder loss, and the ~1 s seal stall without schema changes.', steps: [
-    { no: '1', name: 'Single SQLite handle (#122)', state: 'planned', does: 'Keep one live DB handle across Android activity recreation and close cleanly on PRAGMA errors.', get: 'Changing text size, display size, or TalkBack permissions never crashes.' },
-    { no: '2', name: 'Re-arm alarms on launch (#125)', state: 'planned', does: 'Re-register future daily and short-wait alarms once per OS process start without cancel-first.', get: 'Reminders survive Android Force stop without rebooting or changing the hour.' },
-    { no: '3', name: 'Eliminate seal stall (#148)', state: 'planned', does: 'Measure fresh baseline on main, isolate shell/tabs, memoize passage/header, drop wasted emit.', get: 'Sealing opens the journal promptly with the same cloth and reveal.' },
-    { no: '4', name: 'Checklist, audit & release', state: 'planned', does: 'Run 10-item emulator checklist, independent C4 audit, OUTCOME.md and Built summary.', get: 'Verified PR and What\'s new entry ready for the assigned release tag.' },
+    { no: '1', name: 'Single SQLite handle (#122)', state: 'done', does: 'Keep one live DB handle across Android activity recreation and close cleanly on PRAGMA errors.', get: 'Changing text size, display size, or TalkBack permissions never crashes (caf0fae).' },
+    { no: '2', name: 'Re-arm alarms on launch (#125)', state: 'done', does: 'Re-register future daily and short-wait alarms once per OS process start without cancel-first.', get: 'Reminders survive Android Force stop without rebooting or changing the hour (efbbead).' },
+    { no: '3', name: 'Eliminate seal stall (#148)', state: 'done', does: 'Measure fresh baseline on main, isolate shell/tabs, memoize passage/header, drop wasted emit.', get: 'Warm median 464→375 ms (-19.2%, cold 626→526 ms), 0 Davey, 0 origin flashes (bef8ccb).' },
+    { no: '4', name: 'Checklist, audit & release', state: 'done', does: '10-item emulator checklist (9 PASS, #3 unrelated Fabric abort lodged as #173; #174 too), C4 audit CLEAR.', get: 'OUTCOME.md written and v0.14.19 What\'s new added.' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };

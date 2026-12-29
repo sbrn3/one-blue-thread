@@ -15,6 +15,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    id: 'v0.14.19',
+    lines: [
+      'Changing phone text size, display size or TalkBack while reading no longer interrupts the app with an error.',
+      'Daily reminders and memory-card reminders now resume on the next launch after Force stop.',
+      "Sealing today's reading moves into the journal more smoothly.",
+    ],
+  },
+  {
     id: 'v0.14.18',
     lines: [
       'Tap a verse and its study note opens over the page, then follows you as you read.',
