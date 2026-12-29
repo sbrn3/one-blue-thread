@@ -220,13 +220,13 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <div id="stage-details" hidden>
   <div data-stage="1">If loading the next-interval preview in Memory review fails, the error is currently swallowed and the grade row stays stuck busy. This slice logs unexpected errors to error_log (without passage text), clears the busy state, and shows a Try again button on the back face.</div>
   <div data-stage="2">Resuming an unfinished book midway currently resets book_started_local_date to today and prints day 1. This slice restores the earliest start/seal date since the book's last finish without logging a duplicate book_start, while rereading a finished book still starts fresh. It also guards the inline headnote editor in Reading history so Back, Cancel, or Close with unsaved words asks Keep editing / Discard.</div>
-  <div data-stage="3">Tapping your current chapter from Library search leaves the soft keyboard covering the bottom of Read, and Reading options crops the bottom two rows on narrow 360×740 dp screens with the gesture pill close to the caption. This slice dismisses the keyboard on search exits and gives Reading options a 76% cap and extra bottom padding while leaving study notes at 60%.</div>
+  <div data-stage="3">Tapping your current chapter from Library search leaves the soft keyboard covering the bottom of Read, and Reading options crops the bottom two rows on narrow 360×740 dp screens with the gesture pill close to the caption. This slice dismisses the keyboard on search exits and gives Reading options an 85% cap (raised from 76% after the 360×740 dp emulator check) and extra bottom padding while leaving study notes at 60%.</div>
   <div data-stage="4">Pressing Back from a full study page (Background or dictionary article) after scrolling currently shows the old raised sheet for up to ~0.8 s before following the current verse. This slice runs catchUp() synchronously with the pop back to the verse page so the low note opens directly on the current verse, followed by a focused 5-item emulator check across S02–S04.</div>
 </div>
 
 <div id="how" class="panel">
 <h2>How these six fixes work</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built 2026-12-29 · 102/102 test files (2,297 passed | 2 todo) · types clean · 5/5 emulator PASS</span>
 <p class="lead">The question it answers: <strong>How do everyday reading, reviewing, searching, and study actions stay predictable without losing drafts, counters, or screen space?</strong> No new settings, no schema changes.</p>
 
 <div class="who-legend">
@@ -269,7 +269,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <td><strong>#157</strong></td>
     <td>Open Reading options on a 360×740 dp phone or scroll down</td>
     <td>Bottom two rows clipped at 60%; gesture pill grazes caption.</td>
-    <td>Reading options uses a 76% cap and extra bottom clearance; study notes stay at 60%.</td>
+    <td>Reading options uses an 85% cap and extra bottom clearance; study notes stay at 60%.</td>
   </tr>
   <tr>
     <td><strong>#162</strong></td>
@@ -296,7 +296,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <ul class="requirements">
     <li>No schema migration or new database tables.</li>
     <li>No accessibility/TalkBack batch items (those stay in their own plan: <code>#137</code>, <code>#145</code>, <code>#149</code>, <code>#152</code>, <code>#159</code>).</li>
-    <li>No visual redesign — study notes stay capped at 60%; only Reading options grows to 76%.</li>
+    <li>No visual redesign — study notes stay capped at 60%; only Reading options grows to 85%.</li>
     <li>No <code>What's new</code> entry (owner approved fix-only bug release, 2026-12-29).</li>
   </ul>
   <h3>Waiting on</h3>
@@ -319,19 +319,19 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
   <ul class="checklist">
     <li><input type=checkbox><span><strong>C7:</strong> On your phone, open Reading options and scroll to the bottom, and press Back from a Background article after scrolling to a later verse → <strong>pass:</strong> the Reduce motion caption sits clearly above the gesture bar, and Back from the article opens the low note for the current verse immediately with no brief raised flash · <strong>fail:</strong> the gesture bar still grazes the bottom caption, or the old raised note flashes before dropping to the current verse</span></li>
   </ul>
-  <p>All checks are currently pending approval and execution. Details: <a href="checks.json">checks.json</a> · <a href="exec.md">exec.md</a> · <a href="PROGRESS.md">PROGRESS.md</a>.</p>
+  <p>5/5 emulator checks passed on AVD <code>edition</code> (<code>#139</code>, <code>#140</code>, <code>#156</code>, <code>#157</code> rechecked at 85% cap, <code>#162</code> with TalkBack on/off). <strong>C7</strong> owner phone check remains pending (never marked passed). Details: <a href="checks.json">checks.json</a> · <a href="exec.md">exec.md</a> · <a href="PROGRESS.md">PROGRESS.md</a>.</p>
 </div>
 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'S04 code committed (102/102 tests, 2297 passed, types clean). Running 5-item emulator check.';
+const NOW = 'Built 2026-12-29 — all 4 slices done, 102/102 tests (2,297 passed | 2 todo), 5/5 emulator PASS. Owner check C7 pending.';
 const GROUPS = [
   { title: 'Six everyday bug fixes', goal: 'Clear the remaining everyday bugs across Memory review, Reading history, book switching, Library search, Reading options, and study notes.', steps: [
     { no: '1', name: 'Preview error retry (#138)', state: 'done', does: 'Log failed review previews without passage text and clear the stuck busy state.', get: 'Failed intervals show Try again instead of freezing the row.' },
     { no: '2', name: 'Day counter & draft guard (#140, #139)', state: 'done', does: 'Keep earlier book start on resume and ask before discarding headnote edits.', get: 'Partway books keep their day count; Back never drops typed headnotes.' },
-    { no: '3', name: 'Keyboard & Reading options (#156, #157)', state: 'done', does: 'Dismiss soft keyboard from Library search and raise Reading options cap to 76%.', get: 'Read opens clear of the keyboard; options fit narrow phones and clear the gesture bar.' },
-    { no: '4', name: 'Instant Back catch-up & check (#162)', state: 'active', does: 'Catch up the docked study sheet synchronously on Back and run 5-item emulator check.', get: 'No ~0.8 s stale raised sheet flash; all visible fixes verified.' },
+    { no: '3', name: 'Keyboard & Reading options (#156, #157)', state: 'done', does: 'Dismiss soft keyboard from Library search and raise Reading options cap to 85%.', get: 'Read opens clear of the keyboard; options fit narrow phones and clear the gesture bar.' },
+    { no: '4', name: 'Instant Back catch-up & check (#162)', state: 'done', does: 'Catch up the docked study sheet synchronously on Back and run 5-item emulator check.', get: 'No ~0.8 s stale raised sheet flash; all visible fixes verified.' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
