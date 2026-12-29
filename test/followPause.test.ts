@@ -145,4 +145,50 @@ describe('followPause at rest (study-notes S02, device check 5)', () => {
     vi.advanceTimersByTime(300);
     expect(onVerse).not.toHaveBeenCalled();
   });
+
+  it('catchUp updates the verse and drops immediately with 0 ms delay', () => {
+    const onVerse = vi.fn();
+    const drop = vi.fn();
+    const p = followPause({ pauseMs: 180, onVerse, drop });
+    p.setShown(v(9));
+    p.catchUp(v(35));
+    expect(onVerse).toHaveBeenCalledTimes(1);
+    expect(onVerse).toHaveBeenCalledWith(v(35));
+    expect(drop).toHaveBeenCalledTimes(1);
+  });
+
+  it('catchUp clears any pending timer and is a no-op when back on shown verse or undefined', () => {
+    const onVerse = vi.fn();
+    const drop = vi.fn();
+    const p = followPause({ pauseMs: 180, onVerse, drop });
+    p.setShown(v(9));
+    p.setOn(true);
+    p.lineMoved(v(20));
+    p.catchUp(v(9));
+    vi.advanceTimersByTime(300);
+    expect(onVerse).not.toHaveBeenCalled();
+    expect(drop).not.toHaveBeenCalled();
+
+    p.lineMoved(v(21));
+    p.catchUp(undefined);
+    vi.advanceTimersByTime(300);
+    expect(onVerse).not.toHaveBeenCalled();
+    expect(drop).not.toHaveBeenCalled();
+  });
+
+  it('catchUp cancels a pending timer and follows the new verse immediately without firing the timer again', () => {
+    const onVerse = vi.fn();
+    const drop = vi.fn();
+    const p = followPause({ pauseMs: 180, onVerse, drop });
+    p.setShown(v(9));
+    p.setOn(true);
+    p.lineMoved(v(20));
+    p.catchUp(v(35));
+    expect(onVerse).toHaveBeenCalledTimes(1);
+    expect(onVerse).toHaveBeenCalledWith(v(35));
+    expect(drop).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(300);
+    expect(onVerse).toHaveBeenCalledTimes(1);
+    expect(drop).toHaveBeenCalledTimes(1);
+  });
 });

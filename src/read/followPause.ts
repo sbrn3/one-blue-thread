@@ -33,6 +33,8 @@ export interface FollowPause {
    * on this verse: follow it after the pause unless it is the one shown or already pending.
    */
   settle: (id: VerseId | undefined) => void;
+  /** Back from a full page: catch up with the line immediately (0 ms delay) unless already shown or undefined. */
+  catchUp: (id: VerseId | undefined) => void;
   /** Drops a pending change. */
   clear: () => void;
 }
@@ -79,6 +81,12 @@ export function followPause({ pauseMs, onVerse, drop, resolve }: FollowPauseOpti
       }
       if (pending && sameVerse(pending, id)) return;
       lineMoved(id);
+    },
+    catchUp: (id) => {
+      clear();
+      if (!id || sameVerse(id, shown)) return;
+      onVerse(id);
+      drop();
     },
     clear,
   };

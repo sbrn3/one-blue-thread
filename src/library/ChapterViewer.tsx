@@ -236,6 +236,17 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
     },
     [follow.raise, verseStudy.handleOpenTerm], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const handleStudyDocked = useCallback(
+    (next: boolean) => {
+      if (next && studyEnabled && !verseStudy.docked && !verseStudy.rangePreview && !pickerOpen) {
+        verseStudy.setDocked(true);
+        follow.catchUp();
+        return;
+      }
+      verseStudy.setDocked(next);
+    },
+    [studyEnabled, verseStudy.docked, verseStudy.rangePreview, verseStudy.setDocked, pickerOpen, follow.catchUp], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const stepAt = followVerse ? chapterVerses.findIndex((v) => sameVerse(v, followVerse)) : -1;
   const stepVerse = (direction: -1 | 1) => {
     const to = chapterVerses[stepAt + direction];
@@ -721,7 +732,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
             onToggleBookmark={verseStudy.handleToggleBookmark}
             onWriteNote={handleWriteNote}
             onHeight={setStudyHeight}
-            onDocked={verseStudy.setDocked}
+            onDocked={handleStudyDocked}
           />
         </>
       ) : null}

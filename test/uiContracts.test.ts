@@ -4054,7 +4054,7 @@ describe('the docked verse sheet (study-notes S01)', () => {
     expect(flow).toMatch(/if \(contextVerse !== null && \(!active \|\| pageKey !== 'passage'\)\) dismissContext\(null\);/);
     expect(flow).toMatch(/const STUDY_VERSE_TOP = 54;/);
     expect(flow).toMatch(/scriptureTopRef\.current \+ box\.y - STUDY_VERSE_TOP/);
-    expect(flow).toMatch(/onHeight=\{setStudyHeight\}\s*onDocked=\{verseStudy\.setDocked\}/);
+    expect(flow).toMatch(/onHeight=\{setStudyHeight\}\s*onDocked=\{handleStudyDocked\}/);
     // For a range, the hook looks up each of its verses.
     expect(read('src/read/useVerseStudy.ts')).toMatch(/targets\.flatMap\(\(v\) => study\.resourcesForVerse\(v\)\)/);
   });
@@ -4436,5 +4436,38 @@ describe('Library keyboard dismissal and Reading options height (everyday-bugs S
     expect(options).toMatch(/content: \{ paddingHorizontal: 24, paddingTop: 12 \}/);
     expect(options).toMatch(/section: \{ marginTop: 18 \}/);
     expect(options).toMatch(/paddingBottom: Math\.max\(insets\.bottom, 16\) \+ 24/);
+  });
+});
+
+// everyday-bugs S04 (#162): eliminate stale raised sheet flash on Back from a full study page.
+describe('immediate follow catch-up on Back from full study page (everyday-bugs S04)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('VerseContextSheet notifies onDocked(true) synchronously when popping back to the verse page', () => {
+    const sheet = read('src/study/VerseContextSheet.tsx');
+    expect(sheet).toMatch(/if \(stack\.length === 2 && stack\[0\]\?\.kind === 'verse'\) props\.onDocked\?\.\(true\);/);
+  });
+
+  it('useNotesFollow exposes catchUp with open, screenReader, verseRef, and steering guards', () => {
+    const hook = read('src/read/useNotesFollow.ts');
+    expect(hook).toMatch(/const catchUp = useCallback\(/);
+    expect(hook).toMatch(/if \(!open \|\| screenReader \|\| verseRef\.current === null \|\| steering\.value\) return;/);
+    expect(hook).toMatch(/if \(ids\.current\.length === 0\) load\(\);/);
+    expect(hook).toMatch(/pause\.catchUp\(ids\.current\[i\]\);/);
+    expect(hook).toMatch(/return \{ onFrame, onDrag, tintStyle, goTo, settle, catchUp, refresh, low, raise, screenReader \};/);
+  });
+
+  it('Read and ChapterPage catch up synchronously inside handleStudyDocked when returning to docked', () => {
+    const flow = read('src/read/Read.tsx');
+    expect(flow).toMatch(/const handleStudyDocked = useCallback\(/);
+    expect(flow).toMatch(/if \(next && !verseStudy\.docked && !verseStudy\.rangePreview && !appearance\.pickerOpen\)/);
+    expect(flow).toMatch(/verseStudy\.setDocked\(true\);\s*follow\.catchUp\(\);/);
+    expect(flow).toMatch(/onDocked=\{handleStudyDocked\}/);
+
+    const viewer = read('src/library/ChapterViewer.tsx');
+    expect(viewer).toMatch(/const handleStudyDocked = useCallback\(/);
+    expect(viewer).toMatch(/if \(next && studyEnabled && !verseStudy\.docked && !verseStudy\.rangePreview && !pickerOpen\)/);
+    expect(viewer).toMatch(/verseStudy\.setDocked\(true\);\s*follow\.catchUp\(\);/);
+    expect(viewer).toMatch(/onDocked=\{handleStudyDocked\}/);
   });
 });

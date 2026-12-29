@@ -128,7 +128,11 @@ export function VerseContextSheet(props: Props) {
   }, [verse?.book, verse?.chapter, verse?.verse, initialArticleId]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = stack[stack.length - 1] ?? { kind: 'verse' };
   const push = (next: StudyPage) => setStack((s) => [...s, next]);
-  const pop = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  const pop = () => {
+    if (stack.length <= 1) return;
+    if (stack.length === 2 && stack[0]?.kind === 'verse') props.onDocked?.(true);
+    setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  };
   const back = () => (stack.length > 1 ? pop() : props.onClose());
   const onSheet = page.kind === 'verse';
 

@@ -540,6 +540,17 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
     },
     [follow.raise, verseStudy.handleOpenTerm], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const handleStudyDocked = useCallback(
+    (next: boolean) => {
+      if (next && !verseStudy.docked && !verseStudy.rangePreview && !appearance.pickerOpen) {
+        verseStudy.setDocked(true);
+        follow.catchUp();
+        return;
+      }
+      verseStudy.setDocked(next);
+    },
+    [verseStudy.docked, verseStudy.rangePreview, verseStudy.setDocked, appearance.pickerOpen, follow.catchUp], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const stepAt = followVerse ? sittingVerses.findIndex((v) => sameVerse(v, followVerse)) : -1;
   const stepVerse = (direction: -1 | 1) => {
     const to = sittingVerses[stepAt + direction];
@@ -1746,7 +1757,7 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
         onToggleBookmark={verseStudy.handleToggleBookmark}
         onWriteNote={handleWriteNote}
         onHeight={setStudyHeight}
-        onDocked={verseStudy.setDocked}
+        onDocked={handleStudyDocked}
       />
       {/* Last: nothing that opens a modal may follow a sheet (ui-contracts). */}
       <Sheet visible={translationOpen} onRequestClose={closeTranslation}>
