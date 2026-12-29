@@ -407,7 +407,7 @@ describe('navigation — the Memory badge agrees with Memory', () => {
 });
 
 // interface-audit S15 — Settings is one index and one page at a time, inside
-// the gear's one modal. Pure reducer tests; test/ui-contracts.test.ts checks
+// the gear's one modal. Pure reducer tests; test/uiContracts.test.ts checks
 // that every page is rendered.
 function settings(state: SettingsNav, ...actions: SettingsAction[]): SettingsNav {
   return actions.reduce(reduceSettings, state);

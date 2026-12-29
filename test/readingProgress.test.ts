@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readingEndReached, scriptureFitsOnScreen, sheetCover } from '../src/flow/readingProgress';
+import { readingEndReached, scriptureFitsOnScreen, sheetCover } from '../src/read/readingProgress';
 
 // A short sitting on a tall screen never scrolls; the seal must still unlock.
 describe('scriptureFitsOnScreen', () => {

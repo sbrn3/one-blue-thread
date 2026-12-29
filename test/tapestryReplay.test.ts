@@ -452,7 +452,7 @@ describe('safety invariants: stable event counts and zero side effects (S08)', (
     expect(tapestrySrc).toMatch(/cancelAnimation\(/);
     expect(tapestrySrc).not.toMatch(/expo-haptics|expo-notifications|log\.write|\.seal\(/);
 
-    const dismissalSrc = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
+    const dismissalSrc = readFileSync(join(ROOT, 'src/read/DismissalZone.tsx'), 'utf8');
     // The control's names come from replay.ts replayControl (tested below), never hard-coded here.
     expect(dismissalSrc).toMatch(/const control = replayControl\(replayStatus\);/);
     expect(dismissalSrc).not.toMatch(/'Replay the weaving'|'Pause replay'|'Resume replay'/);
@@ -504,7 +504,7 @@ describe('replay progress while weaving (fidelity, screen-replay)', () => {
   });
 
   it('the journal shows the caption in place of the sealed row while weaving, and a header icon for replay', () => {
-    const zone = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
+    const zone = readFileSync(join(ROOT, 'src/read/DismissalZone.tsx'), 'utf8');
     expect(zone).toMatch(/const replayLine = isAnimating && replayFrame \? replayCaption\(replayFrame, chapterBookName\(book\)\) : null;/);
     expect(zone).toMatch(/\{replayLine \? \(\s*<Text[^>]*accessibilityLiveRegion="polite">\s*\{replayLine\}/);
     // Replay, pause and resume are one icon at the journal's top right; reduced motion offers none.
@@ -548,7 +548,7 @@ describe('the replay control names what a press will do (accessibility)', () => 
   });
 
   it('the journal and the open cloth both take the label from the live status', () => {
-    const zone = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
+    const zone = readFileSync(join(ROOT, 'src/read/DismissalZone.tsx'), 'utf8');
     // One stage holds both (seal handoff variant A): one control, from the live status.
     expect(zone.match(/replayControl\((?:replay\.)?replayStatus\)/g)).toHaveLength(1);
     expect(zone).toMatch(/const replay = useClothReplay\(onReplayComplete, onReplayCancel, sealed \? 'sealed' : 'open'\);/);

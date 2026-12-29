@@ -223,7 +223,7 @@ export type BirdFrame = { readonly value: { s: SwallowPaths } };
  * tail with their cuts, the eye, near wing and its feather cuts. Eight
  * animated nodes for an <Svg> parent, built from `frame` on the UI thread.
  * seal-flow S02: shared by the launch and chapter drawings and the seal's
- * (src/flow/SealFlight.tsx), so there is one bird, never a second asset.
+ * (src/read/SealFlight.tsx), so there is one bird, never a second asset.
  */
 // Memoised: its props are a derived value and two colours, so a parent's commit never re-sends them.
 export const SwallowBird = memo(function SwallowBird({ frame, ink, ground }: { frame: BirdFrame; ink: string; ground: string }) {

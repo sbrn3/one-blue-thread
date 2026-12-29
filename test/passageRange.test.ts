@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_SEL, filterBooks, isSelected, rangeLabel, selectedRange, tapVerse } from '../src/knot/passageRange';
+import { EMPTY_SEL, filterBooks, isSelected, rangeLabel, selectedRange, tapVerse } from '../src/memory/passageRange';
 
 describe('passage picker range selection (recall-settings)', () => {
   it('first tap starts, second completes in order, third starts over', () => {

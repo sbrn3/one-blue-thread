@@ -79,7 +79,7 @@ export function useNotesFollow({ open, paused, verse, boxes, origin, scrollTo, o
   verseRef.current = verse;
   const onVerseRef = useRef(onVerse);
   onVerseRef.current = onVerse;
-  // The pause timer and its guards (src/flow/followPause.ts): one per hook.
+  // The pause timer and its guards (src/read/followPause.ts): one per hook.
   const pauser = useRef<FollowPause | null>(null);
   if (!pauser.current) {
     pauser.current = followPause({

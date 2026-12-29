@@ -1,7 +1,7 @@
 # Parking a plan
 
 Only for a plan the owner explicitly parks. An approved plan normally goes straight to the
-build queue (`docs/agents/orchestrator.md` → Handing a plan over). This changes planning
+build queue (`docs/agents/foreman.md` → Handing a plan over). This changes planning
 documents only.
 
 1. Check the plan folder is complete: intent and scope in the plan page, recipe and gates in
@@ -11,5 +11,5 @@ documents only.
 3. If bringing it back needs a decision from the owner, add that to `STATUS.md` → Needs the
    owner. Plan status itself lives only in `docs/plans/README.md`.
 4. If the plan has a GitHub issue, link the plan from it. Build order belongs to the queue,
-   issue #84, which only the orchestrator edits.
+   issue #84, which only the Foreman edits.
 5. Report the path, the reason it is parked, and what would restart it.

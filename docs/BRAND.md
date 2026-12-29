@@ -31,7 +31,7 @@ One Blue Thread creates the conditions to arrive, read, remember, and return,
 then becomes quiet. Content is ordered by authority:
 
 1. Scripture, verbatim and attributed.
-2. The reader’s own language: cue, remembered passage, and partner name.
+2. The reader’s own language: remembered passages, verse notes, headnotes, and prayer points.
 3. Necessary system language: actions, consent, errors, recovery,
    accessibility, and factual behavioural reports.
 4. Clearly labelled and attributed human commentary.
@@ -43,9 +43,8 @@ divine authority. Before adding prose, ask whether Scripture or the reader’s o
 words can occupy that space instead.
 
 Tyndale study resources remain optional, secondary, human-authored commentary
-and retain their attribution. Validated SRBAI questions, factual experiment
-reports, safety copy, consent, and instructions are not devotional prose and
-remain when needed.
+and retain their attribution. Safety copy, consent, and instructions are not
+devotional prose and remain when needed.
 
 ## Translation decision
 

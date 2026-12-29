@@ -9,8 +9,8 @@ vi.mock('react-native', () => ({ View: 'View', Text: 'Text', StyleSheet: { creat
 vi.mock('../src/ui/controls', () => ({ ActionButton: 'ActionButton' }));
 vi.mock('../src/ui/Appearance', () => ({ useAppearance: () => ({ palette: { ink: 'ink', soft: 'soft', mark: 'mark' } }) }));
 
-import { PickRetry } from '../src/flow/PickRetry';
-import { pickFailureAction, pickFailureReloads } from '../src/flow/pickFailure';
+import { PickRetry } from '../src/read/PickRetry';
+import { pickFailureAction, pickFailureReloads } from '../src/read/pickFailure';
 import type { SavePickFailure } from '../src/log/tapestry';
 
 type El = ReactElement<Record<string, unknown>>;
@@ -43,7 +43,7 @@ describe('a verse that could not be saved (plate proposal-retry)', () => {
   });
 
   it('the sheet shows it over the choices, which still mark the last saved verse', () => {
-    const z = readFileSync(join(__dirname, '..', 'src/flow/DismissalZone.tsx'), 'utf8');
+    const z = readFileSync(join(__dirname, '..', 'src/read/DismissalZone.tsx'), 'utf8');
     const box = z.indexOf('<PickRetry message={pickError} onRetry={retryTarget ? retrySave : null} />');
     expect(box).toBeGreaterThan(z.indexOf('styles.pickHeader'));
     expect(z.indexOf('selected={currentPick?.verse === c.verse}')).toBeGreaterThan(box);
@@ -68,7 +68,7 @@ describe('a verse that could not be saved (plate proposal-retry)', () => {
     });
     // The journal re-reads its facts (and so the choices) for every failure a write retry can't fix by itself.
     expect(all.filter(pickFailureReloads).sort()).toEqual(['day-changed', 'ineligible', 'stale-pick', 'stale-preview', 'stale-seal', 'unplaceable']);
-    const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    const flow = readFileSync(join(__dirname, '..', 'src/read/Read.tsx'), 'utf8');
     // They are traced in error_log, as is a pick read that hides the picker.
     expect(flow).toMatch(/if \(!res\.ok && \(res\.reason === 'ineligible' \|\| res\.reason === 'unplaceable'\)\) logErrorQuietly\(db, `tapestry: savePick \$\{res\.reason\}`, null\);/);
     expect(flow).toMatch(/setPickState\(null\);\s*logErrorQuietly\(db, 'tapestry: loadSealPickState failed', e\);/);

@@ -22,7 +22,7 @@ File counts guide; risk overrides size. Record the grade and its triggers; re-gr
 
 Protected (C4 minimum): the event-log schema or a migration, notification scheduling, the backup crypto, a destructive reset, a dependency migration. C3 minimum: new cross-layer persistent state. UI needing direction mockups: C2 minimum.
 
-Shared hotspots (count toward the slice budget): `src/flow/Flow.tsx`, `src/state/session.ts`, `src/knot/Knot.tsx`, `src/knot/MoreSection.tsx`, `src/services/index.ts`, `App.tsx`.
+Shared hotspots (count toward the slice budget): `src/read/Read.tsx`, `src/state/session.ts`, `src/settings/Settings.tsx`, `src/settings/SettingsPages.tsx`, `src/services/index.ts`, `App.tsx`.
 
 ## Before Phase 1
 
@@ -34,7 +34,7 @@ Settle repo facts by inspection. Ask (one question at a time, or a structured qu
 
 ## Phase 2 — Evidence
 
-Trace the real screens, data flow, tests, the event-log schema and external boundaries (`TextProvider`, notifier, backup crypto); cite paths and stable symbols. Keep the stack: no new framework, state library or broad abstraction without an explicit decision. UI work: read `src/ui/tokens.ts` yourself; the palette and type reference is `docs/index.html`. A protected mechanism carries the §13.6 hard rules and the additive-only migration rule forward as explicit gates. Test files that read source by path (`test/ui-contracts.test.ts`, `test/brand-voice.test.ts` with `docs/brand-voice-inventory.json`, `test/appearancePalette.test.ts`, `test/boundaries.test.ts`) are callers too: list every one a change touches.
+Trace the real screens, data flow, tests, the event-log schema and external boundaries (`TextProvider`, notifier, backup crypto); cite paths and stable symbols. Keep the stack: no new framework, state library or broad abstraction without an explicit decision. UI work: read `src/ui/tokens.ts` yourself; the palette and type reference is `docs/index.html`. A protected mechanism carries the §13.6 hard rules and the additive-only migration rule forward as explicit gates. Test files that read source by path (`test/uiContracts.test.ts`, `test/brandVoice.test.ts` with `docs/brand-voice-inventory.json`, `test/appearancePalette.test.ts`, `test/boundaries.test.ts`) are callers too: list every one a change touches.
 
 **Queue check (C3-C4 only).** Skip it for C0-C2. Compare the plan with every unshipped plan in the Build queue (issue #84), reading each plan from the branch and commit in its row, plus the work in progress on the `Now:` branch. For each one, look for shared files and symbols, the same screen or behaviour changed twice, something this plan relies on that another removes, something another plan builds that this one can reuse, and competing migration numbers or `meta` keys. Record it in `exec.md` § Queue fit (one row per plan that matters, then name the rest as clear) with a recommended queue position and why. A contradiction between plans is the owner's decision: ask before approval. Read the issue only; never edit it. Repeat the check just before handing over if the queue has changed.
 

@@ -11,7 +11,7 @@ import { Page, PageHeader, focusOn } from '../ui/Page';
 import { usePaneFocusable } from '../ui/paneFocus';
 import { easing, useMotion } from '../ui/motion';
 import { DOCKED_MAX, Sheet } from '../ui/Sheet';
-import { sheetCover } from '../flow/readingProgress';
+import { sheetCover } from '../read/readingProgress';
 import { tokens, type LightPalette } from '../ui/tokens';
 import type { StudyProvider } from '.';
 import { ArticleBody, DictionarySearch } from './DictionaryLibrary';

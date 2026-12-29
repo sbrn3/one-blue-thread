@@ -15,7 +15,7 @@ import {
   visibleStripOffset,
   type VerseBox,
   type VerseId,
-} from '../src/flow/readingPlace';
+} from '../src/read/readingPlace';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const WEB = require('../assets/bible/web.json') as {
   books: Record<string, Array<Array<{ v: number; t: string }>>>;

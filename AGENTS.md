@@ -52,11 +52,13 @@ emulator or Metro, read `docs/agents/device.md`.
 
 ## Source layout (README "Repository shape", plan §05)
 
-`/src` — `onboarding` · `flow` (Arrival·Scripture·Seal·Weave·Dismissal) ·
-`knot` (the settings sheet) · `reminder` · `notify` · `text` (TextProvider WEB/NIV/ESV) ·
-`log` (append-only event log, `reconcile`) · `memory` (FSRS / Leitner import) ·
-`backup` (encrypted export/restore) · `support` (local diagnostics) ·
-`ui` (`tokens.ts`) · `errors` · `services` · `state` (Zustand stores). Tests in `/test`, one file per area.
+`/src` — `onboarding` · `read` (Arrival·Scripture·Seal·Dismissal) ·
+`settings` (Settings sheet and local diagnostics) · `library` · `memory` (FSRS / Leitner import) ·
+`prayer` · `study` · `tapestry` · `reminder` · `notify` ·
+`text` (TextProvider WEB/NIV/ESV) · `headnote` ·
+`log` (append-only event log, `reconcile`) · `backup` (encrypted export/restore) ·
+`reset` · `brand` · `whatsNew` · `ui` (`tokens.ts`) · `errors` · `services` ·
+`startup` · `state` (Zustand stores). Tests in `/test`, one file per area.
 
 ## Hard rules (plan §13.6 — enforced by tests, do not break)
 
@@ -107,22 +109,22 @@ Every fact has one home, and everywhere else links to it.
 
 ## Orchestration
 
-One orchestrator session builds, merges, tags and uses the emulator. The live queue is pinned
+One Foreman session builds, merges, tags and uses the emulator. The live queue is pinned
 issue #84, "Build queue". No tool's private memory holds orchestration state; where a memory
 disagrees with these files or the queue, they win.
 
-- **Orchestrating, taking over, or handing a plan over:** read `docs/agents/orchestrator.md`.
+- **Orchestrating, taking over, or handing a plan over:** read `docs/agents/foreman.md`.
 - **Checking on a device:** read `docs/agents/device.md`.
 - **Building a slice:** read this file, the plan's `exec.md` § Protocol, your slice and the files it names.
 - Your branch's copies may be stale: run `git fetch origin` and read them from `origin/main`,
-  for example `git show origin/main:docs/agents/orchestrator.md`.
+  for example `git show origin/main:docs/agents/foreman.md`.
 
-If you are not the session on the queue's `Orchestrator:` line, never merge, tag, edit the
-queue or use the emulator, unless the orchestrator gave you that job as its worker. Workers
+If you are not the session on the queue's `Foreman:` line, never merge, tag, edit the
+queue or use the emulator, unless the Foreman gave you that job as its worker. Workers
 never commit.
 
 **Worker reports.** Reply in this form, at most 150 tokens, with details in a file. Fill in every
-line; write `none` rather than leave one out. A report is a claim: the orchestrator still checks.
+line; write `none` rather than leave one out. A report is a claim: the Foreman still checks.
 
 Builder:
 ```
@@ -133,7 +135,7 @@ CHOICES I MADE: <anything the plan didn't decide, or any departure from a mockup
 NOT SURE ABOUT: <or unchecked>
 DETAILS: <file>
 ```
-Checker:
+Inspector:
 ```
 BUILD: <commit actually tested>
 RESULT: <n> PASS · <n> FAIL · <n> CANNOT-REPRODUCE
@@ -148,12 +150,12 @@ DETAILS: <results file, up to three screenshots>
 - Commits: narrow, by concern, agent-neutral message body. End with a `Co-Authored-By:`
   line naming the model that wrote the change, in its tool's own format; PR descriptions
   end with that tool's generation line if it has one. Never name another tool or model.
-- Commit/push/merge/deploy each require explicit user authorization (for plans in the Build queue, standing authority in `docs/agents/orchestrator.md` provides this authorization) — verifying
+- Commit/push/merge/deploy each require explicit user authorization (for plans in the Build queue, standing authority in `docs/agents/foreman.md` provides this authorization) — verifying
   and handing off does not.
 - Use a sibling **worktree** for broad, risky, multi-session, or 10+ commit work.
   Two or more active worktrees/agents → separate branches, merge via PR in order.
   A small clean single-session change stays on `main` only when explicitly requested
-  by the owner outside queued plans; queued plans and releases are orchestrator-only.
+  by the owner outside queued plans; queued plans and releases are Foreman-only.
 - Process termination (the `dev` skill) is destructive — only on explicit request.
 - No image library in `package.json`. Raster assets come from screenshotting HTML/SVG
   with the machine's headless Edge/Chrome (copy `scripts/build-icons.mjs`). Never add

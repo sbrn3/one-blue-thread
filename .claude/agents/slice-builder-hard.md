@@ -1,6 +1,6 @@
 ---
 name: slice-builder-hard
-description: Builds ONE plan slice tagged 🟡 high-effort in exec.md (protected mechanisms, migrations, auth or security, tricky algorithms, no existing pattern). Spawned by the coordinator with the slice ID; never self-invoked.
+description: Builds ONE plan slice tagged 🟡 high-effort in exec.md (protected mechanisms, migrations, auth or security, tricky algorithms, no existing pattern). Spawned by the Foreman with the slice ID; never self-invoked.
 model: opus
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash, PowerShell

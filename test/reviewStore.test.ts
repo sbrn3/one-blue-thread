@@ -515,7 +515,7 @@ describe('isolation', () => {
     for (const t of types) expect(t).toMatch(/^recall_(shown|graded|undone|paused|resumed|buried)$/);
 
     const src = readFileSync(join(__dirname, '..', 'src', 'memory', 'reviewStore.ts'), 'utf8');
-    expect(src).not.toMatch(/from '\.\.\/(lab|notify|flow|state|ui|cue)\b|expo-notifications|seal|trial_seed/);
+    expect(src).not.toMatch(/from '\.\.\/(lab|notify|read|state|ui|cue)\b|expo-notifications|seal|trial_seed/);
   });
 });
 

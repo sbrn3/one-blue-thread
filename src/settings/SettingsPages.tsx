@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { BrandOrigin } from '../brand/BrandOrigin';
-import { needsAttention, type SupportSummary } from '../support/diagnostics';
+import { needsAttention, type SupportSummary } from './diagnostics';
 import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
 import type { Log } from '../log/log';

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readingTitle, sittingCount, stacksTitle } from '../src/flow/readingTitle';
+import { readingTitle, sittingCount, stacksTitle } from '../src/read/readingTitle';
 import { Log, meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import { setSessionClock, setSittingLength, useSession } from '../src/state/session';
@@ -76,7 +76,7 @@ describe('the reading’s title says what was sealed', () => {
   });
 
   it('Flow takes the title and Read’s day line from these facts', () => {
-    const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    const flow = readFileSync(join(__dirname, '..', 'src/read/Read.tsx'), 'utf8');
     expect(flow).toMatch(/const sealedLabel = readingTitle\(session\);/);
     expect(flow).toMatch(/sittingsTotal=\{sittingCount\(session\.sittings\)\}/);
     expect(flow).not.toMatch(/session\.sittings\.length/);
@@ -94,7 +94,7 @@ describe('a long name stands over its chapter (plate screen-read-e)', () => {
   ] as const)('%s %i', (name, chapter, stacked) => expect(stacksTitle(name, chapter)).toBe(stacked));
 
   it('ChapterOpening draws the name small in the accent, then "Chapter 12", and is still named in full', () => {
-    const src = readFileSync(join(__dirname, '..', 'src/flow/ChapterOpening.tsx'), 'utf8');
+    const src = readFileSync(join(__dirname, '..', 'src/read/ChapterOpening.tsx'), 'utf8');
     expect(src).toMatch(/const stacked = stacksTitle\(title, numeral\);/);
     expect(src).toMatch(/\{stacked \? \(\s*<Text\s+style=\{\[styles\.bookLine, \{ color: p\.accent \}\]\}/);
     expect(src).toMatch(/\{stacked \? 'Chapter' : title\}/);

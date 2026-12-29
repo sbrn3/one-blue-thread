@@ -8,7 +8,7 @@ description: Run, preview or screenshot One Blue Thread, or stop its Node, Metro
 Use synthetic data only. Never show or upload the owner's real reading data.
 
 - **On the phone or emulator:** follow `docs/agents/device.md`. Start your own Metro; don't
-  reuse one you found running. Only the orchestrator and its checker use the emulator.
+  reuse one you found running. Only the Foreman and its Inspector use the emulator.
 - **Quick look in a browser:** `npm run web`. Notifications, SQLite and haptics are missing or
   faked there, so it proves nothing about them.
 - **A new dev app:** needed only after a native change. `npm run android` can't build on this

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Plate fixtures (tapestry-art): one synthetic backup per plate, so a checker
+// Plate fixtures (tapestry-art): one synthetic backup per plate, so an Inspector
 // can put the emulator's dev app in exactly the situation a plate depicts.
 //
 //   node scripts/device/plate-fixtures.mjs all            # every S04–S09 plate
@@ -13,7 +13,7 @@
 // The files are unencrypted (no passphrase). They end in .json because the
 // Restore picker only lists application/json files.
 //
-// Checker, on the emulator ONLY (dev app com.sngugi.thread.dev, never the
+// Inspector, on the emulator ONLY (dev app com.sngugi.thread.dev, never the
 // release app, never the owner's phone). Pin the serial:
 //   1. Clock first (the app's "today"), as root, zone UTC, auto time off:
 //        adb -s emulator-5554 root
@@ -25,14 +25,14 @@
 //   3. In the dev app (on your Metro): any tab's gear "Open settings" ›
 //      Safekeeping › "Restore from file" › pick the file in Downloads ›
 //      "Restore" on "Replace all data on this phone?" › "Restart now".
-//      (src/knot/BackupSection.tsx; the lock screen is EditionRoot RestoredLock.)
+//      (src/settings/BackupSection.tsx; the lock screen is EditionRoot RestoredLock.)
 //   4. Follow the plate's manifest `open` and `steps`. A 'journal' plate opens
 //      on today's sealed reading; a 'live-seal' plate opens unsealed on the
 //      chapter to seal. Restore again to retry: it replaces everything.
 // The clock commands are untested here (no device in the build); if `date -u`
 // is refused, `adb shell su 0 date <adbDate>` is the usual fallback.
 //
-// The fixtures are built by scripts/device/plateFixtures.ts with the app's own
+// The fixtures are built by scripts/device/plate-fixtures-data.ts with the app's own
 // Log, savePick and buildDump, loaded through Vite's module runner (the same
 // TypeScript path Vitest uses). Deterministic: fixed dates, UTC, no randomness.
 process.env.TZ = 'UTC';
@@ -44,7 +44,7 @@ import Database from 'better-sqlite3';
 import { runnerImport } from 'vite';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const { module: fx } = await runnerImport(join(root, 'scripts', 'device', 'plateFixtures.ts'), {
+const { module: fx } = await runnerImport(join(root, 'scripts', 'device', 'plate-fixtures-data.ts'), {
   configFile: false,
   root,
   logLevel: 'error',

@@ -8,7 +8,7 @@ import { tokens } from '../src/ui/tokens';
 // recolours the whole shell — Read, Memory, Library, Settings, tab bar and
 // sheets — while review keeps its own reviewGround and onboarding (outside
 // <Appearance>) keeps fixed paper. Same walk-the-source pattern as
-// test/ui-contracts.test.ts: a zone that draws text, a ground or a meaningful
+// test/uiContracts.test.ts: a zone that draws text, a ground or a meaningful
 // line in a fixed colour would leave dark ink on the Night page.
 
 const ROOT = join(__dirname, '..');
@@ -16,10 +16,10 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 /** Drawn only on the reader: every colour comes from the palette. */
 const READER_ONLY = [
-  'src/flow/ChapterOpening.tsx',
-  'src/flow/SealZone.tsx',
-  'src/flow/DismissalZone.tsx',
-  'src/flow/StudyHint.tsx',
+  'src/read/ChapterOpening.tsx',
+  'src/read/SealZone.tsx',
+  'src/read/DismissalZone.tsx',
+  'src/read/StudyHint.tsx',
   'src/study/VerseContextSheet.tsx',
   'src/ui/ReadingOptions.tsx', // study-notes S03: Reading options, docked over the reader
   'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the card after an update, in the reading light (scrim aside)
@@ -45,24 +45,24 @@ const SHARED = [
   'src/ui/UnravelRing.tsx',
   'src/ui/SwitchRow.tsx', // small-bugs S01: moved from ReminderSection; also the Backup encryption row
   'src/brand/BrandOrigin.tsx',
-  'src/flow/HeadnoteSheet.tsx',
+  'src/read/HeadnoteSheet.tsx',
   'src/library/Library.tsx',
   'src/library/BookShelf.tsx',
   'src/library/ReadingHistory.tsx',
-  'src/knot/Knot.tsx',
-  'src/knot/MoreSection.tsx',
-  'src/knot/BackupSection.tsx',
-  'src/knot/BookContents.tsx',
-  'src/knot/ChapterViewer.tsx',
-  'src/knot/MakeReadingAction.tsx', // change-book S01: lifted from ChapterViewer; also on a book's page
-  'src/knot/DiagnosticsSection.tsx',
-  'src/knot/MemoryModal.tsx',
-  'src/knot/PassagePicker.tsx',
-  'src/knot/ReminderSection.tsx',
-  'src/knot/ResetSection.tsx',
-  'src/knot/SittingLengthSection.tsx',
-  'src/knot/TranslationSection.tsx',
-  'src/knot/WhatsNewHistory.tsx',
+  'src/settings/Settings.tsx',
+  'src/settings/SettingsPages.tsx',
+  'src/settings/BackupSection.tsx',
+  'src/library/BookContents.tsx',
+  'src/library/ChapterViewer.tsx',
+  'src/library/MakeReadingAction.tsx', // change-book S01: lifted from ChapterViewer; also on a book's page
+  'src/settings/DiagnosticsSection.tsx',
+  'src/memory/MemoryModal.tsx',
+  'src/memory/PassagePicker.tsx',
+  'src/settings/ReminderSection.tsx',
+  'src/settings/ResetSection.tsx',
+  'src/settings/SittingLengthSection.tsx',
+  'src/settings/TranslationSection.tsx',
+  'src/settings/WhatsNewHistory.tsx',
   'src/prayer/Pray.tsx', // prayer-list S03: the Pray tab follows the reading light
   'src/prayer/PrayerForm.tsx', // prayer-list S04: the prayer point form
   'src/study/DictionaryLibrary.tsx', // edition-fidelity F4: the search and the article open from the verse sheet too
@@ -106,7 +106,7 @@ describe('reading-path surfaces follow the reading light', () => {
 });
 
 describe('the whole shell shares the reading light (edition-fidelity F6)', () => {
-  it('EditionRoot wraps the entire shell (Flow, Knot, MemoryTab, Library, ThreadTabs) in ReaderTone', () => {
+  it('EditionRoot wraps the entire shell (Read, Settings, MemoryTab, Library, ThreadTabs) in ReaderTone', () => {
     const code = read('src/ui/EditionRoot.tsx');
     const open = code.indexOf('<ReaderTone>');
     const close = code.indexOf('</ReaderTone>');
@@ -115,7 +115,7 @@ describe('the whole shell shares the reading light (edition-fidelity F6)', () =>
     const shellIdx = code.indexOf('<EditionShell');
     expect(shellIdx).toBeGreaterThan(open);
     expect(shellIdx).toBeLessThan(close);
-    for (const part of ['<Flow', '<Knot', '<MemoryTab', '<Library', '<ThreadTabs']) {
+    for (const part of ['<Read ', '<Settings', '<MemoryTab', '<Library', '<ThreadTabs']) {
       expect(code, part).toContain(part);
     }
   });
@@ -139,7 +139,7 @@ describe('the whole shell shares the reading light (edition-fidelity F6)', () =>
   });
 
   it('HeadnoteSheet follows the active light instead of resetting the tone', () => {
-    const code = read('src/flow/HeadnoteSheet.tsx');
+    const code = read('src/read/HeadnoteSheet.tsx');
     expect(code).not.toMatch(/<ReaderPalette\.Provider value=\{null\}>/);
     expect(code).toMatch(/useReaderPalette\(\)/);
   });

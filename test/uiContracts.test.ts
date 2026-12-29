@@ -43,18 +43,18 @@ function toRepoPath(file: string): string {
  */
 const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/errors/ErrorBoundary.tsx',
-  'src/flow/DismissalZone.tsx',
-  'src/flow/HeadnoteSheet.tsx', // Close and Discard at tokens.control.minTarget; the backdrop tap fills the scrim (S12)
-  'src/flow/ScriptureZone.tsx',
-  'src/flow/SealZone.tsx',
-  'src/flow/StudyHint.tsx',
-  'src/knot/BackupSection.tsx',
-  'src/knot/BookContents.tsx', // Back sits at tokens.control.minTarget
-  'src/knot/ChapterViewer.tsx',
-  'src/knot/Knot.tsx',
-  'src/knot/MemoryModal.tsx',
-  'src/knot/PassagePicker.tsx',
-  'src/knot/TranslationSection.tsx',
+  'src/read/DismissalZone.tsx',
+  'src/read/HeadnoteSheet.tsx', // Close and Discard at tokens.control.minTarget; the backdrop tap fills the scrim (S12)
+  'src/read/ScriptureZone.tsx',
+  'src/read/SealZone.tsx',
+  'src/read/StudyHint.tsx',
+  'src/settings/BackupSection.tsx',
+  'src/library/BookContents.tsx', // Back sits at tokens.control.minTarget
+  'src/library/ChapterViewer.tsx',
+  'src/settings/Settings.tsx',
+  'src/memory/MemoryModal.tsx',
+  'src/memory/PassagePicker.tsx',
+  'src/settings/TranslationSection.tsx',
   // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
   'src/library/BookShelf.tsx',
   // interface-audit S13: each tab and chapter cell sits at tokens.control.minTarget.
@@ -64,7 +64,7 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   // edition-fidelity F3: the starting-chapter select is 48pt tall and each chapter row 52pt.
   'src/onboarding/screens/BooksScreen.tsx',
   // interface-audit S04: the four grade buttons are two-line and sit at tokens.control.minTarget or more.
-  'src/review/ReviewCard.tsx',
+  'src/memory/ReviewCard.tsx',
   'src/study/DictionaryLibrary.tsx',
   'src/study/VerseContextSheet.tsx', // S12: actions and rows 48pt tall; Back, Close, Undo and Remove at tokens.control.minTarget
   'src/ui/BookPicker.tsx',
@@ -169,9 +169,9 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
   it('sanity: at least one component rendering a <Modal> is discoverable, ChapterViewer and DictionaryLibrary included', () => {
     // Guards the invariant below against silently matching nothing — a
     // regex that finds no modal-rendering components would make the next
-    // test vacuously pass no matter what Knot.tsx does.
+    // test vacuously pass no matter what Settings.tsx does.
     const names = componentsThatRenderAModal();
-    expect(names.has('Knot')).toBe(true);
+    expect(names.has('Settings')).toBe(true);
     expect(names.has('ChapterViewer')).toBe(true);
     expect(names.has('DictionaryLibrary')).toBe(true);
     // The pages they host are not modals, so a page stack can hold them.
@@ -192,7 +192,7 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
     for (const child of ['<DictionarySearch', '<DictionaryArticle', '<BookIntroductions', '<StudySources']) {
       expect(inside(dictionary, '<Sheet', '</Sheet>', child), child).toBe(true);
     }
-    const viewer = codeOf(join(SRC, 'knot', 'ChapterViewer.tsx'));
+    const viewer = codeOf(join(SRC, 'library', 'ChapterViewer.tsx'));
     expect(inside(viewer, '<Sheet', '</Sheet>', '<ChapterPage')).toBe(true);
     // The Library opens no modal at all: every page is a frame in its stack.
     const library = codeOf(join(SRC, 'library', 'Library.tsx'));
@@ -203,8 +203,8 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
 
   // docs/plans/knot-opener-icon — source-walking guards (no component renderer).
   it('the knot promotes nothing and its opener has no "Knot" word label', () => {
-    const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
-    const more = codeOf(join(SRC, 'knot', 'MoreSection.tsx'));
+    const knot = codeOf(join(SRC, 'settings', 'Settings.tsx'));
+    const more = codeOf(join(SRC, 'settings', 'SettingsPages.tsx'));
     const promotion = /setPromoted|\bpromoted\s*(===|!==|=|:)/;
     expect(knot).not.toMatch(promotion);
     expect(more).not.toMatch(promotion);
@@ -213,14 +213,14 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
   });
 
   it('backup state never drives the knot attention signals', () => {
-    const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
-    const more = codeOf(join(SRC, 'knot', 'MoreSection.tsx'));
+    const knot = codeOf(join(SRC, 'settings', 'Settings.tsx'));
+    const more = codeOf(join(SRC, 'settings', 'SettingsPages.tsx'));
     expect(knot).not.toMatch(/snapshotAttentionNeeded|externalAttentionNeeded/);
     expect(more).not.toMatch(/snapshotAttentionNeeded|externalAttentionNeeded/);
   });
 
   it("the knot's modal contents sit in a GestureHandlerRootView (Android modals are a separate window; ResetSection's long-press needs it)", () => {
-    const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
+    const knot = codeOf(join(SRC, 'settings', 'Settings.tsx'));
     expect(knot).toMatch(/<GestureHandlerRootView/);
     expect(knot.indexOf('<GestureHandlerRootView')).toBeGreaterThan(knot.indexOf('<Modal'));
   });
@@ -359,7 +359,7 @@ describe('edition primitives (interface-audit S02)', () => {
 
 // docs/plans/recall-cloze-ladder — the recall cards and the narrowed probe.
 describe('recall cloze ladder contracts', () => {
-  const flow = (name: string) => codeOf(join(SRC, 'flow', name));
+  const flow = (name: string) => codeOf(join(SRC, 'read', name));
   const fnBodyOf = (code: string, name: string) => {
     const start = code.indexOf(`function ${name}(`);
     expect(start, `function ${name} not found`).toBeGreaterThan(-1);
@@ -372,7 +372,7 @@ describe('recall cloze ladder contracts', () => {
   // screen inside it open no modal; the edition's one contextual host sits in
   // EditionRoot, above the routes; and the retired entry leaves no allowlist trace.
   it('no modal inside MemoryHome, one host above the routes, and no stale allowlist entries', () => {
-    expect(flow('../knot/MemoryModal.tsx')).not.toMatch(/<(Modal|Sheet)[\s>]/);
+    expect(flow('../memory/MemoryModal.tsx')).not.toMatch(/<(Modal|Sheet)[\s>]/);
     const root = codeOf(join(SRC, 'ui', 'EditionRoot.tsx'));
     expect(root).not.toMatch(/<(Modal|Sheet)[\s>]/);
     // S13: a recorded chapter is a Library page now, never a sheet over the routes.
@@ -384,16 +384,16 @@ describe('recall cloze ladder contracts', () => {
     expect(root.indexOf('<Library')).toBeLessThan(root.indexOf('<ThreadTabs'));
     expect(() => statSync(join(SRC, 'knot', 'MemoryStrip.tsx'))).toThrow();
     for (const f of INTERACTIVE_CALLER_ALLOWLIST) expect(() => statSync(join(ROOT, f)), `${f} is gone`).not.toThrow();
-    const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
+    const knot = codeOf(join(SRC, 'settings', 'Settings.tsx'));
     expect(knot).not.toMatch(/MemoryModal|MemoryStrip|MemoryTab|memoryOpen/);
   });
 
   it('PassagePicker is a screen inside the memory library, never its own Modal', () => {
-    expect(flow('../knot/PassagePicker.tsx')).not.toMatch(/<(Modal|Sheet)\b/);
+    expect(flow('../memory/PassagePicker.tsx')).not.toMatch(/<(Modal|Sheet)\b/);
   });
 
-  it('RecallZone is one focused question over the review store, drawn by ReviewCard', () => {
-    const src = flow('RecallZone.tsx');
+  it('ReviewSession is one focused question over the review store, drawn by ReviewCard', () => {
+    const src = flow('../memory/ReviewSession.tsx');
     expect(src).toMatch(/reviewFaces\(/);
     expect(src).toMatch(/<ReviewCard\b/);
     expect(src).toMatch(/resolveRange\(/);
@@ -403,7 +403,7 @@ describe('recall cloze ladder contracts', () => {
 
   it('the cloze faces keep the hint ladder and their fallback labels, and hide the answer', () => {
     const memory = codeOf(join(SRC, 'memory', 'memory.ts'));
-    const card = codeOf(join(SRC, 'review', 'ReviewCard.tsx'));
+    const card = codeOf(join(SRC, 'memory', 'ReviewCard.tsx'));
     expect(memory).toContain("from './cloze'");
     expect(memory).toMatch(/presentation\.hint === 'stub' \? \{ stub: t\.stub \} : \{ blank: true \}/);
     // A stub carries only its first letter; a blank nothing. The label says so.
@@ -413,7 +413,7 @@ describe('recall cloze ladder contracts', () => {
   });
 
   it('only the review store grades: each rate call comes from a press, and no timer ever reveals or grades', () => {
-    const src = flow('RecallZone.tsx');
+    const src = flow('../memory/ReviewSession.tsx');
     // The queue reviewer and the early review: one press handler each.
     expect(src.match(/store\.rate\(/g)).toHaveLength(2);
     expect(src.match(/const grade = useCallback\(\s*async \(rating: ReviewRating\) => \{[^}]*store\.rate\(/g)).toHaveLength(2);
@@ -431,8 +431,8 @@ describe('recall cloze ladder contracts', () => {
       if (path === 'src/memory/memory.ts') continue;
       expect(codeOf(f), path).not.toMatch(/\bmemory\.(grade|due)\(|\.due\(today\)|\.grade\(id, g/);
     }
-    const flowSrc = flow('Flow.tsx');
-    expect(flowSrc).not.toMatch(/<RecallZone|recall_shown_today|handleGradeRecall/);
+    const flowSrc = flow('Read.tsx');
+    expect(flowSrc).not.toMatch(/<ReviewSession|recall_shown_today|handleGradeRecall/);
     const memory = codeOf(join(SRC, 'memory', 'memory.ts'));
     expect(memory).toMatch(/if \(this\.activated\(\)\) throw new Error\('memory: the Leitner grader is retired/);
   });
@@ -476,21 +476,21 @@ describe('edition checkpoint (interface-audit S04)', () => {
   });
 
   it('ChapterOpening takes all behaviour as props, never clips a long name and keeps its art optional', () => {
-    const opening = read('src/flow/ChapterOpening.tsx');
+    const opening = read('src/read/ChapterOpening.tsx');
     expect(opening).toMatch(/export function ChapterOpening\b/);
     for (const prop of ['onLight', 'onTranslation', 'onChapters', 'onTextSize', 'onSettings']) expect(opening).toContain(prop);
     expect(opening).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);
     expect(opening).toMatch(/reference \? <Engraving/);
     // Read's header box takes its book's own shape (James and Ecclesiastes 760:292), and no caller fixes its height.
     expect(read('src/ui/art/Engraving.tsx')).toMatch(/backgroundColor: ground, aspectRatio: headerAspect\(book\) \}, style\]/);
-    for (const f of ['src/flow/ChapterOpening.tsx', 'src/flow/ArrivalZone.tsx']) expect(read(f), f).not.toMatch(/aspectRatio|LANDSCAPE_ASPECT/);
+    for (const f of ['src/read/ChapterOpening.tsx', 'src/read/ArrivalZone.tsx']) expect(read(f), f).not.toMatch(/aspectRatio|LANDSCAPE_ASPECT/);
     expect(opening).toMatch(/accessibilityRole="header"/);
     // Its actions reuse the shared controls; no raw recogniser of its own.
     expect(opening).not.toMatch(RAW_INTERACTIVE);
   });
 
   it('ReviewCard: the front cannot carry the answer, not even in accessibility text', () => {
-    const card = read('src/review/ReviewCard.tsx');
+    const card = read('src/memory/ReviewCard.tsx');
     // A blank holds no text at all, so no caller can put the answer in it.
     expect(card).toMatch(/\| \{ readonly blank: true \}/);
     expect(card).toMatch(/side: 'front'; prompt: readonly PromptPart\[\]/);
@@ -501,7 +501,7 @@ describe('edition checkpoint (interface-audit S04)', () => {
   });
 
   it('ReviewCard: reveal and grading are distinct press identities that fire on release only', () => {
-    const card = read('src/review/ReviewCard.tsx');
+    const card = read('src/memory/ReviewCard.tsx');
     expect(card).toMatch(/key="reveal"/);
     expect(card).toMatch(/key=\{`grade-\$\{rating\}`\}/);
     // Nothing acts on touch-down or a hold, so the press that reveals cannot also grade.
@@ -549,7 +549,7 @@ describe('review cutover (interface-audit S09)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
 
   it('Show answer reveals on a tap or a rightward drag past 28%, and a vertical or short drag cancels', () => {
-    const card = read('src/review/ReviewCard.tsx');
+    const card = read('src/memory/ReviewCard.tsx');
     expect(card).toMatch(/export const REVEAL_SHARE = 0\.28;/);
     expect(card).toMatch(/Gesture\.Pan\(\)/);
     expect(card).toMatch(/\.activeOffsetX\(12\)/);
@@ -561,7 +561,7 @@ describe('review cutover (interface-audit S09)', () => {
   });
 
   it('one face takes one action: repeats and double taps are dropped, and native actions are exposed', () => {
-    const card = read('src/review/ReviewCard.tsx');
+    const card = read('src/memory/ReviewCard.tsx');
     expect(card).toMatch(/if \(pending \|\| acted\.current === faceKey\) return;/);
     expect(card).toMatch(/onGrade=\{grade\}/);
     expect(card).toMatch(/accessibilityActions=\{pending \? \[\] : actions\}/);
@@ -569,7 +569,7 @@ describe('review cutover (interface-audit S09)', () => {
   });
 
   it('early review is explicit and its consequence is said first; unbury and the passphrase way out are offered', () => {
-    const modal = read('src/knot/MemoryModal.tsx');
+    const modal = read('src/memory/MemoryModal.tsx');
     expect(modal).toMatch(/Reviewing early counts as a real review and may set a shorter next interval/);
     expect(modal).toMatch(/<EarlyConfirm[\s\S]*onStart=\{\(\) => go\(\{ kind: 'early'/);
     expect(modal).toMatch(/store\.unbury\(target\)/);
@@ -578,10 +578,10 @@ describe('review cutover (interface-audit S09)', () => {
   });
 
   it('review fixes: early undo is scoped, setup states count what waits and retry on foreground', () => {
-    const recall = read('src/flow/RecallZone.tsx');
+    const recall = read('src/memory/ReviewSession.tsx');
     expect(recall).toMatch(/store\.undoEarly\(saved\.receipt\)/);
     expect(recall.match(/gen !== generation\.current/g)?.length).toBeGreaterThanOrEqual(4);
-    const modal = read('src/knot/MemoryModal.tsx');
+    const modal = read('src/memory/MemoryModal.tsx');
     expect(modal).not.toMatch(/Go to Settings/);
     expect(modal).toMatch(/waiting\. Reviews resume once setup finishes\./);
     // S10: the getting-ready and needs-attention states live on the Memory tab itself.
@@ -597,7 +597,7 @@ describe('review cutover (interface-audit S09)', () => {
     expect(root).toMatch(/dueBadge\(reviews\.status\.kind, /);
     expect(root).not.toMatch(/due_date/);
     // Memory's own hero counts through the same function.
-    expect(read('src/knot/MemoryModal.tsx')).toMatch(/const due = dueTotal\(snapshot\.counts\)/);
+    expect(read('src/memory/MemoryModal.tsx')).toMatch(/const due = dueTotal\(snapshot\.counts\)/);
   });
 
   it('App activates reviews after tidyMarks, without waiting on it, and binds the store once', () => {
@@ -615,19 +615,19 @@ describe('review cutover (interface-audit S09)', () => {
 
   it('Memory and its picker have no Later, and the book end offers no verses to learn', () => {
     // save-merge S04: the picker only learns; Memory shows only what is being learned.
-    const picker = read('src/knot/PassagePicker.tsx');
+    const picker = read('src/memory/PassagePicker.tsx');
     expect(picker).not.toMatch(/Save for later|onSaveForLater/);
-    const memoryModal = read('src/knot/MemoryModal.tsx');
+    const memoryModal = read('src/memory/MemoryModal.tsx');
     expect(memoryModal).not.toMatch(/Saved for later|saveForLater|memory\.later\(|laterCount|onLater|kind: 'later'|learnRange|markCandidate/);
     const memorySrc = read('src/memory/memory.ts');
     expect(memorySrc).not.toMatch(/markCandidate|unmarkCandidate|candidatesForChapter|saveForLater|learnRange|marksPerChapter|later_marked_saves|\blater\(\)/);
     expect(memorySrc).toMatch(/tidyMarks\(\): number/);
     // save-merge S03 (owner 2026-12-25): the book-end learning offer is gone; bookmarks stay bookmarks.
-    const dismissal = read('src/flow/DismissalZone.tsx');
+    const dismissal = read('src/read/DismissalZone.tsx');
     expect(dismissal).not.toMatch(/bookEndOffer|planAdmission|candidates|onPromote|promotionMessage|Learn any of what you marked/);
     // end-of-book S03 (story 9): nor does a book's end offer Learn a passage.
     expect(dismissal).not.toMatch(/Learn a passage|onLearn/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).not.toMatch(/book_end_offer_done|handlePromote|summarisePromotions|memory\.candidates\(/);
     expect(read('src/memory/queue.ts')).not.toMatch(/planAdmission|AdmissionPlan/);
   });
@@ -669,13 +669,13 @@ describe('stable homes (interface-audit S10)', () => {
     expect(root).toMatch(/if \(seen\.current\.library \|\| readBusy\.current\?\.\(\) \|\| warmWait\(/);
     expect(root).toMatch(/if \(readBusy\.current\?\.\(\)\) \{\s*timer = setTimeout\(tick, PRIME_RETRY_MS\);\s*return;\s*\}\s*startTransition\(\(\) => setPrimed\(true\)\);/);
     expect(root).toMatch(/busyRef=\{readBusy\}/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/const fn = \(\) => holdLocked\.current \|\| busyNow\.current \|\| pages\.moving\.get\(\);/);
     expect(flow).toMatch(/busyNow\.current = session\.sealing \|\| page\.attempt !== null \|\| page\.view === 'entering' \|\| page\.view === 'returning' \|\| page\.revealPending;/);
     expect(flow).toMatch(/holdLocked\.current = locked;\s*setScrollEnabled\(!locked\);/);
-    // A shell render never re-renders Read: Flow is memoised and the shell hands it no inline arrow.
-    expect(flow).toMatch(/export const Flow = memo\(function Flow\(/);
-    const flowEl = root.slice(root.indexOf('<Flow '), root.indexOf('/>', root.indexOf('<Flow ')));
+    // A shell render never re-renders Read: Read is memoised and the shell hands it no inline arrow.
+    expect(flow).toMatch(/export const Read = memo\(function Read\(/);
+    const flowEl = root.slice(root.indexOf('<Read '), root.indexOf('/>', root.indexOf('<Read ')));
     expect(flowEl).not.toMatch(/=\{\s*\([^)]*\)\s*=>/);
     expect(root).toMatch(/const openMemory = useCallback\(\(\) => select\('memory'\), \[select\]\);/);
     // seal-flow S05 C5 (b): the reading place is never written while Read is hidden, save the leave itself.
@@ -698,7 +698,7 @@ describe('stable homes (interface-audit S10)', () => {
     // A first visit's slide waits for the new pane's mount.
     expect(root).toMatch(/usePageSlide\(nav\.tab, TAB_ORDER, true, fresh\)/);
     // Read is always mounted; Memory and Library mount on first visit and then stay.
-    expect(root).toMatch(/<Flow services=\{services\} active=\{/);
+    expect(root).toMatch(/<Read services=\{services\} active=\{/);
     expect(root).toMatch(/visited\.memory &&/);
     expect(root).toMatch(/visited\.library &&/);
   });
@@ -764,7 +764,7 @@ describe('stable homes (interface-audit S10)', () => {
     expect(slide).toMatch(/<SlideRun\.Provider value=\{nestedRun\}>/);
     expect(slide).toMatch(/useDerivedValue<RunShape>\(\(\) => \(outer !== null && outer\.value\.from >= 0 \? outer\.value : own\.value\)\)/);
     expect(slide).toMatch(/export function isSliding\(run: SharedValue<RunShape> \| null\): boolean \{\s*'worklet';/);
-    for (const path of ['src/library/BookShelf.tsx', 'src/flow/ArrivalZone.tsx']) {
+    for (const path of ['src/library/BookShelf.tsx', 'src/read/ArrivalZone.tsx']) {
       const code = read(path);
       expect(code, path).toMatch(/const sliding = useContext\(SlideRun\);/);
       expect(code, path).toMatch(/\.onTouchesDown\(\(_e, manager\) => \{\s*if \(isSliding\(sliding\)\) manager\.fail\(\);/);
@@ -873,7 +873,7 @@ describe('stable homes (interface-audit S10)', () => {
   });
 
   it('a refused restore ends its reason with a full stop before "Nothing on this phone was changed."', () => {
-    const backup = read('src/knot/BackupSection.tsx');
+    const backup = read('src/settings/BackupSection.tsx');
     expect(backup).toMatch(/function asSentence\(text: string\): string \{\s*const t = text\.trim\(\);\s*return \/\[\.!\?\]\$\/\.test\(t\) \? t : `\$\{t\}\.`;/);
     expect(backup.match(/\$\{asSentence\(errorMessage\(e\)\)\} Nothing on this phone was changed\./g)).toHaveLength(2);
     expect(backup).not.toMatch(/\$\{errorMessage\(e\)\} Nothing/);
@@ -943,23 +943,23 @@ describe('stable homes (interface-audit S10)', () => {
     const boundary = root.indexOf('<ErrorBoundary>');
     expect(boundary).toBeGreaterThan(-1);
     expect(root.indexOf('<MemoryTab', boundary)).toBeGreaterThan(boundary);
-    expect(root.indexOf('<Flow')).toBeLessThan(boundary);
+    expect(root.indexOf('<Read ')).toBeLessThan(boundary);
     // A Memory tab caught by its boundary hands Back and the ribbon back to the host.
-    const memory = read('src/knot/MemoryModal.tsx');
+    const memory = read('src/memory/MemoryModal.tsx');
     expect(memory).toMatch(/backRef\.current = null;\s*onFocusedChange\(false\);/);
     // The badge's own read is contained too.
     expect(root).toMatch(/catch \{\s*return undefined;/);
   });
 
   it('Flow and Knot read the logical day from their host, never a mount-time copy', () => {
-    for (const f of ['src/flow/Flow.tsx', 'src/knot/Knot.tsx']) {
+    for (const f of ['src/read/Read.tsx', 'src/settings/Settings.tsx']) {
       expect(read(f), f).not.toMatch(/useRef\(logicalToday\(\)\)/);
       expect(read(f), f).toMatch(/\bday: string/);
     }
   });
 
   it('an offscreen Read logs no reading, prewarm or seal', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/active: boolean/);
     const guards = flow.match(/if \(!activeRef\.current\) return/g) ?? [];
     expect(guards.length).toBeGreaterThanOrEqual(4);
@@ -979,7 +979,7 @@ describe('stable homes (interface-audit S10)', () => {
     expect(app).not.toMatch(/maybeGenerateReports/);
     expect(app).toMatch(/state === 'active'\) dayWatch\.check\(\)/);
     expect(app).toMatch(/<EditionRoot/);
-    expect(app).not.toMatch(/<Flow|<Knot/);
+    expect(app).not.toMatch(/<Read|<Settings/);
   });
 });
 
@@ -1015,13 +1015,13 @@ describe('the reader (interface-audit S11)', () => {
     const inside = root.slice(open, close);
     expect(inside).toContain('<EditionShell');
     const shell = root.slice(root.indexOf('function EditionShell'));
-    for (const part of ['<Flow', '<Knot', '<MemoryTab', '<Library', '<ThreadTabs']) {
+    for (const part of ['<Read ', '<Settings', '<MemoryTab', '<Library', '<ThreadTabs']) {
       expect(shell, part).toContain(part);
     }
   });
 
   it('the date, the sky, the type size and the artwork each have a labelled control from the shared set', () => {
-    const arrival = read('src/flow/ArrivalZone.tsx');
+    const arrival = read('src/read/ArrivalZone.tsx');
     const app = read('src/ui/Appearance.tsx');
     expect(arrival).toMatch(/<ChapterOpening/);
     expect(arrival).toMatch(/onLight=\{/);
@@ -1072,8 +1072,8 @@ describe('the reader (interface-audit S11)', () => {
   });
 
   it('study-notes S03: the date, the sky, both Aa and Settings open Reading options; the strip Aa only while shown', () => {
-    const arrival = read('src/flow/ArrivalZone.tsx');
-    const opening = read('src/flow/ChapterOpening.tsx');
+    const arrival = read('src/read/ArrivalZone.tsx');
+    const opening = read('src/read/ChapterOpening.tsx');
     expect(arrival).toMatch(/onLight=\{openPicker\}\s+onTextSize=\{openPicker\}/);
     expect(arrival).toMatch(/accessibilityLabel="Change reading light"[\s\S]{0,160}onPress=\{openPicker\}/);
     expect(arrival).not.toMatch(/openPicker\(/);
@@ -1085,14 +1085,14 @@ describe('the reader (interface-audit S11)', () => {
     expect(strip).toMatch(/pointerEvents=\{live \? 'box-none' : 'none'\}/);
     expect(strip).toMatch(/importantForAccessibility=\{live \? 'auto' : 'no-hide-descendants'\}/);
     expect(strip).toMatch(/<PaneFocus\.Provider value=\{outer && live\}>\s*<IconButton accessibilityLabel="Reading options" onPress=\{onOptions\}/);
-    expect(read('src/flow/Flow.tsx')).toMatch(/<RunningTitle[\s\S]{0,600}onOptions=\{appearance\.openPicker\}/);
+    expect(read('src/read/Read.tsx')).toMatch(/<RunningTitle[\s\S]{0,600}onOptions=\{appearance\.openPicker\}/);
     const app = read('src/ui/Appearance.tsx');
     expect(app).toMatch(/const openPicker = useCallback\(\(\) => setPickerOpen\(true\), \[\]\);/);
     expect(app).toMatch(/const closePicker = useCallback\(\(\) => setPickerOpen\(false\), \[\]\);/);
   });
 
   it('study-notes S03: notes step aside under Reading options, the place holds through a size or artwork change', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/<VerseContextSheet[\s\S]{0,200}verse=\{appearance\.pickerOpen \? null : contextVerse\}/);
     expect(flow).toMatch(/paused: !verseStudy\.docked \|\| verseStudy\.rangePreview !== null \|\| appearance\.pickerOpen,/);
     // The anchor is taken in a layout effect on the change, before any re-measure.
@@ -1117,7 +1117,7 @@ describe('the reader (interface-audit S11)', () => {
   });
 
   it('Flow restores the place without logging progress, and keeps it only at rest', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/restoreAnchor\(/);
     // S14: through openingOffset, which restores the anchor (restoreOffset) or opens a new portion at the top.
     expect(flow).toMatch(/openingOffset\(/);
@@ -1141,7 +1141,7 @@ describe('the reader (interface-audit S11)', () => {
   });
 
   it('Scripture is keyed, focused, marked and selected by chapter-qualified ids', () => {
-    const scripture = read('src/flow/ScriptureZone.tsx');
+    const scripture = read('src/read/ScriptureZone.tsx');
     expect(scripture).toMatch(/key=\{verseKey\(/);
     expect(scripture).not.toMatch(/key=\{verse\.verse\}/);
     expect(scripture).toMatch(/new Map<string, View>\(\)/);
@@ -1153,20 +1153,20 @@ describe('the reader (interface-audit S11)', () => {
     expect(scripture).toMatch(/term\.chapter === verse\.chapter && term\.verse === verse\.verse/);
     expect(scripture).toMatch(/openingInitial\(/);
     expect(scripture).toMatch(/accessibilityLabel=\{`Verse \$\{verse\.verse\}, \$\{verse\.text\}`\}/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     // study-notes S01: the sheet's verse lives in useVerseStudy, still chapter-qualified.
-    expect(read('src/flow/useVerseStudy.ts')).toMatch(/useState<VerseId \| null>/);
+    expect(read('src/read/useVerseStudy.ts')).toMatch(/useState<VerseId \| null>/);
     expect(flow.indexOf('termsByChapter')).toBeGreaterThan(-1);
     expect(flow.indexOf('termsByChapter')).toBeLessThan(flow.indexOf('visibleTermCues('));
   });
 
   it('nothing sits between the arrival and Scripture; updates show as a popup, not inside Read\'s flow', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).not.toMatch(/from ['"]\.\.\/lab\/(lapse|probe)['"]/);
     expect(flow).not.toMatch(/<BeforeYouRead|<LapseZone|<ProbeZone/);
     expect(flow).not.toMatch(/<WhatsNewCard|case 'memory'|case 'whatsNew'/);
     // Updates stay reachable in Settings.
-    expect(read('src/knot/MoreSection.tsx')).toMatch(/<WhatsNewHistory/);
+    expect(read('src/settings/SettingsPages.tsx')).toMatch(/<WhatsNewHistory/);
   });
 
   // whats-new-popup S01: the card after an update, once the launch weave is gone.
@@ -1180,7 +1180,7 @@ describe('the reader (interface-audit S11)', () => {
   });
 
   it('Flow reports the launch weave gone through onLaunched', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/onLaunched\?: \(\) => void/);
     expect(flow).toMatch(/const dismissLaunch = useCallback\(\(\) => \{[\s\S]*?setShowLaunch\(false\);\s*onLaunchedRef\.current\?\.\(\);\s*\}, \[\]\)/);
   });
@@ -1207,10 +1207,10 @@ describe('the reader (interface-audit S11)', () => {
   });
 
   it('the left-edge thread rail is removed and the seal line stays across the page (edition-fidelity F7)', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).not.toMatch(/<ThreadRail/);
     expect(flow).toMatch(/<SealZone/);
-    const seal = read('src/flow/SealZone.tsx');
+    const seal = read('src/read/SealZone.tsx');
     expect(seal).not.toMatch(/SCROLL_PAD_LEFT/);
   });
 });
@@ -1229,7 +1229,7 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     // One way to keep a verse: no Later row, no "Saved for later" block.
     expect(sheet).not.toMatch(/title="Later"|for later|Saved for later|onLater|remembered/i);
     // Read tints the portion's bookmarks, not Later marks.
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/bookmarksForChapter\(db, session\.book, ch\)/);
     expect(flow).toMatch(/remembered=\{portionBookmarks\}/);
     expect(flow).not.toMatch(/candidatesForChapter|markCandidate|unmarkCandidateById|handleLater/);
@@ -1245,10 +1245,10 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
     expect(sheet).toMatch(/label=\{inMemory \? 'In Memory' : 'Memorise'\}[\s\S]{0,200}disabled=\{inMemory\}\s*onPress=\{onAddToMemory\}/);
     expect(sheet).toMatch(/onAddToMemory=\{props\.onAddToMemory\}/);
     // The handlers moved out of Flow unchanged (study-notes S01).
-    const study = read('src/flow/useVerseStudy.ts');
+    const study = read('src/read/useVerseStudy.ts');
     expect(study).toMatch(/text: 'Added to Memory\.'[\s\S]{0,80}undo: result\.created/);
     expect(study).toMatch(/memory\.remove\(id\)[\s\S]{0,120}text: 'Removed from Memory\.'/);
-    expect(read('src/flow/Flow.tsx')).toMatch(/onAddToMemory=\{verseStudy\.handleAddToMemory\}/);
+    expect(read('src/read/Read.tsx')).toMatch(/onAddToMemory=\{verseStudy\.handleAddToMemory\}/);
   });
 
   it('the verse sheet announces each new status once, with no live region and no focus move (memory-one-tap)', () => {
@@ -1297,7 +1297,7 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
   });
 
   it('the writing sheet asks before Close, the backdrop or Android Back loses a draft', () => {
-    const sheet = read('src/flow/HeadnoteSheet.tsx');
+    const sheet = read('src/read/HeadnoteSheet.tsx');
     expect(sheet).toMatch(/if \(!dirty\) return onClose\(\);/);
     expect(sheet).toMatch(/style=\{styles\.scrimTap\} onPress=\{leave\}/);
     expect(sheet).toMatch(/accessibilityLabel="Close" style=\{styles\.control\} onPress=\{leave\}/);
@@ -1317,7 +1317,7 @@ describe('verse actions and protected drafts (interface-audit S12)', () => {
   });
 
   it('Read writes drafts through saveDraft, closes only after a commit, and hands its hold to the routes', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).not.toMatch(/\bsaveHeadnote\(/);
     expect(flow).toMatch(/afterCommit\(saveDraft\(db, writing, words, narrowed\)\)/);
     expect(flow).toMatch(/if \(!result\.ok\) return false;/);
@@ -1366,9 +1366,9 @@ describe('the Library (interface-audit S13)', () => {
   it('the saved anchor goes to Read; a browsed chapter never loads the session or seals', () => {
     const library = read('src/library/Library.tsx');
     expect(library).toMatch(/if \(intent\.kind === 'resume'\) return p\.onResume\(\)/);
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     // change-book S01: the shared "make it my reading" action is held to the same rule.
-    const action = read('src/knot/MakeReadingAction.tsx');
+    const action = read('src/library/MakeReadingAction.tsx');
     for (const src of [library, viewer, action]) {
       expect(src).not.toMatch(/useSession|\.load\(|log\.append|logSeal|\bseal\(/);
     }
@@ -1497,7 +1497,7 @@ describe('Library and Pray slides (page-transitions S02)', () => {
 // inside one window; navigation rows, Back and the gear draw a contact thread.
 describe('Settings and Memory pages (page-transitions S03)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
-  const knot = () => read('src/knot/Knot.tsx');
+  const knot = () => read('src/settings/Settings.tsx');
 
   it('one transparent modal moved by Android\'s own animation; the window rests in place (the single native route)', () => {
     const k = knot();
@@ -1642,7 +1642,7 @@ describe('Settings and Memory pages (page-transitions S03)', () => {
   });
 
   it('Memory derives its page from the committed screen, keeps one go, its focus, Back and the review isolated', () => {
-    const m = read('src/knot/MemoryModal.tsx');
+    const m = read('src/memory/MemoryModal.tsx');
     expect(m).toMatch(/const at = memoryPageAt\(/);
     expect(m.match(/<PageSwap /g)).toHaveLength(1);
     expect(m).toMatch(/<PageSwap pageKey=\{at\.key\} depth=\{at\.depth\} active=\{active\} leaves=\{at\.depth !== null\}>/);
@@ -1685,7 +1685,7 @@ describe('finishing a reading (interface-audit S14)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
 
   it('Flow animates the new row and silences reminders only after the seal commits, and reports a failure', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     const handler = flow.slice(flow.indexOf('const handleSeal = useCallback'), flow.indexOf('const rehearsal = useSealRehearsal'));
     expect(handler).toMatch(/await session\.seal\(db, log, text, today, \{ readingId: session\.readingId \}\)/);
     const failed = handler.indexOf('if (!result.ok)');
@@ -1700,10 +1700,10 @@ describe('finishing a reading (interface-audit S14)', () => {
   });
 
   it('completion shows from the committed seal; offers sit beside it and only the reader resolves them', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     // end-of-book S03: nothing waits on a terminal flag now that Go to Memory has gone; the journal's rows show once sealed.
     expect(flow).not.toMatch(/terminalReady|isDismissalReady/);
-    expect(read('src/flow/DismissalZone.tsx')).toMatch(/\{sealed \? \(\s*<>\s*\{justFinishedBook \? \(/);
+    expect(read('src/read/DismissalZone.tsx')).toMatch(/\{sealed \? \(\s*<>\s*\{justFinishedBook \? \(/);
     expect(flow).not.toMatch(/SrbaiZone|YearReviewZone|getPendingReport|isSrbaiDue|isYearReviewDue/);
     expect(flow).not.toMatch(/meta\.set\(db, 'year_review_shown'/);
     expect(flow).not.toMatch(/AppState[\s\S]{0,200}(year_review_shown|markApplied|saveSrbai|markLadderResponded)/);
@@ -1713,10 +1713,10 @@ describe('finishing a reading (interface-audit S14)', () => {
   });
 
   it('the seal has a visible floor, hold feedback, a cancellation note, an accessible target and a press guard', () => {
-    const seal = read('src/flow/SealZone.tsx');
+    const seal = read('src/read/SealZone.tsx');
     expect(seal).toMatch(/The seal opens when you reach the last verse\./);
     expect(seal).toMatch(/Keep holding/);
-    expect(read('src/flow/sealFlightMath.ts')).toMatch(/Released early\. Nothing was sealed\./);
+    expect(read('src/read/sealFlightMath.ts')).toMatch(/Released early\. Nothing was sealed\./);
     // seal-flow S01: two taps is a remembered choice in Settings, not a daily link.
     expect(seal).not.toMatch(/Use two taps instead|Seal today"|twoTapConfirmRow|twoTapLink/);
     expect(seal).toMatch(/if \(firing\.current \|\| sealed \|\| busy \|\| !canSeal\) \{\s*if \(!sealed\) unwind\(\);\s*return;/);
@@ -1737,9 +1737,9 @@ describe('finishing a reading (interface-audit S14)', () => {
   });
 
   it('seal-flow S01: the remembered gesture picks one labelled target; two taps confirm through the guarded submit', () => {
-    const seal = read('src/flow/SealZone.tsx');
-    const flow = read('src/flow/Flow.tsx');
-    const more = read('src/knot/MoreSection.tsx');
+    const seal = read('src/read/SealZone.tsx');
+    const flow = read('src/read/Read.tsx');
+    const more = read('src/settings/SettingsPages.tsx');
     // The preference comes from the provider; the face and the tap route are the pure decisions.
     expect(seal).toMatch(/const \{ palette, sealGesture, artwork \} = useAppearance\(\);/);
     expect(seal).toMatch(/const face = sealFace\(sealGesture, direct, armed\);/);
@@ -1785,7 +1785,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(more).toMatch(/page="sealGesture" detail=\{sealGestureLabel\}/);
     const index = more.slice(more.indexOf('export function SettingsIndex('), more.indexOf('function Group('));
     expect(index).not.toMatch(/useAppearance\(/);
-    expect(read('src/knot/Knot.tsx')).toMatch(/sealGestureLabel=\{SEAL_GESTURE_LABEL\[appearance\.sealGesture\]\}/);
+    expect(read('src/settings/Settings.tsx')).toMatch(/sealGestureLabel=\{SEAL_GESTURE_LABEL\[appearance\.sealGesture\]\}/);
     expect(more).toMatch(/sealGesture: 'Seal gesture'/);
     expect(more).toMatch(/sealGesture: 'check'/);
     // No retired experiment returns with it.
@@ -1794,7 +1794,7 @@ describe('finishing a reading (interface-audit S14)', () => {
   });
 
   it('once sealed, the hold pill leaves the tree on a JS timer, not only by an animated fade', () => {
-    const seal = read('src/flow/SealZone.tsx');
+    const seal = read('src/read/SealZone.tsx');
     // A day that loads sealed starts with the pill gone; a seal made just now (the
     // seal remounts over the journal, seal handoff variant A) fades it out first.
     expect(seal).toMatch(/const settled = sealed && \(!sealedJustNow \|\| reducedMotion\);/);
@@ -1810,7 +1810,7 @@ describe('finishing a reading (interface-audit S14)', () => {
   });
 
   it('the end of a reading offers a note, reading again, contents and the next book', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     // save-merge S03: the book-end offer's Done went with the offer.
     for (const label of ['Reading sealed', 'Write a headnote', 'Read again', 'Contents of', '<NextBook ']) {
       expect(zone, label).toContain(label);
@@ -1820,7 +1820,7 @@ describe('finishing a reading (interface-audit S14)', () => {
 
   // edition-fidelity-complete S02 — the mockup's clean Reading journal (js/finish.js).
   it('the reading journal is date, the singular chapter title, the cloth and its rows', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     const order = [
       '{journalDate(day)}',
       '{readingLabel}',
@@ -1842,13 +1842,13 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(zone).toMatch(/row === 'next' && justFinishedBook && \(pendingReading \|\| needsNextBookPick \|\| rechoosing\) \?/);
     expect(zone).not.toMatch(/bookEndOffer/);
     // Psalm, never Psalms, in the journal and Read again.
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     const label = flow.slice(flow.indexOf('const sealedLabel ='), flow.indexOf('return (', flow.indexOf('const sealedLabel =')));
     expect(label).not.toMatch(/\bbookName\(/);
     expect(label).toMatch(/readingTitle\(session\)/);
-    expect(read('src/flow/readingTitle.ts')).toMatch(/const name = chapterBookName\(r\.book\);/);
+    expect(read('src/read/readingTitle.ts')).toMatch(/const name = chapterBookName\(r\.book\);/);
     // The due row's Memory link is the Memory tab, through the same select as the tab bar.
-    expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Flow [\s\S]*?onMemory=\{openMemory\}/);
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/<Read [\s\S]*?onMemory=\{openMemory\}/);
   });
 
   it('the cloth stitches its closing row only on a fresh seal and prints the seal strand in gold', () => {
@@ -1857,13 +1857,13 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(binding).toMatch(/<Engraving reference=\{reference\} cloth=\{dye\}/);
     expect(binding).toMatch(/if \(played\.current \|\| !animate \|\| reduced\)/);
     expect(binding).not.toMatch(/Math\.random/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     // seal-flow S03: only a fresh seal's journal visit weaves its band, once (sealPage.ts holdsPriorBands).
     expect(flow).toMatch(/animateCloth=\{holdsPriorBands\(page\)\}/);
   });
 
   it('dictionary words in Scripture are tinted, never underlined (S02)', () => {
-    const scripture = read('src/flow/ScriptureZone.tsx');
+    const scripture = read('src/read/ScriptureZone.tsx');
     expect(scripture).not.toMatch(/textDecoration/);
     expect(scripture).toMatch(/accessibilityRole="link"[\s\S]{0,400}style=\{\{ color: palette\.accent \}\}/);
     expect(scripture).toMatch(/onOpenTerm\?\.\(term\.articleId, verse\)/);
@@ -1871,7 +1871,7 @@ describe('finishing a reading (interface-audit S14)', () => {
 
   it('Make this my reading goes through the validated command, says when, and has cancel, failure and success', () => {
     // change-book S01: the state machine lives in the shared action now.
-    const viewer = read('src/knot/MakeReadingAction.tsx');
+    const viewer = read('src/library/MakeReadingAction.tsx');
     expect(viewer).toMatch(/previewReadingChange\(\{ book, chapter \}\)/);
     expect(viewer).toMatch(/makeReading\(\{ book, chapter \}, change\.preview\.token\)/);
     expect(viewer).toMatch(/when === 'today'/);
@@ -1885,7 +1885,7 @@ describe('finishing a reading (interface-audit S14)', () => {
   });
 
   it('change-book S01: another book\'s page makes it the reading through the shared action; the current book\'s page offers the shelf', () => {
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     // The chapter page keeps its button, same wording, and no longer calls the command itself.
     expect(viewer).toMatch(/<MakeReadingAction target=\{\{ book, chapter \}\} label="Make this my reading" resetKey=\{refKey\} \/>/);
     expect(viewer).not.toMatch(/makeReading\(|previewReadingChange\(/);
@@ -1919,13 +1919,13 @@ describe('finishing a reading (interface-audit S14)', () => {
     // page-transitions S03: applied while rendering, in the same commit as the tab change.
     expect(library).toMatch(/if \(\(props\.shelfSignal \?\? 0\) !== shelfSeen\) \{\s*setShelfSeen\(props\.shelfSignal \?\? 0\);\s*setTab\(0\);/);
     // TalkBack lands on the confirm's question, deferred so the question is mounted first.
-    const action = read('src/knot/MakeReadingAction.tsx');
+    const action = read('src/library/MakeReadingAction.tsx');
     expect(action).toMatch(/if \(change\.step !== 'confirm'\) return;\s*const task = InteractionManager\.runAfterInteractions\(\(\) => focusOn\(titleRef\)\);\s*return \(\) => task\.cancel\(\);/);
     expect(action).toMatch(/<Text ref=\{titleRef\}[^>]*accessibilityRole="header"/);
   });
 
   it('change-book S02: Settings › Reading starts with Change book, which closes Settings and opens the shelf', () => {
-    const more = read('src/knot/MoreSection.tsx');
+    const more = read('src/settings/SettingsPages.tsx');
     const index = more.slice(more.indexOf('export function SettingsIndex('));
     const reading = index.slice(index.indexOf('<Group label="Reading">'), index.indexOf('</Group>'));
     // The group's first row, showing where the reader is (mockup frame 4).
@@ -1934,15 +1934,15 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(index).toMatch(/meta\.get\(db, 'current_chapter'\)/);
     expect(index).toMatch(/referenceLabel\(\{ book: currentBook/);
     // The modal closes first; the shelf opens behind it through the hand-off.
-    const knot = read('src/knot/Knot.tsx');
+    const knot = read('src/settings/Settings.tsx');
     expect(knot).toMatch(/const toChangeBook = useCallback\(\(\) => \{\s*handOff\.current = onChangeBook;\s*close\(\);/);
     expect(knot).toMatch(/onChangeBook=\{toChangeBook\}/);
     const root = read('src/ui/EditionRoot.tsx');
-    expect(root).toMatch(/<Knot[\s\S]*?onChangeBook=\{openShelf\}[\s\S]*?\/>/);
+    expect(root).toMatch(/<Settings[\s\S]*?onChangeBook=\{openShelf\}[\s\S]*?\/>/);
   });
 
   it('a sealed day logs no new reading', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     for (const fn of ['const logReadingStart', 'const logScrollEnd']) {
       const body = flow.slice(flow.indexOf(fn), flow.indexOf('}, [', flow.indexOf(fn)));
       expect(body, fn).toMatch(/if \(!readingLoggable\(useSession\.getState\(\), today\)\) return;/);
@@ -1955,8 +1955,8 @@ describe('finishing a reading (interface-audit S14)', () => {
 // (no renderer, AGENTS.md); test/navigation.test.ts covers the transitions.
 describe('Settings and private actions (interface-audit S15)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
-  const knot = () => read('src/knot/Knot.tsx');
-  const more = () => read('src/knot/MoreSection.tsx');
+  const knot = () => read('src/settings/Settings.tsx');
+  const more = () => read('src/settings/SettingsPages.tsx');
 
   it('every destination is a row on the index and a page with Back; no nested disclosures remain', () => {
     const k = knot();
@@ -2046,7 +2046,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     const k = knot();
     expect(k).not.toMatch(/styles\.button\b/);
     const root = read('src/ui/EditionRoot.tsx');
-    for (const tag of ['<Flow', '<MemoryTab', '<Library']) {
+    for (const tag of ['<Read ', '<MemoryTab', '<Library']) {
       const start = root.indexOf(tag);
       expect(start, tag).toBeGreaterThan(-1);
       expect(root.slice(start, root.indexOf('/>', start)), tag).toContain('onOpenSettings={openSettings}');
@@ -2082,7 +2082,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('Memory subpages match js/cards.js: Back headers, underlined tabs, study slips and icon action rows (edition-fidelity-complete S03)', () => {
-    const m = read('src/knot/MemoryModal.tsx');
+    const m = read('src/memory/MemoryModal.tsx');
     // Every subpage uses the shared PageHeader's `<` Back; the mono "‹ Memory" text buttons are gone.
     expect(m).toMatch(/<PageHeader title=\{title\} onBack=\{onBack\} backLabel=\{backLabel\} titleRef=\{headingRef\}/);
     expect(m).not.toMatch(/‹ (Memory|Browse|Later|Card)/);
@@ -2149,7 +2149,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(shelf).toMatch(/<View style=\{\[styles\.rowGroup, t\?\.rule\]\}>\s*<RuledRow[^\n]*style=\{styles\.rowOpen\} \/>\s*<Pressable/);
     expect(shelf).toMatch(/rowOpen: \{ borderBottomWidth: 0/);
     // 6. The ratings are one hairline strip: dividers, peach Again, Good on the cream; behaviour unchanged.
-    const card = read('src/review/ReviewCard.tsx');
+    const card = read('src/memory/ReviewCard.tsx');
     expect(card).toMatch(/grades: \{\s*flexDirection: 'row',\s*flexWrap: 'wrap',\s*borderTopWidth: 1,\s*borderBottomWidth: 1,/);
     expect(card).toMatch(/gradeDivided: \{ borderRightWidth: 1/);
     expect(card).toMatch(/const GRADE_AGAIN = '#FFBC90';/);
@@ -2161,7 +2161,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('a restore locks every route behind a clean reload; cancel, a bad file or a wrong passphrase leave live state', () => {
-    const backup = read('src/knot/BackupSection.tsx');
+    const backup = read('src/settings/BackupSection.tsx');
     expect(backup).not.toMatch(/Close and reopen/);
     expect(backup.match(/onRestored\(\)/g)?.length).toBeGreaterThanOrEqual(2);
     // The pre-edition slot is named and warned about; it restores through the same confirmation and passphrase path.
@@ -2181,11 +2181,11 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(root).toMatch(/reloadApp\(\)/);
     // The lock unmounts every pane: nothing on the old data can write.
     const lock = root.slice(root.indexOf('if (nav.locked)'), root.indexOf('return (', root.indexOf('if (nav.locked)') + 20));
-    expect(lock).not.toMatch(/<Flow|<Knot|<MemoryTab|<Library/);
+    expect(lock).not.toMatch(/<Read|<Settings|<MemoryTab|<Library/);
   });
 
   it('the Memory passphrase guidance opens Safekeeping and never offers an unencrypted copy', () => {
-    const memory = read('src/knot/MemoryModal.tsx');
+    const memory = read('src/memory/MemoryModal.tsx');
     expect(memory).toMatch(/label="Open Safekeeping"/);
     expect(memory).not.toMatch(/unencrypted|without encryption/i);
     const root = read('src/ui/EditionRoot.tsx');
@@ -2195,7 +2195,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('the reminder page toggles on/off, adjusts by +/-1h, pauses and reports denial plainly', () => {
-    const rem = read('src/knot/ReminderSection.tsx');
+    const rem = read('src/settings/ReminderSection.tsx');
     // memory-reminders S04: the daily reminder covers ready cards too.
     expect(rem).toMatch(/<SwitchRow label="Daily reminder" value=\{hour !== null\} onToggle=\{\(next\) => void toggle\(next\)\} \/>/);
     expect(rem).toMatch(/At <Text style=\{\[styles\.hour, t\?\.hour\]\}>\{formatReminderHour\(hour\)\}<\/Text>, remind me if I haven&apos;t read or cards are ready\./);
@@ -2206,7 +2206,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('translation verifies before committing, drops a stale verification, and never echoes the key', () => {
-    const t = read('src/knot/TranslationSection.tsx');
+    const t = read('src/settings/TranslationSection.tsx');
     expect(t).toMatch(/await translation\.validate\(picked, key\)[\s\S]*if \(attempt\.current !== mine\) return;[\s\S]*translation\.set\(picked, key, validated\)/);
     expect(t).toMatch(/const cancel = \(\) => \{[\s\S]*setApiKey\(''\)/);
     expect(t).toMatch(/<KeyGuide/);
@@ -2214,7 +2214,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('unread releases are presented in Settings and acknowledged only by the reader', () => {
-    const w = read('src/knot/WhatsNewHistory.tsx');
+    const w = read('src/settings/WhatsNewHistory.tsx');
     expect(w).toMatch(/unseenReleases\(/);
     expect(w).toMatch(/onAcknowledge/);
     const m = more();
@@ -2222,7 +2222,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('reset is its own page: visible hold progress, release cancels, the wipe distinction and rehearsal kept', () => {
-    const r = read('src/knot/ResetSection.tsx');
+    const r = read('src/settings/ResetSection.tsx');
     expect(r).toMatch(/useMotion\(\)/);
     expect(r).not.toMatch(/useReducedMotion/);
     expect(r).toMatch(/Released early\. Nothing was erased\./);
@@ -2234,7 +2234,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     const { openTestDb } = await import('./util/testDb');
     const { migrate } = await import('../src/log/schema');
     const { meta } = await import('../src/log/log');
-    const { formatDiagnosticsForSharing, getSupportSummary } = await import('../src/support/diagnostics');
+    const { formatDiagnosticsForSharing, getSupportSummary } = await import('../src/settings/diagnostics');
     const db = openTestDb();
     migrate(db);
     meta.set(db, 'text_provider', 'esv');
@@ -2312,7 +2312,7 @@ describe('the first reading (interface-audit S16)', () => {
   });
 
   it('turning the reminder on asks permission in ReminderSection and services resyncs on change', () => {
-    const rem = read('src/knot/ReminderSection.tsx');
+    const rem = read('src/settings/ReminderSection.tsx');
     expect(rem).toMatch(/await notifier\.permission\(\)/);
     const svc = read('src/services/index.ts');
     expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
@@ -2347,7 +2347,7 @@ describe('the first reading (interface-audit S16)', () => {
     expect(style).not.toMatch(/\bheight:/);
     expect(file.match(/<Switch\b/g)).toHaveLength(1);
     // Both reminder switches use the shared row; no bare Switch or local copy left behind.
-    const rem = read('src/knot/ReminderSection.tsx');
+    const rem = read('src/settings/ReminderSection.tsx');
     expect(rem).toMatch(/import \{ SwitchRow \} from '\.\.\/ui\/SwitchRow';/);
     expect(rem).not.toMatch(/function SwitchRow/);
     expect(rem.match(/<SwitchRow\b/g)).toHaveLength(2);
@@ -2356,7 +2356,7 @@ describe('the first reading (interface-audit S16)', () => {
   });
 
   it('small-bugs S01 (#126): "Encrypt backups" is one SwitchRow, disabled while busy, with no bare Switch', () => {
-    const backup = read('src/knot/BackupSection.tsx');
+    const backup = read('src/settings/BackupSection.tsx');
     expect(backup).toMatch(/import \{ SwitchRow \} from '\.\.\/ui\/SwitchRow';/);
     expect(backup).toMatch(/<SwitchRow label="Encrypt backups" value=\{encryptionEnabled\} onToggle=\{handleToggleEncryption\} disabled=\{busy\} \/>/);
     expect(backup).not.toMatch(/<Switch\b/);
@@ -2364,7 +2364,7 @@ describe('the first reading (interface-audit S16)', () => {
   });
 
   it('memory-reminders S01: the "When cards are ready" switch asks permission and Pause covers both kinds', () => {
-    const rem = read('src/knot/ReminderSection.tsx');
+    const rem = read('src/settings/ReminderSection.tsx');
     expect(rem).toMatch(/label="When cards are ready"/);
     expect(rem).toMatch(/Once, when cards on a short wait are ready\./);
     // Turning it on asks permission first, then records it; a stale toggle is dropped.
@@ -2398,16 +2398,16 @@ describe('the first reading (interface-audit S16)', () => {
     expect(root).toMatch(/<RestoredLock clearing=\{clearingNotifications\} \/>/);
     expect(root).toMatch(/<ActionButton label="Restart now" onPress=\{restart\} busy=\{clearing\} \/>/);
     // Every notifier.sync() rejection is caught and logged, once per message per launch.
-    expect(read('src/flow/Flow.tsx')).toMatch(/notifier\.sync\(today\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(/);
+    expect(read('src/read/Read.tsx')).toMatch(/notifier\.sync\(today\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(/);
     expect(svc).toMatch(/reminder\.subscribe\(\(\) => \{\s*notifier\.sync\(\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(/);
     expect(effect).toMatch(/logErrorOncePerLaunch\(db, 'notification sync failed', e\)/);
     const erase = read('src/reset/nativeEnv.ts');
     expect(erase).toMatch(/cancelAllScheduledNotificationsAsync\(\);\s*\/\/[^\n]*\n\s*await ExpoNotifications\.dismissAllNotificationsAsync\(\);/);
     // The seal's one immediate cancel is untouched; S04's re-plan behind it can fail, so it is logged.
-    expect(read('src/flow/Flow.tsx').match(/notifier\.cancelToday\(/g)).toHaveLength(1);
-    expect(read('src/flow/Flow.tsx')).toMatch(/notifier\.cancelToday\(today\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(db, 'notification seal cancel failed', e\)\)/);
+    expect(read('src/read/Read.tsx').match(/notifier\.cancelToday\(/g)).toHaveLength(1);
+    expect(read('src/read/Read.tsx')).toMatch(/notifier\.cancelToday\(today\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(db, 'notification seal cancel failed', e\)\)/);
     // memory-reminders S04: Settings' Reminder row says "Cards only" with no hour but the cards switch on.
-    const moreSrc = read('src/knot/MoreSection.tsx');
+    const moreSrc = read('src/settings/SettingsPages.tsx');
     expect(moreSrc).toMatch(/const reminderOn = reminderHour !== null \|\| services\.reminder\.cards\(\);/);
     expect(moreSrc).toMatch(/!reminderOn\s*\?\s*'Off'\s*:\s*services\.reminder\.paused\(\)\s*\?\s*'Paused'\s*:\s*reminderHour === null\s*\?\s*'Cards only'\s*:\s*formatReminderHour\(reminderHour\)/);
   });
@@ -2453,9 +2453,9 @@ describe('the first reading (interface-audit S16)', () => {
     expect(dismiss).toMatch(/services\.notifier\.dismissCards\(\)\.catch\(/);
     expect(dismiss).toMatch(/if \(AppState\.currentState === 'active'\) dismiss\(\);/);
     expect(dismiss).toMatch(/if \(state === 'active'\) dismiss\(\);/);
-    expect(root).toMatch(/<Knot[\s\S]*?closeRequest=\{settingsClose\}\s*onShownChange=\{onSettingsShown\}\s*onCloseRefused=\{onSettingsCloseRefused\}[\s\S]*?\/>/);
+    expect(root).toMatch(/<Settings[\s\S]*?closeRequest=\{settingsClose\}\s*onShownChange=\{onSettingsShown\}\s*onCloseRefused=\{onSettingsCloseRefused\}[\s\S]*?\/>/);
 
-    const knot = read('src/knot/Knot.tsx');
+    const knot = read('src/settings/Settings.tsx');
     // A close request is answered once, and refused while a page holds an unsaved entry.
     expect(knot).toMatch(/if \(lastClose\.current === closeRequest\) return;\s*lastClose\.current = closeRequest;\s*const st = settingsRef\.current;\s*if \(!st\.open\) return;[^\n]*\n\s*if \(st\.dirty\) onCloseRefused\?\.\(\);\s*else close\(\);/);
     // Shown from the open, gone only once the window has (closed()).
@@ -2487,12 +2487,12 @@ describe('the first reading (interface-audit S16)', () => {
     expect(offer).toMatch(/const check = useCallback\(async \(\) => \{\s*if \(asking\.current\) return;/);
 
     // Both Learning breaks show it, and nothing else does.
-    const modal = read('src/knot/MemoryModal.tsx');
+    const modal = read('src/memory/MemoryModal.tsx');
     const brk = modal.slice(modal.indexOf('>Learning break</Text>'), modal.indexOf('>Caught up</Text>'));
     expect(brk).toMatch(/<CardsOffer \{\.\.\.cardsOffer\} noteStyle=\{styles\.heroNote\} \/>/);
     expect(modal.match(/<CardsOffer /g)).toHaveLength(1);
-    expect(modal).toMatch(/<RecallZone store=\{store\} text=\{text\} onExit=\{leaveReview\} cardsOffer=\{cardsOffer\} \/>/);
-    const zone = read('src/flow/RecallZone.tsx');
+    expect(modal).toMatch(/<ReviewSession store=\{store\} text=\{text\} onExit=\{leaveReview\} cardsOffer=\{cardsOffer\} \/>/);
+    const zone = read('src/memory/ReviewSession.tsx');
     expect(zone).toMatch(/title = 'Learning break';[\s\S]*?learningBreak = true;/);
     expect(zone).toMatch(/\{learningBreak && cardsOffer \? <CardsOffer \{\.\.\.cardsOffer\} noteStyle=\{styles\.idleNote\} \/> : null\}/);
     expect(zone.match(/<CardsOffer /g)).toHaveLength(1);
@@ -2503,7 +2503,7 @@ describe('the first reading (interface-audit S16)', () => {
   });
 
   it('the opening header gear opens Settings directly (edition-fidelity F7)', () => {
-    const opening = read('src/flow/ChapterOpening.tsx');
+    const opening = read('src/read/ChapterOpening.tsx');
     expect(opening).toMatch(/accessibilityLabel=\{settingsAttention \? 'Open settings — needs attention' : 'Open settings'\}/);
     expect(opening).toMatch(/onPress=\{onSettings\}/);
   });
@@ -2549,18 +2549,18 @@ describe('the edition is the only app (interface-audit S17)', () => {
 
   // Retired surface → where its job lives now, and the contract that tests it.
   const RETIRED: { gone: string; name: string; home: string; proof: RegExp }[] = [
-    { gone: 'src/flow/WhatsNewCard.tsx', name: 'WhatsNewCard', home: 'src/knot/MoreSection.tsx', proof: /<WhatsNewHistory/ },
+    { gone: 'src/flow/WhatsNewCard.tsx', name: 'WhatsNewCard', home: 'src/settings/SettingsPages.tsx', proof: /<WhatsNewHistory/ },
     { gone: 'src/knot/ChapterStrip.tsx', name: 'ChapterStrip', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
-    { gone: 'src/knot/DisclosureSection.tsx', name: 'DisclosureSection', home: 'src/knot/MoreSection.tsx', proof: /case 'backup':/ },
-    { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
-    { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
-    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/ReminderSection.tsx', proof: /remind me if I haven&apos;t read or cards are ready/ },
-    { gone: 'src/onboarding/screens/TranslationScreen.tsx', name: 'TranslationScreen', home: 'src/knot/MoreSection.tsx', proof: /<TranslationSection/ },
-    { gone: 'src/onboarding/screens/SafekeepingScreen.tsx', name: 'SafekeepingScreen', home: 'src/knot/MoreSection.tsx', proof: /<BackupSection/ },
+    { gone: 'src/knot/DisclosureSection.tsx', name: 'DisclosureSection', home: 'src/settings/SettingsPages.tsx', proof: /case 'backup':/ },
+    { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/settings/SettingsPages.tsx', proof: /<ReminderSection/ },
+    { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/settings/SettingsPages.tsx', proof: /<ReminderSection/ },
+    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/settings/ReminderSection.tsx', proof: /remind me if I haven&apos;t read or cards are ready/ },
+    { gone: 'src/onboarding/screens/TranslationScreen.tsx', name: 'TranslationScreen', home: 'src/settings/SettingsPages.tsx', proof: /<TranslationSection/ },
+    { gone: 'src/onboarding/screens/SafekeepingScreen.tsx', name: 'SafekeepingScreen', home: 'src/settings/SettingsPages.tsx', proof: /<BackupSection/ },
     { gone: 'src/onboarding/screens/DoneScreen.tsx', name: 'DoneScreen', home: 'src/onboarding/OnboardingFlow.tsx', proof: /initialiseReading\(/ },
     { gone: 'src/knot/HistoryModal.tsx', name: 'HistoryModal', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
     { gone: 'src/dev/EditionProof.tsx', name: 'EditionProof', home: 'App.tsx', proof: /<AppRuntime \/>/ },
-    { gone: 'src/flow/WeaveZone.tsx', name: 'WeaveZone', home: 'src/flow/DismissalZone.tsx', proof: /<BookCloth\b/ },
+    { gone: 'src/read/WeaveZone.tsx', name: 'WeaveZone', home: 'src/read/DismissalZone.tsx', proof: /<BookCloth\b/ },
   ];
 
   it('every retired surface is deleted, imported or rendered by no source file, and replaced by a live, tested home', () => {
@@ -2591,16 +2591,16 @@ describe('the edition is the only app (interface-audit S17)', () => {
   });
 
   it('ArrivalZone and Flow do not import cue (match-the-mockup S04)', () => {
-    for (const path of ['src/flow/ArrivalZone.tsx', 'src/flow/Flow.tsx']) {
+    for (const path of ['src/read/ArrivalZone.tsx', 'src/read/Read.tsx']) {
       expect(read(path), path).not.toMatch(/from ['"][./]*cue(\/[^'"]*)?['"]/);
     }
   });
 
-  it('SealZone has no sealMode or floor, and src/flow imports nothing from src/lab (match-the-mockup S06)', () => {
+  it('SealZone has no sealMode or floor, and src/read imports nothing from src/lab (match-the-mockup S06)', () => {
     const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-    const seal = stripComments(codeOf(join(SRC, 'flow', 'SealZone.tsx')));
+    const seal = stripComments(codeOf(join(SRC, 'read', 'SealZone.tsx')));
     expect(seal).not.toMatch(/\bsealMode\b|\bfloor\b/);
-    for (const f of walk(join(SRC, 'flow'))) {
+    for (const f of walk(join(SRC, 'read'))) {
       expect(stripComments(codeOf(f)), toRepoPath(f)).not.toMatch(/from ['"][./]*lab(\/[^'"]*)?['"]/);
     }
   });
@@ -2618,7 +2618,7 @@ describe('encrypted restore on Android (prayer-list S05 device check)', () => {
 
 describe('Library pages follow the reading light (library-contrast, #91)', () => {
   it('ScriptureZone falls back to the reading light, not to Day alone', () => {
-    const code = codeOf(join(SRC, 'flow', 'ScriptureZone.tsx'));
+    const code = codeOf(join(SRC, 'read', 'ScriptureZone.tsx'));
     expect(code).toMatch(/useReaderPalette\(\)/);
     expect(code).toMatch(/palette\s*=\s*paletteProp\s*\?\?\s*readerPalette\s*\?\?\s*DAY/);
     expect(code).not.toMatch(/palette\s*=\s*DAY\s*,/);
@@ -2636,7 +2636,7 @@ describe('Library pages follow the reading light (library-contrast, #91)', () =>
 // screen-flask, screen-dates, screen-open). Source-walking structure contracts:
 // no renderer (AGENTS.md), so the device checker compares the captures.
 describe('the journal and its verse offer follow the plates (tapestry-art fidelity)', () => {
-  const zone = () => codeOf(join(SRC, 'flow', 'DismissalZone.tsx'));
+  const zone = () => codeOf(join(SRC, 'read', 'DismissalZone.tsx'));
 
   it('the offer is a partial in-tree sheet over the dimmed journal, never a page or a Modal', () => {
     const z = zone();
@@ -2722,7 +2722,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   // seal-flow S02 (plate B02) supersedes plate screen-open: Read shows no cloth
   // before the seal. The swallow shows the hold; the journal shows the cloth.
   it('seal-flow S02: before the seal, the stage holds only the seal (no open cloth, count or "Ready to seal")', () => {
-    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const flow = codeOf(join(SRC, 'read', 'Read.tsx'));
     // seal-flow S03: the journal is its own page; the seal stays on the passage, never in the zone.
     expect(flow).toMatch(/<DismissalZone\s+book=\{session\.book\}\s+chapter=\{session\.chapter\}\s+sealed=\{session\.sealedToday\}\s+onBack=/);
     // seal-flow S03: the pre-seal cloth is read warm only for the journal's held bands (warmPriorRef), never shown on Read.
@@ -2744,8 +2744,8 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   it('the cloth runs past the text by the plate amount', () => {
     const z = zone();
     // seal-flow S03: the column's constants live in journalLayout.ts (the held image is built from them).
-    expect(codeOf(join(ROOT, 'src/flow/journalLayout.ts'))).toMatch(/export const CLOTH_BLEED = tokens\.reading\.gutter - 10;/);
-    expect(codeOf(join(ROOT, 'src/flow/journalLayout.ts'))).toMatch(/export const ZONE_GUTTER = tokens\.reading\.gutter;/);
+    expect(codeOf(join(ROOT, 'src/read/journalLayout.ts'))).toMatch(/export const CLOTH_BLEED = tokens\.reading\.gutter - 10;/);
+    expect(codeOf(join(ROOT, 'src/read/journalLayout.ts'))).toMatch(/export const ZONE_GUTTER = tokens\.reading\.gutter;/);
     expect(z).toMatch(/\bcloth: \{[^}]*marginHorizontal: -CLOTH_BLEED/);
     // The journal stands in the reading gutter (seal-flow S02: no pre-seal cloth to match).
     expect(z).toMatch(/\bzone: \{[^}]*paddingHorizontal: ZONE_GUTTER/);
@@ -2801,7 +2801,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
       at = next;
     }
     // Flow passes the day and the reading's title.
-    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const flow = codeOf(join(SRC, 'read', 'Read.tsx'));
     expect(flow).not.toMatch(/now=\{openNow\}|setOpenNow/);
     expect(flow).toMatch(/day=\{today\}\s+readingLabel=\{sealedLabel\}/);
     // Under reduced motion there is no replay.
@@ -2815,7 +2815,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   // draw has run. Variant A: the cloth's element is never remounted across the
   // seal; the seal moves over it instead.
   it('sealing keeps the one cloth Canvas: same element path before and after, only the seal moves', () => {
-    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const flow = codeOf(join(SRC, 'read', 'Read.tsx'));
     // seal-flow S03 supersedes variant A: the seal stays on the passage page and the
     // journal (one zone) is the journal page's, kept mounted once shown for the reading.
     expect(flow.match(/<DismissalZone\b/g)).toHaveLength(1);
@@ -2896,7 +2896,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   // BookCloth placeholder (journal not yet loaded), then a blank box for
   // ~0.8 s (the new picture being woven), before the woven cloth returned.
   it('on seal the open cloth stays on screen until the sealed cloth is woven, and the reveal weaves over it', () => {
-    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const flow = codeOf(join(SRC, 'read', 'Read.tsx'));
     // seal-flow S02: Read has no open cloth to hand off, so Flow passes none (S03 holds the prior bands).
     expect(flow).not.toMatch(/setSealedFrom|sealedFrom=/);
     const z = zone();
@@ -2922,7 +2922,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   // which ran only after the sealed commit's effects, and the journal effect
   // wove the sealed cloth (loadSealPickState) right there.
   it('on seal the open cloth paints on the first frame: nothing heavy runs before it, and it cannot be evicted', () => {
-    const flow = codeOf(join(SRC, 'flow', 'Flow.tsx'));
+    const flow = codeOf(join(SRC, 'read', 'Read.tsx'));
     const effect = flow.slice(flow.indexOf('const target = { day: today, book: session.book, chapter: session.chapter };'));
     const body = effect.slice(0, effect.indexOf('}, [journalReady, active, db, today'));
     // S14 review fix 2: a failed pick read hides the picker (null), never throws from the frame timer.
@@ -2954,7 +2954,7 @@ describe('the journal and its verse offer follow the plates (tapestry-art fideli
   // Device check of variant A (2026-12-23): the remounted seal showed "Hold to
   // seal" for a frame, then "Sealed · day N" snapped in.
   it('a seal made just now keeps its last words and starts its crossfade after the first sealed frame', () => {
-    const seal = codeOf(join(SRC, 'flow', 'SealZone.tsx'));
+    const seal = codeOf(join(SRC, 'read', 'SealZone.tsx'));
     expect(seal).toMatch(/const lastWords = sealed && sealedJustNow \? \(sealedJustNow === 'held' \? 'Keep holding…' : 'Sealing…'\) : null;/);
     // seal-flow S03: frozen while the journal slides in, the face says "Reading sealed" (C01).
     expect(seal).toMatch(/const helperText = frozen \? 'Reading sealed' : \(lastWords \?\? restingText\);/);
@@ -3040,7 +3040,7 @@ describe('the launch swallow (page-transitions S04)', () => {
   });
 
   it('Flow gives each launch load its own guarded observer and retires it on supersession and cleanup', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).not.toMatch(/launchBook/);
     expect(flow).toMatch(/if \(attempt !== loadAttempt\.current \|\| !launching\.current\) return;/);
     expect(flow).toMatch(/void session\.load\(db, log, text, today, observe\);/);
@@ -3052,7 +3052,7 @@ describe('the launch swallow (page-transitions S04)', () => {
   });
 
   it('the departing swallow is decided at dismissal and never delays the reading', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/mark\('launchDismissed'\);\s*handOff\.current\(\);/);
     // Per attempt: the clock at the attempt's start, and the attempt the line was drawn for.
     expect(flow).toMatch(/attemptStartMs\.current = flight\.clock\.value;\s*setFlightState\(beginAttempt\(attempt\)\);/);
@@ -3091,7 +3091,7 @@ describe('the launch swallow (page-transitions S04)', () => {
     expect(art).toMatch(/const from = clock\.value;\s*clock\.value = withTiming\(CLOCK_SPAN_MS, \{ duration: Math\.max\(0, CLOCK_SPAN_MS - from\)/);
     // Hidden Read stops the launch clock.
     expect(read('src/ui/LaunchWeave.tsx')).toMatch(/still=\{reducedMotion\} active=\{active\} \/>/);
-    expect(read('src/flow/Flow.tsx')).toMatch(/stage=\{flightState\}\s*active=\{active\}/);
+    expect(read('src/read/Read.tsx')).toMatch(/stage=\{flightState\}\s*active=\{active\}/);
     expect(art).toMatch(/if \(state === 'active'\) go\(\);\s*else cancelAnimation\(clock\);/);
     expect(art).toMatch(/if \(still\) \{\s*cancelAnimation\(progress\);\s*progress\.value = target;/);
     expect(art).toMatch(/if \(state !== 'active'\) end\(\);/);
@@ -3130,13 +3130,13 @@ describe('the chapter swallow (page-transitions S05)', () => {
     const library = read('src/library/Library.tsx');
     const page = library.slice(library.indexOf('function ChapterFramePage('), library.indexOf('// ── Search'));
     expect(page).toMatch(/backRef=\{p\.top \? p\.backRef : undefined\}\s*visible=\{p\.active && p\.top\}\s*\/>/);
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     expect(viewer).toMatch(/backRef, visible = true \}: ChapterPageProps\)/);
     expect(viewer).toMatch(/<ChapterPage reference=\{\{ mode: 'history', entry \}\} text=\{text\} db=\{db\} backRef=\{inner\} \/>/);
   });
 
   it('the loop takes the current attempt\'s real steps only, and the request keeps its stale-result guard', () => {
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     expect(viewer).not.toMatch(/ActivityIndicator/);
     expect(viewer).toMatch(/const mine = \+\+request\.current;/);
     expect(viewer).toMatch(/current: \(\) => mine === request\.current,/);
@@ -3155,7 +3155,7 @@ describe('the chapter swallow (page-transitions S05)', () => {
   });
 
   it('hides the drawing for 150 ms, says one current line politely only while seen, and keeps the error and Retry', () => {
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     expect(viewer).toMatch(/setTimeout\(\(\) => setShownFor\(attempt\), CHAPTER_SHOW_MS\)/);
     expect(viewer).toMatch(/artwork && !reduced \? CHAPTER_SPEAK_MS : CHAPTER_SHOW_MS/);
     expect(viewer).toMatch(/const said = speaking && visible \? chapterStatus\(flight\) : '';/);
@@ -3180,14 +3180,14 @@ describe('the chapter swallow (page-transitions S05)', () => {
   });
 
   it('no departure for chapter loads: the drawing leaves in the ready commit and the verses appear in one cut', () => {
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     expect(viewer).not.toMatch(/SwallowDeparture|setDeparture|handsOff|drawnAttempt/);
     // Ready commits the verses at once; the drawing renders only while loading.
     expect(viewer).toMatch(/ready: \(result\) => setState\(\{ status: 'ready', result \}\),/);
     expect(viewer).toMatch(/const shown = real && shownFor === flight\.attempt;/);
     expect(viewer).toMatch(/\{loading && \(/);
     // The launch keeps S04's departure.
-    expect(read('src/flow/Flow.tsx')).toMatch(/<SwallowDeparture /);
+    expect(read('src/read/Read.tsx')).toMatch(/<SwallowDeparture /);
     expect(read('src/ui/SwallowFlight.tsx')).toMatch(/const at = launchBox\(width, height\);/);
     // L1: only the chapter drawing mounts the fade mapper; the launch's is a plain View.
     const art = read('src/ui/SwallowFlight.tsx');
@@ -3202,7 +3202,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
 
   it('one press area and one accessible target span the drawing and the face, in both routes', () => {
-    const seal = read('src/flow/SealZone.tsx');
+    const seal = read('src/read/SealZone.tsx');
     const hold = seal.slice(seal.indexOf('<GestureDetector'), seal.indexOf('</GestureDetector>'));
     expect(hold).toMatch(/\{artInTarget \? art : null\}\s*\{face_\}/);
     const afterTap = seal.indexOf('pillGone ? null : interactive');
@@ -3216,7 +3216,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     expect(seal).toMatch(/\{pillGone \? null : interactive \? \(/);
     expect(hold).not.toMatch(/onPress=/);
     // The drawing says nothing and takes no touch: the target around it carries the label.
-    const art = read('src/flow/SealFlight.tsx');
+    const art = read('src/read/SealFlight.tsx');
     expect(art).not.toMatch(/<Text\b|<Pressable|onPress|accessibilityLabel/);
     expect(art).toMatch(/pointerEvents="none"\s+accessible=\{false\}\s+importantForAccessibility="no-hide-descendants"\s+accessibilityElementsHidden/);
     // No fell line, outlined pill or alternative link is left.
@@ -3224,7 +3224,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
   });
 
   it('the face is the plan’s: filled accent with its own ink, 16/600, min 51, radius 4, centred, wider with large type', () => {
-    const seal = read('src/flow/SealZone.tsx');
+    const seal = read('src/read/SealZone.tsx');
     expect(seal).toMatch(/backgroundColor: down \? pressedFill : accent,/);
     expect(seal).toMatch(/transform: \[\{ scale: down \? SEAL_PRESSED_SCALE : 1 \}\]/);
     expect(seal).toMatch(/<Text style=\{\[styles\.pillLabel, \{ color: onAccent \}\]\}>\{helperText\}<\/Text>/);
@@ -3239,7 +3239,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
   });
 
   it('the drawing follows the hold’s own progress on the UI thread: no clock, timer, effect or state per frame', () => {
-    const art = read('src/flow/SealFlight.tsx');
+    const art = read('src/read/SealFlight.tsx');
     expect(art).toMatch(/const p = sealPose\(progress\.value\);\s*return \{ s: swallowPaths\(p\), th: sealThreadPath\(p, progress\.value\) \};/);
     expect(art).not.toMatch(/withTiming|withRepeat|setTimeout|setInterval|requestAnimationFrame|useEffect|useLayoutEffect|useState|Math\.random/);
     // The shipped bird, never a second asset or imported HTML.
@@ -3250,7 +3250,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     expect(read('src/ui/SwallowFlight.tsx')).toMatch(/<SwallowBird frame=\{frame\} ink=\{colours\.ink\} ground=\{colours\.ground\} \/>/);
     expect(art).not.toMatch(/\.png|\.html|require\(/);
     // The seal passes its one shared value; artwork off mounts nothing.
-    const seal = read('src/flow/SealZone.tsx');
+    const seal = read('src/read/SealZone.tsx');
     expect(seal).toMatch(/const showArt = artwork && \(!sealed \|\| frozen\);/);
     expect(seal).toMatch(/style=\{\[styles\.art, \{ width: layout\.artWidth \}, dim && styles\.artDim\]\}/);
     expect(seal).toMatch(/<SealFlight progress=\{ringProgress\} width=\{layout\.artWidth\} \/>/);
@@ -3263,7 +3263,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
   });
 
   it('a real hold commits only at 1,200 ms; release or a 20 pt slip unwinds over 220 ms; scroll is locked only for the gesture', () => {
-    const seal = read('src/flow/SealZone.tsx');
+    const seal = read('src/read/SealZone.tsx');
     expect(seal).toMatch(/useHoldGesture\(\s*ringProgress,\s*\{ holdMs: tokens\.seal\.holdMs, maxDriftPx: tokens\.seal\.maxDriftPx, releaseMs: UNWIND_MS, enabled: canSeal && !busy \}/);
     // Submit only from the native completion, and only for the same live reading in the foreground.
     expect(seal).toMatch(/onCommit: \(\) => \{\s*stopPulses\(\);\s*if \(!holdStillValid\(\)\) \{[\s\S]{0,200}setCancelled\('interrupted'\);\s*unwind\(\);\s*releaseHold\(\);\s*return;\s*\}\s*triggerSuccess\(true\);/);
@@ -3300,7 +3300,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
   });
 
   it('feedback: the floor, an early release and the session’s own refusal (mark), in one live line that never moves the face', () => {
-    const seal = read('src/flow/SealZone.tsx');
+    const seal = read('src/read/SealZone.tsx');
     expect(seal).toMatch(/color: error \? palette\.mark : palette\.muted/);
     // B01: before the last verse the face keeps "Hold to seal"; the line under it explains.
     expect(seal).not.toMatch(/Read to the end to seal/);
@@ -3317,9 +3317,9 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
   });
 
   it('Read keeps no pre-seal cloth: Flow passes none and keeps its reading guards and rehearsal', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).not.toMatch(/openCloth|openNow|sealedFrom|readyToSeal/);
-    // seal-flow S03: read warm, idle and stepped (src/flow/warmPrior.ts), into a ref the passage never renders.
+    // seal-flow S03: read warm, idle and stepped (src/read/warmPrior.ts), into a ref the passage never renders.
     expect(flow).not.toMatch(/loadOpenClothSteps\(|runSteps\(/);
     expect(flow.match(/\bwarmPrior\(/g)).toHaveLength(1);
     expect(flow).toMatch(/if \(!warmReady \|\| !active\) return;/);
@@ -3328,7 +3328,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     expect(flow).toMatch(/const warmed = warmPriorRef\.current;\s*if \(warmed\?\.key === warmFor\) \{\s*if \(peekHeldCloth\(warmed\.prior\.imageKey\) !== null\) return;\s*return holdPriorImage\(warmed\.prior, session\.chapter, clothWidth, /);
     expect(flow).toMatch(/\}\s*\/\/ S14 re-review M1[^\n]*\n\s*return warmPrior\(/);
     expect(flow).toMatch(/warmPriorRef\.current = \{ key: warmFor, prior \};/);
-    const warm = read('src/flow/warmPrior.ts');
+    const warm = read('src/read/warmPrior.ts');
     expect(warm.match(/loadOpenClothSteps\(/g)).toHaveLength(1);
     expect(warm).toMatch(/runSteps\(\s*\(\) => loadOpenClothSteps\(db, canon, target\),\s*onIdle,/);
     expect(warm).toMatch(/const id = requestIdleCallback\(fn\);/);
@@ -3341,7 +3341,7 @@ describe('seal-flow S02: hold the button and follow the swallow', () => {
     expect(flow).toMatch(/onSeal=\{rehearsing \? useSealRehearsal\.getState\(\)\.finish : handleSeal\}/);
     expect(flow).toMatch(/onHoldCancel=\{rehearsing \? \(\) => undefined : handleHoldCancel\}/);
     // S02 fix 2, S03: before the journal loads, or when it is missing or failed, the cloth slot is empty, never the sample BookCloth.
-    expect(codeOf(join(SRC, 'flow', 'DismissalZone.tsx'))).toMatch(/\) : journal\?\.status !== 'ready' \? null : artwork \? <BookCloth /);
+    expect(codeOf(join(SRC, 'read', 'DismissalZone.tsx'))).toMatch(/\) : journal\?\.status !== 'ready' \? null : artwork \? <BookCloth /);
   });
 });
 
@@ -3350,7 +3350,7 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
 
   it('one retained Read tree: the passage and the journal are two panes of the shipped paired slide', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/const pages = usePageSlide\(pageKey, SEAL_PAGES, active, page\.view === 'entering', outerMoving, true\);/);
     expect(flow).toMatch(/<SlideLayer slide=\{pages\} style=\{styles\.pages\} ribbon=\{false\}>/);
     expect(flow.match(/<SlideSection slide=\{pages\} id="(passage|journal)"/g)).toEqual(['<SlideSection slide={pages} id="passage"', '<SlideSection slide={pages} id="journal"']);
@@ -3360,14 +3360,14 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(flow).toMatch(/paneAway: \{ opacity: 0 \},/);
     // No new navigator, route stack or bird asset.
     expect(flow).not.toMatch(/createStackNavigator|NavigationContainer|swallow\.png/);
-    expect(read('src/flow/sealPage.ts')).toMatch(/export const SEAL_PAGES = \['passage', 'journal'\] as const;/);
+    expect(read('src/read/sealPage.ts')).toMatch(/export const SEAL_PAGES = \['passage', 'journal'\] as const;/);
     // The scripture scroll, its anchors and its log guards stay on the passage.
     const passage = flow.slice(flow.indexOf('id="passage"'), flow.indexOf('id="journal"'));
     for (const part of ['<Animated.ScrollView', 'onScroll={onScroll}', '<ScriptureZone', '<SealZone', '<RunningTitle']) expect(passage, part).toContain(part);
   });
 
   it('the page off screen is inert, and reading events and the seal belong to the passage only', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/pointerEvents: shown \? \('auto' as const\) : \('none' as const\),\s*accessibilityElementsHidden: !shown,\s*importantForAccessibility: shown \? \('auto' as const\) : \('no-hide-descendants' as const\),/);
     expect(flow).toMatch(/activeRef\.current = passageLive;/);
     expect(flow).toMatch(/onScreen\.value = activeRef\.current;/);
@@ -3375,7 +3375,7 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
   });
 
   it('only a matching committed result opens the journal; one seal call, one notifier cancel', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('), flow.indexOf('// Dev builds only'));
     expect(seal.match(/session\.seal\(/g)).toHaveLength(1);
     expect(seal).toMatch(/session\.seal\(db, log, text, today, \{ readingId: session\.readingId \}\)/);
@@ -3393,13 +3393,13 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
   });
 
   it('the reveal waits for the visible journal; the offer for the visible journal and its own seal', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/visible=\{journalVisible\(page, active\)\}/);
     // seal-flow S04: the offer's waits and suppressions are DismissalZone's offerDecision (sealPage.ts).
     expect(flow).toMatch(/pickOfferArmed=\{pickOfferArmed && page\.offerPending && !rehearsing\}/);
     expect(flow).toMatch(/pageView=\{page\.view\}\s*offerActive=\{active\}\s*offerCompeting=\{competingSheetOpen \|\| overlayOpen\}/);
     expect(flow).toMatch(/if \(!active \|\| competingSheetOpen \|\| overlayOpen\) dispatchPage\(\{ type: 'interrupt' \}\);/);
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/if \(!hasTapestry \|\| !animateCloth \|\| !visible \|\| revealedForRef\.current === sealKey\) return;/);
     expect(zone).toMatch(/if \(!visible && isAnimating\) stopReplay\(\);/);
     expect(zone).toMatch(/const holdBefore = animateCloth && revealedFor !== sealKey;/);
@@ -3417,7 +3417,7 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     const root = read('src/ui/EditionRoot.tsx');
     expect(root).toMatch(/if \(s\.tab === 'read' && !s\.locked && !s\.dirty && !s\.confirm && !s\.review && !s\.sheet && readBack\.current\?\.\(\)\) return true;/);
     expect(root).toMatch(/backRef=\{readBack\}/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     // Swallowed while the journal slides back; otherwise the journal's Back.
     expect(flow).toMatch(/const fn = \(\) => \{\s*if \(!active\) return false;\s*if \(pageRef\.current\?\.view === 'returning'\) return true;\s*return leaveJournal\('sealed'\);\s*\};/);
     // The page off screen takes no keyboard focus either (Android has no subtree-wide block).
@@ -3428,7 +3428,7 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(read('src/ui/controls.tsx').match(/focusable=\{ring\.focusable\}/g)).toHaveLength(4);
     expect(read('src/ui/controls.tsx').match(/accessible=\{ring\.focusable\}/g)).toHaveLength(4);
     expect(read('src/ui/art/Tapestry.tsx')).toMatch(/style=\{\{ width: '100%', height: '100%' \}\}[\s\S]{0,400}?collapsable=\{false\}\s*accessible=\{paneFocusable && accessible\}/);
-    for (const f of ['src/flow/SealZone.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx', 'src/ui/ThreadTabs.tsx']) {
+    for (const f of ['src/read/SealZone.tsx', 'src/read/DismissalZone.tsx', 'src/read/ScriptureZone.tsx', 'src/read/StudyHint.tsx', 'src/ui/OverviewLink.tsx', 'src/ui/ThreadTabs.tsx']) {
       const src = read(f);
       expect(src.match(/<Pressable\b/g)?.length, f).toBe(src.match(/focusable=\{paneFocusable(?: && [^}]+)?\}/g)?.length);
       // On Android `accessible` makes a view keyboard-focusable and focusable=false never clears it:
@@ -3457,7 +3457,7 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     expect(hostBody).not.toMatch(/<PaneFocus\.Provider[^>]*>\s*\{node\}/);
     const tabs = read('src/ui/ThreadTabs.tsx');
     expect(tabs).toMatch(/const paneFocusable = usePaneFocusable\(\);/);
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     // Choose, Skip and Remove each ask for focus to come home, to the control now in the opener's place.
     expect(zone).toMatch(/const closePicker = useCallback\(\(\) => \{\r?\n\s+pickerReturnRef\.current = \{ verse: currentPickVerse \};/);
     expect(zone).toMatch(/if \(res\.ok\) \{\r?\n\s+pickerReturnRef\.current = \{ verse \};/);
@@ -3482,23 +3482,23 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
   });
 
   it('back on the passage, the sealed row is one ruled journal link, never an enabled seal', () => {
-    const seal = read('src/flow/SealZone.tsx');
+    const seal = read('src/read/SealZone.tsx');
     expect(seal).toMatch(/const linked = sealed && !frozen && onOpenJournal !== undefined;/);
     const link = seal.slice(seal.indexOf('if (linked) {'), seal.indexOf('</Pressable>', seal.indexOf('if (linked) {')));
     expect(link).toMatch(/accessibilityRole="button"\s+accessibilityLabel="Reading sealed"/);
     expect(link).not.toMatch(/onSeal|GestureDetector|tap\(/);
-    expect(read('src/flow/Flow.tsx')).toMatch(/onOpenJournal=\{rehearsing \? undefined : openJournal\}/);
+    expect(read('src/read/Read.tsx')).toMatch(/onOpenJournal=\{rehearsing \? undefined : openJournal\}/);
   });
 
   it('a missing or failed journal keeps the sealed fact and a retry, with no sample cloth', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/Couldn&apos;t load what you&apos;ve woven\. Your reading is still sealed\./);
     expect(zone).toMatch(/onRetry=\{onRetryJournal\}/);
     expect(zone).toMatch(/\) : journal\?\.status !== 'ready' \? null : artwork \? <BookCloth /);
   });
 
   it('the held bands reach the journal with the page change: captured before the await, drawn from the cache', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('), flow.indexOf('// Dev builds only'));
     expect(seal.indexOf("dispatchPage({ type: 'begin', prior });")).toBeGreaterThan(-1);
     expect(seal.indexOf("dispatchPage({ type: 'begin', prior });")).toBeLessThan(seal.indexOf('await session.seal('));
@@ -3510,17 +3510,17 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
     // Only a begin the model accepts goes on to the commit.
     expect(seal).toMatch(/const before = pageRef\.current;\s*dispatchPage\(\{ type: 'begin', prior \}\);\s*const began = pageRef\.current;\s*const attempt = began !== before \? \(began\?\.attempt \?\? null\) : null;\s*if \(!attempt\) return false;/);
     expect(flow).toMatch(/prior=\{page\.prior \?\? prior\}/);
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/: journal === null && before && artwork\s*\?[^\n]*\n\s*\{ snapshot: before\.snapshot, details: before\.details/);
     expect(read('src/ui/art/Tapestry.tsx')).toMatch(/heldSource \? cachedPictureFor\(heldSource\.snapshot, chapter, heldSource\.details\) : null;/);
   });
 
   it('the seal moment (timing round): the journal mounts at begin, the slide shows one image, the canvas waits for rest', () => {
-    const flow = read('src/flow/Flow.tsx');
-    const zone = read('src/flow/DismissalZone.tsx');
+    const flow = read('src/read/Read.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     const tapestry = read('src/ui/art/Tapestry.tsx');
     // C: the warm prior is rasterised once, at the journal cloth's own size, into the one held image.
-    const warm = read('src/flow/warmPrior.ts');
+    const warm = read('src/read/warmPrior.ts');
     expect(warm).toMatch(/holdClothImage\(imageKey, \(\) => buildHeldClothImage\(prior\.weave, chapter, prior\.details, clothWidth\)\)/);
     expect(warm).toMatch(/cancelIdle = holdPriorImage\(prior, target\.chapter, clothWidth, onError\);/);
     expect(warm.match(/holdClothImage\(/g)).toHaveLength(1);
@@ -3563,13 +3563,13 @@ describe('seal-flow S03: open the saved journal inside Read', () => {
   });
 
   it('an interruption clears the one-shot offer (exec S03), the background included', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/if \(state === 'active'\) return;\s*\/\/[^\n]*\n\s*setPickOfferArmed\(false\);\s*dispatchPage\(\{ type: 'interrupt' \}\);/);
-    expect(read('src/flow/DismissalZone.tsx')).toMatch(/if \(AppState\.currentState !== 'active'\) \{\s*onPickOfferConsumed\?\.\(\);\s*return;\s*\}/);
+    expect(read('src/read/DismissalZone.tsx')).toMatch(/if \(AppState\.currentState !== 'active'\) \{\s*onPickOfferConsumed\?\.\(\);\s*return;\s*\}/);
   });
 
   it('the seal moment: nothing heavy runs in the seal’s commit', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/if \(outcome === 'ok'\) afterFirstFrame\(settle\);\s*else settle\(\);/);
     expect(flow).toMatch(/session\.sealedToday \? \[\] : log\.daysBetween\('0000-01-01', yesterday\)/);
     expect(flow).toMatch(/const sealingHere = page\.attempt !== null \|\| page\.fresh !== null;/);
@@ -3580,7 +3580,7 @@ describe('seal-flow S04: leave the reading sealed, with or without a verse', () 
   const read = (path: string) => codeOf(join(ROOT, path));
 
   it('one sheet host: the illustrated chooser with its heading, Skip on the first offer, Remove once chosen, and its retry', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone.match(/<Sheet\b/g)).toHaveLength(1);
     const sheet = zone.slice(zone.indexOf('<Sheet'), zone.indexOf('</Sheet>'));
     const order = ['Weave a verse in?', '{currentPick ? (', 'label="Remove"', 'label="Skip" variant="link" onPress={closePicker}', '<PickRetry message={pickError} onRetry={retryTarget ? retrySave : null} />', '<ChoiceRow', '<TapestryThumbnail'];
@@ -3599,7 +3599,7 @@ describe('seal-flow S04: leave the reading sealed, with or without a verse', () 
   });
 
   it('the journal reads header, date and time, heading, cloth, confirmation and count, then the caption', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     const stage = zone.slice(zone.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
     const order = ['<PageHeader title="Reading journal"', '<JournalHeading', '<View style={styles.cloth}>', 'Reading sealed', '{chaptersWovenLine(journal.summary)}', '<JournalSummaryBlock', 'Woven detail: ', "'Weave a verse in? Optional verse detail choices.'", '{rows.map((row) =>', 'title="Read again" detail={readingLabel}'];
     let at = -1;
@@ -3611,7 +3611,7 @@ describe('seal-flow S04: leave the reading sealed, with or without a verse', () 
   });
 
   it('the offer is decided once, by offerDecision, from the renderer\'s own completion', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/const offer = offerDecision\(\{/);
     expect(zone).not.toMatch(/offerDelay\(|revealOver\(/);
     // One timer only, for reduced motion's moment on the finished cloth (no timer standing in for the reveal).
@@ -3620,20 +3620,20 @@ describe('seal-flow S04: leave the reading sealed, with or without a verse', () 
   });
 
   it('ordinary days: headnote, My tapestries, a positive due count, Read again last; no Learn a passage or Go to Memory', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/const rows = journalRows\(\{\s*bookEnd: justFinishedBook !== null,/);
     expect(zone).toMatch(/row === 'due' && dueCount !== undefined && onMemory \? \(\s*<RuledRow key=\{row\} icon="next" title=\{dueLine\(dueCount\)\} onPress=\{onMemory\} \/>/);
     expect(zone).not.toMatch(/Go to Memory|rows\.includes\('memory'\)/);
     expect(zone).not.toMatch(/\{terminalReady && onMemory \? \(/);
     // The due count is the ribbon badge's own: no new query.
     expect(read('src/ui/EditionRoot.tsx')).toMatch(/dueCount=\{badge\}\s*onTapestries=\{openTapestries\}/);
-    expect(read('src/flow/Flow.tsx')).toMatch(/dueCount=\{dueCount\}/);
-    const rows = read('src/flow/sealPage.ts');
+    expect(read('src/read/Read.tsx')).toMatch(/dueCount=\{dueCount\}/);
+    const rows = read('src/read/sealPage.ts');
     expect(rows).toMatch(/rows\.push\('readAgain'\);\s*return rows;\s*\}/);
   });
 
   it('carry-in 2: every element whose focus follows its page is never flattened, so a reopened journal keeps its labels', () => {
-    const files = ['src/flow/DismissalZone.tsx', 'src/ui/art/Tapestry.tsx', 'src/flow/SealZone.tsx', 'src/flow/ScriptureZone.tsx', 'src/flow/StudyHint.tsx', 'src/ui/OverviewLink.tsx', 'src/ui/controls.tsx'];
+    const files = ['src/read/DismissalZone.tsx', 'src/ui/art/Tapestry.tsx', 'src/read/SealZone.tsx', 'src/read/ScriptureZone.tsx', 'src/read/StudyHint.tsx', 'src/ui/OverviewLink.tsx', 'src/ui/controls.tsx'];
     let checked = 0;
     for (const f of files) {
       const src = read(f);
@@ -3648,7 +3648,7 @@ describe('seal-flow S04: leave the reading sealed, with or without a verse', () 
       }
     }
     expect(checked).toBeGreaterThanOrEqual(18);
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/onPress=\{enlargeable \? enlarge : undefined\}\s*collapsable=\{false\}/);
     expect(zone).toMatch(/collapsable=\{false\}\s*accessible=\{paneFocusable\}\s*accessibilityLabel=\{timeLabel\(clock\)\}/);
   });
@@ -3694,14 +3694,14 @@ describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
 
   it('D04: the current choice\'s tick sits beside its title', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     const row = zone.slice(zone.indexOf('function ChoiceRow('), zone.indexOf('// §04 zone 5'));
     expect(row).toMatch(/<View style=\{styles\.choiceTitleRow\}>\s*<Text style=\{\[styles\.choiceLabel, \{ color: palette\.accent \}\]\}>\{c\.label\}<\/Text>\s*\{selected \? <LineIcon name="check" size=\{16\} color=\{palette\.accent\} \/> : null\}\s*<\/View>/);
     expect(row.match(/name="check"/g)).toHaveLength(1);
   });
 
   it('D10: the failure in the error ink on the paper, Try again, then a rule in that ink', () => {
-    const retry = read('src/flow/PickRetry.tsx');
+    const retry = read('src/read/PickRetry.tsx');
     expect(retry).toMatch(/<View style=\{styles\.box\}>/);
     expect(retry).not.toMatch(/palette\.soft/);
     expect(retry).toMatch(/color: palette\.mark \}\]\} accessibilityRole="alert"/);
@@ -3711,7 +3711,7 @@ describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
 
   // small-bugs S04 (issue 121) supersedes the one-row rule: a count that cannot fit takes its own line.
   it('E08/E14: "Reading sealed" keeps its words; a count that cannot fit beside it wraps to its own line, never cropped', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     const row = zone.slice(zone.indexOf('  statusRow: {'), zone.indexOf('  journal: {'));
     expect(row).toMatch(/flexWrap: 'wrap'/);
     expect(row).toMatch(/statusLeadRow: \{[^}]*flexShrink: 0/);
@@ -3720,7 +3720,7 @@ describe('seal-flow S04 device round: D04, D10, E08/E14, E10', () => {
   });
 
   it('E10: the offer sheet is centred on the journal column, its thumbnails grown with it', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/\{ width: sheetWidth, alignSelf: 'center' \},/);
     expect(zone).toMatch(/const sheetWidth = offerSheetWidth\(windowWidth\);\s*const thumb = offerThumbSize\(sheetWidth\);/);
     expect(zone).toMatch(/width=\{thumb\.width\}\s*height=\{thumb\.height\}/);
@@ -3731,7 +3731,7 @@ describe('end-of-book S01 — finish a book and choose the next one', () => {
   const read = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
 
   it('Read’s page while a choice waits is the question, after every hook, with the launch released', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     const branch = flow.indexOf("if (session.status === 'choosing') {");
     expect(branch).toBeGreaterThan(flow.indexOf('if (showLaunch) {'));
     // No hook runs after the early return.
@@ -3750,7 +3750,7 @@ describe('end-of-book S01 — finish a book and choose the next one', () => {
   });
 
   it('one write path: the question goes through previewReadingChange and makeReading, and nothing writes next_book', () => {
-    const next = read('src/flow/NextBook.tsx');
+    const next = read('src/read/NextBook.tsx');
     expect(next).toMatch(/const preview = previewReadingChange\(target\);/);
     expect(next).toMatch(/makeReading\(target, preview\.token\)/);
     expect(next).toMatch(/excludeId=\{finishedBook\}/);
@@ -3760,12 +3760,12 @@ describe('end-of-book S01 — finish a book and choose the next one', () => {
     expect(next).toMatch(/accessibilityLiveRegion="polite"/);
     expect(next).toMatch(/announceForAccessibility/);
     expect(next).toMatch(/`Continue \$\{bookName\(book\)\} at chapter \$\{chapter\}` : `Start \$\{bookName\(book\)\}`/);
-    for (const file of ['src/flow/Flow.tsx', 'src/flow/DismissalZone.tsx', 'src/flow/NextBook.tsx', 'src/state/session.ts']) {
+    for (const file of ['src/read/Read.tsx', 'src/read/DismissalZone.tsx', 'src/read/NextBook.tsx', 'src/state/session.ts']) {
       const src = read(file);
       expect(src, file).not.toMatch(/pickNextBook|requeuesOnStage/);
       expect(src, file).not.toMatch(/meta\.set\(db, 'next_book', (?!'')/);
     }
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/Next reading: \{pendingReading\}, as you chose\./);
     expect(zone).toMatch(/label="Change"/);
     expect(zone).toMatch(/<NextBook finishedBook=\{justFinishedBook\} resumeAt=\{resumeAt\} quickPicksFor=\{quickPicksFor\}/);
@@ -3775,7 +3775,7 @@ describe('end-of-book S01 — finish a book and choose the next one', () => {
     const root = read('src/ui/EditionRoot.tsx');
     expect(root).toMatch(/!choosing && session\.book && session\.chapter \?/);
     expect(root).toMatch(/\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && <WhatsNewPopup/);
-    expect(read('src/knot/MoreSection.tsx')).toMatch(/meta\.get\(db, AWAITING_NEXT_BOOK_KEY\) === meta\.get\(db, 'current_book'\) \? null/);
+    expect(read('src/settings/SettingsPages.tsx')).toMatch(/meta\.get\(db, AWAITING_NEXT_BOOK_KEY\) === meta\.get\(db, 'current_book'\) \? null/);
   });
 });
 
@@ -3783,13 +3783,13 @@ describe('end-of-book S02 — quick picks with reasons', () => {
   const read = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
 
   it('NextBook shows the picks under "A few ideas", with none selected for the reader', () => {
-    const next = read('src/flow/NextBook.tsx');
+    const next = read('src/read/NextBook.tsx');
     expect(next).toMatch(/const \[selected, setSelected\] = useState<string \| null>\(null\);/);
     expect(next).toMatch(/const picks = useMemo\(\(\) => quickPicksFor\(finishedBook\), \[quickPicksFor, finishedBook\]\);/);
     expect(next).toMatch(/<BookPicker\s+excludeId=\{finishedBook\}\s+picks=\{picks\}\s+picksHeading="A few ideas"/);
     // Nothing calls onSelect but a tap.
     expect(next).not.toMatch(/setSelected\(picks/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/const quickPicksFor = useCallback\(\(book: string\) => quickPicks\(db, book\), \[db\]\);/);
     expect(flow).toMatch(/resumeAt=\{resumeAt\}\s+quickPicksFor=\{quickPicksFor\}/);
   });
@@ -3811,7 +3811,7 @@ describe('end-of-book S02 — quick picks with reasons', () => {
 
   // S01 device check: after a choice TalkBack landed on "Open settings", not the button D9 promises.
   it('a choice moves TalkBack focus to Start/Continue from the button’s own layout, once per choice', () => {
-    const next = read('src/flow/NextBook.tsx');
+    const next = read('src/read/NextBook.tsx');
     // Not from an effect, which ran before the button's native view existed.
     expect(next).not.toMatch(/runAfterInteractions/);
     expect(next).toMatch(/<View onLayout=\{focusAction\}>\s*<ActionButton ref=\{actionRef\} label=\{nextBookLabel\(selected, chapter\)\}/);
@@ -3822,11 +3822,11 @@ describe('end-of-book S02 — quick picks with reasons', () => {
   });
 
   it('the chosen book is set from the heading’s left edge, as MakeReadingAction’s page confirm', () => {
-    const next = read('src/flow/NextBook.tsx');
+    const next = read('src/read/NextBook.tsx');
     expect(next).toMatch(/chosenBlock: \{ gap: tokens\.space\[1\], paddingTop: tokens\.space\[2\] \}/);
     expect(next).toMatch(/button: \{ marginTop: tokens\.space\[2\] \}/);
     expect(next).not.toMatch(/textAlign: 'center'|alignItems: 'center'|alignSelf: 'center'/);
-    expect(read('src/knot/MakeReadingAction.tsx')).toMatch(/pageText: \{ textAlign: 'left' \}/);
+    expect(read('src/library/MakeReadingAction.tsx')).toMatch(/pageText: \{ textAlign: 'left' \}/);
   });
 });
 
@@ -3835,7 +3835,7 @@ describe('end-of-book S03 — a quieter closing screen', () => {
   const read = (path: string) => codeOf(join(ROOT, path)).replace(/\r\n/g, '\n');
 
   it("a book's end reads in story 9's order: the cloth, You finished, Contents, headnote, the question, the overview, Read again", () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     const stage = zone.slice(zone.indexOf('<View style={styles.stage} onLayout={onLayout}>'));
     const order = [
       '<View style={styles.cloth}>',
@@ -3861,21 +3861,21 @@ describe('end-of-book S03 — a quieter closing screen', () => {
     // Read again is drawn once, from the rows, on every day.
     expect(zone.match(/title="Read again"/g)).toHaveLength(1);
     // The order itself is sealPage.ts's, pure (test/sealPage.test.ts).
-    expect(read('src/flow/sealPage.ts')).toMatch(/const rows: JournalRow\[\] = \['contents'\];\s*if \(o\.canWriteHeadnote\) rows\.push\('headnote'\);\s*rows\.push\('next', 'overview', 'readAgain'\);/);
+    expect(read('src/read/sealPage.ts')).toMatch(/const rows: JournalRow\[\] = \['contents'\];\s*if \(o\.canWriteHeadnote\) rows\.push\('headnote'\);\s*rows\.push\('next', 'overview', 'readAgain'\);/);
   });
 
   it('the overview has no "And now," lead, and the book end has no Learn a passage or Go to Memory', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).not.toMatch(/And now,/);
     expect(zone).not.toMatch(/Learn a passage|Go to Memory|onLearn|terminalReady/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).not.toMatch(/handleLearn|onLearn=|terminalReady=/);
     // An ordinary day keeps seal-flow's order, with the staged reading after Read again.
     expect(zone).toMatch(/\{justFinishedBook === null && pendingReading \? \(\s*<View style=\{styles\.pendingRow\}>/);
   });
 
   it('Settings has no Suggested batch size, and nothing reads the stored cap', () => {
-    const more = read('src/knot/MoreSection.tsx');
+    const more = read('src/settings/SettingsPages.tsx');
     expect(SETTINGS_PAGES as readonly string[]).not.toContain('memory');
     expect(more).not.toMatch(/Suggested batch size|MemoryBatchSection|label="Memory"|suggestedBatchSize|setRecallCap|MAX_RECALL_CAP/);
     for (const file of walk(join(ROOT, 'src'))) {
@@ -3908,7 +3908,7 @@ describe('tapestry-art pre-release accessibility fixes (S14 TalkBack items 1 and
     expect(fn).toMatch(/accessible=\{paneFocusable && accessible\}\n\s*accessibilityRole=\{!accessible \? undefined : onActivate \? 'button' : 'image'\}/);
     expect(fn).toMatch(/accessibilityLabel=\{!accessible \? undefined : onActivate \? `\$\{activateLabel\} \$\{accessibilityLabel\}` : accessibilityLabel\}/);
     // The journal: when the Enlarge Pressable owns focus, the cloth inside it is silent.
-    const zone = src('src/flow/DismissalZone.tsx');
+    const zone = src('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/accessible=\{paneFocusable && enlargeOwnsFocus\}\n\s*accessibilityRole=\{enlargeOwnsFocus \? 'button' : undefined\}\n\s*accessibilityLabel=\{enlargeOwnsFocus && weave \? `Enlarge \$\{weave\.label\}` : undefined\}/);
     expect(zone).toMatch(/onActivate=\{enlargeable && !enlargeOwnsFocus \? enlarge : undefined\}\n\s*accessible=\{!enlargeOwnsFocus\}/);
     // My tapestries: the row button speaks for its thumbnail; the thumbnail has no label of its own.
@@ -3958,13 +3958,13 @@ describe('No words split at the largest font scale (small-bugs S04)', () => {
   });
 
   it('a verse number shrinks on one line; the gutter width is unchanged', () => {
-    const zone = read('src/flow/ScriptureZone.tsx');
+    const zone = read('src/read/ScriptureZone.tsx');
     expect(textAt(zone, 'style={[styles.number,')).toMatch(shrinksOnOneLine);
     expect(styleOf(zone, 'number')).toMatch(/width: NUM\.width,/);
   });
 
   it('the sealed row wraps: the woven count takes its own line, right-aligned, only when it cannot fit', () => {
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     const row = styleOf(zone, 'statusRow');
     expect(row).toMatch(/flexDirection: 'row',/);
     expect(row).toMatch(/flexWrap: 'wrap',/);
@@ -4018,12 +4018,12 @@ describe('the docked verse sheet (study-notes S01)', () => {
   });
 
   it('the end of the reading counts only when seen above the sheet; the spacer never counts as reading', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     // The scroll worklet decides through the pure readingEndReached (test/readingProgress.test.ts).
     const worklet = flow.slice(flow.indexOf('const onScroll = useAnimatedScrollHandler('), flow.indexOf('onBeginDrag:'));
     expect(worklet).toMatch(/readingEndReached\(\{\s*offset: event\.contentOffset\.y,[\s\S]{0,260}coveredBottom: coveredBottom\.value,\s*spacerHeight: spacerHeight\.value,\s*blocked: studyBlocked\.value,\s*\}\)/);
     expect(worklet).not.toMatch(/scrollable|reachedBottom/);
-    expect(read('src/flow/readingProgress.ts')).toMatch(/export function readingEndReached\(i: ReadingEndInput\): number \| null \{\r?\n\s*'worklet';/);
+    expect(read('src/read/readingProgress.ts')).toMatch(/export function readingEndReached\(i: ReadingEndInput\): number \| null \{\r?\n\s*'worklet';/);
     expect(flow).toMatch(/if \(studyBlocked\.value\) return;\r?\n\s*if \(!scriptureFitsOnScreen\(scriptureBottomRef\.current, viewportHeightRef\.current - coveredRef\.current\)\)/);
     // proofreader F1: the spacer and the covered foot stay while the sheet is open in any form.
     expect(flow).toMatch(/const covered = contextVerse !== null \? studyHeight : 0;/);
@@ -4046,7 +4046,7 @@ describe('the docked verse sheet (study-notes S01)', () => {
   });
 
   it('sealing, the journal page and leaving Read close the sheet; a tapped verse goes to 54 below the top', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     const seal = flow.slice(flow.indexOf('const handleSeal = useCallback('), flow.indexOf('// Dev builds only'));
     expect(seal.indexOf('dismissContext(null);')).toBeGreaterThan(-1);
     expect(seal.indexOf('dismissContext(null);')).toBeLessThan(seal.indexOf('await session.seal('));
@@ -4055,7 +4055,7 @@ describe('the docked verse sheet (study-notes S01)', () => {
     expect(flow).toMatch(/scriptureTopRef\.current \+ box\.y - STUDY_VERSE_TOP/);
     expect(flow).toMatch(/onHeight=\{setStudyHeight\}\s*onDocked=\{verseStudy\.setDocked\}/);
     // For a range, the hook looks up each of its verses.
-    expect(read('src/flow/useVerseStudy.ts')).toMatch(/targets\.flatMap\(\(v\) => study\.resourcesForVerse\(v\)\)/);
+    expect(read('src/read/useVerseStudy.ts')).toMatch(/targets\.flatMap\(\(v\) => study\.resourcesForVerse\(v\)\)/);
   });
 });
 
@@ -4071,7 +4071,7 @@ describe('the note follows the reading (study-notes S02)', () => {
   };
 
   it('the scroll worklet follows after the restore guard and still never keeps the place', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/const \{ onFrame: followFrame, onDrag: followDrag, settle: followSettle \} = follow;/);
     const handler = section(flow, 'const onScroll = useAnimatedScrollHandler(', 'onMomentumEnd:');
     expect(handler).not.toMatch(/\bfollow\./);
@@ -4084,11 +4084,11 @@ describe('the note follows the reading (study-notes S02)', () => {
     expect(section(handler, 'onBeginDrag:', 'onEndDrag')).toMatch(/followDrag\(\);/);
     // Arrow and tap scrolls go through goTo, never through `restoring`.
     expect(flow).toMatch(/if \(followVerse && follow\.goTo\(followVerse\)\) return;/);
-    expect(section(read('src/flow/useNotesFollow.ts'), 'const goTo = useCallback(', 'const tintStyle')).not.toMatch(/restoring/);
+    expect(section(read('src/read/useNotesFollow.ts'), 'const goTo = useCallback(', 'const tintStyle')).not.toMatch(/restoring/);
   });
 
   it('the follow hook runs per frame on the UI thread and reaches JS only on a new verse', () => {
-    const hook = read('src/flow/useNotesFollow.ts');
+    const hook = read('src/read/useNotesFollow.ts');
     const onFrame = section(hook, 'const onFrame = useCallback(', 'const onDrag');
     expect(onFrame).toMatch(/'worklet';/);
     expect(onFrame).toMatch(/if \(!following\.value \|\| steering\.value\) return;/);
@@ -4108,18 +4108,18 @@ describe('the note follows the reading (study-notes S02)', () => {
   });
 
   it('proofreader F1: following stopped drops late UI-thread reports (test/followPause.test.ts)', () => {
-    const hook = read('src/flow/useNotesFollow.ts');
+    const hook = read('src/read/useNotesFollow.ts');
     expect(hook).toMatch(/const lineMoved = useCallback\(\(i: number\) => pause\.lineMoved\(ids\.current\[i\]\), \[pause\]\);/);
     expect(hook).toMatch(/following\.value = on;\r?\n\s*pause\.setOn\(on\);/);
     expect(hook).toMatch(/if \(!\(open && !paused && verse !== null\)\) pause\.setOn\(false\);/);
-    const pause = read('src/flow/followPause.ts');
+    const pause = read('src/read/followPause.ts');
     expect(pause).toMatch(/if \(!on \|\| !id \|\| sameVerse\(id, shown\)\) return;/);
     expect(pause).toMatch(/timer = null;\r?\n\s*pending = null;\r?\n\s*if \(!on\) return;/);
     expect(pause).toMatch(/if \(!on \|\| !id\) return;/);
   });
 
   it('proofreader F2: a sheet settled low re-checks the end above it', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/checkFitsOnScreen\(\);[\s\S]{0,300}if \(!studyGone\) checkEndShown\(\);/);
     expect(flow).toMatch(/\}, \[covered, spacer, studyGone, studyOnFullPage, optionsOpen\]\);/);
   });
@@ -4134,7 +4134,7 @@ describe('the note follows the reading (study-notes S02)', () => {
   });
 
   it('device check: at rest the line re-reads the final offset; Back from a full page never moves the page', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     const start = flow.indexOf('const onScroll = useAnimatedScrollHandler(');
     expect(start).toBeGreaterThan(-1);
     const handler = flow.slice(start, flow.indexOf('onMomentumEnd:', start) + 300);
@@ -4143,24 +4143,24 @@ describe('the note follows the reading (study-notes S02)', () => {
     expect(flow).toMatch(/const scrollFor = `\$\{studyScrollKey\}\|\$\{spacerReady\}`;\r?\n\s*if \(scrolledFor\.current === scrollFor\) return;/);
     expect(flow).toMatch(/if \(studyDocked && wasFullPage\.current\) follow\.settle\(\);/);
     expect(flow).toMatch(/offset: \(\) => scrollY\.value,/);
-    const hook = read('src/flow/useNotesFollow.ts');
+    const hook = read('src/read/useNotesFollow.ts');
     expect(hook).toMatch(/resolve: \(\) => ids\.current\[lineIndex\(offsetRef\.current\(\)\)\],/);
     expect(section(hook, 'const settle = useCallback(', 'const raise')).toMatch(/if \(!pause\.isOn\(\) \|\| steering\.value\) return;/);
   });
 
   it('device check B06: a status shows only on the verse it was made on', () => {
-    const study = read('src/flow/useVerseStudy.ts');
+    const study = read('src/read/useVerseStudy.ts');
     expect(study).toMatch(/statusKey\.current = refKey;\r?\n\s*const verseStatus = statusFor\(statusState, refKey\);/);
     expect(study).toMatch(/setStatusState\(status \? \{ key: statusKey\.current, status \} : null\);/);
   });
 
   it('ScriptureZone takes the tint as a style, never a current-verse id', () => {
-    const zone = read('src/flow/ScriptureZone.tsx');
+    const zone = read('src/read/ScriptureZone.tsx');
     expect(zone).toMatch(/currentStyle\?: AnimatedStyle<ViewStyle>;/);
     expect(zone).not.toMatch(/current(Verse|Id)\??:/);
     expect(zone).toMatch(/<Animated\.View\s+pointerEvents="none"/);
     expect(zone).toMatch(/backgroundColor: palette\.soft, borderLeftColor: palette\.accent \}, currentStyle\]/);
-    expect(read('src/flow/Flow.tsx')).toMatch(/currentStyle=\{follow\.tintStyle\}/);
+    expect(read('src/read/Read.tsx')).toMatch(/currentStyle=\{follow\.tintStyle\}/);
   });
 
   it('the sheet drops low through useMotion, with its arrows and "Raise the notes"', () => {
@@ -4174,7 +4174,7 @@ describe('the note follows the reading (study-notes S02)', () => {
     expect(sheet).toMatch(/\{low \? null : \(\r?\n\s*<ActionRow/);
     // A followed change keeps focus and says nothing.
     expect(sheet).toMatch(/if \(first \|\| props\.moved === 'follow'\) return;/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/low=\{follow\.low\}\s*onRaise=\{follow\.raise\}\s*onStep=\{stepVerse\}/);
   });
 });
@@ -4219,14 +4219,14 @@ describe('the docked verse sheet after its device check (study-notes S01)', () =
   });
 
   it('study-notes S04: note marks load in idle prewarm, sit absolutely under the number, and dictionary words gate cues', () => {
-    const scripture = read('src/flow/ScriptureZone.tsx');
+    const scripture = read('src/read/ScriptureZone.tsx');
     expect(scripture).toMatch(/noted\?: ReadonlySet<string>;/);
     expect(scripture).toMatch(/hasNote \? 'Has a study note\. Opens it' : 'Open study context'/);
     expect(scripture).toMatch(/noteMark:\s*\{\s*position: 'absolute',[\s\S]*?height: NOTE_MARK_HEIGHT,/);
     expect(scripture).toMatch(/const NOTE_MARK_HEIGHT = 2\.5;/);
     expect(scripture).toMatch(/const NOTE_MARK_GAP = 2;/);
 
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     const prewarmBlock = flow.slice(flow.indexOf('study.prewarm(book)'), flow.indexOf('return () => cancelIdleCallback(id);'));
     expect(prewarmBlock).toMatch(/study\.ownNoteVerses\(book, chapter\)/);
     expect(prewarmBlock).toMatch(/setNotedState\(\{ key, keys \}\)/);
@@ -4234,7 +4234,7 @@ describe('the docked verse sheet after its device check (study-notes S01)', () =
     expect(flow).toMatch(/terms=\{appearance\.dictionaryWords \? \(visibleTermCues\(termsByChapter, rangeAnchor\?\.verse \?\? null\) as ChapterTermCue\[\]\) : \[\]\}/);
     expect(flow).toMatch(/noted=\{noted\}/);
 
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     expect(viewer).toMatch(/if \(!dictionaryWords\) return \[\];/);
   });
 });
@@ -4244,7 +4244,7 @@ describe('study notes in Library chapters (study-notes S05)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
 
   it('ChapterPage wires useVerseStudy, useNotesFollow, VerseContextSheet and HeadnoteSheet with draftGuard', () => {
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     expect(viewer).toMatch(/useVerseStudy\(/);
     expect(viewer).toMatch(/useNotesFollow\(/);
     expect(viewer).toMatch(/<VerseContextSheet\b/);
@@ -4262,8 +4262,8 @@ describe('study notes in Library chapters (study-notes S05)', () => {
   });
 
   it('ChapterPage logs no reading events and never writes reading_place', () => {
-    const viewer = read('src/knot/ChapterViewer.tsx');
-    const hook = read('src/flow/useVerseStudy.ts');
+    const viewer = read('src/library/ChapterViewer.tsx');
+    const hook = read('src/read/useVerseStudy.ts');
     const banned = /logReadingStart|logScrollEnd|savePlace|PLACE_KEY|reading_place|useSession|\.load\(|log\.append|log\.write\b|logSeal|\bseal\(/;
     expect(viewer).not.toMatch(banned);
     expect(hook).not.toMatch(banned);
@@ -4272,7 +4272,7 @@ describe('study notes in Library chapters (study-notes S05)', () => {
   });
 
   it('ChapterPage closes the sheet on cover, tab change, chapter change and inline headnote editing, and hides under pickerOpen', () => {
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     expect(viewer).toMatch(/if \(contextVerse !== null && \(!visible \|\| editing\)\) dismissContext\(null\);/);
     expect(viewer).toMatch(/resetKey: refKey/);
     expect(viewer).toMatch(/verse=\{pickerOpen \|\| !visible \? null : contextVerse\}/);
@@ -4304,7 +4304,7 @@ describe('study notes in Library chapters (study-notes S05)', () => {
     expect(handler).toMatch(/if \(s\.tab === 'library' && !s\.dirty && libraryBack\.current\?\.\(\)\)/);
     expect(handler.indexOf('libraryBack.current')).toBeLessThan(handler.indexOf('onBack('));
     // useNotesFollow invariants still hold in ChapterPage: UI-thread onFrame, onDrag, followSettle, STEP_TOP.
-    const viewer = read('src/knot/ChapterViewer.tsx');
+    const viewer = read('src/library/ChapterViewer.tsx');
     const scrollHandler = viewer.slice(viewer.indexOf('const onScroll = useAnimatedScrollHandler('), viewer.indexOf('onMomentumEnd:') + 120);
     expect(scrollHandler).toMatch(/followFrame\(event\.contentOffset\.y\);/);
     expect(scrollHandler).toMatch(/followDrag\(\);/);

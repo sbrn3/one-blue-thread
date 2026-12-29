@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FINISHED_CLOTH_MS, deferJournalLoad, keepsReplayPlace, offerDelay } from '../src/flow/sealHandoff';
+import { FINISHED_CLOTH_MS, deferJournalLoad, keepsReplayPlace, offerDelay } from '../src/read/sealHandoff';
 import { afterDrawnFrame, afterFirstFrame, type FrameScheduler } from '../src/ui/frames';
 import { createPictureCache } from '../src/ui/art/pictureCache';
 
@@ -223,7 +223,7 @@ describe('the verse offer waits for the finished cloth', () => {
     // seal-flow S03: never while the earlier bands are held in its place.
     expect(tapestry).toMatch(/const finished = holdFrame \? null : finalDrawn \? 'drawn' : ready && !ready\.drawn \? 'missing' : null;/);
     expect(tapestry).toMatch(/return afterDrawnFrame\(\(\) => callbacksRef\.current\.onClothDrawn\?\.\(\{ cloth, drawn: true \}\)\);\s*\}, \[cloth, finished\]\);/);
-    const zone = read('src/flow/DismissalZone.tsx');
+    const zone = read('src/read/DismissalZone.tsx');
     expect(zone).toMatch(/onClothDrawn=\{onClothDrawn\}/);
     expect(zone).toMatch(/const onClothDrawn = useCallback\(\(e: \{ cloth: string; drawn: boolean \}\) => \{[\s\S]{0,240}setClothDrawn\(e\);/);
     expect(zone).toMatch(/drawn: clothDrawn !== null && clothDrawn\.cloth === finishedCloth \? clothDrawn\.drawn : null,/);

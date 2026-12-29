@@ -17,7 +17,7 @@ import {
   sealPose,
   sealThreadPath,
   sealTrack,
-} from '../src/flow/sealFlightMath';
+} from '../src/read/sealFlightMath';
 import { billOf, swallowPaths } from '../src/ui/flight';
 import { tokens } from '../src/ui/tokens';
 
@@ -179,7 +179,7 @@ import {
   holdNote,
   holdOutcome,
   logsHoldCancel,
-} from '../src/flow/sealFlightMath';
+} from '../src/read/sealFlightMath';
 
 describe('fix round: the face stands back while saving and before the last verse', () => {
   it('B10 saving .62, B01 disabled .35, ready 1, all times the crossfade', () => {
@@ -220,7 +220,7 @@ describe('fix round: a hold that did not seal', () => {
   });
 });
 
-import { HOLD_VERDICT_MS, holdVerdict } from '../src/flow/sealFlightMath';
+import { HOLD_VERDICT_MS, holdVerdict } from '../src/read/sealFlightMath';
 
 describe('recheck 2: the cancel verdict waits for the app to say whether it left', () => {
   it('leaving the foreground within 400 ms makes any hold the app’s cut-off; staying keeps the hold’s own outcome', () => {

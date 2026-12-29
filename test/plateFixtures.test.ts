@@ -17,7 +17,7 @@ import {
   manifestEntry,
   plateFixture,
   type PlateFixture,
-} from '../scripts/device/plateFixtures';
+} from '../scripts/device/plate-fixtures-data';
 import { openTestDb } from './util/testDb';
 
 // tapestry-art plate fixtures: each plate's backup restores through the app's

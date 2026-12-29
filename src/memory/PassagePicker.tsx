@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useRef, type MutableRefObject } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { PassageRef } from '../memory/memory';
+import type { PassageRef } from './memory';
 import { bookName, chapterBookName, type Book } from '../text/canon';
 import { bundledChapterCount } from '../text';
 import type { TextProvider, Verse } from '../text/provider';
@@ -62,7 +62,7 @@ const TITLE: Record<PickerMode, string> = { add: 'Add a passage', edit: 'Edit ve
  * range editor (mockup.html#picker). Book → chapter → tap a first and a
  * last verse, with a live reference line before confirming. Ranges stay
  * inside one chapter. Rendered as a screen inside MemoryModal, never as its
- * own Modal (test/ui-contracts.test.ts).
+ * own Modal (test/uiContracts.test.ts).
  */
 export function PassagePicker({
   mode,

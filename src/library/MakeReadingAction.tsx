@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { InteractionManager, StyleSheet, Text, View } from 'react-native';
-import type { Place } from '../library/search';
+import type { Place } from './search';
 import { makeReading, previewReadingChange, type ReadingChangePreview } from '../state/session';
 import { ActionButton } from '../ui/controls';
 import type { LineIconName } from '../ui/LineIcon';

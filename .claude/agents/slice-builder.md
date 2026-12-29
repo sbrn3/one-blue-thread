@@ -1,6 +1,6 @@
 ---
 name: slice-builder
-description: Builds ONE plan slice from docs/plans/<slug>/exec.md (default tier 🟢 work that follows an existing pattern). Spawned by the coordinator with the slice ID; never self-invoked.
+description: Builds ONE plan slice from docs/plans/<slug>/exec.md (default tier 🟢 work that follows an existing pattern). Spawned by the Foreman with the slice ID; never self-invoked.
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash, PowerShell

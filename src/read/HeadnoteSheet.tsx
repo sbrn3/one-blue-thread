@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { headnoteRange } from '../headnote';
-import { PassagePicker } from '../knot/PassagePicker';
+import { PassagePicker } from '../memory/PassagePicker';
 import type { TextProvider } from '../text/provider';
 import { ActionButton } from '../ui/controls';
 import { HeadnoteEditor } from '../ui/HeadnoteEditor';

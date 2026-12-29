@@ -12,7 +12,7 @@ apps side by side**:
   no laptop. Update it only by installing a newer release APK over it
   (`adb install -r`; same package and debug signing key, so data survives).
   Never uninstall it, and never point a dev server at it. (For releases, see
-  Standing authority in `docs/agents/orchestrator.md`: don't hold a release or ask for a manual
+  Standing authority in `docs/agents/foreman.md`: don't hold a release or ask for a manual
   export only to protect on-phone data.)
 - **One Blue Thread (dev)** (`com.sngugi.thread.dev`, hazard-striped DEV icon):
   the dev-client debug build from the `Dev client APK` workflow, built with
@@ -51,7 +51,7 @@ Metro serves the working tree it starts in, uncommitted changes included. Start
 it from the checkout you mean to test, not from a worktree holding another
 session's work. One Metro per session; stop it when you are done.
 
-**Screen reviews.** Automated and checker runs target the **Android emulator (`edition`) by default** per `docs/agents/orchestrator.md`, and only target the owner's phone (`ZY22KR4XFF`, dev app `com.sngugi.thread.dev`) when the owner explicitly hands over the phone. Use `scripts/device/` to see what the screen shows, including
+**Screen reviews.** Automated and Inspector runs target the **Android emulator (`edition`) by default** per `docs/agents/foreman.md`, and only target the owner's phone (`ZY22KR4XFF`, dev app `com.sngugi.thread.dev`) when the owner explicitly hands over the phone. Use `scripts/device/` to see what the screen shows, including
 motion that happens too fast for a single screenshot. The scripts need `adb` and
 `ffmpeg` (`winget install Gyan.FFmpeg.Essentials`); they find both on PATH or
 under winget. They work on the **dev app only**: any command that names the
@@ -63,8 +63,8 @@ unlock it.
 node scripts/device/ui.mjs open --port <port>         # adb reverse + open the dev app on your Metro
 node scripts/device/ui.mjs find "Hold to seal"        # x y label of on-screen elements, by text or accessibility label
 node scripts/device/ui.mjs tap "Open settings"        # tap by label; `hold <label> <ms>` presses and holds
-node scripts/device/rec.mjs knot 3 --fps 8 --tap "Open settings"
-                                                      # record a tap → .device/knot.png, frames tiled and numbered
+node scripts/device/rec.mjs settings 3 --fps 8 --tap "Open settings"
+                                                      # record a tap → .device/settings.png, frames tiled and numbered
 node scripts/device/rec.mjs seal 4 --hold "Hold to seal" 1900 --crop 600:110:0:1180
                                                       # record a press-and-hold, zoomed on one row
 ```

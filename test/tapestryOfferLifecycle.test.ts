@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { offerDelay, pickGenerationOf, revealOver } from '../src/flow/sealHandoff';
+import { offerDelay, pickGenerationOf, revealOver } from '../src/read/sealHandoff';
 import { logicalDate, msUntilNextDay } from '../src/log/time';
 import { createDayWatch, DAY_BOUNDARY_SLACK_MS, DAY_POLL_MS, nextDayCheckMs, scheduleDayChecks } from '../src/state/navigation';
 import { createOwnedPathCache } from '../src/ui/art/pictureCache';
@@ -68,8 +68,8 @@ describe('S14 item 1: the verse offer after a reveal that ended early', () => {
   });
 
   it('nothing at a book end holds the offer back: the journal arms it on any committed seal', () => {
-    const flow = readFileSync(join(__dirname, '..', 'src', 'flow', 'Flow.tsx'), 'utf8');
-    const zone = readFileSync(join(__dirname, '..', 'src', 'flow', 'DismissalZone.tsx'), 'utf8');
+    const flow = readFileSync(join(__dirname, '..', 'src', 'read', 'Read.tsx'), 'utf8');
+    const zone = readFileSync(join(__dirname, '..', 'src', 'read', 'DismissalZone.tsx'), 'utf8');
     // seal-flow S04: the offer is decided by sealPage.ts offerDecision, whose inputs name no book end.
     const auto = zone.slice(zone.indexOf('const offer = offerDecision({'));
     const body = auto.slice(0, auto.indexOf('}, [offerKey'));
@@ -79,7 +79,7 @@ describe('S14 item 1: the verse offer after a reveal that ended early', () => {
     // and never while the cloth is still being woven (resumed or paused).
     expect(zone).toMatch(/sealRevealEnded: sealRunEnded,\s*replaying: isAnimating,/);
     expect(zone).toMatch(/const isAnimating = replayStatus === 'resumed' \|\| replayStatus === 'paused';/);
-    expect(readFileSync(join(__dirname, '..', 'src', 'flow', 'sealPage.ts'), 'utf8')).toMatch(/if \(o\.replaying\) return \{ kind: 'wait' \};/);
+    expect(readFileSync(join(__dirname, '..', 'src', 'read', 'sealPage.ts'), 'utf8')).toMatch(/if \(o\.replaying\) return \{ kind: 'wait' \};/);
   });
 });
 
@@ -142,7 +142,7 @@ describe('S14 item 4: an offer left open across 4 AM closes when the day changes
     expect(app).toMatch(/scheduleDayChecks\(\(\) => dayWatch\.check\(\)\)/);
     expect(app).toMatch(/state === 'active'\) checks\.rearm\(\)/);
     expect(app).not.toMatch(/setInterval\(\(\) => dayWatch\.check\(\)/);
-    const flow = readFileSync(join(__dirname, '..', 'src', 'flow', 'Flow.tsx'), 'utf8');
+    const flow = readFileSync(join(__dirname, '..', 'src', 'read', 'Read.tsx'), 'utf8');
     expect(flow).toMatch(/pickGenerationOf\(\{ dbId, day: today, readingId: session\.readingId, active \}\)/);
   });
 });
@@ -215,7 +215,7 @@ describe('S14 item 2: a cloth with linen patches still enlarges', () => {
     expect(tapestry).toMatch(/onAccessibilityAction=\{onActivate \? \(e\) => e\.nativeEvent\.actionName === 'activate' && onActivate\(\) : undefined\}/);
     const covers = tapestry.slice(tapestry.indexOf('{covers.map((c) => ('));
     expect(covers.slice(0, covers.indexOf('))}'))).not.toMatch(/onStartShouldSetResponder/);
-    const zone = readFileSync(join(__dirname, '..', 'src', 'flow', 'DismissalZone.tsx'), 'utf8');
+    const zone = readFileSync(join(__dirname, '..', 'src', 'read', 'DismissalZone.tsx'), 'utf8');
     expect(zone).toMatch(/onActivate=\{enlargeable && !enlargeOwnsFocus \? enlarge : undefined\}/);
   });
 });

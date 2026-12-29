@@ -5,10 +5,10 @@ import { AppState, BackHandler, InteractionManager, StyleSheet, Text, View, type
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../errors/ErrorBoundary';
 import { logErrorOncePerLaunch, logErrorQuietly } from '../errors';
-import { Flow } from '../flow/Flow';
-import type { DraftGuard } from '../flow/HeadnoteSheet';
-import { Knot } from '../knot';
-import { MemoryTab } from '../knot/MemoryModal';
+import { Read } from '../read/Read';
+import type { DraftGuard } from '../read/HeadnoteSheet';
+import { Settings } from '../settings';
+import { MemoryTab } from '../memory/MemoryModal';
 import { Library } from '../library/Library';
 import { meta } from '../log/log';
 import { clearPickReplayMemo } from '../log/tapestry';
@@ -647,7 +647,7 @@ function EditionShell({
       <SlideLayer slide={slide} style={styles.panes} padLeft={tokens.space[3] + insets.left} padRight={tokens.space[3] + insets.right}>
         <SlideSection slide={slide} id="read" shown={laidOut('read')} {...themedPane('read')}>
           <SafeAreaInsetsContext.Provider value={paneInsets}>
-            <Flow services={services} active={nav.tab === 'read'} day={day}
+            <Read services={services} active={nav.tab === 'read'} day={day}
               topSignal={readTop}
               onChapters={openBook}
               onTranslationChanged={onTranslationChanged}
@@ -753,7 +753,7 @@ function EditionShell({
         )}
       </SlideLayer>
 
-      <Knot
+      <Settings
         services={services}
         day={day}
         onTranslationChanged={onTranslationChanged}

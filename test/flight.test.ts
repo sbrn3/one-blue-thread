@@ -307,7 +307,7 @@ describe('the hand-off to the reading', () => {
 });
 
 // ── S05: a chapter page's loop ──────────────────────────────────────────
-// A model of ChapterPage's load (src/knot/ChapterViewer.tsx): the same request
+// A model of ChapterPage's load (src/library/ChapterViewer.tsx): the same request
 // counter and commits, folded through flightStage as the page folds its steps.
 
 function verseRun(book: string, chapter: number, nums: number[], tag: string): Verse[] {

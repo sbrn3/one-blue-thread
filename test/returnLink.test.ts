@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { showReturnLink } from '../src/flow/returnLink';
+import { showReturnLink } from '../src/read/returnLink';
 
 describe('showReturnLink', () => {
   it.each([

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ISSUES_URL, issueUrl } from '../src/knot/issueLink';
+import { ISSUES_URL, issueUrl } from '../src/settings/issueLink';
 
 describe('issueUrl', () => {
   it('points at the new-issue page of the project repo', () => {

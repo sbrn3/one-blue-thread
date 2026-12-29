@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Passage } from '../src/log/types';
-import { groupMarks, markedLabel } from '../src/knot/markGroups';
+import { groupMarks, markedLabel } from '../src/memory/markGroups';
 
 const mark = (id: number, book: string, chapter: number, a: number, b = a): Passage => ({
   id,

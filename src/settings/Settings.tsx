@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, use
 import { AppState, BackHandler, Modal, Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { getSupportSummary, hasSupportAttention } from '../support/diagnostics';
+import { getSupportSummary, hasSupportAttention } from './diagnostics';
 import type { Services } from '../services';
 import { useSealRehearsal } from '../state/sealRehearsal';
 import { closedSettings, reduceSettings, type SettingsPage } from '../state/navigation';
@@ -21,9 +21,9 @@ const readerTone = byPalette((p) => ({
   pausedText: { color: p.muted },
   resumeLabel: { color: p.accent },
 }));
-import { SEAL_GESTURE_LABEL, SETTINGS_TITLE, SettingsIndex, SettingsPageBody } from './MoreSection';
+import { SEAL_GESTURE_LABEL, SETTINGS_TITLE, SettingsIndex, SettingsPageBody } from './SettingsPages';
 
-interface KnotProps {
+interface SettingsProps {
   services: Services;
   /**
    * The logical day (4 AM boundary), from the host: it moves on at a live day change.
@@ -68,7 +68,7 @@ const DISMISS_FALLBACK_MS = 400;
 
 /**
  * §04 — the gear: Settings, reachable from every tab header. interface-audit S15 flattened
- * it: one full-screen modal page (edition-fidelity-complete S01) holding a short grouped index (src/knot/MoreSection.tsx) and
+ * it: one full-screen modal page (edition-fidelity-complete S01) holding a short grouped index (src/settings/SettingsPages.tsx) and
  * one page at a time with Back (src/state/navigation.ts reduceSettings). The
  * page looks and orders itself the same every time: nothing is promoted or
  * opened for the reader; only Support carries attention and lights the gear's
@@ -76,7 +76,7 @@ const DISMISS_FALLBACK_MS = 400;
  * destinations. A dirty page asks before Back or Close loses it, inside this
  * same modal. Appearance hands off to the reader's own sheets once this closes.
  */
-export function Knot({ services, onTranslationChanged, onRestored, request, onAttentionChange, onChangeBook, closeRequest, onShownChange, onCloseRefused }: KnotProps) {
+export function Settings({ services, onTranslationChanged, onRestored, request, onAttentionChange, onChangeBook, closeRequest, onShownChange, onCloseRefused }: SettingsProps) {
   const t = readerTone(useReaderPalette());
   const { db, log } = services;
   const { reduced } = useMotion();

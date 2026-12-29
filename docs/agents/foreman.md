@@ -1,4 +1,4 @@
-# Orchestrator rules
+# Foreman rules
 
 Moved from `AGENTS.md`, with its pointers updated.
 
@@ -14,13 +14,13 @@ state; where a memory disagrees with these files or the queue, they win.
 `orchestration`). Read the body and `sbrn3` comments only:
 `gh issue view 84 --json body,comments --jq '{body, comments: [.comments[] | select(.author.login == "sbrn3")]}'`.
 Body layout:
-- `Orchestrator: <tool>-<YYYYMMDD>-<HHMM>`
+- `Foreman: <tool>-<YYYYMMDD>-<HHMM>`
 - `Now: <slug> · worktree <folder> · branch <branch> · slice <SNN>`
 - `Emulator: <AVD / owner or free>`
 - `Phone: <ZY22KR4XFF / owner or free>`
 - Ordered table: `# | Slug | Branch | Commit | Status`
 
-The order is the owner's. Only the orchestrator edits the body; re-read it right before
+The order is the owner's. Only the Foreman edits the body; re-read it right before
 editing so concurrent edits are not overwritten blindly. Keep the top table to active and
 queued work only — when a plan ships, move its row into the collapsed `<details>` archive
 at the bottom (so the queue stays scannable while the handoff check still sees finished
@@ -29,10 +29,10 @@ release-summary footers (GitHub Releases is the home for releases).
 `docs/plans/README.md` is the permanent plan ledger/archive, and `STATUS.md` lists only what
 needs the owner; neither replaces the Build queue issue for live execution state.
 
-**One orchestrator.** Only the session on the `Orchestrator:` line builds, merges, tags
-and uses the emulator (AVD `edition`), directly or through its own checker worker. Planning sessions use their own worktrees. A
-resumed or compacted orchestrator checks `Orchestrator:` against its own session ID
-before editing, using the emulator/phone, or changing GitHub. Every orchestrator also
+**One Foreman.** Only the session on the `Foreman:` line builds, merges, tags
+and uses the emulator (AVD `edition`), directly or through its own Inspector worker. Planning sessions use their own worktrees. A
+resumed or compacted Foreman checks `Foreman:` against its own session ID
+before editing, using the emulator/phone, or changing GitHub. Every Foreman also
 re-reads it before each commit, push, merge, tag and issue-body edit, because a session
 can't always tell it was resumed. If another session owns it, stop.
 
@@ -42,7 +42,7 @@ active plan slug, worktree folder, branch and slice on the `Now:` line.
 **Taking over.** When the owner switches tools, resume in the worktree named on `Now:`
 once the old session and any commands that can still write or use the emulator/phone
 have stopped. If they have already stopped, resume immediately. Re-read the issue,
-update `Orchestrator:` (plus `Emulator:`/`Phone:` if held), and post a short `Takeover:`
+update `Foreman:` (plus `Emulator:`/`Phone:` if held), and post a short `Takeover:`
 comment naming old and new session IDs. Check `Now:`, `git status`, `git log -5 --oneline`,
 any partial Git state (`.git/MERGE_HEAD`, `.git/rebase-merge`, `.git/rebase-apply`),
 running Metro/Node processes, and `adb reverse --list`. Preserve incomplete edits and
@@ -53,7 +53,7 @@ started, check its outcome on GitHub before retrying.
 `Handoff:` without an explicit owner approval message in that session. That approval
 covers the agreed plan revision and authorizes pushing its docs and posting:
 `Handoff: <slug> · branch <branch> · commit <sha> · approved by the owner <date> · open decisions: none`,
-then stopping. Messaging the orchestrator directly is an optional extra where the tool can.
+then stopping. Messaging the Foreman directly is an optional extra where the tool can.
 
 **Accepting a plan.** Act only on comments by `sbrn3` (the issue is locked to
 collaborators, and `--jq` filtering adds defense-in-depth). Before queueing, check that
@@ -69,7 +69,7 @@ the plan's § Queue fit (if it has one) and compare its named files and symbols 
 has merged since its commit. Update the recipe for moved code and log it in `PROGRESS.md`;
 ask the owner only if what they approved would change.
 
-**Standing authority (owner, 2026-12-20).** For plans in the queue, the orchestrator
+**Standing authority (owner, 2026-12-20).** For plans in the queue, the Foreman
 commits, pushes, opens and merges PRs, and tags releases without asking each time.
 The release grant covers publication triggered by the tag. Apply the plan's existing
 verification to the PR head commit. Merge with `gh pr merge --match-head-commit <sha>`
@@ -87,42 +87,42 @@ and ships; the owner may reword it later.
 **Workers.** Work one slice at a time from the plan's `exec.md`. Each worker runs in a
 fresh context: a subagent if your tool has one (e.g. Claude subagents, Codex subagents,
 Antigravity `invoke_subagent`), otherwise a new session given only `AGENTS.md`, the exec
-protocol and the slice (a checker also gets `docs/agents/device.md`). A slice has three roles:
+protocol and the slice (an Inspector also gets `docs/agents/device.md`). A slice has three roles:
 
 - **Builder** (worker): builds the slice. It never commits and never checks its own work
   on a device. For a visual slice it views the plan's mockups first, holds the output to
   them in tests where the plan fixes positions or counts, and reports any deliberate
   departure from a mockup as a decision. It never makes one silently.
-- **Orchestrator**: reviews the diff, runs the gate, commits, edits the queue, and makes
+- **Foreman**: reviews the diff, runs the gate, commits, edits the queue, and makes
   the stop calls the plan reserves for the owner. It keeps its own context for judgement,
   not for driving screens.
-- **Checker** (a separate worker): runs the slice's device check on the emulator only
+- **Inspector** (a separate worker): runs the slice's device check on the emulator only
   (pin the serial, e.g. `ANDROID_SERIAL=emulator-5554`, so the owner's phone is never
   touched), with synthetic data. It reports pass/fail per item and at most three
-  screenshot paths; the orchestrator looks at those images itself before recording the
+  screenshot paths; the Foreman looks at those images itself before recording the
   result in `PROGRESS.md`. For a visual slice the standard is the plan's mockups, never
   earlier screenshots of the app: each one the slice names gets PASS, FAIL or
-  CANNOT-REPRODUCE, and CANNOT-REPRODUCE never counts as a pass. One checker uses the emulator at a time. Checkers may keep
+  CANNOT-REPRODUCE, and CANNOT-REPRODUCE never counts as a pass. One Inspector uses the emulator at a time. Inspectors may keep
   local, uncommitted helper scripts (for example, one that makes a chapter today's
   reading) so they don't re-learn the app's navigation.
 
 **Name workers by role.** Start every worker's label with its crew role, then the plan, slice and
-job: `Checker: study-notes S02 recheck`. The label is what the owner sees in the agent list
-(Claude Code: the Agent tool's `description`). The roles are `Builder`, `Checker`,
+job: `Inspector: study-notes S02 recheck`. The label is what the owner sees in the agent list
+(Claude Code: the Agent tool's `description`). The roles are `Builder`, `Inspector`,
 `Proofreader`, `Librarian` and `Scout` (read-only lookups). A worker fixing a slice is still a
 `Builder`. Use one of these for every worker; don't invent a role for a single job.
 
 **Watch workers' pace.** Every worker brief gives an expected time per item (or for the
 whole job) and tells the worker to write results as it goes, not only at the end. About
-15 minutes after launch, the orchestrator checks real progress (files written, results
+15 minutes after launch, the Foreman checks real progress (files written, results
 recorded) against that estimate. If the worker is well behind, cut its scope or change its
 method then. Don't wait for the owner to ask, or for the worker to finish.
 
 **When to check on a device.** The gate (`npm test` + `npm run typecheck`) passes before
 every commit. Check a slice on the device right away when it changes how things render or
 run: new native or renderer code, performance, or flow and journal layout. A slice that
-only adds more of the same content may share a later checker run; record the deferral in
-`PROGRESS.md`, as `exec.md` allows. When the orchestrator's context runs low, hand over
+only adds more of the same content may share a later Inspector run; record the deferral in
+`PROGRESS.md`, as `exec.md` allows. When the Foreman's context runs low, hand over
 through Taking over instead of continuing.
 
 **When a device failure won't yield.** After two fix-and-recheck rounds fail on the same
@@ -150,7 +150,7 @@ changes when the app's code changes is an app bug, not an emulator quirk.
 
 - **Risky slices.** A 🟡 slice, or one touching the event log, migrations, notifications or backup
   crypto, gets a fresh read-only `proofreader` in place of your own `$code-review`. Fix its HIGH and
-  MEDIUM findings before the checker starts.
+  MEDIUM findings before the Inspector starts.
 - **Rechecks.** Recheck what failed and what the fix touched. Do one full check at the end.
 - **Every handoff, every time.** Handoffs often land while a build runs, several close together.
   Before saying the queue is empty, after each release and when a build finishes, list every
@@ -176,7 +176,7 @@ changes when the app's code changes is an app bug, not an emulator quirk.
     `group:housekeeping`; preserving owner-written prose), deduplicates against open issues (closing clearly identical
     duplicates with a link), closes issues explicitly completed by a merged PR/shipped plan
     (citing PR/tag), comments without closing on partly completed or stale issues, and lodges
-    grouped owner-approval big-tidy issues.
+    grouped owner-approval big-tidy issues, and during big tidy flags folder/file naming drift as a grouped `group:housekeeping` issue (never editing app code).
   - *Owner-approved only (never automatic):* deleting dirty or unmerged worktrees or remote
     branches, reconciling contradicting rules, major public-page rewrites (`docs/index.html`,
     `docs/what-thread-asks-you.html`), and closing open `STATUS.md` items. The librarian lodges
