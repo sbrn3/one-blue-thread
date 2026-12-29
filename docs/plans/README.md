@@ -45,6 +45,7 @@ Created by `/plan`; parked by `plan`'s `references/parking.md`.
 | [memory-one-tap](memory-one-tap/plan.md) | Add to Memory in one tap from the verse sheet, with Undo (#111) | ✅ shipped v0.14.10 | C1, PR #130. |
 | [crew-rulebook](crew-rulebook/plan.md) | Each agent reads only its part of the rulebook, and each project fact has one home | ✅ done | C2, documents and one script. Merged in PR #150, no tag. S01–S03 built and verified; see [PROGRESS.md](crew-rulebook/PROGRESS.md). |
 | [study-notes](study-notes/plan.html) | One press for a verse's study note, which follows your scrolling; note marks; one Reading options sheet; the same notes in Library chapters | ✅ shipped v0.14.18 | C3, 5 slices, PR #153. 42/42 plates pass; S05 proofreader CLEAR. See [PROGRESS.md](study-notes/PROGRESS.md). |
+| [everyday-bugs](everyday-bugs/plan.html) | Six everyday bug fixes: review preview retry (#138), Reading history headnote Back guard (#139), keep day counter on book resume (#140), dismiss Library search keyboard (#156), Reading options height/clearance (#157), instant Back catch-up (#162) | 📋 planned | C3, S01–S04, approved 2026-12-29 (fix-only release, no What's new). Queued 5th on #84 after deep-bugs. |
 
 Status: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked.
 `knot-translation-switch` is absorbed into `knot-opener-icon` at the owner's request; its plan.html stays as the code-level recipe reference.

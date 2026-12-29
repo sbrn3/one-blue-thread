@@ -1,0 +1,51 @@
+[
+  {
+    "id": "C1",
+    "kind": "auto",
+    "ask": "Failed memory review preview logs the error to error_log without passage text, clears busy state, and recovers cleanly on Try again",
+    "expect": "Tests pass",
+    "test": "test/reviewStore.test.ts + test/uiContracts.test.ts"
+  },
+  {
+    "id": "C2",
+    "kind": "auto",
+    "ask": "Resuming an unfinished book keeps its earlier start date and day counter without duplicate book_start; rereading a finished book starts fresh",
+    "expect": "Tests pass",
+    "test": "test/session.test.ts + test/bolt.test.ts"
+  },
+  {
+    "id": "C3",
+    "kind": "auto",
+    "ask": "ChapterViewer guards dirty Back/Cancel/Close, Library search dismisses the soft keyboard on exit, and ReadingOptions uses a 76% cap and bottom clearance while keeping DOCKED_MAX = 0.6 for study notes",
+    "expect": "Tests pass",
+    "test": "test/uiContracts.test.ts + test/appearancePalette.test.ts"
+  },
+  {
+    "id": "C4",
+    "kind": "auto",
+    "ask": "Back from a full study page catches up synchronously with 0 ms delay without breaking the 180 ms scroll pause or TalkBack suppression",
+    "expect": "Tests pass",
+    "test": "test/followPause.test.ts + test/uiContracts.test.ts"
+  },
+  {
+    "id": "C5",
+    "kind": "auto",
+    "ask": "Full automated gate passes including import boundaries and brand-voice checks",
+    "expect": "Tests pass and TypeScript is clean",
+    "test": "npm test + npm run typecheck"
+  },
+  {
+    "id": "C6",
+    "kind": "in_use",
+    "ask": "In daily reading on the owner's phone, resuming partway books keeps the day count, Library search never leaves the keyboard over Read, Reading options clears the gesture bar, and Back from study articles lands directly on the current verse",
+    "expect": "All six fixes hold naturally during daily reading"
+  },
+  {
+    "id": "C7",
+    "kind": "you",
+    "ask": "On your phone, open Reading options and scroll to the bottom, and press Back from a Background article after scrolling to a later verse",
+    "why": "Real hardware gesture-bar height and visual polish when returning from a full study page need a quick human look",
+    "pass": "The Reduce motion caption sits clearly above the gesture bar, and Back from the article opens the low note for the current verse immediately with no brief raised flash",
+    "fail": "The gesture bar still grazes the bottom caption, or the old raised note flashes before dropping to the current verse"
+  }
+]
