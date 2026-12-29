@@ -1552,12 +1552,12 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
         <SlideSection slide={pages} id="passage" shown={pageKey === 'passage'} restStyle={styles.paneAway} {...pagePane('passage')}>
           <PaneFocus.Provider value={hostFocusable && pageKey === 'passage'}>
           <Animated.ScrollView
-            focusable={pageKey === 'passage'}
+            focusable={hostFocusable && pageKey === 'passage'}
             ref={scrollRef}
             style={styles.scroll}
             onScroll={onScroll}
             scrollEventThrottle={16}
-            scrollEnabled={scrollEnabled}
+            scrollEnabled={scrollEnabled && hostFocusable && pageKey === 'passage'}
             onContentSizeChange={(_, h) => {
               contentHeight.value = h;
               contentHeightRef.current = h;
@@ -1666,7 +1666,7 @@ export const Read = memo(function Read({ services, active, day, topSignal = 0, o
         <SlideSection slide={pages} id="journal" shown={pageKey === 'journal'} restStyle={styles.paneAway} {...pagePane('journal')}>
           <PaneFocus.Provider value={hostFocusable && pageKey === 'journal'}>
           {journalMounted ? (
-            <ScrollView ref={journalScrollRef} focusable={pageKey === 'journal'} style={styles.scroll} contentContainerStyle={styles.journalContent}>
+            <ScrollView ref={journalScrollRef} focusable={hostFocusable && pageKey === 'journal'} scrollEnabled={hostFocusable && pageKey === 'journal'} style={styles.scroll} contentContainerStyle={styles.journalContent}>
               <DismissalZone
                 book={session.book}
                 chapter={session.chapter}

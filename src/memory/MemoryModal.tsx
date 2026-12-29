@@ -20,6 +20,7 @@ import { FlowArrow, LineIcon } from '../ui/LineIcon';
 import { focusOn, PageHeader } from '../ui/Page';
 import { PageSwap } from '../ui/PageSlide';
 import { memoryPageAt } from '../ui/pageMotion';
+import { usePaneFocusable } from '../ui/paneFocus';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { PassagePicker, type PickerMode } from './PassagePicker';
@@ -199,6 +200,7 @@ export function MemoryHome({
   reviewRef,
   cardsOffer,
 }: MemoryHomeProps) {
+  const paneFocusable = usePaneFocusable();
   const t = readerTone(useReaderPalette());
   const ready = status.kind === 'ready';
   const due = dueTotal(snapshot.counts);
@@ -307,7 +309,7 @@ export function MemoryHome({
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll}>
+    <ScrollView scrollEnabled={paneFocusable} contentContainerStyle={styles.scroll}>
       <View style={styles.homeHeaderRow}>
         <Text
           ref={headingRef}
@@ -362,6 +364,7 @@ export function MemoryHome({
  * nothing here grades, and every library change is announced once.
  */
 export function MemoryTab({ active, memory, store, reviews, text, onClose, backRef, onFocusedChange, homeSignal, onOpenSafekeeping, onOpenSettings, settingsAttention, notifier, reminder, onNotifyError }: MemoryTabProps) {
+  const paneFocusable = usePaneFocusable();
   const t = readerTone(useReaderPalette());
   const { reviewGround } = useAppearance();
   const insets = useSafeAreaInsets();
@@ -621,7 +624,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
         )}
 
         {screen.kind === 'browse' && (
-          <ScrollView contentContainerStyle={styles.scroll}>
+          <ScrollView scrollEnabled={paneFocusable} contentContainerStyle={styles.scroll}>
             {header(
               'Browse cards',
               () => go({ kind: 'home' }),
@@ -674,7 +677,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
         )}
 
         {screen.kind === 'passage' && (
-          <ScrollView contentContainerStyle={styles.scroll}>
+          <ScrollView scrollEnabled={paneFocusable} contentContainerStyle={styles.scroll}>
             {header(
               'Card details',
               back,
@@ -797,7 +800,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
         )}
 
         {screen.kind === 'preview' && (
-          <ScrollView contentContainerStyle={styles.scroll}>
+          <ScrollView scrollEnabled={paneFocusable} contentContainerStyle={styles.scroll}>
             {header('Preview', back, 'Back to the card')}
             <Text style={[styles.fact, t?.fact]}>A look at the card. Nothing is graded or saved, and its schedule is unchanged.</Text>
             {!current || !entry?.card ? (

@@ -4559,3 +4559,58 @@ describe('accessibility S02 (#145)', () => {
     expect(shelf).toMatch(/numberOfLines=\{bookTitleLines\(book\.name\)\}\s+adjustsFontSizeToFit\s+minimumFontScale=\{0\.6\}/);
   });
 });
+
+// docs/plans/native-keyboard-focus S01 (#137) — covered Android scrollers clear native focusability
+// via scrollEnabled tied to PaneFocus, without disturbing Read's seal hold lock or docked reading.
+describe('native-keyboard-focus S01 (#137)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('Read gates passage and journal scrollers on hostFocusable and pageKey while keeping the seal hold lock', () => {
+    const src = read('src/read/Read.tsx');
+    expect(src).toMatch(/const \[scrollEnabled, setScrollEnabled\] = useState\(true\);/);
+    expect(src).toMatch(/holdLocked\.current = locked;\s*setScrollEnabled\(!locked\);/);
+
+    const passageStart = src.indexOf('<Animated.ScrollView');
+    const passageTag = src.slice(passageStart, src.indexOf('onContentSizeChange=', passageStart));
+    expect(passageStart).toBeGreaterThan(-1);
+    expect(passageTag).toContain("focusable={hostFocusable && pageKey === 'passage'}");
+    expect(passageTag).toContain("scrollEnabled={scrollEnabled && hostFocusable && pageKey === 'passage'}");
+
+    const journalStart = src.indexOf('<ScrollView ref={journalScrollRef}');
+    const journalTag = src.slice(journalStart, src.indexOf('>', journalStart) + 1);
+    expect(journalStart).toBeGreaterThan(-1);
+    expect(journalTag).toContain("focusable={hostFocusable && pageKey === 'journal'}");
+    expect(journalTag).toContain("scrollEnabled={hostFocusable && pageKey === 'journal'}");
+  });
+
+  it('Page gates its ScrollView focusable and scrollEnabled on usePaneFocusable()', () => {
+    const page = read('src/ui/Page.tsx');
+    expect(page).toMatch(/import \{ usePaneFocusable \} from '\.\/paneFocus';/);
+    expect(page).toMatch(/const paneFocusable = usePaneFocusable\(\);/);
+    expect(page).toMatch(/<ScrollView\b[\s\S]*?focusable=\{paneFocusable\}[\s\S]*?scrollEnabled=\{\(scrollEnabled \?\? true\) && paneFocusable\}/);
+  });
+
+  it('BookShelf, Library, MemoryModal, and DictionaryLibrary bind vertical scrollers to usePaneFocusable()', () => {
+    const shelf = read('src/library/BookShelf.tsx');
+    expect(shelf).toMatch(/import \{ usePaneFocusable \} from '\.\.\/ui\/paneFocus';/);
+    expect(shelf.match(/const paneFocusable = usePaneFocusable\(\);/g)).toHaveLength(1);
+    expect(shelf.match(/scrollEnabled=\{paneFocusable\}/g)).toHaveLength(1);
+
+    const library = read('src/library/Library.tsx');
+    expect(library).toMatch(/import \{ usePaneFocusable \} from '\.\.\/ui\/paneFocus';/);
+    expect(library.match(/const paneFocusable = usePaneFocusable\(\);/g)).toHaveLength(3);
+    expect(library.match(/scrollEnabled=\{paneFocusable\}/g)).toHaveLength(4);
+    expect(library).toMatch(/<ScrollView\s+horizontal\b[^>]*>/);
+    expect(library.match(/<ScrollView\s+horizontal\b[^>]*>/)?.[0]).not.toContain('scrollEnabled');
+
+    const memory = read('src/memory/MemoryModal.tsx');
+    expect(memory).toMatch(/import \{ usePaneFocusable \} from '\.\.\/ui\/paneFocus';/);
+    expect(memory.match(/const paneFocusable = usePaneFocusable\(\);/g)).toHaveLength(2);
+    expect(memory.match(/<ScrollView\s+[^>]*scrollEnabled=\{paneFocusable\}[^>]*contentContainerStyle=\{styles\.scroll\}>/g)).toHaveLength(4);
+
+    const dictionary = read('src/study/DictionaryLibrary.tsx');
+    expect(dictionary).toMatch(/import \{ usePaneFocusable \} from '\.\.\/ui\/paneFocus';/);
+    expect(dictionary.match(/const paneFocusable = usePaneFocusable\(\);/g)).toHaveLength(4);
+    expect(dictionary.match(/<ScrollView\b[^>]*scrollEnabled=\{paneFocusable\}[^>]*>/g)).toHaveLength(4);
+  });
+});

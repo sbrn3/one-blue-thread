@@ -32,6 +32,7 @@ import { ActionButton, IconButton, LabelledField, RuledRow } from '../ui/control
 import { FeedbackState } from '../ui/FeedbackState';
 import { LineIcon } from '../ui/LineIcon';
 import { focusOn, Page, PageHeader, usePageGround } from '../ui/Page';
+import { usePaneFocusable } from '../ui/paneFocus';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 
@@ -507,6 +508,7 @@ function EntryList({
   empty: string;
   onOpen: (e: LibraryEntry) => void;
 }) {
+  const paneFocusable = usePaneFocusable();
   const [entries, setEntries] = useState<LibraryEntry[]>([]);
   const [next, setNext] = useState<EntryCursor | null>(null);
   const [error, setError] = useState(false);
@@ -577,6 +579,7 @@ function EntryList({
       onEndReached={more}
       onEndReachedThreshold={0.5}
       initialNumToRender={12}
+      scrollEnabled={paneFocusable}
       contentContainerStyle={[styles.gutter, styles.listEnd]}
       style={styles.fill}
     />
@@ -936,6 +939,7 @@ function TapestryState({ title, line, action }: { title: string; line?: string; 
 const loadingState = <TapestryState title="Gathering your readings…" />;
 
 function TapestryList(p: PageProps) {
+  const paneFocusable = usePaneFocusable();
   const { palette, artwork: artSetting } = useAppearance();
   // S14 fix 5: a row's thumbnail is a Skia image on a small Canvas; a build without Skia lists words only.
   const artwork = artSetting && skiaAvailable();
@@ -1025,6 +1029,7 @@ function TapestryList(p: PageProps) {
         updateCellsBatchingPeriod={30}
         windowSize={9}
         removeClippedSubviews={false}
+        scrollEnabled={paneFocusable}
         contentContainerStyle={styles.gallery}
         style={styles.fill}
       />
@@ -1119,6 +1124,7 @@ const ZOOM_ICON = { pause: 'pause', resume: 'play', replay: 'reset' } as const;
  * with a status line.
  */
 function TapestryPage(p: PageProps & { id: string }) {
+  const paneFocusable = usePaneFocusable();
   const { palette, artwork } = useAppearance();
   const { reduced } = useMotion();
   const { status, data, retry, resolved, want } = p.tapestries;
@@ -1215,7 +1221,7 @@ function TapestryPage(p: PageProps & { id: string }) {
   return (
     <Page header={header} scroll={false} contentStyle={styles.flush}>
       <View style={styles.fill} onLayout={(e) => setView({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.zoomBody}>
+        <ScrollView scrollEnabled={paneFocusable} style={styles.fill} contentContainerStyle={styles.zoomBody}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -1241,7 +1247,7 @@ function TapestryPage(p: PageProps & { id: string }) {
             ) : null}
           </ScrollView>
           {layout ? (
-            <ScrollView style={{ height: layout.band }} nestedScrollEnabled>
+            <ScrollView scrollEnabled={paneFocusable} style={{ height: layout.band }} nestedScrollEnabled>
               {band}
             </ScrollView>
           ) : null}

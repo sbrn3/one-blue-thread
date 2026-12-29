@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { StudyProvider } from '.';
 import { bookName } from '../text/canon';
 import { RuledRow } from '../ui/controls';
+import { usePaneFocusable } from '../ui/paneFocus';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { ResourceText } from './ResourceText';
@@ -42,6 +43,7 @@ interface DictionarySearchProps {
 
 /** Search the dictionary. The host keeps the query, so a return finds it as it was. */
 export function DictionarySearch({ study, query, onQueryChange, onOpenArticle, onSources }: DictionarySearchProps) {
+  const paneFocusable = usePaneFocusable();
   const [debounced, setDebounced] = useState(query);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 200);
@@ -62,7 +64,7 @@ export function DictionarySearch({ study, query, onQueryChange, onOpenArticle, o
         placeholderTextColor={t?.placeholder ?? tokens.color.ink40}
         style={[styles.input, t?.input]}
       />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.results}>
+      <ScrollView scrollEnabled={paneFocusable} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.results}>
         {query.trim().length === 0 ? (
           <Text style={[styles.muted, t?.muted]}>Try “shepherd”, “water” or “Jerusalem”.</Text>
         ) : debounced === query && results.length === 0 ? (
@@ -118,8 +120,9 @@ export function ArticleBody({ article, onOpenArticle, attribution }: { article: 
 
 /** One article. A cross-reference inside it opens the next article on top. */
 export function DictionaryArticle({ study, id, onOpenArticle }: { study: StudyProvider; id: string; onOpenArticle: (articleId: string) => void }) {
+  const paneFocusable = usePaneFocusable();
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView scrollEnabled={paneFocusable} contentContainerStyle={styles.content}>
       <ArticleBody article={study.article(id)} onOpenArticle={onOpenArticle} attribution={study.attribution()} />
     </ScrollView>
   );
@@ -127,12 +130,13 @@ export function DictionaryArticle({ study, id, onOpenArticle }: { study: StudyPr
 
 /** A book's introductions from the study notes. */
 export function BookIntroductions({ study, book }: { study: StudyProvider; book: string }) {
+  const paneFocusable = usePaneFocusable();
   const resources = useMemo(() => study.bookResources(book), [book, study]);
   // library-contrast (#91): the introduction follows the reading light too.
   const palette = useReaderPalette();
   const t = readerTone(palette);
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView scrollEnabled={paneFocusable} contentContainerStyle={styles.content}>
       {resources.length === 0 ? (
         <Text style={[styles.muted, t?.muted]}>No introduction to {bookName(book)} in the study notes.</Text>
       ) : (
@@ -152,8 +156,9 @@ export function BookIntroductions({ study, book }: { study: StudyProvider; book:
 
 /** Where the study resources come from, and their licence. */
 export function StudySources() {
+  const paneFocusable = usePaneFocusable();
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView scrollEnabled={paneFocusable} contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.subhead}>
         Tyndale Open Resources
       </Text>
