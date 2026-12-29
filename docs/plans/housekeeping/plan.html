@@ -284,11 +284,11 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'S01 done — starting S02 (JOURNAL salvage, STATUS & plans index)';
+const NOW = 'S02 done — starting S03 (prune 43 old worktrees & merged remote branches)';
 const GROUPS = [
   { title: 'Housekeeping', goal: 'Align the rulebook, group issues, salvage decisions, and clear finished worktrees and branches.', steps: [
     { no: '1', name: 'Rules & issue labels', state: 'done', does: 'Reconcile 6 workflow rule contradictions, adopt worker-naming rule, and add 7 group:* labels across 32 open non-#84 issues.', get: 'One consistent rulebook and grouped GitHub issues.' },
-    { no: '2', name: 'Docs & journal salvage', state: 'planned', does: 'Salvage the tapestry-art JOURNAL entry, clean docs/plans/README.md, trim STATUS.md, and file 1 UX-questions issue.', get: 'Short 2-item STATUS.md and zero lost product decisions.' },
+    { no: '2', name: 'Docs & journal salvage', state: 'done', does: 'Salvage the tapestry-art JOURNAL entry, clean docs/plans/README.md, trim STATUS.md, and file UX-questions issue #169.', get: 'Short 2-item STATUS.md and zero lost product decisions.' },
     { no: '3', name: 'Worktrees & remote branches', state: 'planned', does: 'Remove 43 old local worktrees (keeping thread), delete 62 merged remote branches, and keep all 8 unmerged branches.', get: 'Clean workspace and remote with #158, #160, and #161 closed.' },
   ]},
 ];
