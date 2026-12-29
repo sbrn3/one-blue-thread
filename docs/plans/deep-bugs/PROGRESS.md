@@ -3,7 +3,7 @@
 Format: `SNN status | files N | focused result | suite result | types result | gap …`
 
 S01 done | files 5 | focused 261 passed / 1 todo | suite 102 files / 2268 passed / 2 todo | types clean | gap proofreader CLEAR; emulator config-change smoke deferred to shared S03/S04 boot (S04 checklist #1-#3)
-S02 planned | files 0 | focused pending | suite pending | types pending | gap approved 2026-12-29; queued on #84 after housekeeping, canonical-names, project-kit-sync
+S02 done | files 3 | focused 88 passed | suite 102 files / 2276 passed / 2 todo | types clean | gap proofreader CLEAR (1 LOW: assert fake.channels on cold-launch rearm); emulator Force-stop smoke deferred to shared S03/S04 boot (S04 checklist #4-#8)
 S03 planned | files 0 | focused pending | suite pending | types pending | gap approved 2026-12-29; queued on #84 after housekeeping, canonical-names, project-kit-sync
 S04 planned | files 0 | focused pending | suite pending | types pending | gap approved 2026-12-29; queued on #84 after housekeeping, canonical-names, project-kit-sync
 

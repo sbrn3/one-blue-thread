@@ -233,6 +233,40 @@ describe('planSyncWindow (pure)', () => {
     // Read, no cards: none, so anything pending goes.
     expect(planSyncWindow({ days: [past({ sealed: true })], pending: one(NUDGE_BODY.cards) }).cancel).toEqual(['2026-07-14']);
   });
+
+  it('rearm: true re-schedules matching non-past days, skips past days, and still cancels wrong ones', () => {
+    const pending = new Map<string, PendingNudge>([
+      ['2026-07-14', said(NUDGE_BODY.unread, 'read', at(14))], // past unread: kept, not rescheduled
+      ['2026-07-15', said(NUDGE_BODY.unread, 'read', at(15))], // matches: still rescheduled under rearm
+      ['2026-07-16', said(NUDGE_BODY.unread, 'read', at(16))], // sealed, no cards: cancelled
+      ['2026-07-17', said(NUDGE_BODY.cards, 'memory', at(17))], // sealed, cards ready: matches, still rescheduled
+    ]);
+    const plan = planSyncWindow({
+      days: [
+        day(14, { past: true }),
+        day(15),
+        day(16, { sealed: true }),
+        day(17, { sealed: true, cardsReady: true }),
+      ],
+      pending,
+      rearm: true,
+    });
+    expect(plan.cancel).toEqual(['2026-07-16']);
+    expect(plan.schedule).toEqual([
+      { date: '2026-07-15', copy: { body: NUDGE_BODY.unread, open: 'read' }, at: at(15) },
+      { date: '2026-07-17', copy: { body: NUDGE_BODY.cards, open: 'memory' }, at: at(17) },
+    ]);
+
+    // Past sealed day with false "You haven't read" is still cancelled under rearm.
+    const pastSealed = new Map([['2026-07-14', said(NUDGE_BODY.unread, 'read', at(14))]]);
+    expect(
+      planSyncWindow({
+        days: [day(14, { past: true, sealed: true, cardsReady: true })],
+        pending: pastSealed,
+        rearm: true,
+      }),
+    ).toEqual({ cancel: ['2026-07-14'], schedule: [] });
+  });
 });
 
 describe('triggerFor (4 AM logical day boundary)', () => {
@@ -1505,5 +1539,226 @@ describe('memory-reminders D27: the short wait always fires; a daily reminder mi
     await expect(notifier.sync(TODAY)).rejects.toThrow('channel failed');
     expect(cardsPending(fake)).toEqual([]);
     expect(daily(fake, TODAY)).toBe(NUDGE_BODY.unreadCards);
+  });
+});
+
+// S02 (#125) — Re-register OS alarms once per process start.
+describe('deep-bugs S02: re-register OS alarms once per process start', () => {
+  const TODAY = '2026-07-14';
+  const start = localMs(2026, 7, 14, 10, 0);
+  const window = Array.from({ length: 31 }, (_, i) => addDays(TODAY, i));
+
+  function seedMatchingAlarms(
+    db: ReturnType<typeof cardsSetup>['db'],
+    fake: ReturnType<typeof fakeNotifications>,
+    hour: number,
+    cardsAt: number | null,
+  ) {
+    meta.set(db, 'reminder_scheduled_hour', String(hour));
+    const body = cardsAt !== null ? NUDGE_BODY.unreadCards : NUDGE_BODY.unread;
+    for (const date of window) {
+      const id = identifierFor(date);
+      fake.scheduled.set(id, {
+        identifier: id,
+        content: {
+          title: REMINDER_COPY.title,
+          body,
+          subtitle: null,
+          categoryIdentifier: null,
+          sound: null,
+          data: { open: 'read' },
+        },
+        trigger: { type: 'date', value: triggerFor(date, hour).getTime(), channelId: null },
+      });
+    }
+    if (cardsAt !== null) {
+      fake.scheduled.set(CARDS_ID, {
+        identifier: CARDS_ID,
+        content: {
+          title: CARDS_COPY.title,
+          body: CARDS_COPY.body,
+          subtitle: null,
+          categoryIdentifier: null,
+          sound: null,
+          data: { open: 'memory' },
+        },
+        trigger: { type: 'date', value: cardsAt, channelId: CARDS_CHANNEL_ID },
+      });
+    }
+  }
+
+  it('cold launch (fresh db) re-registers all 32 matching alarms without cancelling or dismissing cards', async () => {
+    const cardsAt = start + 10 * MIN;
+    const { db, reminder, fake, state, notifier, make } = cardsSetup(start);
+    reminder.setHour(20);
+    state.rows = [cardRow(1, { due_ms: cardsAt })];
+    seedMatchingAlarms(db, fake, 20, cardsAt);
+
+    await notifier.sync(TODAY);
+
+    expect(fake.scheduleCalls).toHaveLength(32);
+    expect(fake.cancelled).toEqual([]);
+    expect(fake.dismissed).not.toContain(CARDS_ID);
+    expect(fake.scheduled.size).toBe(32);
+
+    // Second sync and second Notifier instance on the same db (translation switch) schedule 0 more.
+    await notifier.sync(TODAY);
+    await make().sync(TODAY);
+    expect(fake.scheduleCalls).toHaveLength(32);
+  });
+
+  it('mid-rearm throw leaves existing alarms intact (0 cancels) and retries cleanly on next sync', async () => {
+    const cardsAt = start + 10 * MIN;
+    let nudgeAttempts = 0;
+    let failFifthNudge = true;
+    let failCards = true;
+    const { db, reminder, fake, state, notifier } = cardsSetup(start);
+    reminder.setHour(20);
+    state.rows = [cardRow(1, { due_ms: cardsAt })];
+    seedMatchingAlarms(db, fake, 20, cardsAt);
+
+    const realSchedule = fake.scheduleNotificationAsync.bind(fake);
+    fake.scheduleNotificationAsync = async (request) => {
+      if (request.identifier === CARDS_ID && failCards) {
+        failCards = false;
+        throw new Error('cards rearm failed');
+      }
+      if (request.identifier?.startsWith('nudge-')) {
+        nudgeAttempts++;
+        if (failFifthNudge && nudgeAttempts === 5) {
+          failFifthNudge = false;
+          throw new Error('nudge rearm failed');
+        }
+      }
+      return realSchedule(request);
+    };
+
+    // First sync: cards throws (stays unrearmed) and 5th nudge throws (stays unrearmed).
+    await expect(notifier.sync(TODAY)).rejects.toThrow('nudge rearm failed');
+    expect(fake.cancelled).toEqual([]);
+    expect(fake.scheduled.size).toBe(32);
+
+    // Next sync retries both cleanly (1 cards + 31 nudges = 32 calls), still zero cancels.
+    const beforeRetry = fake.scheduleCalls.length;
+    await notifier.sync(TODAY);
+    expect(fake.scheduleCalls.length - beforeRetry).toBe(32);
+    expect(fake.cancelled).toEqual([]);
+    expect(fake.dismissed).not.toContain(CARDS_ID);
+
+    // Once both succeed, subsequent sync schedules 0.
+    const afterRetry = fake.scheduleCalls.length;
+    await notifier.sync(TODAY);
+    expect(fake.scheduleCalls.length).toBe(afterRetry);
+  });
+
+  it.each([
+    ['off', (r: ReminderService, _f: ReturnType<typeof fakeNotifications>) => { r.setHour(null); r.setCards(false); }],
+    ['paused', (r: ReminderService, _f: ReturnType<typeof fakeNotifications>) => { r.setPaused(true); }],
+    ['denied', (_r: ReminderService, f: ReturnType<typeof fakeNotifications>) => { f.setPermission('denied', false); }],
+  ] as const)('%s cold launch marks both rearmed, and subsequent re-enable schedules 31 cleanly', async (_label, disable) => {
+    // 1) Prove both flags are set to true after an off/paused/denied cold launch.
+    const cardsAt = start + 10 * MIN;
+    const cold = cardsSetup(start);
+    cold.reminder.setHour(20);
+    cold.reminder.setCards(true);
+    cold.state.rows = [cardRow(1, { due_ms: cardsAt })];
+    disable(cold.reminder, cold.fake);
+    await cold.notifier.sync(TODAY);
+    expect(cold.fake.scheduled.size).toBe(0);
+
+    // If matching alarms already exist when re-enabled in the same process, neither is re-armed again.
+    cold.reminder.setHour(20);
+    cold.reminder.setCards(true);
+    cold.reminder.setPaused(false);
+    cold.fake.setPermission('granted', true);
+    seedMatchingAlarms(cold.db, cold.fake, 20, cardsAt);
+    const beforeMatching = cold.fake.scheduleCalls.length;
+    await cold.notifier.sync(TODAY);
+    expect(cold.fake.scheduleCalls).toHaveLength(beforeMatching);
+
+    // 2) Clean re-enable with nothing pending schedules all 31 nudges cleanly.
+    const clean = cardsSetup(start);
+    clean.reminder.setHour(20);
+    disable(clean.reminder, clean.fake);
+    await clean.notifier.sync(TODAY);
+    clean.reminder.setHour(20);
+    clean.reminder.setCards(true);
+    clean.reminder.setPaused(false);
+    clean.fake.setPermission('granted', true);
+    await clean.notifier.sync(TODAY);
+    expect([...clean.fake.scheduled.keys()].filter((id) => id.startsWith('nudge-'))).toHaveLength(31);
+  });
+
+  it('keep cold launch does not reschedule into the past and marks rearmedCards true', async () => {
+    const overdueAt = start - MIN;
+    const { fake, state, notifier } = cardsSetup(start);
+    state.rows = [cardRow(1, { due_ms: overdueAt })];
+    fake.scheduled.set(CARDS_ID, {
+      identifier: CARDS_ID,
+      content: {
+        title: CARDS_COPY.title,
+        body: CARDS_COPY.body,
+        subtitle: null,
+        categoryIdentifier: null,
+        sound: null,
+        data: { open: 'memory' },
+      },
+      trigger: { type: 'date', value: overdueAt, channelId: CARDS_CHANNEL_ID },
+    });
+
+    await notifier.syncCards();
+    expect(cardsCalls(fake)).toHaveLength(0);
+    expect(fake.cancelled).toEqual([]);
+    expect(cardsPending(fake)).toEqual([CARDS_ID]);
+
+    // Subsequent matching future alarm in the same process is not re-armed (flag is already true).
+    const futureAt = start + 10 * MIN;
+    state.rows = [cardRow(1, { due_ms: futureAt, revision: 2 })];
+    fake.scheduled.get(CARDS_ID)!.trigger!.value = futureAt;
+    await notifier.syncCards();
+    expect(cardsCalls(fake)).toHaveLength(0);
+  });
+
+  it('in-flight sync racing with clearAll resets both rearm flags in clearAll finally', async () => {
+    const cardsAt = start + 10 * MIN;
+    let reached!: () => void;
+    const blocked = new Promise<void>((r) => {
+      reached = r;
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let held = false;
+    const { db, reminder, fake, state, notifier, make } = cardsSetup(start, {
+      onSchedule: async () => {
+        if (!held) {
+          held = true;
+          reached();
+          await gate;
+        }
+      },
+    });
+    reminder.setHour(20);
+    state.rows = [cardRow(1, { due_ms: cardsAt })];
+
+    const syncing = notifier.sync(TODAY);
+    await blocked;
+    const clearing = notifier.clearAll();
+    release();
+    await Promise.all([syncing, clearing]);
+    expect(fake.scheduled.size).toBe(0);
+    expect(meta.get(db, 'reminder_scheduled_hour')).toBe('');
+
+    // Re-seed matching alarms + matching hour key: if clearAll's finally reset both flags,
+    // the next sync re-registers all 32 without cancelling or dismissing cards.
+    seedMatchingAlarms(db, fake, 20, cardsAt);
+    fake.cancelled.length = 0;
+    fake.dismissed.length = 0;
+    const before = fake.scheduleCalls.length;
+    await make().sync(TODAY);
+    expect(fake.scheduleCalls.length - before).toBe(32);
+    expect(fake.cancelled).toEqual([]);
+    expect(fake.dismissed).not.toContain(CARDS_ID);
   });
 });
