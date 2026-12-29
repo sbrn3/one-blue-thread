@@ -631,7 +631,7 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
     const raw = meta.get(db, 'text_provider');
     return raw === 'niv' || raw === 'nlt' || raw === 'esv' ? raw : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, refreshKey]);
+  }, [db, p.text, p.active, refreshKey]);
   const source = activeProvider
     ? activeProvider.toUpperCase()
     : p.text.sourceId && p.text.sourceId !== UNLABELLED_SOURCE
@@ -642,7 +642,7 @@ function BookPage(p: PageProps & { book: string; openChapter: (target: Place) =>
     if (!isLicensed) return null;
     return new Set(listValidCachedChapters(db, source, book, { maxAgeMs: API_BIBLE_CACHE_MAX_AGE_MS }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, source, book, isLicensed, refreshKey]);
+  }, [db, source, book, isLicensed, p.text, p.active, refreshKey]);
   // Square cells that fill the row, as many across as fit at 48 pt or more (six on a phone).
   const { fontScale } = useWindowDimensions();
   const [gridWidth, setGridWidth] = useState(0);
