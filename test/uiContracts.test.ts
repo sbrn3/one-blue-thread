@@ -3168,7 +3168,7 @@ describe('the chapter swallow (page-transitions S05)', () => {
     expect(viewer).toMatch(/importantForAccessibility=\{said \? 'auto' : 'no-hide-descendants'\}\s*accessibilityElementsHidden=\{!said\}/);
     // L5: the request's callback depends only on what it loads.
     expect(viewer).toMatch(/\}, \[text, book, chapter\]\);/);
-    expect(viewer.match(/accessibilityLiveRegion=\{visible \? 'polite' : 'none'\}/g)).toHaveLength(2);
+    expect(viewer.match(/accessibilityLiveRegion=\{visible \? 'polite' : 'none'\}/g)).toHaveLength(3);
     expect(viewer).not.toMatch(/accessibilityLiveRegion="polite"/);
     expect(viewer).toMatch(/Couldn&apos;t load this chapter\.[\s\S]{0,80}<ActionButton label="Retry" onPress=\{load\}/);
     // A covered page's clock stops and its line jumps: nothing animates under the top.
@@ -4251,7 +4251,7 @@ describe('study notes in Library chapters (study-notes S05)', () => {
     expect(viewer).toMatch(/useNotesFollow\(/);
     expect(viewer).toMatch(/<VerseContextSheet\b/);
     expect(viewer).toMatch(/<HeadnoteSheet\b/);
-    expect(viewer).toMatch(/guard=\{draftGuard\}/);
+    expect(viewer).toMatch(/guard=\{editing \? undefined : draftGuard\}/);
     expect(viewer).toMatch(/noun="note"/);
     expect(viewer).toMatch(/onOpenVerse=\{studyEnabled \? openVerse : undefined\}/);
     expect(viewer).toMatch(/onOpenTerm=\{studyEnabled \? openTerm :/);
@@ -4379,5 +4379,26 @@ describe('memory preview error recovery (everyday-bugs S01)', () => {
     const card = read('src/memory/ReviewCard.tsx');
     expect(card).toMatch(/onRetryPreview\?: \(\) => void;/);
     expect(card).toMatch(/onRetryPreview \? \(\s*<ActionButton label="Try again" variant="reversed" onPress=\{onRetryPreview\} \/>\s*\) : \(/);
+  });
+});
+
+// everyday-bugs S02 (#139): guard dirty inline headnote editor Back/Cancel/Close.
+describe('dirty headnote discard guard in Reading history (everyday-bugs S02)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('ChapterPage asks before discarding a dirty inline headnote edit and hands draftGuard to one editor at a time', () => {
+    const viewer = read('src/library/ChapterViewer.tsx');
+    expect(viewer).toMatch(/const editorDirty =/);
+    expect(viewer).toMatch(/guard=\{editing \? undefined : draftGuard\}/);
+    expect(viewer).toContain("Discard what you wrote? It hasn&apos;t been saved.");
+    expect(viewer).toMatch(/label="Keep editing" onPress=\{keepEditing\}/);
+    expect(viewer).toMatch(/accessibilityLabel="Discard what you wrote" onPress=\{discardEdit\}/);
+    expect(viewer).toMatch(/label="Cancel" variant="link" onPress=\{requestLeaveEditor\}/);
+    expect(viewer).toMatch(/else if \(editing\) requestLeaveEditor\(\);/);
+  });
+
+  it('ChapterViewer Close routes through back so dirty edits are guarded', () => {
+    const viewer = read('src/library/ChapterViewer.tsx');
+    expect(viewer).toMatch(/<Pressable ref=\{closeRef\} style=\{styles\.closeRow\} onPress=\{back\} accessibilityRole="button" accessibilityLabel="Close">/);
   });
 });

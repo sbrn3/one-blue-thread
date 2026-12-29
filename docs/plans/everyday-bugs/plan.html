@@ -325,12 +325,12 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'S01 done (102/102 tests, types clean). Building S02 (#140, #139).';
+const NOW = 'S02 done (102/102 tests, types clean). Building S03 (#156, #157).';
 const GROUPS = [
   { title: 'Six everyday bug fixes', goal: 'Clear the remaining everyday bugs across Memory review, Reading history, book switching, Library search, Reading options, and study notes.', steps: [
     { no: '1', name: 'Preview error retry (#138)', state: 'done', does: 'Log failed review previews without passage text and clear the stuck busy state.', get: 'Failed intervals show Try again instead of freezing the row.' },
-    { no: '2', name: 'Day counter & draft guard (#140, #139)', state: 'active', does: 'Keep earlier book start on resume and ask before discarding headnote edits.', get: 'Partway books keep their day count; Back never drops typed headnotes.' },
-    { no: '3', name: 'Keyboard & Reading options (#156, #157)', state: 'planned', does: 'Dismiss soft keyboard from Library search and raise Reading options cap to 76%.', get: 'Read opens clear of the keyboard; options fit narrow phones and clear the gesture bar.' },
+    { no: '2', name: 'Day counter & draft guard (#140, #139)', state: 'done', does: 'Keep earlier book start on resume and ask before discarding headnote edits.', get: 'Partway books keep their day count; Back never drops typed headnotes.' },
+    { no: '3', name: 'Keyboard & Reading options (#156, #157)', state: 'active', does: 'Dismiss soft keyboard from Library search and raise Reading options cap to 76%.', get: 'Read opens clear of the keyboard; options fit narrow phones and clear the gesture bar.' },
     { no: '4', name: 'Instant Back catch-up & check (#162)', state: 'planned', does: 'Catch up the docked study sheet synchronously on Back and run 5-item emulator check.', get: 'No ~0.8 s stale raised sheet flash; all visible fixes verified.' },
   ]},
 ];

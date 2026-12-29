@@ -49,6 +49,9 @@ const readerTone = byPalette((p) => ({
   headnoteText: { color: p.muted },
   title: { color: p.ink },
   status: { color: p.muted },
+  ask: { color: p.ink },
+  danger: { borderColor: p.mark },
+  dangerText: { color: p.mark },
 }));
 
 /**
@@ -123,6 +126,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
   // A chosen range waits for "Keep it", as in the reading flow's sheet:
   // undefined keeps the headnote's passage, null returns to the whole passage.
   const [narrowed, setNarrowed] = useState<{ start: number; end: number } | null | undefined>(undefined);
+  const [askedLocally, setAskedLocally] = useState(false);
   // study-notes S05: note writing sheet (separate from the history page's inline headnote editor).
   const [writing, setWriting] = useState<{ id: number | null; ref: EntryRef } | null>(null);
 
@@ -139,7 +143,9 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
   useEffect(() => {
     setEditing(false);
     setPicking(false);
+    setDraft(null);
     setNarrowed(undefined);
+    setAskedLocally(false);
     setWriting(null);
     verseBoxes.current.clear();
     scriptureTopRef.current = -1;
@@ -337,11 +343,48 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
     };
   }, [writing, db]);
 
+  const editorDirty =
+    editing &&
+    headnote !== null &&
+    ((draft !== null && draft.trim() !== headnote.text.trim()) || narrowed !== undefined);
+  const setGuardDirty = draftGuard?.setDirty;
+  useEffect(() => {
+    if (editing) setGuardDirty?.(editorDirty);
+    else if (!writing) setGuardDirty?.(false);
+  }, [editing, writing, editorDirty, setGuardDirty]);
+  useEffect(() => () => setGuardDirty?.(false), [setGuardDirty]);
+  const confirming = (draftGuard ? draftGuard.confirming : askedLocally) && editorDirty;
+
+  const closeEditor = () => {
+    setEditing(false);
+    setPicking(false);
+    setDraft(null);
+    setNarrowed(undefined);
+    setAskedLocally(false);
+  };
+  const requestLeaveEditor = () => {
+    if (!editorDirty) {
+      closeEditor();
+      return;
+    }
+    if (confirming) return;
+    if (draftGuard) draftGuard.ask();
+    else setAskedLocally(true);
+  };
+  const keepEditing = () => {
+    draftGuard?.stay();
+    setAskedLocally(false);
+  };
+  const discardEdit = () => {
+    draftGuard?.discard();
+    closeEditor();
+  };
+
   // Hardware back steps out one level: picker → editor → the host's own Back.
   const stepOut = useRef<() => boolean>(() => false);
   stepOut.current = () => {
     if (picking) setPicking(false);
-    else if (editing) setEditing(false);
+    else if (editing) requestLeaveEditor();
     else return false;
     return true;
   };
@@ -361,6 +404,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
     dismissContext(null);
     setDraft(null);
     setNarrowed(undefined);
+    setAskedLocally(false);
     setPicking(false);
     setEditing(true);
   };
@@ -370,7 +414,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
     const saved = saveHeadnote(db, { seal: sealOf(headnote), text: words, narrowed: range });
     afterCommit({ ok: saved !== null });
     if (saved) setHeadnote(saved);
-    setEditing(false);
+    closeEditor();
   };
   const isNarrowed = (h: Headnote) => {
     const sealed = sealOf(h);
@@ -387,7 +431,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
     removeHeadnote(db, headnote.localDate);
     afterCommit({ ok: true });
     setHeadnote(null);
-    setEditing(false);
+    closeEditor();
   };
 
   // Each request keeps its own verses and notice; a late answer for an
@@ -496,17 +540,31 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
     return (
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView contentContainerStyle={styles.editor} keyboardShouldPersistTaps="handled">
-          <HeadnoteEditor
-            heading={`${bookName(book)} ${chapter}`}
-            passageLabel={editLabel(headnote)}
-            initialText={draft ?? headnote.text}
-            onTextChange={setDraft}
-            onSave={saveEdit}
-            onDelete={deleteHeadnote}
-            onChooseVerses={() => setPicking(true)}
-            onWholePassage={(narrowed === undefined ? isNarrowed(headnote) : narrowed !== null) ? () => setNarrowed(null) : undefined}
-          />
-          <ActionButton label="Cancel" variant="link" onPress={() => setEditing(false)} />
+          {confirming ? (
+            <View accessibilityLiveRegion={visible ? 'polite' : 'none'}>
+              <Text style={[styles.ask, t?.ask]}>Discard what you wrote? It hasn&apos;t been saved.</Text>
+              <View style={styles.askActions}>
+                <ActionButton label="Keep editing" onPress={keepEditing} />
+                <Pressable accessibilityRole="button" accessibilityLabel="Discard what you wrote" onPress={discardEdit} style={[styles.danger, t?.danger]}>
+                  <Text style={[styles.dangerText, t?.dangerText]}>Discard</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <>
+              <HeadnoteEditor
+                heading={`${bookName(book)} ${chapter}`}
+                passageLabel={editLabel(headnote)}
+                initialText={draft ?? headnote.text}
+                onTextChange={setDraft}
+                onSave={saveEdit}
+                onDelete={deleteHeadnote}
+                onChooseVerses={() => setPicking(true)}
+                onWholePassage={(narrowed === undefined ? isNarrowed(headnote) : narrowed !== null) ? () => setNarrowed(null) : undefined}
+              />
+              <ActionButton label="Cancel" variant="link" onPress={requestLeaveEditor} />
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     );
@@ -629,7 +687,7 @@ export function ChapterPage({ reference, text, db, study, onOpenArticle, memory,
             recordKey={writing ? draftKey({ kind: 'note', ...writing }) : ''}
             noun="note"
             text={text}
-            guard={draftGuard}
+            guard={editing ? undefined : draftGuard}
             onSave={handleSaveNote}
             onClose={() => setWriting(null)}
             {...noteWritingProps}
@@ -701,7 +759,7 @@ export function ChapterViewer({ entry, text, db, onClose }: ChapterViewerProps) 
   return (
     <Sheet visible={entry !== null} onRequestClose={back} onShow={focusClose}>
       <View style={[styles.wrap, t?.wrap, { paddingTop: insets.top, paddingBottom: insets.bottom }]} accessibilityViewIsModal>
-        <Pressable ref={closeRef} style={styles.closeRow} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
+        <Pressable ref={closeRef} style={styles.closeRow} onPress={back} accessibilityRole="button" accessibilityLabel="Close">
           <Text style={[styles.close, t?.close]}>Close</Text>
         </Pressable>
         {entry && <ChapterPage reference={{ mode: 'history', entry }} text={text} db={db} backRef={inner} />}
@@ -744,6 +802,17 @@ const styles = StyleSheet.create({
   editLink: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   editor: { padding: 24, gap: 8 },
   picker: { flex: 1, padding: 24 },
+  ask: { fontFamily: tokens.font.display, fontSize: 15, lineHeight: 22, color: tokens.color.ink, marginBottom: tokens.space[4] },
+  askActions: { gap: tokens.space[3] },
+  danger: {
+    minHeight: tokens.control.minTarget,
+    borderRadius: tokens.radius.input,
+    borderWidth: 1,
+    borderColor: tokens.color.madder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dangerText: { fontFamily: tokens.font.display, fontSize: 15, color: tokens.color.madder },
   title: {
     fontFamily: tokens.font.display,
     fontWeight: '800',

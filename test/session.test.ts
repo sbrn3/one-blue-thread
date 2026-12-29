@@ -1228,3 +1228,122 @@ describe('end-of-book S01 — a finish waits for the reader’s choice', () => {
     expect(useSession.getState()).toMatchObject({ status: 'ready', book: 'hebrews', nextBookNeeded: false });
   });
 });
+
+// everyday-bugs S02 (#140): resuming an unfinished book keeps its original start date and day counter.
+describe('everyday-bugs S02 — keep book day counter on resume (#140)', () => {
+  const startsOf = (db: ReturnType<typeof setup>['db'], book: string) =>
+    db.all<{ local_date: string; book: string; chapter: number }>(
+      "SELECT local_date, book, chapter FROM events WHERE type = 'book_start' AND book = ? ORDER BY id",
+      [book],
+    );
+
+  it('resuming an unfinished book midway keeps its original start date, daysInBook, and logs no duplicate book_start', async () => {
+    const { clock, db, log, text } = clocked();
+    // 1 Peter started on 2026-07-01, sealed ch 1 and ch 2 on Jul 1-2.
+    clock.now = Date.parse('2026-07-01T12:00:00Z');
+    log.write({ type: 'book_start', book: '1peter', chapter: 1 });
+    log.write({ type: 'seal', book: '1peter', chapter: 1, sitting: 0 });
+    clock.now = Date.parse('2026-07-02T12:00:00Z');
+    log.write({ type: 'seal', book: '1peter', chapter: 2, sitting: 0 });
+    // Switched away to Romans.
+    clock.now = NOON_14;
+    place(db, 'romans', 1, 0, '2026-07-10');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    const preview = previewReadingChange({ book: '1peter', chapter: 3 });
+    expect(preview).toMatchObject({ ok: true, when: 'today' });
+    const result = await makeReading({ book: '1peter', chapter: 3 }, preview.ok ? preview.token : '');
+
+    expect(result).toEqual({ ok: true, when: 'today' });
+    expect(meta.get(db, 'book_started_local_date')).toBe('2026-07-01');
+    expect(useSession.getState()).toMatchObject({
+      book: '1peter',
+      chapter: 3,
+      startedOn: '2026-07-01',
+      daysInBook: 14,
+    });
+    expect(startsOf(db, '1peter')).toEqual([{ local_date: '2026-07-01', book: '1peter', chapter: 1 }]);
+  });
+
+  it('resuming an unfinished book after finishing another book (awaited === true) keeps its earlier start date', async () => {
+    const { clock, db, log, text } = clocked();
+    clock.now = Date.parse('2026-07-01T12:00:00Z');
+    log.write({ type: 'book_start', book: '1peter', chapter: 1 });
+    log.write({ type: 'seal', book: '1peter', chapter: 1, sitting: 0 });
+    // Finish Philemon on 2026-07-14 so awaited === true on 2026-07-15.
+    clock.now = NOON_14;
+    place(db, 'philemon', 1, 0, '2026-07-14');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+    expect(await useSession.getState().seal(db, log, text, '2026-07-14')).toEqual({ ok: true, finishedBook: 'philemon' });
+
+    clock.now = NOON_15;
+    await useSession.getState().load(db, log, text, '2026-07-15');
+    expect(useSession.getState().status).toBe('choosing');
+
+    const preview = previewReadingChange({ book: '1peter', chapter: 2 });
+    expect(preview).toMatchObject({ ok: true, when: 'today' });
+    await makeReading({ book: '1peter', chapter: 2 }, preview.ok ? preview.token : '');
+
+    expect(meta.get(db, 'book_started_local_date')).toBe('2026-07-01');
+    expect(useSession.getState()).toMatchObject({
+      status: 'ready',
+      book: '1peter',
+      chapter: 2,
+      startedOn: '2026-07-01',
+      daysInBook: 15,
+    });
+    expect(startsOf(db, '1peter')).toEqual([{ local_date: '2026-07-01', book: '1peter', chapter: 1 }]);
+  });
+
+  it('rereading a finished book starts fresh at today with a new book_start', async () => {
+    const { clock, db, log, text } = clocked();
+    clock.now = Date.parse('2026-07-01T12:00:00Z');
+    log.write({ type: 'book_start', book: 'jude', chapter: 1 });
+    log.write({ type: 'seal', book: 'jude', chapter: 1, sitting: 0 });
+    log.write({ type: 'book_finish', book: 'jude', chapter: 1 });
+
+    clock.now = NOON_14;
+    place(db, 'romans', 1, 0, '2026-07-10');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    const preview = previewReadingChange({ book: 'jude', chapter: 1 });
+    await makeReading({ book: 'jude', chapter: 1 }, preview.ok ? preview.token : '');
+
+    expect(meta.get(db, 'book_started_local_date')).toBe('2026-07-14');
+    expect(useSession.getState()).toMatchObject({
+      book: 'jude',
+      chapter: 1,
+      startedOn: '2026-07-14',
+      daysInBook: 1,
+    });
+    expect(startsOf(db, 'jude')).toEqual([
+      { local_date: '2026-07-01', book: 'jude', chapter: 1 },
+      { local_date: '2026-07-14', book: 'jude', chapter: 1 },
+    ]);
+  });
+
+  it('switching to a book with a prior book_start but zero seals starts fresh at today', async () => {
+    const { clock, db, log, text } = clocked();
+    clock.now = Date.parse('2026-07-01T12:00:00Z');
+    log.write({ type: 'book_start', book: 'titus', chapter: 1 });
+
+    clock.now = NOON_14;
+    place(db, 'romans', 1, 0, '2026-07-10');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    const preview = previewReadingChange({ book: 'titus', chapter: 1 });
+    await makeReading({ book: 'titus', chapter: 1 }, preview.ok ? preview.token : '');
+
+    expect(meta.get(db, 'book_started_local_date')).toBe('2026-07-14');
+    expect(useSession.getState()).toMatchObject({
+      book: 'titus',
+      chapter: 1,
+      startedOn: '2026-07-14',
+      daysInBook: 1,
+    });
+    expect(startsOf(db, 'titus')).toEqual([
+      { local_date: '2026-07-01', book: 'titus', chapter: 1 },
+      { local_date: '2026-07-14', book: 'titus', chapter: 1 },
+    ]);
+  });
+});

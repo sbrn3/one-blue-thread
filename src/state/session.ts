@@ -215,8 +215,31 @@ function needsNextBook(db: SqlDb): boolean {
 }
 
 /**
- * Points the cursor at `target` (no transaction of its own). A new book, or
- * any book chosen after a finish (a reread starts afresh), starts today with a
+ * The earliest local_date of an unfinished reading of `book`, or null if it
+ * has never been sealed or its latest reading was finished.
+ */
+function unfinishedBookStart(db: SqlDb, book: string): string | null {
+  const finish = db.get<{ id: number }>(
+    `SELECT id FROM events WHERE type = 'book_finish' AND book = ? ORDER BY id DESC LIMIT 1`,
+    [book],
+  );
+  const finishId = finish?.id ?? 0;
+  const sealed = db.get<{ id: number }>(
+    `SELECT id FROM events WHERE type = 'seal' AND book = ? AND id > ? LIMIT 1`,
+    [book, finishId],
+  );
+  if (!sealed) return null;
+  const first = db.get<{ local_date: string }>(
+    `SELECT local_date FROM events WHERE type IN ('book_start', 'seal') AND book = ? AND id > ? ORDER BY local_date ASC, id ASC LIMIT 1`,
+    [book, finishId],
+  );
+  return first?.local_date ?? null;
+}
+
+/**
+ * Points the cursor at `target` (no transaction of its own). Resuming an
+ * unfinished book keeps its original start date without a duplicate
+ * book_start; a new book, or a reread after a finish, starts today with a
  * book_start. It answers a waiting choice and uses up any leftover queued book
  * (the preview disclosed it). Events and days are never touched: history stays.
  */
@@ -228,8 +251,13 @@ function commitTarget(db: SqlDb, log: Log, target: ReadingTarget, today: string)
   meta.set(db, 'current_sitting', '0');
   meta.set(db, 'current_verse', '');
   if (current !== target.book || awaited) {
-    meta.set(db, 'book_started_local_date', today);
-    log.write({ type: 'book_start', book: target.book, chapter: target.chapter });
+    const earlierStart = unfinishedBookStart(db, target.book);
+    if (earlierStart !== null) {
+      meta.set(db, 'book_started_local_date', earlierStart);
+    } else {
+      meta.set(db, 'book_started_local_date', today);
+      log.write({ type: 'book_start', book: target.book, chapter: target.chapter });
+    }
   }
   meta.set(db, AWAITING_NEXT_BOOK_KEY, '');
   meta.set(db, 'next_book', '');
