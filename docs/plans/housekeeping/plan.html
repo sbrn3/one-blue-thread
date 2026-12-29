@@ -224,7 +224,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How housekeeping runs</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built 2026-12-29</span>
 <p class="lead">The question it answers: <strong>How do we tidy rules, docs, issues, worktrees, and branches without losing any decision or unmerged history?</strong> Salvage first, clean second, delete last.</p>
 
 <div class="who-legend">
@@ -284,12 +284,12 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 <script>
 // While building, change only a step's state (done, active or planned) and NOW.
 const UNIT = 'slice';
-const NOW = 'S02 done — starting S03 (prune 43 old worktrees & merged remote branches)';
+const NOW = 'Built 2026-12-29 — all 3 slices complete; ready for PR merge (#158, #160, #161)';
 const GROUPS = [
   { title: 'Housekeeping', goal: 'Align the rulebook, group issues, salvage decisions, and clear finished worktrees and branches.', steps: [
     { no: '1', name: 'Rules & issue labels', state: 'done', does: 'Reconcile 6 workflow rule contradictions, adopt worker-naming rule, and add 7 group:* labels across 32 open non-#84 issues.', get: 'One consistent rulebook and grouped GitHub issues.' },
     { no: '2', name: 'Docs & journal salvage', state: 'done', does: 'Salvage the tapestry-art JOURNAL entry, clean docs/plans/README.md, trim STATUS.md, and file UX-questions issue #169.', get: 'Short 2-item STATUS.md and zero lost product decisions.' },
-    { no: '3', name: 'Worktrees & remote branches', state: 'planned', does: 'Remove 43 old local worktrees (keeping thread), delete 62 merged remote branches, and keep all 8 unmerged branches.', get: 'Clean workspace and remote with #158, #160, and #161 closed.' },
+    { no: '3', name: 'Worktrees & remote branches', state: 'done', does: 'Removed 42 old worktrees (+ empty thread-main-check unregistered), deleted 53 local & 60 merged remote branches, kept all 13 active/queued worktrees & 8 unmerged remote branches.', get: 'Clean workspace and remote with #158, #160, and #161 closed.' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
