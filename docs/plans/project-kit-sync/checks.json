@@ -1,0 +1,39 @@
+[
+  {
+    "id": "P1",
+    "kind": "auto",
+    "ask": "project-kit pytest suite passes and pointer installer reports zero drift",
+    "expect": "All pytest tests pass in C:\\Users\\sngug\\Documents\\AI projects\\project-kit and python scripts/install.py --check exits 0",
+    "test": "pytest && python scripts/install.py --check"
+  },
+  {
+    "id": "P2",
+    "kind": "auto",
+    "ask": "Zero stale role names, turns-used wording, Bible-app specifics, or draft badges remain",
+    "expect": "git grep returns nothing for orchestrator/coordinator/checker/turns used in templates/skills/README, and docs/index.html has zero Bible/tapestry/Joining soon/draft/proposed/Claude model strings",
+    "test": "git -C \"..\\project-kit\" grep -inE \"orchestrator|coordinator|\\bchecker\\b|turns used\" -- project-template/ skills/catch-me-up skills/dev skills/new-project skills/plan skills/wrap-up README.md"
+  },
+  {
+    "id": "P3",
+    "kind": "auto",
+    "ask": "Public mirror passes mandatory privacy gate",
+    "expect": "Staged clone of sbrn3/project-kit has no claude/settings.json, no kitjobs/, and zero grep matches for sngug, Surgery Logbook, Knife to Screen, hotmail, ZY22KR4XFF, or one-blue-thread",
+    "test": "git grep -inE \"sngug|Surgery Logbook|Knife to Screen|hotmail|ZY22KR4XFF|one-blue-thread\""
+  },
+  {
+    "id": "P4",
+    "kind": "auto",
+    "ask": "GitHub Pages serves the live interactive crew guide and #147 is closed",
+    "expect": "https://sbrn3.github.io/project-kit/ returns HTTP 200 with 'How your AI crew builds software' and issue #147 is CLOSED with links",
+    "test": "curl -sL https://sbrn3.github.io/project-kit/ && gh issue view 147 --repo sbrn3/one-blue-thread"
+  },
+  {
+    "id": "P5",
+    "kind": "you",
+    "ask": "Open https://sbrn3.github.io/project-kit/ and glance at the sbrn3/project-kit README banner",
+    "expect": "Banner renders crisply, clicks through to the live interactive crew guide, and all tabs use Foreman/Inspector with no Bible-app or draft wording",
+    "why": "Visual check that the public landing page and banner look clean and welcoming",
+    "pass": "Banner and live site look sharp, interactive tabs work, and wording is generic and live",
+    "fail": "404, broken/clipped banner, or stale draft/personal text"
+  }
+]
