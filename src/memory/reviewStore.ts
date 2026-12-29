@@ -1,3 +1,4 @@
+import { logErrorQuietly } from '../errors';
 import type { SqlDb } from '../log/db';
 import { meta } from '../log/log';
 import type { Log } from '../log/log';
@@ -431,22 +432,22 @@ export class ReviewStore {
    * answer face down.
    */
   open(opts: { source?: string | null } = {}): ReviewOutcome {
-    return this.settle(opts.source);
+    return this.settle(opts.source, 'open');
   }
 
   /** At foreground, wake or a clock jump: re-derive; a new logical day drops undo. */
   refresh(): ReviewOutcome {
-    return this.settle(undefined);
+    return this.settle(undefined, 'refresh');
   }
 
   /** Leaving keeps the card, side and undo, so the same day resumes exactly here. */
   exit(): ReviewOutcome {
-    return this.settle(undefined);
+    return this.settle(undefined, 'exit');
   }
 
   /** Logs recall_shown once per real presentation of a card revision; re-renders log nothing. */
   present(token: ReviewToken): ReviewOutcome {
-    return this.commit((clock) => {
+    return this.commit('present', (clock) => {
       const { stored, row, passage, session } = this.check(token, clock);
       const key = presentedKey(session.day, row);
       if (meta.get(this.db, PRESENTED_KEY) !== key) {
@@ -470,10 +471,10 @@ export class ReviewStore {
         if (!answer.complete) throw new Refused('unavailable');
         return { ok: true, snapshot: this.peek() };
       } catch (e) {
-        return refusal(e);
+        return this.refusal('reveal', e);
       }
     }
-    return this.commit((clock) => {
+    return this.commit('reveal', (clock) => {
       const { stored, session } = this.check(token, clock);
       if (session.side !== 'front') throw new Refused('stale');
       if ((answer.source ?? null) !== (session.source ?? null)) throw new Refused('stale');
@@ -494,7 +495,7 @@ export class ReviewStore {
       })();
       return { ok: true, choices: previewChoices(scheduler, row, { ...clock, day }, opts) };
     } catch (e) {
-      return refusal(e);
+      return this.refusal('preview', e);
     }
   }
 
@@ -508,12 +509,13 @@ export class ReviewStore {
       try {
         scheduler = await this.loadScheduler();
       } catch (e) {
-        return refusal(e);
+        return this.refusal('rate', e);
       }
       let choices: ReviewChoices | undefined;
       if (opts.early) {
         let receipt: EarlyReceipt | undefined;
         const early = this.commit(
+          'rate',
           (c) =>
             this.rateEarly(scheduler, token, rating, opts, c, {
               changed: (fresh) => (choices = fresh),
@@ -524,7 +526,9 @@ export class ReviewStore {
         if (!early.ok && early.reason === 'changed') return { ...early, choices };
         return early.ok && receipt ? { ...early, early: receipt } : early;
       }
-      const out = this.commit((c) => {
+      const out = this.commit(
+        'rate',
+        (c) => {
         const { stored, row, passage, session } = this.check(token, c, { ready: false });
         const at: ReviewClock = { ...c, day: session.day };
         if (row.card_json !== null) {
@@ -577,7 +581,7 @@ export class ReviewStore {
 
   /** Takes back the last rating, pause or bury: the card, side, queue and admissions as they were. */
   undo(expect: { version?: number } = {}): ReviewOutcome {
-    return this.commit((clock) => {
+    return this.commit('undo', (clock) => {
       const stored = readSession(this.db);
       const undo = stored.undo;
       if (!stored.session || !undo) throw new Refused('nothing');
@@ -633,7 +637,7 @@ export class ReviewStore {
    * anything this made stale).
    */
   undoEarly(receipt: EarlyReceipt): ReviewOutcome {
-    return this.commit((clock) => {
+    return this.commit('undoEarly', (clock) => {
       const stored = readSession(this.db);
       const row = readCard(this.db, receipt.cardId);
       if (!row || row.revision !== receipt.afterRevision) throw new Refused('stale');
@@ -703,7 +707,7 @@ export class ReviewStore {
   // -------------------------------------------------------------------------
 
   private cardAction(target: CardTarget, action: 'paused' | 'buried' | 'resumed' | 'unburied'): ReviewOutcome {
-    return this.commit((clock) => {
+    return this.commit(action, (clock) => {
       const stored = readSession(this.db);
       if (target.version !== undefined && target.version !== stored.session?.version) throw new Refused('stale');
       const row = readCard(this.db, target.cardId);
@@ -816,8 +820,8 @@ export class ReviewStore {
     return { stored, session: writeSession(this.db, stored, next, stored.undo, c.now), written: true };
   }
 
-  private settle(source: string | null | undefined): ReviewOutcome {
-    return this.commit((clock) => {
+  private settle(source: string | null | undefined, op = 'settle'): ReviewOutcome {
+    return this.commit(op, (clock) => {
       const stored = readSession(this.db);
       let session = stored.session;
       let flipped = false;
@@ -856,6 +860,7 @@ export class ReviewStore {
    * back and is returned, never thrown; listeners hear only a committed write.
    */
   private commit(
+    op: string,
     fn: (clock: ReviewClock) => { stored: StoredSession; session: QueueSession; written: boolean },
     clock: ReviewClock = this.clock(),
   ): ReviewOutcome {
@@ -866,7 +871,7 @@ export class ReviewStore {
         result = { session: r.session, written: r.written, undo: readSession(this.db).undo };
       });
     } catch (e) {
-      return refusal(e);
+      return this.refusal(op, e);
     }
     if (!result) return { ok: false, reason: 'error', message: 'review: the transaction returned nothing' };
     let snapshot: ReviewSnapshot;
@@ -875,10 +880,16 @@ export class ReviewStore {
       const view = revalidate(result.session, cards, { ...clock, day: result.session.day }).view;
       snapshot = this.snapshot(result.session, view, result.undo, cards, clock);
     } catch (e) {
-      return refusal(e);
+      return this.refusal(op, e);
     }
     if (result.written) for (const l of [...this.listeners]) l(snapshot);
     return { ok: true, snapshot };
+  }
+
+  private refusal(op: string, e: unknown): { ok: false; reason: ReviewRefusal; message?: string } {
+    if (e instanceof Refused) return { ok: false, reason: e.reason };
+    logErrorQuietly(this.db, `review ${op} failed`, e);
+    return { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };
   }
 
   private snapshot(
@@ -921,9 +932,4 @@ export class ReviewStore {
       nextWake: view.nextWake,
     };
   }
-}
-
-function refusal(e: unknown): { ok: false; reason: ReviewRefusal; message?: string } {
-  if (e instanceof Refused) return { ok: false, reason: e.reason };
-  return { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };
 }

@@ -4352,3 +4352,32 @@ describe('seal-moment render isolation (deep-bugs S03)', () => {
     expect(read('src/read/ArrivalZone.tsx')).toMatch(/export const ArrivalZone = memo\(\s*function ArrivalZone\(/);
   });
 });
+
+// everyday-bugs S01 (#138): log failed preview and clear busy state with retry.
+describe('memory preview error recovery (everyday-bugs S01)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('ReviewStore logs unexpected errors via logErrorQuietly and skips Refused', () => {
+    const store = read('src/memory/reviewStore.ts');
+    expect(store).toMatch(/import \{ logErrorQuietly \} from '\.\.\/errors';/);
+    expect(store).toMatch(/private refusal\(op: string, e: unknown\)/);
+    expect(store).toMatch(/if \(e instanceof Refused\) return \{ ok: false, reason: e\.reason \};\s*logErrorQuietly\(this\.db, `review \$\{op\} failed`, e\);/);
+    expect(store).not.toMatch(/\nfunction refusal\(/);
+  });
+
+  it('ReviewSession and EarlyReview clear pending on preview failure and pass onRetryPreview to ReviewCard', () => {
+    const session = read('src/memory/ReviewSession.tsx');
+    expect(session).toContain("Couldn't load the intervals. Try again.");
+    expect(session).toMatch(/pending=\{pending \|\| \(snap\.side === 'back' && !shown && !previewFailed\)\}/);
+    expect(session).toMatch(/pending=\{pending \|\| \(side === 'back' && !shown && !previewFailed\)\}/);
+    expect(session.match(/onRetryPreview=\{previewFailed \? retryPreview : undefined\}/g)).toHaveLength(2);
+    expect(session.match(/setPreviewFailed\(true\)/g)).toHaveLength(2);
+    expect(session.match(/setPreviewAttempt\(\(a\) => a \+ 1\)/g)).toHaveLength(2);
+  });
+
+  it('ReviewCard offers Try again on the back face when onRetryPreview is provided', () => {
+    const card = read('src/memory/ReviewCard.tsx');
+    expect(card).toMatch(/onRetryPreview\?: \(\) => void;/);
+    expect(card).toMatch(/onRetryPreview \? \(\s*<ActionButton label="Try again" variant="reversed" onPress=\{onRetryPreview\} \/>\s*\) : \(/);
+  });
+});

@@ -30,6 +30,7 @@ interface ReviewSessionProps {
 }
 
 const CREDIT: Record<string, string> = { WEB: 'World English Bible', NIV: 'New International Version', ESV: 'English Standard Version' };
+const PREVIEW_ERROR = "Couldn't load the intervals. Try again.";
 
 type Loaded =
   | { key: string; status: 'loading' }
@@ -63,6 +64,8 @@ export function ReviewSession({ store, text, onExit, cardsOffer }: ReviewSession
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [choices, setChoices] = useState<{ key: string; choices: ReviewChoices } | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [more, setMore] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -196,20 +199,38 @@ export function ReviewSession({ store, text, onExit, cardsOffer }: ReviewSession
     if (!r.ok) apply(r);
   }, [inSource, snap.token, tokenKey, store, apply]);
 
+  useEffect(() => {
+    setPreviewFailed(false);
+  }, [tokenKey, snap.side]);
+
   // The waits on the four buttons, read without writing.
   useEffect(() => {
     if (snap.side !== 'back' || !snap.token || !tokenKey) return;
-    if (choices?.key === tokenKey) return;
+    if (choices?.key === tokenKey || previewFailed) return;
     let on = true;
     void store.preview(snap.token).then((r) => {
       if (!on || !live.current) return;
-      if (r.ok) setChoices({ key: tokenKey, choices: r.choices });
-      else apply(r);
+      if (r.ok) {
+        setPreviewFailed(false);
+        setChoices({ key: tokenKey, choices: r.choices });
+        setError((e) => (e === PREVIEW_ERROR ? null : e));
+      } else if (r.reason === 'error') {
+        setPreviewFailed(true);
+        setError(PREVIEW_ERROR);
+      } else {
+        apply(r);
+      }
     });
     return () => {
       on = false;
     };
-  }, [snap.side, snap.token, tokenKey, choices?.key, store, apply]);
+  }, [snap.side, snap.token, tokenKey, choices?.key, previewFailed, previewAttempt, store, apply]);
+
+  const retryPreview = useCallback(() => {
+    setPreviewFailed(false);
+    setError(null);
+    setPreviewAttempt((a) => a + 1);
+  }, []);
 
   const shown = choices && choices.key === tokenKey ? choices.choices : null;
 
@@ -335,7 +356,8 @@ export function ReviewSession({ store, text, onExit, cardsOffer }: ReviewSession
       credit={ready.note ? `${ready.credit}. ${ready.note}` : ready.credit}
       onReveal={reveal}
       onGrade={(r) => void grade(r)}
-      pending={pending || (snap.side === 'back' && !shown)}
+      onRetryPreview={previewFailed ? retryPreview : undefined}
+      pending={pending || (snap.side === 'back' && !shown && !previewFailed)}
       error={error}
       counts={{ new: snap.counts.new, learning: snap.counts.learning, review: snap.counts.review, active: current.kind }}
       header={header}
@@ -423,6 +445,8 @@ export function EarlyReview({
   const [side, setSide] = useState<'front' | 'back' | 'done'>('front');
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [shown, setShown] = useState<ReviewChoices | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ label: string; receipt: EarlyReceipt | null; undone: boolean } | null>(null);
@@ -474,13 +498,35 @@ export function EarlyReview({
   }, [key]);
 
   useEffect(() => {
-    if (side !== 'back' || !target || shown) return;
+    setPreviewFailed(false);
+  }, [key, side]);
+
+  useEffect(() => {
+    if (side !== 'back' || !target || shown || previewFailed) return;
+    let on = true;
     void store.preview(target.token, { early: true }).then((r) => {
-      if (!live.current) return;
-      if (r.ok) setShown(r.choices);
-      else setError("This card changed. Go back and open it again.");
+      if (!on || !live.current) return;
+      if (r.ok) {
+        setPreviewFailed(false);
+        setShown(r.choices);
+        setError((e) => (e === PREVIEW_ERROR ? null : e));
+      } else if (r.reason === 'error') {
+        setPreviewFailed(true);
+        setError(PREVIEW_ERROR);
+      } else {
+        setError("This card changed. Go back and open it again.");
+      }
     });
-  }, [side, target, shown, store]);
+    return () => {
+      on = false;
+    };
+  }, [side, target, shown, previewFailed, previewAttempt, store]);
+
+  const retryPreview = useCallback(() => {
+    setPreviewFailed(false);
+    setError(null);
+    setPreviewAttempt((a) => a + 1);
+  }, []);
 
   const ready = loaded && loaded.key === key && loaded.status === 'ok' ? loaded : null;
 
@@ -574,7 +620,8 @@ export function EarlyReview({
       credit={ready.note ? `${ready.credit}. ${ready.note}` : ready.credit}
       onReveal={reveal}
       onGrade={(r) => void grade(r)}
-      pending={pending || (side === 'back' && !shown)}
+      onRetryPreview={previewFailed ? retryPreview : undefined}
+      pending={pending || (side === 'back' && !shown && !previewFailed)}
       error={error}
       header={header}
     />

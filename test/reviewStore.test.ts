@@ -269,7 +269,39 @@ describe('rate', () => {
     const before = f.dump();
     expect(await f.store.rate(tokenOf(s), 'good')).toMatchObject({ ok: false, reason: 'error' });
     expect(f.dump()).toBe(before);
+    const errs = f.raw.all<{ message: string; stack: string | null }>('SELECT message, stack FROM error_log ORDER BY id');
+    expect(errs).toHaveLength(1);
+    expect(errs[0].message).toContain('review rate failed');
+    expect(errs[0].message).not.toMatch(/LORD|shepherd|psalms/i);
     expect((await f.store.rate(tokenOf(s), 'good')).ok).toBe(true);
+    expect(f.raw.all('SELECT id FROM error_log')).toHaveLength(1);
+  });
+
+  it('a failed scheduler load during preview logs once without passage text and recovers on retry', async () => {
+    let calls = 0;
+    const load = createScheduler(async (config) => {
+      calls++;
+      if (calls === 1) throw new Error('model module failed to load');
+      const { DefaultScheduler } = await import('ts-fsrs');
+      return DefaultScheduler(config);
+    });
+    const f = setup({ scheduler: load });
+    const s = revealed(f);
+    const before = f.dump();
+    expect(await f.store.preview(tokenOf(s))).toMatchObject({ ok: false, reason: 'error' });
+    expect(f.dump()).toBe(before);
+    const errs = f.raw.all<{ message: string; stack: string | null }>('SELECT message, stack FROM error_log ORDER BY id');
+    expect(errs).toHaveLength(1);
+    expect(errs[0].message).toContain('review preview failed');
+    expect(errs[0].message).not.toMatch(/LORD|shepherd|psalms/i);
+
+    // A normal refusal (stale token) does not log to error_log.
+    expect(await f.store.preview({ ...tokenOf(s), revision: 99 })).toMatchObject({ ok: false, reason: 'stale' });
+    expect(f.raw.all('SELECT id FROM error_log')).toHaveLength(1);
+
+    const retry = await f.store.preview(tokenOf(s));
+    expect(retry.ok).toBe(true);
+    expect(f.raw.all('SELECT id FROM error_log')).toHaveLength(1);
   });
 });
 
