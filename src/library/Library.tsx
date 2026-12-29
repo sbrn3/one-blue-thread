@@ -348,13 +348,20 @@ function LibraryHome(p: PageProps) {
   // The rule travels between the measured labels; the static selected line stays until they are measured.
   const [spans, setSpans] = useState<(Span | undefined)[]>([]);
   const measureTab = (i: number, span: Span) =>
-    setSpans((s) => (s[i]?.x === span.x && s[i]?.width === span.width ? s : Object.assign([...s], { [i]: span })));
+    setSpans((s) => (s[i]?.x === span.x && s[i]?.y === span.y && s[i]?.width === span.width ? s : Object.assign([...s], { [i]: span })));
   const rule = ruleTarget(spans, tab);
 
   return (
     <Page scroll={false} contentStyle={styles.flush}>
       <View style={styles.homeHead}>
-        <Text ref={top ? titleRef : undefined} style={[styles.pageTitle, t?.pageTitle]} accessibilityRole="header">
+        <Text
+          ref={top ? titleRef : undefined}
+          style={[styles.pageTitle, t?.pageTitle]}
+          accessibilityRole="header"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}
+        >
           Library
         </Text>
         <View style={styles.icons}>
@@ -390,7 +397,7 @@ function LibraryHome(p: PageProps) {
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected }}
-              onLayout={(e) => measureTab(i, { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width })}
+              onLayout={(e) => measureTab(i, { x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, width: e.nativeEvent.layout.width })}
               style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
             >
               <Text style={[styles.tabLabel, t?.tabLabel, selected && [styles.tabSelected, t?.tabSelected]]}>{label}</Text>
@@ -1263,6 +1270,7 @@ const styles = StyleSheet.create({
   },
   pageTitle: {
     flexShrink: 1,
+    minWidth: 0,
     fontFamily: tokens.font.scriptureDisplay,
     fontSize: 45,
     lineHeight: 50,

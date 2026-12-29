@@ -158,7 +158,7 @@ export function HeadnoteSheet({ visible, recordKey, noun = 'headnote', heading, 
     >
       {/* edition-fidelity F6: follows the reading light with its editor and picker. */}
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <Pressable style={styles.scrimTap} onPress={leave} accessible={false} importantForAccessibility="no" />
+        <Pressable style={styles.scrimTap} onPress={leave} accessible={false} importantForAccessibility="no" focusable={false} />
         <View style={[styles.sheet, t?.sheet, picking && styles.sheetTall]} accessibilityViewIsModal>
           <View style={[styles.head, t?.head]}>
             <Text accessibilityRole="header" style={[styles.title, t?.title]}>

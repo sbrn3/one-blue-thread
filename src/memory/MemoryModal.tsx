@@ -309,7 +309,14 @@ export function MemoryHome({
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <View style={styles.homeHeaderRow}>
-        <Text ref={headingRef} style={[styles.bigTitle, t?.bigTitle]} accessibilityRole="header">
+        <Text
+          ref={headingRef}
+          style={[styles.bigTitle, t?.bigTitle]}
+          accessibilityRole="header"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}
+        >
           Memory
         </Text>
         <View style={styles.headerActions}>
@@ -944,6 +951,7 @@ const styles = StyleSheet.create({
   },
   bigTitle: {
     flex: 1,
+    minWidth: 0,
     fontFamily: tokens.font.scriptureDisplay,
     fontWeight: '500',
     fontSize: 44,

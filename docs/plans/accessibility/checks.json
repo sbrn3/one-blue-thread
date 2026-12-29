@@ -1,0 +1,34 @@
+[
+  {
+    "id": "T1",
+    "kind": "auto",
+    "ask": "Full repository gate passes after each slice",
+    "expect": "Vitest suite passes and TypeScript typecheck reports zero errors",
+    "test": "npm test && npm run typecheck"
+  },
+  {
+    "id": "T2",
+    "kind": "auto",
+    "ask": "Pure geometry helpers and UI accessibility contract pins pass",
+    "expect": "pageMotion, shelfLayout, uiContracts, and appearancePalette tests all pass",
+    "test": "npx vitest run test/pageMotion.test.ts test/shelfLayout.test.ts test/uiContracts.test.ts test/appearancePalette.test.ts"
+  },
+  {
+    "id": "T3",
+    "kind": "you",
+    "ask": "Check TalkBack focus, Night off switches, hardware Tab scrim skip, and docked study-note Seal guard on the emulator (#149, #159)",
+    "expect": "Backup passphrase Cancel returns TalkBack focus to Encrypt backups; Night off switches are clearly legible on Backup and Reminder; headnote sheet backdrop is skipped by Tab; docked study sheet hides Seal from TalkBack while verses stay readable and Seal returns on close",
+    "why": "TalkBack traversal, Android hardware keyboard Tab order, and Night switch contrast cannot be verified in Vitest",
+    "pass": "All four checks match expected focus and contrast behaviour with zero silent backdrop stops or unexpected seal unlocks",
+    "fail": "TalkBack jumps to Back after Cancel, Night off switch blends into dark track, Tab lands on the headnote scrim, or TalkBack focuses the Seal while docked"
+  },
+  {
+    "id": "T4",
+    "kind": "you",
+    "ask": "Check 320 dp and 360 dp at font_scale 2.0 (plus font_scale 1.0 regression) in Memory and Library (#145)",
+    "expect": "Memory and Library headings stay on one line; wrapped Library sub-tabs underline the exact selected label on both rows; Covers switches to 1 column with intact Leviticus/Numbers/Deuteronomy/1 Thessalonians; scale 1.0 keeps 2 columns and animated MovingRule",
+    "why": "Font rendering, line wrapping, adjustFontSizeToFit scaling, and measured tab positions require a real Android layout pass",
+    "pass": "Zero mid-word breaks at scale 2.0, correct underline for all 4 tabs, 1-column Covers at 2.0, and normal 2-column Covers + MovingRule at 1.0",
+    "fail": "Any heading or book title splits mid-word, underline sits under the wrong tab label, or scale 1.0 loses its 2-column grid or MovingRule animation"
+  }
+]
