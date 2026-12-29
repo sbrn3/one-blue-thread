@@ -1,0 +1,39 @@
+[
+  {
+    "id": "H1",
+    "kind": "auto",
+    "ask": "Full repository gate passes after each slice",
+    "expect": "Vitest suite passes and TypeScript typecheck reports zero errors",
+    "test": "npm test && npm run typecheck"
+  },
+  {
+    "id": "H2",
+    "kind": "auto",
+    "ask": "No leftover 'turns used' instruction and all 33 open non-#84 issues carry type + group:* labels",
+    "expect": "git grep returns nothing for 'turns used' and every non-#84 open issue has at least 1 type label and exactly 1 group:* label",
+    "test": "git grep -n \"turns used\" -- .claude/agents .agents/skills && gh issue list --repo sbrn3/one-blue-thread --state open --limit 50 --json number,labels"
+  },
+  {
+    "id": "H3",
+    "kind": "auto",
+    "ask": "STATUS.md and docs/plans/README.md parse cleanly with zero false drift",
+    "expect": "catch-me-up parser test passes and scripts/catch-me-up.mjs prints only the 2 remaining STATUS.md items",
+    "test": "npx vitest run test/catch-me-up-parse.test.ts"
+  },
+  {
+    "id": "H4",
+    "kind": "auto",
+    "ask": "Only thread remains locally and the 8 unmerged remote branches are preserved",
+    "expect": "git worktree list shows only thread (plus active build worktree until merge) and git branch -r shows origin/main, origin/HEAD, and the 8 preserved unmerged branches with 0 of the 62 merged branches left",
+    "test": "git -C thread worktree list && git -C thread branch -r"
+  },
+  {
+    "id": "H5",
+    "kind": "you",
+    "ask": "After merge, open GitHub Issues filtered by any group:* label and glance at STATUS.md",
+    "expect": "Issues are grouped cleanly under the 7 labels, the 3 UX questions appear as one issue, and STATUS.md lists only Cultural review and react-native-web",
+    "why": "Human confirmation that the issue groupings and trimmed owner list look clear and useful",
+    "pass": "Every open issue sits in the expected group:* bucket, the new UX-questions issue is readable, and STATUS.md has only the 2 items",
+    "fail": "Unlabelled or misgrouped issues remain, or stale bullets are still present in STATUS.md"
+  }
+]
