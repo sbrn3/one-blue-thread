@@ -138,12 +138,6 @@ reader: the index is the same every time. Only Support carries a "Needs
 attention" marker (and lights the gear's dot); backup state never does.
 History, memory and study are not in Settings; they live in their tabs.
 
-**Routine** — the Settings page for the cue and its optional reminder. First
-run never asks for it.
-
-**The cue** — the one if-then sentence ("After X, I read in Y") that the whole
-product is built to deliver.
-
 ## Your words
 
 **Headnote** — one line, in the reader's own words, about a day's reading,

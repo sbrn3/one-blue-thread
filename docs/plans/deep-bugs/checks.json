@@ -4,7 +4,7 @@
     "kind": "auto",
     "ask": "Repeated DB opens return one handle, failed PRAGMAs close the handle and never cache it, and migrate runs once per handle (retrying if it throws)",
     "expect": "Tests pass",
-    "test": "test/dbHandle.test.ts + test/ui-contracts.test.ts"
+    "test": "test/dbHandle.test.ts + test/uiContracts.test.ts"
   },
   {
     "id": "C2",
@@ -18,7 +18,7 @@
     "kind": "auto",
     "ask": "EditionRoot uses narrow session selectors, ScriptureZone and ArrivalZone are memoized, session.seal() avoids wasted intermediate sealing: true emission, and all seal-flow/study-notes contracts stay green",
     "expect": "Tests pass",
-    "test": "test/session.test.ts + test/ui-contracts.test.ts"
+    "test": "test/session.test.ts + test/uiContracts.test.ts"
   },
   {
     "id": "C4",
