@@ -51,7 +51,7 @@ Metro serves the working tree it starts in, uncommitted changes included. Start
 it from the checkout you mean to test, not from a worktree holding another
 session's work. One Metro per session; stop it when you are done.
 
-**Screen reviews.** Use `scripts/device/` to see what the phone shows, including
+**Screen reviews.** Automated and checker runs target the **Android emulator (`edition`) by default** per `docs/agents/orchestrator.md`, and only target the owner's phone (`ZY22KR4XFF`, dev app `com.sngugi.thread.dev`) when the owner explicitly hands over the phone. Use `scripts/device/` to see what the screen shows, including
 motion that happens too fast for a single screenshot. The scripts need `adb` and
 `ffmpeg` (`winget install Gyan.FFmpeg.Essentials`); they find both on PATH or
 under winget. They work on the **dev app only**: any command that names the

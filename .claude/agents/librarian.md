@@ -18,7 +18,15 @@ maxTurns: 40
 6. End with three lines for the owner: what shipped, what needs you (linking any newly lodged issues), what's next.
 
 **Issue-tracker stewardship (every non-`#84` issue)**
-1. **Standardised format & labels:** ensure every open non-`#84` issue carries a standard label (`bug`, `enhancement`, `documentation`, `question`). Use this short format when filing or normalizing agent-filed issues (preserve owner-written prose; add a short structured comment only if key context is missing):
+1. **Standardised format & labels:** ensure every open non-`#84` issue carries **1 type label** (`bug`, `enhancement`, `documentation`, `question`) **and 1 `group:*` label** from this fixed set of 7:
+   - `group:small-bugs` — Self-contained everyday bugs good to batch
+   - `group:accessibility` — TalkBack, keyboard Tab, font scale 2.0, contrast
+   - `group:deep-bug` — Crashes, stalls, or protected mechanisms (C4 / needs investigation)
+   - `group:product-public` — Onboarding, translations, flow UX, website/README, distribution
+   - `group:visual-polish` — Edition artwork, icons, covers, highlight cues, drawn cards
+   - `group:big-feature` — Larger new capabilities needing a full grill & plan
+   - `group:housekeeping` — Worktrees, branches, workflow rules, stale docs, project-kit
+   Use this short format when filing or normalizing agent-filed issues (preserve owner-written prose; add a short structured comment only if key context is missing):
    - `bug`: **What happens** · **How to see it** · **Expected** · **Source** (plan/`PROGRESS.md`, commit, or tag).
    - `enhancement` / `documentation` / `question`: **What** · **Context** · **Done when / decision needed**.
 2. **No duplicates:** check `gh issue list --state open` before creating an issue; append new context as a comment on the existing issue instead of opening a second. For existing duplicates, apply `duplicate`, link the primary issue, and close the duplicate when clearly identical (otherwise comment for the owner).
