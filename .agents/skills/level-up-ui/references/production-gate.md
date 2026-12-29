@@ -25,7 +25,7 @@ Adapted from nextlevelbuilder/ui-ux-pro-max (`ux-guidelines.csv`, 119 rules) and
 
 - Touch targets ~44pt minimum with adequate spacing between adjacent ones.
 - Custom gestures (swipe, long-press, the seal) do not shadow system gestures (back-swipe, notification pull).
-- Keyboard-obscured inputs stay visible — this has bitten the knot editor before (see JOURNAL / commit f105c58).
+- Keyboard-obscured inputs stay visible — this has bitten the Settings editor before (see JOURNAL / commit f105c58).
 
 ## Feedback and safety
 

@@ -52,11 +52,13 @@ emulator or Metro, read `docs/agents/device.md`.
 
 ## Source layout (README "Repository shape", plan §05)
 
-`/src` — `onboarding` · `flow` (Arrival·Scripture·Seal·Weave·Dismissal) ·
-`knot` (the settings sheet) · `reminder` · `notify` · `text` (TextProvider WEB/NIV/ESV) ·
-`log` (append-only event log, `reconcile`) · `memory` (FSRS / Leitner import) ·
-`backup` (encrypted export/restore) · `support` (local diagnostics) ·
-`ui` (`tokens.ts`) · `errors` · `services` · `state` (Zustand stores). Tests in `/test`, one file per area.
+`/src` — `onboarding` · `read` (Arrival·Scripture·Seal·Dismissal) ·
+`settings` (Settings sheet and local diagnostics) · `library` · `memory` (FSRS / Leitner import) ·
+`prayer` · `study` · `tapestry` · `reminder` · `notify` ·
+`text` (TextProvider WEB/NIV/ESV) · `headnote` ·
+`log` (append-only event log, `reconcile`) · `backup` (encrypted export/restore) ·
+`reset` · `brand` · `whatsNew` · `ui` (`tokens.ts`) · `errors` · `services` ·
+`startup` · `state` (Zustand stores). Tests in `/test`, one file per area.
 
 ## Hard rules (plan §13.6 — enforced by tests, do not break)
 

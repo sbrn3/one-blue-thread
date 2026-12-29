@@ -176,7 +176,7 @@ changes when the app's code changes is an app bug, not an emulator quirk.
     `group:housekeeping`; preserving owner-written prose), deduplicates against open issues (closing clearly identical
     duplicates with a link), closes issues explicitly completed by a merged PR/shipped plan
     (citing PR/tag), comments without closing on partly completed or stale issues, and lodges
-    grouped owner-approval big-tidy issues.
+    grouped owner-approval big-tidy issues, and during big tidy flags folder/file naming drift as a grouped `group:housekeeping` issue (never editing app code).
   - *Owner-approved only (never automatic):* deleting dirty or unmerged worktrees or remote
     branches, reconciling contradicting rules, major public-page rewrites (`docs/index.html`,
     `docs/what-thread-asks-you.html`), and closing open `STATUS.md` items. The librarian lodges

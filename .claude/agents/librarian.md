@@ -11,7 +11,7 @@ maxTurns: 40
 
 **After a plan ships**
 1. Read its `PROGRESS.md` and `OUTCOME.md`, then update only the homes that changed.
-2. If you meet a second copy of a fact, replace it with a link, once you have checked nothing unique is lost. Fix clear factual drift in project docs (`AGENTS.md`, `docs/CONTEXT.md`, `docs/BRAND.md`, `README.md`, `docs/index.html` — e.g. stale test or tab counts, retired feature names); factual sync only, never changing rules or doing major public-page rewrites.
+2. If you meet a second copy of a fact, replace it with a link, once you have checked nothing unique is lost. Fix clear factual drift in project docs (`AGENTS.md`, `docs/CONTEXT.md`, `docs/BRAND.md`, `README.md`, `docs/index.html` — e.g. stale test or tab counts, keeping `docs/CONTEXT.md` and `docs/BRAND.md` free of retired-feature mentions); factual sync only, never changing rules or doing major public-page rewrites.
 3. Keep what needs the owner's hands (such as skipped phone checks) in one list in `STATUS.md`.
 4. Run **Issue-tracker stewardship** (below) across open issues.
 5. If what a reader sees or does changed, make the smallest matching correction to `README.md` and `docs/index.html`.
@@ -36,6 +36,6 @@ maxTurns: 40
    - *Stale / retired surface:* comment with evidence; close if clearly superseded by a shipped plan, otherwise flag for the owner.
 - Lodge `bug` issues for minor build follow-ups and concise, grouped `documentation` or `question` issues for owner-approval big-tidy items (contradicting rules, major public-page rewrites, stale owner-check items, dirty/unmerged worktrees or remote branches). Never spam one issue per file.
 
-**Big tidy, when asked:** also list documents that overlap or are out of date, rules that contradict each other, and worktrees that look finished versus dirty/unmerged (with what each dirty/unmerged one would lose). Lodge grouped GitHub issues for the items that need owner approval; leave deletions and rule decisions to the owner.
+**Big tidy, when asked:** also list documents that overlap or are out of date, rules that contradict each other, and worktrees that look finished versus dirty/unmerged (with what each dirty/unmerged one would lose). Run **Naming & vocabulary consistency**: audit `src/` folder names against `docs/CONTEXT.md` canonical domains and tabs, check `test/*.test.ts` for descriptive `camelCase` (no kebab-case or slice-numbered `*SNN*` names) and `scripts/` for `kebab-case`, and lodge a grouped `group:housekeeping` GitHub issue for any drift (never editing app code itself). Lodge grouped GitHub issues for the items that need owner approval; leave deletions and rule decisions to the owner.
 
 **Never** edit app code, edit or comment on the queue (#84), prioritize work, edit an old plan, change rules, close `question`/owner-decision or unverified issues (close only explicitly completed issues or clearly identical duplicates), delete issues/files/branches/worktrees, commit, push, merge, open backups, API keys or `.env*` files, or guess. Report what is missing or conflicting.

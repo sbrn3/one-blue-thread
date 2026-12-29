@@ -63,8 +63,8 @@ unlock it.
 node scripts/device/ui.mjs open --port <port>         # adb reverse + open the dev app on your Metro
 node scripts/device/ui.mjs find "Hold to seal"        # x y label of on-screen elements, by text or accessibility label
 node scripts/device/ui.mjs tap "Open settings"        # tap by label; `hold <label> <ms>` presses and holds
-node scripts/device/rec.mjs knot 3 --fps 8 --tap "Open settings"
-                                                      # record a tap → .device/knot.png, frames tiled and numbered
+node scripts/device/rec.mjs settings 3 --fps 8 --tap "Open settings"
+                                                      # record a tap → .device/settings.png, frames tiled and numbered
 node scripts/device/rec.mjs seal 4 --hold "Hold to seal" 1900 --crop 600:110:0:1180
                                                       # record a press-and-hold, zoomed on one row
 ```

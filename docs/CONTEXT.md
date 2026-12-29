@@ -97,13 +97,13 @@ chapter at once. It never shrinks on its own: a missed day doesn't change it.
 
 ## The reading screen
 
-**The arrival** — the reading screen's short header: the date, the chapter, today's
-verses, and the cue. A weft draws under it as the page opens. Kept short so the
+**The arrival** — the reading screen's short header: the date, the chapter, and today's
+verses. A weft draws under it as the page opens. Kept short so the
 first verse is on the first screen.
 
 ## Where things live
 
-**The tabs** — Read · Memory · Library, the app's three homes. Each keeps its own
+**The tabs** — Read · Memory · Pray · Library, the app's four homes. Each keeps its own
 place when the reader switches away. Focused review has no tab bar.
 
 **Read** — today's reading: the opening, Scripture, the seal, the weave and
@@ -131,9 +131,8 @@ locks onto the seal, so the rail cannot weave past it until the day is sealed.
 to first run. The deliberate inverse of the seal: the cloth comes apart while
 held, and re-weaves if released early.
 
-**Settings (the knot)** — the settings sheet, opened by the gear. "Knot" is
-the code's name for it; the reader sees "Settings", and it is the only
-control with that name. One index of rows, each opening a page with
+**Settings** — the settings sheet, opened by the gear. The reader sees
+"Settings", and it is the only control with that name. One index of rows, each opening a page with
 Back. There are no folded sections, and nothing is promoted or opened for the
 reader: the index is the same every time. Only Support carries a "Needs
 attention" marker (and lights the gear's dot); backup state never does.

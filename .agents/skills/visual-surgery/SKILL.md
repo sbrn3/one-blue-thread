@@ -37,7 +37,7 @@ features or a product redesign.
 
 For a design-consistency check across screens. Read-only: findings don't authorize fixes.
 
-1. Read `src/ui/tokens.ts`, the main screens in `src/flow`, `src/knot` and
+1. Read `src/ui/tokens.ts`, the main screens in `src/read`, `src/settings` and
    `src/onboarding`, `docs/index.html`, and recent visual decisions in `JOURNAL.md`.
 2. Check the seven layers in step 2 above across all of them. Also look for near-duplicate
    colours and spacing, controls rebuilt when `src/ui` already has one, and large text.
