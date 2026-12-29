@@ -4425,13 +4425,13 @@ describe('Library keyboard dismissal and Reading options height (everyday-bugs S
     expect(library).toMatch(/wasActive\.current && !props\.active\) Keyboard\.dismiss\(\);/);
   });
 
-  it('ReadingOptions uses OPTIONS_MAX (0.76) with tightened spacing and gesture-pill bottom clearance while Sheet keeps DOCKED_MAX = 0.6', () => {
+  it('ReadingOptions uses OPTIONS_MAX (0.85) with tightened spacing and gesture-pill bottom clearance while Sheet keeps DOCKED_MAX = 0.6', () => {
     const sheet = read('src/ui/Sheet.tsx');
     expect(sheet).toMatch(/maxHeightRatio\?: number;/);
     expect(sheet).toMatch(/export const DOCKED_MAX = 0\.6;/);
 
     const options = read('src/ui/ReadingOptions.tsx');
-    expect(options).toMatch(/export const OPTIONS_MAX = 0\.76;/);
+    expect(options).toMatch(/export const OPTIONS_MAX = 0\.85;/);
     expect(options).toMatch(/maxHeightRatio=\{OPTIONS_MAX\}/);
     expect(options).toMatch(/content: \{ paddingHorizontal: 24, paddingTop: 12 \}/);
     expect(options).toMatch(/section: \{ marginTop: 18 \}/);

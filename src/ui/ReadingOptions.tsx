@@ -42,7 +42,7 @@ function toneFor(p: LightPalette) {
 }
 
 /** Maximum height of Reading options as a share of window height. */
-export const OPTIONS_MAX = 0.76;
+export const OPTIONS_MAX = 0.85;
 
 export function ReadingOptions() {
   const a = useAppearance();
