@@ -36,7 +36,7 @@ Only these sections. No preamble. One clause per bullet. Empty section → "none
 
 - **State** — up to 3 bullets: branch, what shipped last, anything dirty,
   divergent, or failing in CI (from the script's Flags / CI).
-- **Orchestration** — the queue's `Orchestrator:`/`Now:` lines and next plan,
+- **Orchestration** — the queue's `Foreman:`/`Now:` lines and next plan,
   plus other sessions if your tool lists them.
 - **Doc drift** — count plus the one or two that matter; mention `--fix`.
 - **Bugs** — one line per open issue: `#n title — <=10-word read`, marking any

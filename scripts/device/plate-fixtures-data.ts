@@ -4,7 +4,7 @@
 // the app's Settings › Safekeeping › "Restore from file" accepts. Synthetic
 // only: no real reading history ever enters a fixture.
 //
-// Usage and the checker's steps are in plate-fixtures.mjs (the CLI) and in
+// Usage and the Inspector's steps are in plate-fixtures.mjs (the CLI) and in
 // each manifest entry. Imported by test/plateFixtures.test.ts.
 //
 // Situations come from docs/plans/tapestry-art: plan.html captions and the
@@ -63,7 +63,7 @@ export interface PlateFixture {
   seals: SealSpec[];
   /** The emulator's "today": date and local minutes (UTC). */
   today: { date: string; minutes: number };
-  /** live-seal: the chapter Read must open on for the checker to seal. */
+  /** live-seal: the chapter Read must open on for the Inspector to seal. */
   cursor?: { book: string; chapter: number };
   nextBook: string;
   sittingLength?: SittingLength;
@@ -150,7 +150,7 @@ function journal(
   };
 }
 
-/** History up to the plate's moment; the checker seals the cursor chapter live. */
+/** History up to the plate's moment; the Inspector seals the cursor chapter live. */
 function live(plate: string, slice: string, seals: SealSpec[], cursor: { book: string; chapter: number }, today: { date: string; minutes: number }, open: string, steps: string[], extra: Partial<PlateFixture> = {}): PlateFixture {
   return { plate, slice, mode: 'live-seal', file: plate, seals, today, cursor, nextBook: nextOf(cursor.book), open, steps, assumptions: [], ...extra };
 }
@@ -268,7 +268,7 @@ function buildPlates(): PlateFixture[] {
   add(journal('j-reread', 'S08', reread('james', 'dawn'), 'Read › James 5 journal (second reading)', { assumptions: ['James 1–5 read daily at dawn, then read again daily ending 17 Dec ("Second reading": every day, no picks).'] }));
   add(journal('e-reread', 'S08', reread('ecclesiastes', 'night'), 'Read › Ecclesiastes 12 journal (second reading)', { assumptions: ['Ecclesiastes 1–12 read daily at night, then again ending 17 Dec; no picks.'] }));
 
-  // S10 / S11 — several choices (outside S04–S09, staged for the same checker)
+  // S10 / S11 — several choices (outside S04–S09, staged for the same Inspector)
   add(journal('j-many', 'S10', J({ picks: { 1: 11, 2: 2, 3: 4, 4: 13, 5: 2 } }), 'Read › James 5 journal', {
     assumptions: [`${J_SAMPLE} With flowers 1:11, ring 2:2, boat 3:4, city 4:13 and moths 5:2 (caption), each chosen on its own seal day.`],
   }));

@@ -1,6 +1,6 @@
 ---
 name: proofreader
-description: Read-only attack on one risky slice, or on a whole C4 plan. Spawned by the orchestrator, which supplies the diff as a file; never self-invoked.
+description: Read-only attack on one risky slice, or on a whole C4 plan. Spawned by the Foreman, which supplies the diff as a file; never self-invoked.
 model: opus
 effort: medium
 tools: Read, Grep, Glob
