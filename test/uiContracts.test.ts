@@ -516,18 +516,18 @@ describe('edition checkpoint (interface-audit S04)', () => {
     expect(card).toMatch(/accessibilityRole="alert"/);
   });
 
-  it('BookShelf is a windowed two-column shelf with a list alternative and a separate resume target', () => {
+  it('BookShelf is a windowed responsive shelf with a list alternative and a separate resume target', () => {
     const shelf = read('src/library/BookShelf.tsx');
     expect(shelf).toMatch(/export function BookShelf\b/);
     expect(shelf).toMatch(/<FlatList/);
-    expect(shelf).toMatch(/numColumns=\{layout === 'list' \? 1 : 2\}/);
+    expect(shelf).toMatch(/numColumns=\{columns\}/);
     expect(shelf).toMatch(/initialNumToRender/);
     expect(shelf).toMatch(/<BookCover/);
     expect(shelf).toMatch(/<RuledRow/);
     expect(shelf).toMatch(/onResume/);
     expect(shelf).toMatch(/accessibilityLabel=\{`Resume \$\{/);
     expect(shelf).toMatch(/`Open \$\{book\.name\}/);
-    expect(shelf).not.toMatch(/numberOfLines/);
+    expect(shelf).toMatch(/numberOfLines=\{bookTitleLines\(book\.name\)\}/);
   });
 
   // interface-audit S17: the S04 harness and its development flag are gone.
@@ -1350,7 +1350,8 @@ describe('the Library (interface-audit S13)', () => {
     expect(shelf).toMatch(/\.failOffsetY\(\[-10, 10\]\)/);
     expect(shelf).toMatch(/PULL_SHARE\) runOnJS\(fire\)\(\)/);
     expect(shelf).toMatch(/useMotion\(\)/);
-    expect(shelf).toMatch(/numColumns=\{layout === 'list' \? 1 : 2\}/);
+    expect(shelf).toMatch(/numColumns=\{columns\}/);
+    expect(shelf).toMatch(/const columns = shelfColumns\(layout, width, fontScale\);/);
     // The saved anchor is its own blue target in both layouts.
     expect(shelf).toMatch(/accessibilityLabel=\{`Resume \$\{book\.resume\}`\}/);
     expect(shelf.match(/accessibilityLabel=\{`Resume \$\{book\.resume\}`\}/g)).toHaveLength(2);
@@ -4513,5 +4514,48 @@ describe('accessibility S01 (#149, #159)', () => {
     expect(stageTag).toMatch(/collapsable=\{false\}/);
     expect(stageTag).toMatch(/importantForAccessibility=\{studyDocked \? 'no-hide-descendants' : 'auto'\}/);
     expect(stageTag).toMatch(/accessibilityElementsHidden=\{studyDocked\}/);
+  });
+});
+
+// docs/plans/accessibility S02 (#145) — font scale 2.0 headings, wrapped Library sub-tab underline,
+// and 1-column Covers shelf.
+describe('accessibility S02 (#145)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('Memory and Library headings stay on one line with shrink-to-fit and minWidth 0', () => {
+    const memory = read('src/memory/MemoryModal.tsx');
+    expect(memory).toMatch(
+      /<Text\s+ref=\{headingRef\}\s+style=\{\[styles\.bigTitle, t\?\.bigTitle\]\}\s+accessibilityRole="header"\s+numberOfLines=\{1\}\s+adjustsFontSizeToFit\s+minimumFontScale=\{0\.5\}\s*>\s*Memory\s*<\/Text>/,
+    );
+    expect(memory).toMatch(/bigTitle: \{[^}]*\bminWidth: 0\b/);
+
+    const library = read('src/library/Library.tsx');
+    expect(library).toMatch(
+      /<Text\s+ref=\{top \? titleRef : undefined\}\s+style=\{\[styles\.pageTitle, t\?\.pageTitle\]\}\s+accessibilityRole="header"\s+numberOfLines=\{1\}\s+adjustsFontSizeToFit\s+minimumFontScale=\{0\.5\}\s*>\s*Library\s*<\/Text>/,
+    );
+    expect(library).toMatch(/pageTitle: \{[^}]*\bminWidth: 0\b/);
+  });
+
+  it('Library sub-tabs measure y and compare y so wrapped rows fall back to the static selected underline', () => {
+    const library = read('src/library/Library.tsx');
+    expect(library).toMatch(
+      /measureTab\(i, \{ x: e\.nativeEvent\.layout\.x, y: e\.nativeEvent\.layout\.y, width: e\.nativeEvent\.layout\.width \}\)/,
+    );
+    expect(library).toMatch(/s\[i\]\?\.x === span\.x && s\[i\]\?\.y === span\.y && s\[i\]\?\.width === span\.width/);
+    expect(library).toMatch(/const rule = ruleTarget\(spans, tab\);/);
+    expect(library).toMatch(/selected && !rule && \[styles\.underlineSelected, t\?\.underlineSelected\]/);
+  });
+
+  it('BookShelf switches columns via shelfColumns, remounts per layout-columns key, and shrinks titles via bookTitleLines', () => {
+    const shelf = read('src/library/BookShelf.tsx');
+    expect(shelf).toMatch(/import \{[^}]*\buseWindowDimensions\b[^}]*\} from 'react-native';/);
+    expect(shelf).toMatch(/import \{ bookTitleLines, shelfColumns \} from '\.\/shelfLayout';/);
+    expect(shelf).toMatch(/const \{ width, fontScale \} = useWindowDimensions\(\);/);
+    expect(shelf).toMatch(/const columns = shelfColumns\(layout, width, fontScale\);/);
+    expect(shelf).toMatch(/key=\{`\$\{layout\}-\$\{columns\}`\}/);
+    expect(shelf).toMatch(/numColumns=\{columns\}/);
+    expect(shelf).toMatch(/columnWrapperStyle=\{columns === 2 \? styles\.shelfRow : undefined\}/);
+    expect(shelf).toMatch(/singleColumn=\{columns === 1\}/);
+    expect(shelf).toMatch(/numberOfLines=\{bookTitleLines\(book\.name\)\}\s+adjustsFontSizeToFit\s+minimumFontScale=\{0\.6\}/);
   });
 });

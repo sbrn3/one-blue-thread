@@ -524,14 +524,29 @@ export function keyboardState(source: KeyboardSource): KeyboardState {
 
 // ── S02: the section rule ────────────────────────────────────────────────
 
-/** A measured target along a row: its x and width. */
+/** A measured target along a row: its x, optional y, and width. */
 export interface Span {
   x: number;
+  y?: number;
   width: number;
 }
 
-/** The selected target's span, or null until it has been measured (the static line shows until then). */
+/** Whether measured spans have wrapped onto more than one row (any two finite y values differ by > 4 pt). */
+export function spansWrapped(spans: readonly (Span | undefined)[]): boolean {
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const s of spans) {
+    if (s && s.y !== undefined && Number.isFinite(s.y)) {
+      if (s.y < minY) minY = s.y;
+      if (s.y > maxY) maxY = s.y;
+    }
+  }
+  return minY <= maxY && maxY - minY > 4;
+}
+
+/** The selected target's span, or null until it has been measured or when the row has wrapped (the static line shows then). */
 export function ruleTarget(spans: readonly (Span | undefined)[], selected: number): Span | null {
+  if (spansWrapped(spans)) return null;
   const s = spans[selected];
   return s && Number.isFinite(s.x) && Number.isFinite(s.width) && s.width > 0 ? s : null;
 }

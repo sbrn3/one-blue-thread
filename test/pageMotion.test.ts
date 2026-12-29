@@ -447,6 +447,7 @@ import {
   NO_PLACES,
   ruleAt,
   ruleTarget,
+  spansWrapped,
   stackChange,
   stackPlaces,
   stackTop,
@@ -714,6 +715,36 @@ describe('the section rule follows measured labels (S02 MovingRule)', () => {
     expect(ruleTarget([{ x: 20, width: 46 }, undefined], 1)).toBeNull();
     expect(ruleTarget([{ x: 20, width: 46 }, { x: 0, width: 0 }], 1)).toBeNull();
     expect(ruleTarget([{ x: 20, width: 46 }, { x: 110, width: 80 }], 1)).toEqual({ x: 110, width: 80 });
+  });
+
+  it('detects wrapped rows only when two finite y values differ by more than 4 pt (accessibility S02, #145)', () => {
+    expect(spansWrapped([])).toBe(false);
+    expect(spansWrapped([{ x: 20, width: 46 }, { x: 110, width: 80 }])).toBe(false);
+    expect(spansWrapped([{ x: 20, y: 0, width: 46 }])).toBe(false);
+    expect(spansWrapped([{ x: 20, y: 0, width: 46 }, { x: 110, y: 4, width: 80 }])).toBe(false);
+    expect(spansWrapped([{ x: 20, y: 0, width: 46 }, { x: 110, y: 4.1, width: 80 }])).toBe(true);
+    expect(spansWrapped([{ x: 20, y: 0, width: 46 }, undefined, { x: 20, y: 48, width: 60 }])).toBe(true);
+    expect(spansWrapped([{ x: 20, y: Number.NaN, width: 46 }, { x: 20, y: 12, width: 60 }])).toBe(false);
+    expect(spansWrapped([{ x: 20, y: Number.POSITIVE_INFINITY, width: 46 }, { x: 20, y: 12, width: 60 }])).toBe(false);
+    expect(spansWrapped([{ x: 20, y: Number.NEGATIVE_INFINITY, width: 46 }, { x: 20, y: 12, width: 60 }])).toBe(false);
+  });
+
+  it('ruleTarget returns null when spans wrap across rows, and keeps returning the selected span on one row', () => {
+    const oneRow = [
+      { x: 20, y: 0, width: 46 },
+      { x: 90, y: 2, width: 80 },
+      { x: 190, y: 0, width: 52 },
+    ];
+    expect(ruleTarget(oneRow, 1)).toEqual({ x: 90, y: 2, width: 80 });
+
+    const wrapped = [
+      { x: 20, y: 0, width: 90 },
+      { x: 130, y: 0, width: 120 },
+      { x: 20, y: 52, width: 96 },
+      { x: 140, y: 52, width: 130 },
+    ];
+    expect(ruleTarget(wrapped, 0)).toBeNull();
+    expect(ruleTarget(wrapped, 3)).toBeNull();
   });
 
   it('travels on the page ease: the ends exact, halfway in the middle', () => {

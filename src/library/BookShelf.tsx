@@ -1,5 +1,5 @@
 import { type ReactElement, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -9,6 +9,7 @@ import { useMotion } from '../ui/motion';
 import { isSliding, SlideRun } from '../ui/PageSlide';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
+import { bookTitleLines, shelfColumns } from './shelfLayout';
 
 const readerTone = byPalette((p) => ({
   title: { color: p.ink },
@@ -120,7 +121,17 @@ function useFocus() {
   return { focused, onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
 }
 
-function Volume({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (id: string) => void; onResume: () => void }) {
+function Volume({
+  book,
+  singleColumn,
+  onOpenBook,
+  onResume,
+}: {
+  book: ShelfBook;
+  singleColumn: boolean;
+  onOpenBook: (id: string) => void;
+  onResume: () => void;
+}) {
   const t = readerTone(useReaderPalette());
   const open = useFocus();
   const resume = useFocus();
@@ -128,7 +139,7 @@ function Volume({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (
   // The cover opens the book. On the book being read it carries only the
   // title; the blue line under it is a second, separate target that resumes.
   return (
-    <View style={styles.volume}>
+    <View style={[styles.volume, singleColumn && styles.singleVolume]}>
       <Pullable onOpen={() => onOpenBook(book.id)}>
         <Pressable
           onPress={() => onOpenBook(book.id)}
@@ -140,7 +151,9 @@ function Volume({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (
           style={({ pressed }) => [styles.coverTarget, pressed && styles.pressed, open.focused && [styles.focused, t?.focused]]}
         >
           <BookCover book={book.id} pageEdge />
-          <Text style={[styles.title, t?.title]}>{book.name}</Text>
+          <Text style={[styles.title, t?.title]} numberOfLines={bookTitleLines(book.name)} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {book.name}
+          </Text>
           {book.resume ? null : (
             <View style={styles.info}>
               {book.finished ? <Mark d={CHECK} color={t?.check ?? tokens.color.ink60} /> : null}
@@ -193,19 +206,21 @@ function Row({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (id:
 }
 
 export function BookShelf({ books, layout, onOpenBook, onResume, header, footer }: BookShelfProps) {
+  const { width, fontScale } = useWindowDimensions();
+  const columns = shelfColumns(layout, width, fontScale);
   return (
     <FlatList
-      // Columns can't change on a mounted list, so each layout is its own list.
-      key={layout}
+      // Columns can't change on a mounted list, so each layout and column count is its own list.
+      key={`${layout}-${columns}`}
       data={books}
       keyExtractor={(book) => book.id}
-      numColumns={layout === 'list' ? 1 : 2}
-      columnWrapperStyle={layout === 'list' ? undefined : styles.shelfRow}
+      numColumns={columns}
+      columnWrapperStyle={columns === 2 ? styles.shelfRow : undefined}
       renderItem={({ item }) =>
         layout === 'list' ? (
           <Row book={item} onOpenBook={onOpenBook} onResume={onResume} />
         ) : (
-          <Volume book={item} onOpenBook={onOpenBook} onResume={onResume} />
+          <Volume book={item} singleColumn={columns === 1} onOpenBook={onOpenBook} onResume={onResume} />
         )
       }
       ListHeaderComponent={header}
@@ -224,6 +239,7 @@ const styles = StyleSheet.create({
   // The mockup's shelf: two columns with a 21 pt gutter and 24 pt between rows.
   shelfRow: { columnGap: 21, marginBottom: tokens.space[6] },
   volume: { flex: 1, minWidth: 0 },
+  singleVolume: { marginBottom: tokens.space[6] },
   coverTarget: { minHeight: tokens.control.minTarget, borderRadius: tokens.radius.input },
   pressed: { opacity: 0.8 },
   focused: {
