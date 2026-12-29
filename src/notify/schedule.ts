@@ -57,6 +57,8 @@ export interface PendingNudge {
 export interface SyncPlanInput {
   days: readonly SyncDay[]; // ascending, one per date
   pending: ReadonlyMap<string, PendingNudge>; // by date
+  /** Re-schedule matching non-past days once per process start so alarms dropped by Force stop return. */
+  rearm?: boolean;
 }
 
 export interface PlannedNudge {
@@ -76,7 +78,7 @@ const matches = (p: PendingNudge, copy: NudgeCopy, at: number) =>
   // An unreadable time is unknown, not known to be wrong (as S01's R4): the words and route still decide.
   p.body === copy.body && p.open === copy.open && (p.at === null || p.at === at);
 
-export function planSyncWindow({ days, pending }: SyncPlanInput): SyncPlan {
+export function planSyncWindow({ days, pending, rearm = false }: SyncPlanInput): SyncPlan {
   const cancel: string[] = [];
   const schedule: PlannedNudge[] = [];
   for (const day of days) {
@@ -92,7 +94,7 @@ export function planSyncWindow({ days, pending }: SyncPlanInput): SyncPlan {
       if (p) cancel.push(day.date);
       continue;
     }
-    if (p && matches(p, copy, day.at)) continue;
+    if (!rearm && p && matches(p, copy, day.at)) continue;
     schedule.push({ date: day.date, copy, at: day.at });
   }
   return { cancel, schedule };

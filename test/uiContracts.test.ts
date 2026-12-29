@@ -1176,7 +1176,7 @@ describe('the reader (interface-audit S11)', () => {
     expect(root).toMatch(/unseenReleases\(RELEASES, meta\.get\(db, WHATS_NEW_SEEN_KEY\)\)/);
     expect(root.match(/meta\.set\(db, WHATS_NEW_SEEN_KEY/g)).toHaveLength(1);
     // end-of-book S01: the question page is launched too.
-    expect(root).toMatch(/launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) &&/);
+    expect(root).toMatch(/launched && \(sessionStatus === 'ready' \|\| sessionStatus === 'choosing'\) &&/);
   });
 
   it('Flow reports the launch weave gone through onLaunched', () => {
@@ -1776,8 +1776,9 @@ describe('finishing a reading (interface-audit S14)', () => {
     // study-notes S03: Reading options is one boolean.
     expect(read('src/ui/Appearance.tsx')).toMatch(/const \[pickerOpen, setPickerOpen\] = useState\(false\);/);
     expect(read('src/ui/Appearance.tsx')).toMatch(/\s pickerOpen,\r?\n\s*openPicker,\r?\n\s*closePicker,/);
-    expect(read('src/ui/EditionRoot.tsx')).toMatch(/overlayOpen=\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && whatsNew\.length > 0\}/);
-    expect(flow).toMatch(/onSettings=\{\(\) => openSettingsFromRead\(\)\}/);
+    expect(read('src/ui/EditionRoot.tsx')).toMatch(/overlayOpen=\{launched && \(sessionStatus === 'ready' \|\| sessionStatus === 'choosing'\) && whatsNew\.length > 0\}/);
+    expect(flow).toMatch(/const handleSettings = useCallback\(\(\) => openSettingsFromRead\(\), \[openSettingsFromRead\]\);/);
+    expect(flow).toMatch(/onSettings=\{handleSettings\}/);
     // The choice is a ruled Settings row after Sitting length, showing the current value.
     expect(more.indexOf('page="sealGesture"')).toBeGreaterThan(more.indexOf("rowRef={row('length')}"));
     expect(more.indexOf('page="sealGesture"')).toBeLessThan(more.indexOf('page="reminder"'));
@@ -3773,8 +3774,8 @@ describe('end-of-book S01 — finish a book and choose the next one', () => {
 
   it('while choosing, no book is the current reading in the Library or Settings, and What’s new can open', () => {
     const root = read('src/ui/EditionRoot.tsx');
-    expect(root).toMatch(/!choosing && session\.book && session\.chapter \?/);
-    expect(root).toMatch(/\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && <WhatsNewPopup/);
+    expect(root).toMatch(/!choosing && sessionBook && sessionChapter \?/);
+    expect(root).toMatch(/\{launched && \(sessionStatus === 'ready' \|\| sessionStatus === 'choosing'\) && <WhatsNewPopup/);
     expect(read('src/settings/SettingsPages.tsx')).toMatch(/meta\.get\(db, AWAITING_NEXT_BOOK_KEY\) === meta\.get\(db, 'current_book'\) \? null/);
   });
 });
@@ -4231,7 +4232,8 @@ describe('the docked verse sheet after its device check (study-notes S01)', () =
     expect(prewarmBlock).toMatch(/study\.ownNoteVerses\(book, chapter\)/);
     expect(prewarmBlock).toMatch(/setNotedState\(\{ key, keys \}\)/);
     expect(flow).toMatch(/const noted = appearance\.noteMarks && notedState\?\.key === portionKey \? notedState\.keys : undefined;/);
-    expect(flow).toMatch(/terms=\{appearance\.dictionaryWords \? \(visibleTermCues\(termsByChapter, rangeAnchor\?\.verse \?\? null\) as ChapterTermCue\[\]\) : \[\]\}/);
+    expect(flow).toMatch(/const visibleTerms = useMemo\(\s*\(\) =>\s*appearance\.dictionaryWords\s*\?\s*\(visibleTermCues\(termsByChapter, anchorVerse\) as ChapterTermCue\[\]\)\s*:\s*\[\],\s*\[appearance\.dictionaryWords, termsByChapter, anchorVerse\],?\s*\);/);
+    expect(flow).toMatch(/terms=\{visibleTerms\}/);
     expect(flow).toMatch(/noted=\{noted\}/);
 
     const viewer = read('src/library/ChapterViewer.tsx');
@@ -4311,5 +4313,42 @@ describe('study notes in Library chapters (study-notes S05)', () => {
     expect(scrollHandler).toMatch(/runOnJS\(followSettle\)\(event\.contentOffset\.y\);/);
     expect(viewer).toMatch(/const STUDY_VERSE_TOP = 54;/);
     expect(viewer).toMatch(/box\.y - STUDY_VERSE_TOP/);
+  });
+});
+
+// deep-bugs S01 (#122): one SQLite handle alive across Android activity recreation.
+describe('sqlite handle lifetime (deep-bugs S01)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('expoDb caches one handle per name via createCachedDbOpener and closes on PRAGMA error', () => {
+    const expoDb = read('src/log/expoDb.ts');
+    expect(expoDb).toMatch(/import \{ createCachedDbOpener \} from '\.\/dbHandle';/);
+    expect(expoDb).toMatch(/export const openAppDb = createCachedDbOpener\(/);
+    expect(expoDb).toMatch(/try \{\s*raw\.execSync\('PRAGMA journal_mode = WAL'\);\s*raw\.execSync\('PRAGMA foreign_keys = ON'\);\s*\} catch \(e\) \{\s*try \{\s*raw\.closeSync\(\);\s*\} catch \{\s*(?:\/\/[^\n]*\n\s*)?\}\s*throw e;\s*\}/);
+  });
+
+  it('services openDb runs migrate via runOncePerHandle(db, migrate)', () => {
+    const services = read('src/services/index.ts');
+    expect(services).toMatch(/import \{ runOncePerHandle \} from '\.\.\/log\/dbHandle';/);
+    const openDbBody = services.slice(services.indexOf('export function openDb()'), services.indexOf('export function createServices('));
+    expect(openDbBody).toMatch(/const db = openAppDb\(\);\s*runOncePerHandle\(db, migrate\);\s*return db;/);
+  });
+});
+
+// deep-bugs S03 (#148): avoid re-rendering shell and untouched reading zones during seal.
+describe('seal-moment render isolation (deep-bugs S03)', () => {
+  const read = (path: string) => codeOf(join(ROOT, path));
+
+  it('EditionRoot uses narrow useSession selectors only (zero bare useSession() calls)', () => {
+    const root = read('src/ui/EditionRoot.tsx');
+    expect(root).not.toMatch(/\buseSession\(\s*\)/);
+    expect(root).toMatch(/useSession\(\(s\) => s\.status\)/);
+    expect(root).toMatch(/useSession\(\(s\) => s\.book\)/);
+    expect(root).toMatch(/useSession\(\(s\) => s\.chapter\)/);
+  });
+
+  it('ScriptureZone and ArrivalZone are wrapped in memo()', () => {
+    expect(read('src/read/ScriptureZone.tsx')).toMatch(/export const ScriptureZone = memo\(\s*forwardRef</);
+    expect(read('src/read/ArrivalZone.tsx')).toMatch(/export const ArrivalZone = memo\(\s*function ArrivalZone\(/);
   });
 });

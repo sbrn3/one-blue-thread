@@ -87,12 +87,14 @@ interface SharedChain {
   tail: Promise<void>;
   cards: Promise<void> | null;
   syncs: Map<string, Promise<void>>;
+  rearmedNudges: boolean;
+  rearmedCards: boolean;
 }
 const chains = new WeakMap<SqlDb, SharedChain>();
 function chainFor(db: SqlDb): SharedChain {
   let c = chains.get(db);
   if (!c) {
-    c = { tail: Promise.resolve(), cards: null, syncs: new Map() };
+    c = { tail: Promise.resolve(), cards: null, syncs: new Map(), rearmedNudges: false, rearmedCards: false };
     chains.set(db, c);
   }
   return c;
@@ -270,6 +272,7 @@ export class Notifier {
   }
 
   private async runCards(): Promise<void> {
+    const shared = chainFor(this.db);
     const all = await this.notifications.getAllScheduledNotificationsAsync();
     const pending = all.find((r) => r.identifier === CARDS_ID);
     const cancel = async () => {
@@ -279,6 +282,7 @@ export class Notifier {
     // Off, paused or no permission: nothing pending.
     if (!this.reminder.cards() || this.reminder.paused() || (await this.permissionStatus()) !== 'granted') {
       await cancel();
+      shared.rearmedCards = true;
       return;
     }
 
@@ -286,14 +290,15 @@ export class Notifier {
     const plan = planCards(this.cards(), { now });
     const at = pendingTime(pending);
     if (plan.kind === 'at') {
-      if (pending && at === plan.at) return;
-      // A pending alarm whose time can't be read is left alone rather than
-      // rescheduled (and a shown one dismissed) on every sync.
-      if (pending && at === null) return;
+      // A pending alarm whose time matches (or can't be read) is left alone on
+      // repeat syncs in the same process, and re-registered once per process
+      // start without dismissing a notification that may already be showing.
+      const alreadyMatches = Boolean(pending && (at === plan.at || at === null));
+      if (shared.rearmedCards && alreadyMatches) return;
       // Without its channel Android would use the fallback one, which sounds: fail instead.
       await this.ensureCardsChannel();
       // A delivered one is about cards the new rating moved: take it down.
-      await this.notifications.dismissNotificationAsync(CARDS_ID);
+      if (!alreadyMatches) await this.notifications.dismissNotificationAsync(CARDS_ID);
       // Same identifier replaces the pending one; never cancel first, which
       // would lose it if scheduling then failed.
       await this.notifications.scheduleNotificationAsync({
@@ -308,16 +313,19 @@ export class Notifier {
           channelId: CARDS_CHANNEL_ID,
         },
       });
+      shared.rearmedCards = true;
       return;
     }
     if (plan.kind === 'keep') {
       // Only an alarm already due may still be on its way; a future one is wrong.
       // One whose time can't be read is kept (unknown, not known to be wrong).
       if (pending && at !== null && at > now) await cancel();
+      shared.rearmedCards = true;
       return;
     }
     await cancel();
     await this.notifications.dismissNotificationAsync(CARDS_ID);
+    shared.rearmedCards = true;
   }
 
   /**
@@ -337,6 +345,9 @@ export class Notifier {
    * reload still sees no scheduled hour and sweeps every `nudge-*` (Smart Review #2).
    */
   clearAll(): Promise<void> {
+    const shared = chainFor(this.db);
+    shared.rearmedNudges = false;
+    shared.rearmedCards = false;
     meta.set(this.db, REMINDER_SCHEDULED_HOUR_KEY, '');
     return this.enqueue(async () => {
       try {
@@ -349,6 +360,8 @@ export class Notifier {
           if (mine(id)) await this.notifications.dismissNotificationAsync(id);
         }
       } finally {
+        shared.rearmedNudges = false;
+        shared.rearmedCards = false;
         meta.set(this.db, REMINDER_SCHEDULED_HOUR_KEY, '');
       }
     });
@@ -360,6 +373,7 @@ export class Notifier {
   }
 
   private async runSync(today: string): Promise<void> {
+    const shared = chainFor(this.db);
     // 1. Display-name migration for older builds (reads pending only until its marker is set).
     await this.refreshDisplayName();
 
@@ -394,6 +408,7 @@ export class Notifier {
     if (hour === null || paused || (await this.permissionStatus()) !== 'granted') {
       await cancelAllNudges();
       meta.set(this.db, REMINDER_SCHEDULED_HOUR_KEY, '');
+      shared.rearmedNudges = true;
       return;
     }
 
@@ -423,7 +438,7 @@ export class Notifier {
     for (const [date, request] of pending) {
       said.set(date, { body: request.content.body ?? null, open: routeFor(request.content.data), at: pendingTime(request) });
     }
-    const plan = planSyncWindow({ days, pending: said });
+    const plan = planSyncWindow({ days, pending: said, rearm: !shared.rearmedNudges });
 
     // 7. Cancel what is now wrong; schedule the rest. Scheduling under a pending
     //    identifier replaces it, so nothing is cancelled first.
@@ -437,6 +452,7 @@ export class Notifier {
         trigger: dateTrigger(date, hour),
       });
     }
+    shared.rearmedNudges = true;
   }
 
   /**

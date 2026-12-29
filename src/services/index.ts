@@ -5,6 +5,7 @@ import { nativeBackupIo } from '../backup/nativeIo';
 import { logErrorOncePerLaunch } from '../errors';
 import { BUILD_SHA } from '../log/buildSha';
 import type { SqlDb } from '../log/db';
+import { runOncePerHandle } from '../log/dbHandle';
 import { openAppDb } from '../log/expoDb';
 import { Log, meta } from '../log/log';
 import { migrate } from '../log/schema';
@@ -45,7 +46,7 @@ export interface Services {
 /** Opens the one SQLite connection the app uses for its whole lifetime, migrated to latest. */
 export function openDb(): SqlDb {
   const db = openAppDb();
-  migrate(db);
+  runOncePerHandle(db, migrate);
   return db;
 }
 

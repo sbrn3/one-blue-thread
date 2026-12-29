@@ -377,6 +377,64 @@ describe('seal — one committed seal per day (S14)', () => {
     await useSession.getState().load(db, log, text, '2026-07-14');
     expect(useSession.getState()).toMatchObject({ book: 'philemon', readingId: sealedId, sealedToday: true, justFinishedBook: 'philemon' });
   });
+
+  // deep-bugs S03 (#148): no intermediate sealing:true transition before commit.
+  it('seal() emits exactly one state transition on commit, none on thrown db.tx, and refuses re-entrancy', async () => {
+    const { db, log, text } = setup();
+    place(db, 'genesis');
+    await useSession.getState().load(db, log, text, '2026-07-14');
+
+    const transitions: Array<{ sealing: boolean; sealedToday: boolean }> = [];
+    const unsubscribe = useSession.subscribe((state) => {
+      transitions.push({ sealing: state.sealing, sealedToday: state.sealedToday });
+    });
+
+    try {
+      // Thrown db.tx emits zero transitions and keeps sealing: false.
+      const failingDb = {
+        ...db,
+        tx(_fn: () => void): void {
+          throw new Error('tx boom');
+        },
+      };
+      expect(await useSession.getState().seal(failingDb, log, text, '2026-07-14')).toMatchObject({ ok: false, reason: 'failed' });
+      expect(transitions).toHaveLength(0);
+      expect(useSession.getState().sealing).toBe(false);
+
+      // Refuses when sealing: true is already set.
+      useSession.setState({ sealing: true });
+      transitions.length = 0;
+      expect(await useSession.getState().seal(db, log, text, '2026-07-14')).toMatchObject({ ok: false, reason: 'busy' });
+      expect(transitions).toHaveLength(0);
+      useSession.setState({ sealing: false });
+      transitions.length = 0;
+
+      // Refuses synchronous re-entrancy inside db.tx (hits sealInFlight), while committing once.
+      let reentrantPromise: Promise<Awaited<ReturnType<ReturnType<typeof useSession.getState>['seal']>>> | null = null;
+      let previewReentrant: ReturnType<typeof previewReadingChange> | null = null;
+      const reentrantDb = {
+        ...db,
+        tx(fn: () => void): void {
+          db.tx(() => {
+            if (reentrantPromise === null) {
+              previewReentrant = previewReadingChange({ book: 'mark', chapter: 1 });
+              reentrantPromise = useSession.getState().seal(db, log, text, '2026-07-14');
+            }
+            fn();
+          });
+        },
+      };
+
+      const committed = await useSession.getState().seal(reentrantDb, log, text, '2026-07-14');
+      expect(committed).toEqual({ ok: true, finishedBook: null });
+      expect(previewReentrant).toMatchObject({ ok: false, message: expect.stringMatching(/being saved/) });
+      expect(await reentrantPromise).toMatchObject({ ok: false, reason: 'busy' });
+      expect(transitions).toEqual([{ sealing: false, sealedToday: true }]);
+      expect(count(db, 'seal')).toBe(1);
+    } finally {
+      unsubscribe();
+    }
+  });
 });
 
 describe('seal — the sealed reading stays until the next logical day (S14)', () => {
