@@ -45,6 +45,7 @@ Created by `/plan`; parked by `plan`'s `references/parking.md`.
 | [memory-one-tap](memory-one-tap/plan.md) | Add to Memory in one tap from the verse sheet, with Undo (#111) | ✅ shipped v0.14.10 | C1, PR #130. |
 | [crew-rulebook](crew-rulebook/plan.md) | Each agent reads only its part of the rulebook, and each project fact has one home | ✅ done | C2, documents and one script. Merged in PR #150, no tag. S01–S03 built and verified; see [PROGRESS.md](crew-rulebook/PROGRESS.md). |
 | [study-notes](study-notes/plan.html) | One press for a verse's study note, which follows your scrolling; note marks; one Reading options sheet; the same notes in Library chapters | ✅ shipped v0.14.18 | C3, 5 slices, PR #153. 42/42 plates pass; S05 proofreader CLEAR. See [PROGRESS.md](study-notes/PROGRESS.md). |
+| [native-keyboard-focus](native-keyboard-focus/plan.html) | Hardware-keyboard Tab fixes: bind covered Android scrollers to PaneFocus (#137) and disable enableCustomFocusSearchOnClippedElementsAndroid via Expo config plugin (#152) | 📋 planned | C3, 2 slices (S01–S02), queued after accessibility in #84; S02 requires dev-client.yml (abi=x86_64) APK rebuild before emulator check. |
 
 Status: 📋 planned · 🔨 in progress · ✅ shipped · ❄️ parked.
 `knot-translation-switch` is absorbed into `knot-opener-icon` at the owner's request; its plan.html stays as the code-level recipe reference.
