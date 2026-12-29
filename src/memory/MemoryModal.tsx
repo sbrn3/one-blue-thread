@@ -1,12 +1,12 @@
 import { type MutableRefObject, type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EarlyReview, RecallZone } from '../flow/RecallZone';
+import { EarlyReview, ReviewSession } from './ReviewSession';
 import { logicalToday } from '../log/time';
 import type { Passage } from '../log/types';
-import { reviewFaces, type BrowseEntry, type Memory, type PassageRef, type PassageResult } from '../memory/memory';
-import { intervalLabel, presentation } from '../memory/reviewPolicy';
-import type { ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/reviewStore';
+import { reviewFaces, type BrowseEntry, type Memory, type PassageRef, type PassageResult } from './memory';
+import { intervalLabel, presentation } from './reviewPolicy';
+import type { ReviewOutcome, ReviewSnapshot, ReviewStore } from './reviewStore';
 import type { ReviewsGate, ReviewsStatus } from '../services';
 import { useMemoryEpoch } from '../state/memoryEpoch';
 import { dueTotal } from '../state/navigation';
@@ -406,7 +406,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
     setScreen(next);
   }, []);
 
-  // Leaving the reviewer: the store keeps the card, side and queue (RecallZone
+  // Leaving the reviewer: the store keeps the card, side and queue (ReviewSession
   // calls exit), and focus returns to Review now.
   const leaveReview = useCallback(() => {
     fromReview.current = true;
@@ -580,7 +580,7 @@ export function MemoryTab({ active, memory, store, reviews, text, onClose, backR
         // The reviewer is a full Page, the one safe-area owner, so it skips the library's padding.
         <View style={[styles.full, { backgroundColor: reviewGround }]} accessibilityViewIsModal>
           {screen.kind === 'review' ? (
-            <RecallZone store={store} text={text} onExit={leaveReview} cardsOffer={cardsOffer} />
+            <ReviewSession store={store} text={text} onExit={leaveReview} cardsOffer={cardsOffer} />
           ) : (
             <EarlyReview store={store} text={text} cardId={screen.cardId} onDone={() => go({ kind: 'home' })} />
           )}

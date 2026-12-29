@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Headnote } from '../headnote';
-import { listHistoryPage, matchingBookIds, type HistoryEntry } from '../knot/history';
+import { listHistoryPage, matchingBookIds, type HistoryEntry } from './history';
 import type { SqlDb } from '../log/db';
 import { bookName } from '../text/canon';
 import { ActionButton } from '../ui/controls';

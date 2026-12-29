@@ -1,10 +1,10 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
-import { reviewFaces } from '../memory/memory';
-import { intervalLabel, type ReviewChoices } from '../memory/reviewPolicy';
-import type { EarlyReceipt, ReviewOutcome, ReviewSnapshot, ReviewStore } from '../memory/reviewStore';
-import { REVIEW_RATINGS, type ReviewRating } from '../memory/scheduler';
-import { ReviewCard, ReviewHeader, type ReviewFace } from '../review/ReviewCard';
+import { reviewFaces } from './memory';
+import { intervalLabel, type ReviewChoices } from './reviewPolicy';
+import type { EarlyReceipt, ReviewOutcome, ReviewSnapshot, ReviewStore } from './reviewStore';
+import { REVIEW_RATINGS, type ReviewRating } from './scheduler';
+import { ReviewCard, ReviewHeader, type ReviewFace } from './ReviewCard';
 import { resolveRange, UNLABELLED_SOURCE, type TextProvider } from '../text';
 import { verseReference } from '../text/canon';
 import { CardsOffer, type CardsOfferProps } from '../ui/CardsOffer';
@@ -20,7 +20,7 @@ import { tokens } from '../ui/tokens';
 // itself, and nothing here grades on a timer: the only timers re-check the
 // queue (a learning step falling due, or the foreground returning).
 
-interface RecallZoneProps {
+interface ReviewSessionProps {
   store: ReviewStore;
   text: TextProvider;
   /** Called once the session has been left (exit keeps card, side and undo). */
@@ -58,7 +58,7 @@ function refusalText(r: Extract<ReviewOutcome, { ok: false }>): string | null {
 
 let textIds = 0;
 
-export function RecallZone({ store, text, onExit, cardsOffer }: RecallZoneProps) {
+export function ReviewSession({ store, text, onExit, cardsOffer }: ReviewSessionProps) {
   const [snap, setSnap] = useState<ReviewSnapshot>(() => store.peek());
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -429,7 +429,7 @@ export function EarlyReview({
   const [attempt, setAttempt] = useState(0);
   const live = useRef(true);
   const generation = useRef(0);
-  // As in RecallZone: a provider switch reloads, and a late answer is dropped.
+  // As in ReviewSession: a provider switch reloads, and a late answer is dropped.
   const textId = useMemo(() => ++textIds, [text]);
   useEffect(() => {
     live.current = true;

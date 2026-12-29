@@ -2,8 +2,8 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import type { ReviewRating } from '../memory/scheduler';
-import { REVIEW_RATINGS } from '../memory/scheduler';
+import type { ReviewRating } from './scheduler';
+import { REVIEW_RATINGS } from './scheduler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RecallMark } from '../ui/art/Binding';
 import { ActionButton, IconButton } from '../ui/controls';

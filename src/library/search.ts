@@ -1,5 +1,5 @@
 import { getHeadnote } from '../headnote';
-import type { HistoryEntry } from '../knot/history';
+import type { HistoryEntry } from './history';
 import type { SqlDb } from '../log/db';
 import { bundledChapterCount, bundledPassage } from '../text';
 import { bookName, CANON, chapterBookName, nextBook, verseReference } from '../text/canon';

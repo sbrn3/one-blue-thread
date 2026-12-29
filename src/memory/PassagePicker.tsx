@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useRef, type MutableRefObject } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { PassageRef } from '../memory/memory';
+import type { PassageRef } from './memory';
 import { bookName, chapterBookName, type Book } from '../text/canon';
 import { bundledChapterCount } from '../text';
 import type { TextProvider, Verse } from '../text/provider';

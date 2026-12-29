@@ -2,7 +2,7 @@
 
 Plan: `docs/plans/canonical-names/plan.html` · Recipe: `docs/plans/canonical-names/exec.md` · Branch: `docs/canonical-names`
 
-- S01 pending | files 10 moves + callers | focused — | suite — | types — | gap none
+- S01 done | files 10 moves + 13 callers/tests/inventory | focused 7/7 files (384 pass, 1 todo) | suite pending Foreman | types clean | gap none | turns used: ~10 (approx)
 - S02 pending | files 12 moves + callers | focused — | suite — | types — | gap none
 - S03 pending | files 27 moves + callers | focused — | suite — | types — | gap none
 - S04 pending | files 15 renames + callers | focused — | suite — | types — | gap none

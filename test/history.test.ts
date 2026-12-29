@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listHistoryPage, matchingBookIds } from '../src/knot/history';
+import { listHistoryPage, matchingBookIds } from '../src/library/history';
 import { migrate } from '../src/log/schema';
 import { openTestDb } from './util/testDb';
 

@@ -8,7 +8,7 @@ import { logErrorOncePerLaunch, logErrorQuietly } from '../errors';
 import { Flow } from '../flow/Flow';
 import type { DraftGuard } from '../flow/HeadnoteSheet';
 import { Knot } from '../knot';
-import { MemoryTab } from '../knot/MemoryModal';
+import { MemoryTab } from '../memory/MemoryModal';
 import { Library } from '../library/Library';
 import { meta } from '../log/log';
 import { clearPickReplayMemo } from '../log/tapestry';
