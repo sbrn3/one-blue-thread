@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan — Quiet post-seal journal (#165)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&display=swap" rel="stylesheet">
+<style>
+/* Plan document styles — One Blue Thread identity, mirrors docs/index.html; not the app's RN tokens */
+:root {
+  --bg:            #FBFAF7;
+  --surface:       #ffffff;
+  --card-bg:       #ffffff;
+  --border:        #E6E5E1;
+  --border-strong: #d8d7d2;
+  --text:          #16161A;
+  --text-2:        #5E5D66;
+  --text-muted:    #9C9BA3;
+  --primary:       #1F3FFF;
+  --primary-dark:  #1732cc;
+  --primary-tint:  #EEF0FF;
+  --success:       #155724;
+  --success-bg:    #d4edda;
+  --warning:       #856404;
+  --warning-bg:    #fff3cd;
+  --danger:        #c0392b;
+  --danger-bg:     #fde8e8;
+  --font-head:     'Newsreader', Georgia, serif;
+  --font-body:     'Schibsted Grotesk', system-ui, -apple-system, sans-serif;
+  --radius:        12px;
+  --shadow:        0 4px 6px rgba(0,0,0,0.1);
+  --shadow-lg:     0 8px 32px rgba(0,0,0,0.2);
+}
+* { box-sizing: border-box; }
+body {
+  font-family: var(--font-body);
+  background:
+    radial-gradient(600px 400px at 0% -5%, var(--glow), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  line-height: 1.65;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 2.2rem 1.6rem 4rem;
+}
+h1 { font-family: var(--font-head); font-size: 2rem; font-weight: 400; margin: 0 0 .3rem; letter-spacing: .01em; }
+h2 { font-family: var(--font-head); font-size: 1.25rem; font-weight: 400; color: var(--primary); margin: 1.8rem 0 .8rem; }
+h3 { font-size: .95rem; font-weight: 600; color: var(--text); margin: 1.3rem 0 .4rem; }
+a { color: var(--primary); }
+code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: .85em; color: var(--primary-dark); background: var(--primary-tint); padding: .1em .4em; border-radius: 5px; }
+.meta { font-size: .82rem; color: var(--text-muted); margin-bottom: 1.6rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.badge { display: inline-block; padding: .25em .7em; border-radius: 999px; font-size: .74rem; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
+.badge.navy   { color: var(--primary); border-color: var(--primary); background: var(--primary-tint); }
+.badge.green  { color: var(--success); background: var(--success-bg); border-color: var(--border-ok); }
+.badge.yellow { color: var(--warning); background: var(--warning-bg); border-color: var(--border-warn); }
+/* Tabs */
+.tabs { display: flex; gap: .4rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 1.6rem; }
+.tab { padding: .5rem 1rem; border: none; background: none; cursor: pointer; font-family: var(--font-body); font-size: .87rem; color: var(--text-2); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--text); background: var(--primary-tint); }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; background: var(--primary-tint); }
+.panel { display: none; animation: fade .25s ease; }
+.panel.active { display: block; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* Checklist */
+.checklist { list-style: none; padding: 0; margin: .5rem 0; }
+.checklist li { display: flex; align-items: flex-start; gap: .6rem; padding: .4rem 0; font-size: .9rem; border-bottom: 1px solid var(--border); }
+.checklist li:last-child { border-bottom: none; }
+.checklist input { margin-top: .3rem; flex-shrink: 0; accent-color: var(--primary); width: 16px; height: 16px; }
+.checklist input:checked + span { color: var(--text-muted); text-decoration: line-through; }
+.requirements { font-size: .92rem; line-height: 2; padding-left: 1.3rem; }
+.evidence-table { width: 100%; border-collapse: collapse; margin: .8rem 0 1.2rem; font-size: .84rem; }
+.evidence-table th, .evidence-table td { border: 1px solid var(--border); padding: .55rem .65rem; text-align: left; vertical-align: top; }
+.evidence-table th { background: var(--primary-tint); color: var(--primary); }
+/* Overview */
+.progress-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; align-items: baseline; }
+.progress-count { font-family: var(--font-head); font-size: 1.5rem; color: var(--primary); }
+.progress-now { font-size: .88rem; color: var(--text-2); }
+.progress-bar { display: flex; gap: 3px; margin: .6rem 0 .5rem; }
+.progress-bar span { flex: 1; height: 14px; background: var(--border); border-radius: 7px; }
+.progress-bar .done { background: var(--success); }
+.progress-bar .active { background: repeating-linear-gradient(45deg, var(--primary), var(--primary) 5px, #4f77a3 5px, #4f77a3 10px); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .78rem; color: var(--text-2); margin: 0 0 1.2rem; padding: 0; list-style: none; }
+.phase { margin-top: 1.5rem; }
+.phase h2 { margin: 0; }
+.phase-goal { margin: .1rem 0 .7rem; font-size: .88rem; color: var(--text-2); }
+.stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .75rem; list-style: none; margin: 0; padding: 0; }
+.stage-card { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius); padding: .75rem .85rem; box-shadow: var(--shadow); }
+.stage-card.done { border-left-color: var(--success); }
+.stage-card.active { border-left-color: var(--primary); }
+.stage-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.stage-no { font-size: .74rem; font-weight: 600; color: var(--text-muted); }
+.stage-state { font-size: .7rem; font-weight: 600; padding: .1em .55em; border-radius: 999px; background: var(--bg); color: var(--text-2); white-space: nowrap; }
+.done .stage-state { background: var(--success-bg); color: var(--success); }
+.active .stage-state { background: var(--primary-tint); color: var(--primary); }
+.stage-card h3 { margin: .25rem 0 .2rem; font-size: .98rem; }
+.stage-card p { margin: 0; font-size: .84rem; line-height: 1.45; color: var(--text-2); }
+.stage-card .stage-get { margin-top: .4rem; color: var(--text); }
+.stage-card:has(details[open]) { grid-column: 1 / -1; }
+.stage-card details { margin-top: .4rem; font-size: .84rem; line-height: 1.5; color: var(--text-2); }
+.stage-card summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.stage-card details div { margin-top: .3rem; }
+/* How it works tab */
+#how {
+  --ink: #1d2733; --soft: #5b6775; --card: #fff;
+  --o1: #2c7a4b; --o1-bg: #e6f4ec;
+}
+#how h2 { font-size: 1.2rem; margin: 1.8rem 0 .6rem; }
+#how h2:first-child { margin-top: 0; }
+#how .lead { color: var(--soft); margin: 0 0 1.2rem; font-size: 1.02rem; }
+#how .state { display: inline-block; font-size: .78rem; font-weight: 700; padding: .15em .7em; border-radius: 999px; margin-bottom: .8rem; background: var(--plan-bg); color: var(--plan-fg); }
+#how table { width: 100%; border-collapse: collapse; background: var(--card); font-size: .92rem; margin-bottom: 1.2rem; }
+#how th, #how td { border: 1px solid var(--tbl-line); padding: .55rem .65rem; text-align: left; vertical-align: top; }
+#how th { background: var(--tbl-head); }
+
+/* Theme: light default; dark by system setting or the toggle */
+:root{color-scheme:light;--border-ok:#c3e6cb;--border-warn:#ffeeba;--border-bad:#f5c6cb;--glow:rgba(26,58,92,0.06);--tbl-line:#d8dfe6;--tbl-head:#eef2f6;--plan-bg:#fff6d6;--plan-fg:#8a6a00;}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;}:root:not([data-theme="light"]) #how{--ink:#e8ecf1;--soft:#b6c0cb;--card:#363636;}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#2c2c2c;--surface:#363636;--card-bg:#363636;--border:#4d4d4d;--border-strong:#666666;--text:#f0f0f0;--text-2:#c8c8c8;--text-muted:#a6a6a6;--primary:#6ea8ff;--primary-dark:#9cc5ff;--primary-tint:#2d3a50;--success:#6fcf7c;--success-bg:#24402a;--warning:#ffb454;--warning-bg:#47361c;--danger:#ff7b72;--danger-bg:#4a2624;--shadow:0 4px 6px rgba(0,0,0,0.5);--shadow-lg:0 8px 32px rgba(0,0,0,0.6);--border-ok:#2f5a38;--border-warn:#6b5320;--border-bad:#7a3a36;--glow:rgba(110,168,255,0.07);--tbl-line:#4d4d4d;--tbl-head:#3f3f3f;--plan-bg:#47361c;--plan-fg:#ffb454;}:root[data-theme="dark"] #how{--ink:#e8ecf1;--soft:#b6c0cb;--card:#363636;}
+
+.theme-toggle{position:fixed;top:.6rem;right:.6rem;z-index:50;font:600 .75rem system-ui,sans-serif;padding:.3em .8em;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.theme-toggle:hover{border-color:var(--primary)}
+</style>
+<script>try{var t=localStorage.getItem('plan-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Colour theme: Auto, Light or Dark">Theme: Auto</button>
+
+<h1>Quiet post-seal journal: drop redundant navigation rows (#165)</h1>
+<div class="meta">
+  2026-12-29
+  <span class="badge navy">C2 Structured</span>
+  <span class="badge navy">1 commit</span>
+  <span class="badge navy">Pure JS · No APK rebuild</span>
+  <span class="badge green">Approved 2026-12-29</span>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="overview" onclick="show('overview')">Overview</button>
+  <button class="tab" data-tab="how" onclick="show('how')">How it works</button>
+  <button class="tab" data-tab="why" onclick="show('why')">Why</button>
+  <button class="tab" data-tab="check" onclick="show('check')">Try it</button>
+</div>
+
+<div id="overview" class="panel active">
+  <div class="progress-head">
+    <div class="progress-count" id="progress-count"></div>
+    <div class="progress-now" id="progress-now"></div>
+  </div>
+  <div class="progress-bar" id="progress-bar" aria-hidden="true"></div>
+  <ul class="legend">
+    <li>✓ Done</li>
+    <li>● In progress</li>
+    <li>○ Planned</li>
+  </ul>
+  <div id="stage-map"></div>
+  <noscript><p>The summary needs JavaScript.</p></noscript>
+  <p>Removes the duplicate <code>Read again</code>, <code>My tapestries</code>, and <code>N cards due</code> (Memory) rows from the closing journal screen, leaving the bottom tabs and cloth tap-to-enlarge as the clean ways to navigate.</p>
+  <p><a href="#" onclick="show('how'); return false">How it works</a>: before/after comparison of journal rows and navigation. <a href="exec.md">exec.md</a> has the build steps and requirements. <a href="PROGRESS.md">PROGRESS.md</a> has the build log.</p>
+</div>
+
+<div id="stage-details" hidden>
+  <div data-stage="1">Narrows <code>JournalRow</code> in <code>src/read/sealPage.ts</code> to only the rows unique to closing (<code>headnote</code> on ordinary days; <code>contents</code>, <code>headnote</code>, <code>next</code>, and <code>overview</code> on book ends). Drops the <code>Read again</code>, <code>My tapestries</code>, and Memory due-count rows from <code>DismissalZone.tsx</code>, removes unused props from <code>Read.tsx</code> and <code>EditionRoot.tsx</code>, keeps tapping the cloth to enlarge in <code>Library › My tapestries</code>, keeps the Memory tab badge intact, and updates unit and contract tests.</div>
+</div>
+
+<div id="how" class="panel">
+<h2>Before and after sealing for the day</h2>
+<span class="state">Planned: the design, not yet built</span>
+<p class="lead">The question it answers: <strong>Why repeat tab navigation on the closing screen?</strong> Removing duplicate rows leaves the end of a reading calm and focused on the cloth, the seal, and the book itself.</p>
+
+<table>
+  <tr><th>Screen</th><th>Before</th><th>After (#165)</th></tr>
+  <tr>
+    <td><strong>Ordinary sealed day</strong></td>
+    <td>Header, Cloth, Seal status &amp; verse choice, <em>Write a headnote</em>, <em>My tapestries</em>, <em>N cards due</em>, <em>Read again</em>, Next reading note</td>
+    <td>Header, Cloth (tap to enlarge), Seal status &amp; verse choice, <em>Write a headnote</em>, Next reading note</td>
+  </tr>
+  <tr>
+    <td><strong>Book's end</strong></td>
+    <td>Header, Cloth, “You finished…”, <em>Contents</em>, <em>Write a headnote</em>, <em>What will you read next?</em>, <em>Overview</em>, <em>Read again</em></td>
+    <td>Header, Cloth (tap to enlarge), “You finished…”, <em>Contents</em>, <em>Write a headnote</em>, <em>What will you read next?</em>, <em>Overview</em></td>
+  </tr>
+</table>
+
+<h2>How you get everywhere else</h2>
+<table>
+  <tr><th>Destination</th><th>How to reach it</th></tr>
+  <tr><td><strong>Top of today's passage</strong></td><td>Tap the <strong>Read</strong> tab (slides back and scrolls to the opening)</td></tr>
+  <tr><td><strong>Sealed row at the bottom</strong></td><td>Tap <strong>← Back</strong> or press hardware Back (unchanged)</td></tr>
+  <tr><td><strong>Memory queue</strong></td><td>Tap the <strong>Memory</strong> tab (keeps its due-count badge)</td></tr>
+  <tr><td><strong>Enlarged tapestry</strong></td><td>Tap the cloth directly on the journal screen (still opens <code>Library › My tapestries</code>)</td></tr>
+</table>
+</div>
+
+<div id="why" class="panel">
+  <h2>Why it's built this way</h2>
+  <h3>The goal</h3>
+  <p>Make the screen after sealing genuinely quiet by dropping navigation rows already handled by the bottom tab bar or by tapping the cloth directly.</p>
+  <h3>Not doing</h3>
+  <ul class="requirements">
+    <li>Not changing what <strong>← Back</strong> or hardware Back does — it still returns to the sealed row at the bottom of the passage.</li>
+    <li>Not removing cloth tap-to-enlarge — tapping the cloth still opens it enlarged in <code>Library › My tapestries</code>.</li>
+    <li>Not changing the <strong>Memory</strong> tab badge — <code>dueCount={badge}</code> stays on <code>ThreadTabs</code>.</li>
+  </ul>
+  <h3>Waiting on</h3>
+  <p>Queued after <code>native-keyboard-focus</code> (<code>33bd7aa</code>). Pure JS; zero native rebuild or migration required.</p>
+  <h3>Decisions</h3>
+  <ul class="requirements">
+    <li><strong>Owner call A1:</strong> Remove all three redundant rows — <code>Read again</code>, <code>N cards due</code> (Memory), and <code>My tapestries</code> — on both ordinary days and book ends.</li>
+    <li><strong>Owner call A2:</strong> Keep <code>← Back</code> landing at the sealed row at the bottom of the passage; tapping the <code>Read</code> tab still jumps to the top of the passage.</li>
+    <li><strong>Release note:</strong> Add a 1-line <code>What's new</code> entry when tagging since readers will notice the simpler closing screen.</li>
+  </ul>
+  <h3>Queue fit</h3>
+  <table class="evidence-table">
+    <tr><th>Queued plan</th><th>Overlap</th><th>Handling</th></tr>
+    <tr><td><code>canonical-names</code> (<code>cf2e009</code>)</td><td>Renames <code>sealPage.ts</code>, <code>DismissalZone.tsx</code>, <code>Read.tsx</code>, <code>uiContracts.test.ts</code></td><td>Queue after it; use canonical paths</td></tr>
+    <tr><td><code>deep-bugs</code> → <code>native-keyboard-focus</code></td><td>Unrelated lines in <code>Read.tsx</code>, <code>EditionRoot.tsx</code>, <code>uiContracts.test.ts</code></td><td>Queue after <code>native-keyboard-focus</code>; re-read shared files before editing</td></tr>
+  </table>
+</div>
+
+<div id="check" class="panel">
+  <h2>Check</h2>
+  <p>2 automatic checks in the gate; 1 Inspector / owner device check. Synced with <a href="checks.json">checks.json</a>.</p>
+  <ul class="checklist">
+    <li><input type="checkbox"><span><strong>T3 (#165) — Quiet journal &amp; navigation paths:</strong> Check an ordinary sealed day and a book-end sealed day on the emulator → <strong>pass:</strong> no <code>Read again</code>, <code>My tapestries</code>, or <code>N cards due</code> rows; <code>Write a headnote</code> (and book-end <code>Contents</code>, <code>NextBook</code>, <code>Overview</code>) stay; tapping the cloth enlarges it in <code>Library › My tapestries</code>; <code>← Back</code> lands on the sealed row; <code>Read</code> tab jumps to the passage opening; <code>Memory</code> tab keeps its due badge · <strong>fail:</strong> any removed row remains, cloth tap breaks, Back lands wrong, or Memory badge disappears.</span></li>
+  </ul>
+  <p>Approved 2026-12-29; checks pending build. Live status lives in <a href="PROGRESS.md">PROGRESS.md</a>.</p>
+</div>
+
+<script>
+const UNIT = 'slice';
+const NOW = 'Approved 2026-12-29 — handed off to the Foreman (#84), queued after native-keyboard-focus (33bd7aa).';
+const GROUPS = [
+  { title: 'Quiet Post-Seal Journal', goal: 'Pure JS · queued after native-keyboard-focus (33bd7aa)', steps: [
+    { no: '1', name: 'Drop redundant closing rows', state: 'planned', does: 'Remove Read again, My tapestries, and Memory due rows from the sealed journal (#165).', get: 'Calm closing screen with no duplicate tab buttons.' },
+  ]},
+];
+const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function renderOverview() {
+  const steps = GROUPS.flatMap(group => group.steps);
+  const done = steps.filter(step => step.state === 'done').length;
+  document.getElementById('progress-count').textContent = `${done} of ${steps.length} ${UNIT} done`;
+  document.getElementById('progress-now').textContent = NOW;
+  document.getElementById('progress-bar').append(...steps.map(step => make('span', step.state)));
+  document.getElementById('stage-map').append(...GROUPS.map(group => {
+    const section = make('section', 'phase');
+    const list = make('ol', 'stage-grid');
+    list.append(...group.steps.map(step => {
+      const card = make('li', `stage-card ${step.state}`);
+      const top = make('div', 'stage-top');
+      top.append(make('span', 'stage-no', `${UNIT[0].toUpperCase()}${UNIT.slice(1)} ${step.no}`), make('span', 'stage-state', STATES[step.state]));
+      card.append(top, make('h3', '', step.name), make('p', '', step.does), make('p', 'stage-get', step.get));
+      const more = make('details');
+      more.append(make('summary', '', 'More detail'), document.querySelector(`[data-stage="${step.no}"]`));
+      card.append(more);
+      return card;
+    }));
+    section.append(make('h2', '', group.title), make('p', 'phase-goal', group.goal), list);
+    return section;
+  }));
+}
+renderOverview();
+
+function show(id){
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === id));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === id));
+}
+if (document.getElementById(location.hash.slice(1))?.classList.contains('panel')) show(location.hash.slice(1));
+const KEY = 'plan-checks-' + location.pathname;
+document.querySelectorAll('.checklist input[type=checkbox]').forEach((cb, i) => {
+  cb.checked = localStorage.getItem(KEY + i) === '1';
+  cb.addEventListener('change', () => localStorage.setItem(KEY + i, cb.checked ? '1' : '0'));
+});
+</script>
+<script>(function(){var b=document.getElementById('theme-toggle'),r=document.documentElement,o=['auto','light','dark'];function g(){try{var t=localStorage.getItem('plan-theme');return o.indexOf(t)>0?t:'auto'}catch(e){return'auto'}}function s(t){if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);b.textContent='Theme: '+t.charAt(0).toUpperCase()+t.slice(1)}s(g());b.addEventListener('click',function(){var t=o[(o.indexOf(g())+1)%3];try{if(t==='auto')localStorage.removeItem('plan-theme');else localStorage.setItem('plan-theme',t)}catch(e){}s(t)})})();</script></body>
+</html>

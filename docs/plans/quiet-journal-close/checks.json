@@ -1,0 +1,25 @@
+[
+  {
+    "id": "T1",
+    "kind": "auto",
+    "ask": "Full repository gate passes",
+    "expect": "Vitest suite passes and TypeScript typecheck reports zero errors",
+    "test": "npm test && npm run typecheck"
+  },
+  {
+    "id": "T2",
+    "kind": "auto",
+    "ask": "Journal row unit tests, UI contracts, and brand voice tests pass",
+    "expect": "sealPage, uiContracts, and brandVoice tests pass with removed rows absent and cloth-enlarge + Memory tab badge preserved",
+    "test": "npx vitest run test/sealPage.test.ts test/uiContracts.test.ts test/brandVoice.test.ts"
+  },
+  {
+    "id": "T3",
+    "kind": "you",
+    "ask": "Check ordinary sealed day and book-end sealed day on the emulator (#165)",
+    "expect": "No Read again, My tapestries, or N cards due rows on either screen; Write a headnote (plus book-end Contents, NextBook, Overview) remain; tapping the cloth opens it enlarged in Library › My tapestries; Back returns to the sealed row; Read tab jumps to the passage opening; Memory tab keeps its due badge",
+    "why": "Visual calm, cloth tap-to-enlarge, and Back vs Read-tab landing should be confirmed on the real rendered app",
+    "pass": "Quiet journal matches the new row set on both days, and all four navigation paths work as expected",
+    "fail": "Any removed row still renders, tapping the cloth does not open My tapestries, Back lands at the wrong place, or the Memory tab loses its badge"
+  }
+]
