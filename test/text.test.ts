@@ -1,10 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ApiBibleProvider, parseChapter, resolveNivBibleId } from '../src/text/apiBible';
+import {
+  ApiBibleProvider,
+  NLT_NOTICE,
+  parseChapter,
+  resolveApiBibleId,
+  resolveNivBibleId,
+} from '../src/text/apiBible';
 import { CANON } from '../src/text/canon';
 import { createTextProvider, resolveRange } from '../src/text';
-import { writeCachedChapter } from '../src/text/chapterCache';
+import { API_BIBLE_CACHE_MAX_AGE_MS, writeCachedChapter } from '../src/text/chapterCache';
+import { normalizeProxyUrl } from '../src/text/proxyConfig';
 import {
   BundledProvider,
   ChainedProvider,
@@ -162,6 +169,113 @@ describe('ApiBibleProvider (Path A)', () => {
     const methods = Object.getOwnPropertyNames(ApiBibleProvider.prototype);
     expect(methods.sort()).toEqual(['attribution', 'constructor', 'getChapter', 'resolveBibleId'].sort());
   });
+
+  it('proxy mode fetches NIV and NLT with zero api-key header and caches under each translation', async () => {
+    const db = openTestDb();
+    migrate(db);
+    const seen: Array<{ url: string; headers?: HeadersInit }> = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      seen.push({ url, headers: init?.headers });
+      return {
+        ok: true,
+        json: async () => ({
+          data: { content: apiContent, copyright: url.includes('nlt') ? 'NLT © Tyndale' : 'NIV © Biblica' },
+        }),
+      };
+    }) as unknown as typeof fetch;
+
+    const niv = new ApiBibleProvider({ proxyBaseUrl: 'https://proxy.example.dev///', translation: 'niv', db, fetchFn, now: () => 10 });
+    const nlt = new ApiBibleProvider({ proxyBaseUrl: 'https://proxy.example.dev/', translation: 'nlt', db, fetchFn, now: () => 10 });
+    expect(nlt.attribution()).toBe(NLT_NOTICE);
+
+    await niv.getChapter('john', 1);
+    await nlt.getChapter('john', 1);
+    expect(seen).toHaveLength(2);
+    expect(seen[0].url).toBe('https://proxy.example.dev/v1/chapter?translation=niv&book=JHN&chapter=1');
+    expect(seen[1].url).toBe('https://proxy.example.dev/v1/chapter?translation=nlt&book=JHN&chapter=1');
+    expect(seen[0].headers).toBeUndefined();
+    expect(seen[1].headers).toBeUndefined();
+    expect(niv.attribution()).toBe('NIV © Biblica');
+    expect(nlt.attribution()).toBe('NLT © Tyndale');
+    expect(normalizeProxyUrl('https://proxy.example.dev///')).toBe('https://proxy.example.dev');
+  });
+
+  it('BYOK direct mode overrides proxyBaseUrl and stores nlt_bible_id separately from niv_bible_id', async () => {
+    const db = openTestDb();
+    migrate(db);
+    const seenUrls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      seenUrls.push(url);
+      if (url.endsWith('/bibles')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              { id: 'niv-uuid', name: 'New International Version', abbreviation: 'NIV' },
+              { id: 'nlt-uuid', name: 'New Living Translation', abbreviation: 'NLT' },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ data: { content: apiContent, copyright: 'NLT © Tyndale' } }) };
+    }) as unknown as typeof fetch;
+
+    expect(await resolveApiBibleId('personal-key', 'nlt', fetchFn)).toBe('nlt-uuid');
+    seenUrls.length = 0;
+
+    const p = new ApiBibleProvider({
+      apiKey: 'personal-key',
+      proxyBaseUrl: 'https://proxy.example.dev',
+      translation: 'nlt',
+      db,
+      fetchFn,
+      now: () => 1,
+    });
+    await p.getChapter('john', 1);
+    expect(seenUrls[0]).toBe('https://rest.api.bible/v1/bibles');
+    expect(seenUrls[1]).toContain('https://rest.api.bible/v1/bibles/nlt-uuid/chapters/JHN.1');
+    expect(db.get<{ value: string }>(`SELECT value FROM meta WHERE key = 'nlt_bible_id'`)?.value).toBe('nlt-uuid');
+  });
+
+  it('refreshes expired (>30 day) cache entries and falls back to WEB when offline', async () => {
+    const db = openTestDb();
+    migrate(db);
+    let clock = 1000;
+    writeCachedChapter(db, 'NIV', 'john', 3, verseRun('john', 3, [16], 'STALE-NIV'), () => clock);
+
+    clock += API_BIBLE_CACHE_MAX_AGE_MS + 1;
+    const offlineProvider = new ApiBibleProvider({
+      proxyBaseUrl: 'https://proxy.example.dev',
+      translation: 'niv',
+      db,
+      fetchFn: (async () => {
+        throw new Error('offline');
+      }) as unknown as typeof fetch,
+      now: () => clock,
+    });
+    const chain = new ChainedProvider([
+      { id: 'NIV', provider: offlineProvider },
+      { id: 'WEB', provider: new BundledProvider(web) },
+    ]);
+    const res = await chain.resolveChapter('john', 3);
+    expect(res.source).toBe('WEB');
+    expect(res.verses.find((v) => v.verse === 16)?.text).toMatch(/loved the world/);
+  });
+
+  it('createTextProvider uses proxy mode for NLT when apiKey is null and proxyBaseUrl is set', async () => {
+    const db = openTestDb();
+    migrate(db);
+    writeCachedChapter(db, 'NLT', 'john', 1, verseRun('john', 1, [1], 'NLT'), () => Date.now());
+    const text = createTextProvider({
+      db,
+      provider: 'nlt',
+      apiKey: null,
+      proxyBaseUrl: 'https://proxy.example.dev',
+    });
+    const r = await resolveChapter(text, 'john', 1);
+    expect(r.source).toBe('NLT');
+    expect(r.attribution).toMatch(/New Living Translation/);
+  });
 });
 
 describe('ChainedProvider — NIV over WEB floor', () => {
@@ -288,7 +402,7 @@ describe('resolveChapter — source and notice captured per request (S05)', () =
   it('createTextProvider labels the licensed source and its notice, reading only the existing cache', async () => {
     const db = openTestDb();
     migrate(db);
-    writeCachedChapter(db, 'NIV', 'john', 1, verseRun('john', 1, [1, 2], 'NIV'), () => 1);
+    writeCachedChapter(db, 'NIV', 'john', 1, verseRun('john', 1, [1, 2], 'NIV'), () => Date.now());
     const text = createTextProvider({ db, provider: 'niv', apiKey: 'k' });
     const r = await resolveChapter(text, 'john', 1);
     expect(r.source).toBe('NIV');

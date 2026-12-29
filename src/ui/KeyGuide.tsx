@@ -22,6 +22,15 @@ const KEY_GUIDE: Record<Provider, { url: string; host: string; steps: string[] }
       'Copy the API key from the top-right of your dashboard and paste it below.',
     ],
   },
+  nlt: {
+    url: 'https://api.bible/sign-up/starter',
+    host: 'api.bible',
+    steps: [
+      'Create a free Starter account at api.bible (non-commercial use only).',
+      'In your dashboard, click Plan, edit your plan, and add the NLT as one of your Bibles.',
+      'Copy the API key from the top-right of your dashboard and paste it below.',
+    ],
+  },
   esv: {
     url: 'https://api.esv.org/account/create-application/',
     host: 'api.esv.org',

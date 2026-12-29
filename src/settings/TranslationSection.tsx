@@ -27,8 +27,8 @@ interface TranslationSectionProps {
 }
 
 export const WEB_NAME = 'World English Bible (WEB)';
-const LABEL: Record<Provider, string> = { niv: 'NIV', esv: 'ESV' };
-const SOURCE: Record<Provider, string> = { niv: 'via API.Bible', esv: 'via api.esv.org' };
+const LABEL: Record<Provider, string> = { niv: 'NIV', nlt: 'NLT', esv: 'ESV' };
+const SOURCE: Record<Provider, string> = { niv: 'via API.Bible', nlt: 'via API.Bible', esv: 'via api.esv.org' };
 
 export function translationName(current: Provider | null): string {
   return current ? LABEL[current] : WEB_NAME;

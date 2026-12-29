@@ -17,14 +17,33 @@ import { liveCards, ReviewStore } from '../memory/reviewStore';
 import { getScheduler } from '../memory/scheduler';
 import { Notifier } from '../notify';
 import { ReminderService } from '../reminder';
-import { createTextProvider, type TextProvider } from '../text';
+import {
+  API_BIBLE_CACHE_MAX_AGE_MS,
+  chainWithBundledWeb,
+  countCachedForWindow,
+  createPrimaryLicensedProvider,
+  DEFAULT_BIBLE_PROXY_URL,
+  prefetchLookahead,
+  type ChapterTarget,
+  type LookaheadOptions,
+  type LookaheadResult,
+  type TextProvider,
+} from '../text';
 import { createStudyProvider, type StudyProvider } from '../study';
 import { migrateLegacyProviderKey, TranslationService } from '../text/translationService';
+
+export interface LookaheadService {
+  translation: 'NIV' | 'NLT' | 'ESV';
+  countCached: (targets: ChapterTarget[]) => { cached: number; total: number; missing: ChapterTarget[] };
+  prefetch: (opts: LookaheadOptions) => Promise<LookaheadResult>;
+}
 
 export interface Services {
   db: SqlDb;
   log: Log;
   text: TextProvider;
+  /** Non-null when a licensed provider (key or built-in proxy) is active; used by Settings & Read. */
+  lookahead: LookaheadService | null;
   translation: TranslationService;
   study: StudyProvider;
   memory: Memory;
@@ -62,11 +81,22 @@ export function createServices(db: SqlDb): Services {
   migrateLegacyProviderKey(db); // carries an existing install's key forward, once
   const translation = new TranslationService(db, log);
   const activeProvider = translation.current();
-  const text = createTextProvider({
+  const primaryLicensed = createPrimaryLicensedProvider({
     db,
     provider: activeProvider,
     apiKey: activeProvider ? translation.keyFor(activeProvider) : null,
+    proxyBaseUrl: DEFAULT_BIBLE_PROXY_URL,
   });
+  const text = chainWithBundledWeb(primaryLicensed);
+  const lookahead: LookaheadService | null = primaryLicensed
+    ? {
+        translation: primaryLicensed.id,
+        countCached: (targets) =>
+          countCachedForWindow(db, primaryLicensed.id, targets, { maxAgeMs: API_BIBLE_CACHE_MAX_AGE_MS }),
+        prefetch: (opts) =>
+          prefetchLookahead({ db, provider: primaryLicensed.provider, translation: primaryLicensed.id }, opts),
+      }
+    : null;
   const study = createStudyProvider();
   const memory = new Memory(db, log);
   const reminder = new ReminderService(db);
@@ -85,6 +115,7 @@ export function createServices(db: SqlDb): Services {
     db,
     log,
     text,
+    lookahead,
     translation,
     study,
     memory,

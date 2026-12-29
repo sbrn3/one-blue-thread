@@ -15,6 +15,10 @@ const nivFetch = (async () => ({
   ok: true,
   json: async () => ({ data: [{ id: 'niv-uuid', abbreviation: 'NIV' }] }),
 })) as unknown as typeof fetch;
+const nltFetch = (async () => ({
+  ok: true,
+  json: async () => ({ data: [{ id: 'nlt-uuid', name: 'New Living Translation', abbreviation: 'NLT' }] }),
+})) as unknown as typeof fetch;
 const esvFetch = (async () => ({ ok: true, json: async () => ({ passages: ['[1] x'] }) })) as unknown as typeof fetch;
 
 describe('TranslationService', () => {
@@ -83,6 +87,36 @@ describe('TranslationService', () => {
     const badFetch = (async () => ({ ok: false, status: 401, json: async () => ({}) })) as unknown as typeof fetch;
     await expect(translation.validate('niv', 'bad', badFetch)).rejects.toThrow();
     expect(translation.current()).toBeNull();
+  });
+
+  it('supports NLT validate/set, setBuiltIn, usesOwnKey, and clearKey', async () => {
+    const { db, translation } = setup();
+    translation.setBuiltIn('nlt');
+    expect(translation.current()).toBe('nlt');
+    expect(translation.usesOwnKey('nlt')).toBe(false);
+    expect(meta.get(db, 'current_sitting')).toBe('0');
+
+    const validated = await translation.validate('nlt', 'nlt-key', nltFetch);
+    expect(validated.nltBibleId).toBe('nlt-uuid');
+    translation.set('nlt', 'nlt-key', validated);
+    expect(translation.usesOwnKey('nlt')).toBe(true);
+    expect(meta.get(db, 'nlt_bible_id')).toBe('nlt-uuid');
+
+    translation.clearKey('nlt');
+    expect(translation.keyFor('nlt')).toBeNull();
+    expect(translation.usesOwnKey('nlt')).toBe(false);
+    expect(meta.get(db, 'nlt_bible_id')).toBe('');
+    // Built-in selection stays active after clearing personal key
+    expect(translation.current()).toBe('nlt');
+  });
+
+  it('migrateLegacyProviderKey carries forward nlt keys too', () => {
+    const { db } = setup();
+    meta.set(db, 'text_provider', 'nlt');
+    meta.set(db, 'text_provider_key', 'legacy-nlt-key');
+    migrateLegacyProviderKey(db);
+    expect(meta.get(db, 'text_provider_key_nlt')).toBe('legacy-nlt-key');
+    expect(meta.get(db, 'text_provider_key')).toBe('');
   });
 });
 
