@@ -48,13 +48,13 @@ const INTERACTIVE_CALLER_ALLOWLIST = new Set<string>([
   'src/flow/ScriptureZone.tsx',
   'src/flow/SealZone.tsx',
   'src/flow/StudyHint.tsx',
-  'src/knot/BackupSection.tsx',
+  'src/settings/BackupSection.tsx',
   'src/library/BookContents.tsx', // Back sits at tokens.control.minTarget
   'src/library/ChapterViewer.tsx',
-  'src/knot/Knot.tsx',
+  'src/settings/Settings.tsx',
   'src/memory/MemoryModal.tsx',
   'src/memory/PassagePicker.tsx',
-  'src/knot/TranslationSection.tsx',
+  'src/settings/TranslationSection.tsx',
   // interface-audit S04: each cover, and the separate resume link, sits at tokens.control.minTarget.
   'src/library/BookShelf.tsx',
   // interface-audit S13: each tab and chapter cell sits at tokens.control.minTarget.
@@ -169,9 +169,9 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
   it('sanity: at least one component rendering a <Modal> is discoverable, ChapterViewer and DictionaryLibrary included', () => {
     // Guards the invariant below against silently matching nothing — a
     // regex that finds no modal-rendering components would make the next
-    // test vacuously pass no matter what Knot.tsx does.
+    // test vacuously pass no matter what Settings.tsx does.
     const names = componentsThatRenderAModal();
-    expect(names.has('Knot')).toBe(true);
+    expect(names.has('Settings')).toBe(true);
     expect(names.has('ChapterViewer')).toBe(true);
     expect(names.has('DictionaryLibrary')).toBe(true);
     // The pages they host are not modals, so a page stack can hold them.
@@ -203,8 +203,8 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
 
   // docs/plans/knot-opener-icon — source-walking guards (no component renderer).
   it('the knot promotes nothing and its opener has no "Knot" word label', () => {
-    const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
-    const more = codeOf(join(SRC, 'knot', 'MoreSection.tsx'));
+    const knot = codeOf(join(SRC, 'settings', 'Settings.tsx'));
+    const more = codeOf(join(SRC, 'settings', 'SettingsPages.tsx'));
     const promotion = /setPromoted|\bpromoted\s*(===|!==|=|:)/;
     expect(knot).not.toMatch(promotion);
     expect(more).not.toMatch(promotion);
@@ -213,14 +213,14 @@ describe('ui-contracts (docs/plans/app-quality-foundations, Slice 7)', () => {
   });
 
   it('backup state never drives the knot attention signals', () => {
-    const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
-    const more = codeOf(join(SRC, 'knot', 'MoreSection.tsx'));
+    const knot = codeOf(join(SRC, 'settings', 'Settings.tsx'));
+    const more = codeOf(join(SRC, 'settings', 'SettingsPages.tsx'));
     expect(knot).not.toMatch(/snapshotAttentionNeeded|externalAttentionNeeded/);
     expect(more).not.toMatch(/snapshotAttentionNeeded|externalAttentionNeeded/);
   });
 
   it("the knot's modal contents sit in a GestureHandlerRootView (Android modals are a separate window; ResetSection's long-press needs it)", () => {
-    const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
+    const knot = codeOf(join(SRC, 'settings', 'Settings.tsx'));
     expect(knot).toMatch(/<GestureHandlerRootView/);
     expect(knot.indexOf('<GestureHandlerRootView')).toBeGreaterThan(knot.indexOf('<Modal'));
   });
@@ -384,7 +384,7 @@ describe('recall cloze ladder contracts', () => {
     expect(root.indexOf('<Library')).toBeLessThan(root.indexOf('<ThreadTabs'));
     expect(() => statSync(join(SRC, 'knot', 'MemoryStrip.tsx'))).toThrow();
     for (const f of INTERACTIVE_CALLER_ALLOWLIST) expect(() => statSync(join(ROOT, f)), `${f} is gone`).not.toThrow();
-    const knot = codeOf(join(SRC, 'knot', 'Knot.tsx'));
+    const knot = codeOf(join(SRC, 'settings', 'Settings.tsx'));
     expect(knot).not.toMatch(/MemoryModal|MemoryStrip|MemoryTab|memoryOpen/);
   });
 
@@ -873,7 +873,7 @@ describe('stable homes (interface-audit S10)', () => {
   });
 
   it('a refused restore ends its reason with a full stop before "Nothing on this phone was changed."', () => {
-    const backup = read('src/knot/BackupSection.tsx');
+    const backup = read('src/settings/BackupSection.tsx');
     expect(backup).toMatch(/function asSentence\(text: string\): string \{\s*const t = text\.trim\(\);\s*return \/\[\.!\?\]\$\/\.test\(t\) \? t : `\$\{t\}\.`;/);
     expect(backup.match(/\$\{asSentence\(errorMessage\(e\)\)\} Nothing on this phone was changed\./g)).toHaveLength(2);
     expect(backup).not.toMatch(/\$\{errorMessage\(e\)\} Nothing/);
@@ -952,7 +952,7 @@ describe('stable homes (interface-audit S10)', () => {
   });
 
   it('Flow and Knot read the logical day from their host, never a mount-time copy', () => {
-    for (const f of ['src/flow/Flow.tsx', 'src/knot/Knot.tsx']) {
+    for (const f of ['src/flow/Flow.tsx', 'src/settings/Settings.tsx']) {
       expect(read(f), f).not.toMatch(/useRef\(logicalToday\(\)\)/);
       expect(read(f), f).toMatch(/\bday: string/);
     }
@@ -979,7 +979,7 @@ describe('stable homes (interface-audit S10)', () => {
     expect(app).not.toMatch(/maybeGenerateReports/);
     expect(app).toMatch(/state === 'active'\) dayWatch\.check\(\)/);
     expect(app).toMatch(/<EditionRoot/);
-    expect(app).not.toMatch(/<Flow|<Knot/);
+    expect(app).not.toMatch(/<Flow|<Settings/);
   });
 });
 
@@ -1015,7 +1015,7 @@ describe('the reader (interface-audit S11)', () => {
     const inside = root.slice(open, close);
     expect(inside).toContain('<EditionShell');
     const shell = root.slice(root.indexOf('function EditionShell'));
-    for (const part of ['<Flow', '<Knot', '<MemoryTab', '<Library', '<ThreadTabs']) {
+    for (const part of ['<Flow', '<Settings', '<MemoryTab', '<Library', '<ThreadTabs']) {
       expect(shell, part).toContain(part);
     }
   });
@@ -1166,7 +1166,7 @@ describe('the reader (interface-audit S11)', () => {
     expect(flow).not.toMatch(/<BeforeYouRead|<LapseZone|<ProbeZone/);
     expect(flow).not.toMatch(/<WhatsNewCard|case 'memory'|case 'whatsNew'/);
     // Updates stay reachable in Settings.
-    expect(read('src/knot/MoreSection.tsx')).toMatch(/<WhatsNewHistory/);
+    expect(read('src/settings/SettingsPages.tsx')).toMatch(/<WhatsNewHistory/);
   });
 
   // whats-new-popup S01: the card after an update, once the launch weave is gone.
@@ -1497,7 +1497,7 @@ describe('Library and Pray slides (page-transitions S02)', () => {
 // inside one window; navigation rows, Back and the gear draw a contact thread.
 describe('Settings and Memory pages (page-transitions S03)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
-  const knot = () => read('src/knot/Knot.tsx');
+  const knot = () => read('src/settings/Settings.tsx');
 
   it('one transparent modal moved by Android\'s own animation; the window rests in place (the single native route)', () => {
     const k = knot();
@@ -1739,7 +1739,7 @@ describe('finishing a reading (interface-audit S14)', () => {
   it('seal-flow S01: the remembered gesture picks one labelled target; two taps confirm through the guarded submit', () => {
     const seal = read('src/flow/SealZone.tsx');
     const flow = read('src/flow/Flow.tsx');
-    const more = read('src/knot/MoreSection.tsx');
+    const more = read('src/settings/SettingsPages.tsx');
     // The preference comes from the provider; the face and the tap route are the pure decisions.
     expect(seal).toMatch(/const \{ palette, sealGesture, artwork \} = useAppearance\(\);/);
     expect(seal).toMatch(/const face = sealFace\(sealGesture, direct, armed\);/);
@@ -1785,7 +1785,7 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(more).toMatch(/page="sealGesture" detail=\{sealGestureLabel\}/);
     const index = more.slice(more.indexOf('export function SettingsIndex('), more.indexOf('function Group('));
     expect(index).not.toMatch(/useAppearance\(/);
-    expect(read('src/knot/Knot.tsx')).toMatch(/sealGestureLabel=\{SEAL_GESTURE_LABEL\[appearance\.sealGesture\]\}/);
+    expect(read('src/settings/Settings.tsx')).toMatch(/sealGestureLabel=\{SEAL_GESTURE_LABEL\[appearance\.sealGesture\]\}/);
     expect(more).toMatch(/sealGesture: 'Seal gesture'/);
     expect(more).toMatch(/sealGesture: 'check'/);
     // No retired experiment returns with it.
@@ -1925,7 +1925,7 @@ describe('finishing a reading (interface-audit S14)', () => {
   });
 
   it('change-book S02: Settings › Reading starts with Change book, which closes Settings and opens the shelf', () => {
-    const more = read('src/knot/MoreSection.tsx');
+    const more = read('src/settings/SettingsPages.tsx');
     const index = more.slice(more.indexOf('export function SettingsIndex('));
     const reading = index.slice(index.indexOf('<Group label="Reading">'), index.indexOf('</Group>'));
     // The group's first row, showing where the reader is (mockup frame 4).
@@ -1934,11 +1934,11 @@ describe('finishing a reading (interface-audit S14)', () => {
     expect(index).toMatch(/meta\.get\(db, 'current_chapter'\)/);
     expect(index).toMatch(/referenceLabel\(\{ book: currentBook/);
     // The modal closes first; the shelf opens behind it through the hand-off.
-    const knot = read('src/knot/Knot.tsx');
+    const knot = read('src/settings/Settings.tsx');
     expect(knot).toMatch(/const toChangeBook = useCallback\(\(\) => \{\s*handOff\.current = onChangeBook;\s*close\(\);/);
     expect(knot).toMatch(/onChangeBook=\{toChangeBook\}/);
     const root = read('src/ui/EditionRoot.tsx');
-    expect(root).toMatch(/<Knot[\s\S]*?onChangeBook=\{openShelf\}[\s\S]*?\/>/);
+    expect(root).toMatch(/<Settings[\s\S]*?onChangeBook=\{openShelf\}[\s\S]*?\/>/);
   });
 
   it('a sealed day logs no new reading', () => {
@@ -1955,8 +1955,8 @@ describe('finishing a reading (interface-audit S14)', () => {
 // (no renderer, AGENTS.md); test/navigation.test.ts covers the transitions.
 describe('Settings and private actions (interface-audit S15)', () => {
   const read = (path: string) => codeOf(join(ROOT, path));
-  const knot = () => read('src/knot/Knot.tsx');
-  const more = () => read('src/knot/MoreSection.tsx');
+  const knot = () => read('src/settings/Settings.tsx');
+  const more = () => read('src/settings/SettingsPages.tsx');
 
   it('every destination is a row on the index and a page with Back; no nested disclosures remain', () => {
     const k = knot();
@@ -2161,7 +2161,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('a restore locks every route behind a clean reload; cancel, a bad file or a wrong passphrase leave live state', () => {
-    const backup = read('src/knot/BackupSection.tsx');
+    const backup = read('src/settings/BackupSection.tsx');
     expect(backup).not.toMatch(/Close and reopen/);
     expect(backup.match(/onRestored\(\)/g)?.length).toBeGreaterThanOrEqual(2);
     // The pre-edition slot is named and warned about; it restores through the same confirmation and passphrase path.
@@ -2181,7 +2181,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     expect(root).toMatch(/reloadApp\(\)/);
     // The lock unmounts every pane: nothing on the old data can write.
     const lock = root.slice(root.indexOf('if (nav.locked)'), root.indexOf('return (', root.indexOf('if (nav.locked)') + 20));
-    expect(lock).not.toMatch(/<Flow|<Knot|<MemoryTab|<Library/);
+    expect(lock).not.toMatch(/<Flow|<Settings|<MemoryTab|<Library/);
   });
 
   it('the Memory passphrase guidance opens Safekeeping and never offers an unencrypted copy', () => {
@@ -2195,7 +2195,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('the reminder page toggles on/off, adjusts by +/-1h, pauses and reports denial plainly', () => {
-    const rem = read('src/knot/ReminderSection.tsx');
+    const rem = read('src/settings/ReminderSection.tsx');
     // memory-reminders S04: the daily reminder covers ready cards too.
     expect(rem).toMatch(/<SwitchRow label="Daily reminder" value=\{hour !== null\} onToggle=\{\(next\) => void toggle\(next\)\} \/>/);
     expect(rem).toMatch(/At <Text style=\{\[styles\.hour, t\?\.hour\]\}>\{formatReminderHour\(hour\)\}<\/Text>, remind me if I haven&apos;t read or cards are ready\./);
@@ -2206,7 +2206,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('translation verifies before committing, drops a stale verification, and never echoes the key', () => {
-    const t = read('src/knot/TranslationSection.tsx');
+    const t = read('src/settings/TranslationSection.tsx');
     expect(t).toMatch(/await translation\.validate\(picked, key\)[\s\S]*if \(attempt\.current !== mine\) return;[\s\S]*translation\.set\(picked, key, validated\)/);
     expect(t).toMatch(/const cancel = \(\) => \{[\s\S]*setApiKey\(''\)/);
     expect(t).toMatch(/<KeyGuide/);
@@ -2214,7 +2214,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('unread releases are presented in Settings and acknowledged only by the reader', () => {
-    const w = read('src/knot/WhatsNewHistory.tsx');
+    const w = read('src/settings/WhatsNewHistory.tsx');
     expect(w).toMatch(/unseenReleases\(/);
     expect(w).toMatch(/onAcknowledge/);
     const m = more();
@@ -2222,7 +2222,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
   });
 
   it('reset is its own page: visible hold progress, release cancels, the wipe distinction and rehearsal kept', () => {
-    const r = read('src/knot/ResetSection.tsx');
+    const r = read('src/settings/ResetSection.tsx');
     expect(r).toMatch(/useMotion\(\)/);
     expect(r).not.toMatch(/useReducedMotion/);
     expect(r).toMatch(/Released early\. Nothing was erased\./);
@@ -2234,7 +2234,7 @@ describe('Settings and private actions (interface-audit S15)', () => {
     const { openTestDb } = await import('./util/testDb');
     const { migrate } = await import('../src/log/schema');
     const { meta } = await import('../src/log/log');
-    const { formatDiagnosticsForSharing, getSupportSummary } = await import('../src/support/diagnostics');
+    const { formatDiagnosticsForSharing, getSupportSummary } = await import('../src/settings/diagnostics');
     const db = openTestDb();
     migrate(db);
     meta.set(db, 'text_provider', 'esv');
@@ -2312,7 +2312,7 @@ describe('the first reading (interface-audit S16)', () => {
   });
 
   it('turning the reminder on asks permission in ReminderSection and services resyncs on change', () => {
-    const rem = read('src/knot/ReminderSection.tsx');
+    const rem = read('src/settings/ReminderSection.tsx');
     expect(rem).toMatch(/await notifier\.permission\(\)/);
     const svc = read('src/services/index.ts');
     expect(svc).toMatch(/reminder\.subscribe\([\s\S]*notifier\.sync\(/);
@@ -2347,7 +2347,7 @@ describe('the first reading (interface-audit S16)', () => {
     expect(style).not.toMatch(/\bheight:/);
     expect(file.match(/<Switch\b/g)).toHaveLength(1);
     // Both reminder switches use the shared row; no bare Switch or local copy left behind.
-    const rem = read('src/knot/ReminderSection.tsx');
+    const rem = read('src/settings/ReminderSection.tsx');
     expect(rem).toMatch(/import \{ SwitchRow \} from '\.\.\/ui\/SwitchRow';/);
     expect(rem).not.toMatch(/function SwitchRow/);
     expect(rem.match(/<SwitchRow\b/g)).toHaveLength(2);
@@ -2356,7 +2356,7 @@ describe('the first reading (interface-audit S16)', () => {
   });
 
   it('small-bugs S01 (#126): "Encrypt backups" is one SwitchRow, disabled while busy, with no bare Switch', () => {
-    const backup = read('src/knot/BackupSection.tsx');
+    const backup = read('src/settings/BackupSection.tsx');
     expect(backup).toMatch(/import \{ SwitchRow \} from '\.\.\/ui\/SwitchRow';/);
     expect(backup).toMatch(/<SwitchRow label="Encrypt backups" value=\{encryptionEnabled\} onToggle=\{handleToggleEncryption\} disabled=\{busy\} \/>/);
     expect(backup).not.toMatch(/<Switch\b/);
@@ -2364,7 +2364,7 @@ describe('the first reading (interface-audit S16)', () => {
   });
 
   it('memory-reminders S01: the "When cards are ready" switch asks permission and Pause covers both kinds', () => {
-    const rem = read('src/knot/ReminderSection.tsx');
+    const rem = read('src/settings/ReminderSection.tsx');
     expect(rem).toMatch(/label="When cards are ready"/);
     expect(rem).toMatch(/Once, when cards on a short wait are ready\./);
     // Turning it on asks permission first, then records it; a stale toggle is dropped.
@@ -2407,7 +2407,7 @@ describe('the first reading (interface-audit S16)', () => {
     expect(read('src/flow/Flow.tsx').match(/notifier\.cancelToday\(/g)).toHaveLength(1);
     expect(read('src/flow/Flow.tsx')).toMatch(/notifier\.cancelToday\(today\)\.catch\(\(e: unknown\) => logErrorOncePerLaunch\(db, 'notification seal cancel failed', e\)\)/);
     // memory-reminders S04: Settings' Reminder row says "Cards only" with no hour but the cards switch on.
-    const moreSrc = read('src/knot/MoreSection.tsx');
+    const moreSrc = read('src/settings/SettingsPages.tsx');
     expect(moreSrc).toMatch(/const reminderOn = reminderHour !== null \|\| services\.reminder\.cards\(\);/);
     expect(moreSrc).toMatch(/!reminderOn\s*\?\s*'Off'\s*:\s*services\.reminder\.paused\(\)\s*\?\s*'Paused'\s*:\s*reminderHour === null\s*\?\s*'Cards only'\s*:\s*formatReminderHour\(reminderHour\)/);
   });
@@ -2453,9 +2453,9 @@ describe('the first reading (interface-audit S16)', () => {
     expect(dismiss).toMatch(/services\.notifier\.dismissCards\(\)\.catch\(/);
     expect(dismiss).toMatch(/if \(AppState\.currentState === 'active'\) dismiss\(\);/);
     expect(dismiss).toMatch(/if \(state === 'active'\) dismiss\(\);/);
-    expect(root).toMatch(/<Knot[\s\S]*?closeRequest=\{settingsClose\}\s*onShownChange=\{onSettingsShown\}\s*onCloseRefused=\{onSettingsCloseRefused\}[\s\S]*?\/>/);
+    expect(root).toMatch(/<Settings[\s\S]*?closeRequest=\{settingsClose\}\s*onShownChange=\{onSettingsShown\}\s*onCloseRefused=\{onSettingsCloseRefused\}[\s\S]*?\/>/);
 
-    const knot = read('src/knot/Knot.tsx');
+    const knot = read('src/settings/Settings.tsx');
     // A close request is answered once, and refused while a page holds an unsaved entry.
     expect(knot).toMatch(/if \(lastClose\.current === closeRequest\) return;\s*lastClose\.current = closeRequest;\s*const st = settingsRef\.current;\s*if \(!st\.open\) return;[^\n]*\n\s*if \(st\.dirty\) onCloseRefused\?\.\(\);\s*else close\(\);/);
     // Shown from the open, gone only once the window has (closed()).
@@ -2549,14 +2549,14 @@ describe('the edition is the only app (interface-audit S17)', () => {
 
   // Retired surface → where its job lives now, and the contract that tests it.
   const RETIRED: { gone: string; name: string; home: string; proof: RegExp }[] = [
-    { gone: 'src/flow/WhatsNewCard.tsx', name: 'WhatsNewCard', home: 'src/knot/MoreSection.tsx', proof: /<WhatsNewHistory/ },
+    { gone: 'src/flow/WhatsNewCard.tsx', name: 'WhatsNewCard', home: 'src/settings/SettingsPages.tsx', proof: /<WhatsNewHistory/ },
     { gone: 'src/knot/ChapterStrip.tsx', name: 'ChapterStrip', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
-    { gone: 'src/knot/DisclosureSection.tsx', name: 'DisclosureSection', home: 'src/knot/MoreSection.tsx', proof: /case 'backup':/ },
-    { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
-    { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/knot/MoreSection.tsx', proof: /<ReminderSection/ },
-    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/knot/ReminderSection.tsx', proof: /remind me if I haven&apos;t read or cards are ready/ },
-    { gone: 'src/onboarding/screens/TranslationScreen.tsx', name: 'TranslationScreen', home: 'src/knot/MoreSection.tsx', proof: /<TranslationSection/ },
-    { gone: 'src/onboarding/screens/SafekeepingScreen.tsx', name: 'SafekeepingScreen', home: 'src/knot/MoreSection.tsx', proof: /<BackupSection/ },
+    { gone: 'src/knot/DisclosureSection.tsx', name: 'DisclosureSection', home: 'src/settings/SettingsPages.tsx', proof: /case 'backup':/ },
+    { gone: 'src/onboarding/screens/AnchorScreen.tsx', name: 'AnchorScreen', home: 'src/settings/SettingsPages.tsx', proof: /<ReminderSection/ },
+    { gone: 'src/onboarding/screens/PlaceScreen.tsx', name: 'PlaceScreen', home: 'src/settings/SettingsPages.tsx', proof: /<ReminderSection/ },
+    { gone: 'src/onboarding/screens/NetScreen.tsx', name: 'NetScreen', home: 'src/settings/ReminderSection.tsx', proof: /remind me if I haven&apos;t read or cards are ready/ },
+    { gone: 'src/onboarding/screens/TranslationScreen.tsx', name: 'TranslationScreen', home: 'src/settings/SettingsPages.tsx', proof: /<TranslationSection/ },
+    { gone: 'src/onboarding/screens/SafekeepingScreen.tsx', name: 'SafekeepingScreen', home: 'src/settings/SettingsPages.tsx', proof: /<BackupSection/ },
     { gone: 'src/onboarding/screens/DoneScreen.tsx', name: 'DoneScreen', home: 'src/onboarding/OnboardingFlow.tsx', proof: /initialiseReading\(/ },
     { gone: 'src/knot/HistoryModal.tsx', name: 'HistoryModal', home: 'src/library/Library.tsx', proof: /<ReadingHistory/ },
     { gone: 'src/dev/EditionProof.tsx', name: 'EditionProof', home: 'App.tsx', proof: /<AppRuntime \/>/ },
@@ -3775,7 +3775,7 @@ describe('end-of-book S01 — finish a book and choose the next one', () => {
     const root = read('src/ui/EditionRoot.tsx');
     expect(root).toMatch(/!choosing && session\.book && session\.chapter \?/);
     expect(root).toMatch(/\{launched && \(session\.status === 'ready' \|\| session\.status === 'choosing'\) && <WhatsNewPopup/);
-    expect(read('src/knot/MoreSection.tsx')).toMatch(/meta\.get\(db, AWAITING_NEXT_BOOK_KEY\) === meta\.get\(db, 'current_book'\) \? null/);
+    expect(read('src/settings/SettingsPages.tsx')).toMatch(/meta\.get\(db, AWAITING_NEXT_BOOK_KEY\) === meta\.get\(db, 'current_book'\) \? null/);
   });
 });
 
@@ -3875,7 +3875,7 @@ describe('end-of-book S03 — a quieter closing screen', () => {
   });
 
   it('Settings has no Suggested batch size, and nothing reads the stored cap', () => {
-    const more = read('src/knot/MoreSection.tsx');
+    const more = read('src/settings/SettingsPages.tsx');
     expect(SETTINGS_PAGES as readonly string[]).not.toContain('memory');
     expect(more).not.toMatch(/Suggested batch size|MemoryBatchSection|label="Memory"|suggestedBatchSize|setRecallCap|MAX_RECALL_CAP/);
     for (const file of walk(join(ROOT, 'src'))) {

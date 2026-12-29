@@ -49,20 +49,20 @@ const SHARED = [
   'src/library/Library.tsx',
   'src/library/BookShelf.tsx',
   'src/library/ReadingHistory.tsx',
-  'src/knot/Knot.tsx',
-  'src/knot/MoreSection.tsx',
-  'src/knot/BackupSection.tsx',
+  'src/settings/Settings.tsx',
+  'src/settings/SettingsPages.tsx',
+  'src/settings/BackupSection.tsx',
   'src/library/BookContents.tsx',
   'src/library/ChapterViewer.tsx',
   'src/library/MakeReadingAction.tsx', // change-book S01: lifted from ChapterViewer; also on a book's page
-  'src/knot/DiagnosticsSection.tsx',
+  'src/settings/DiagnosticsSection.tsx',
   'src/memory/MemoryModal.tsx',
   'src/memory/PassagePicker.tsx',
-  'src/knot/ReminderSection.tsx',
-  'src/knot/ResetSection.tsx',
-  'src/knot/SittingLengthSection.tsx',
-  'src/knot/TranslationSection.tsx',
-  'src/knot/WhatsNewHistory.tsx',
+  'src/settings/ReminderSection.tsx',
+  'src/settings/ResetSection.tsx',
+  'src/settings/SittingLengthSection.tsx',
+  'src/settings/TranslationSection.tsx',
+  'src/settings/WhatsNewHistory.tsx',
   'src/prayer/Pray.tsx', // prayer-list S03: the Pray tab follows the reading light
   'src/prayer/PrayerForm.tsx', // prayer-list S04: the prayer point form
   'src/study/DictionaryLibrary.tsx', // edition-fidelity F4: the search and the article open from the verse sheet too
@@ -106,7 +106,7 @@ describe('reading-path surfaces follow the reading light', () => {
 });
 
 describe('the whole shell shares the reading light (edition-fidelity F6)', () => {
-  it('EditionRoot wraps the entire shell (Flow, Knot, MemoryTab, Library, ThreadTabs) in ReaderTone', () => {
+  it('EditionRoot wraps the entire shell (Flow, Settings, MemoryTab, Library, ThreadTabs) in ReaderTone', () => {
     const code = read('src/ui/EditionRoot.tsx');
     const open = code.indexOf('<ReaderTone>');
     const close = code.indexOf('</ReaderTone>');
@@ -115,7 +115,7 @@ describe('the whole shell shares the reading light (edition-fidelity F6)', () =>
     const shellIdx = code.indexOf('<EditionShell');
     expect(shellIdx).toBeGreaterThan(open);
     expect(shellIdx).toBeLessThan(close);
-    for (const part of ['<Flow', '<Knot', '<MemoryTab', '<Library', '<ThreadTabs']) {
+    for (const part of ['<Flow', '<Settings', '<MemoryTab', '<Library', '<ThreadTabs']) {
       expect(code, part).toContain(part);
     }
   });

@@ -6,7 +6,7 @@ import {
   getSupportSummary,
   hasSupportAttention,
   needsAttention,
-} from '../src/support/diagnostics';
+} from '../src/settings/diagnostics';
 import { meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';
 import { openTestDb } from './util/testDb';

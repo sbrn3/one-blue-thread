@@ -247,7 +247,7 @@ describe('seal gesture source contracts', () => {
   });
 
   it('the Settings page saves on choice, keeps the prior choice on failure and triggers no reload', () => {
-    const m = read('src/knot/MoreSection.tsx');
+    const m = read('src/settings/SettingsPages.tsx');
     const section = m.slice(m.indexOf('function SealGestureSection'), m.indexOf('function MemoryBatchSection'));
     expect(section).toMatch(/if \(next === sealGesture \|\| setSealGesture\(next\)\) \{\s*setFailed\(false\);\s*return;\s*\}\s*setFailed\(true\);/);
     expect(section).toMatch(/role="radio" label=\{SEAL_GESTURE_LABEL\[g\]\} selected=\{g === sealGesture\}/);

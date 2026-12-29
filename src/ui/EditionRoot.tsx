@@ -7,7 +7,7 @@ import { ErrorBoundary } from '../errors/ErrorBoundary';
 import { logErrorOncePerLaunch, logErrorQuietly } from '../errors';
 import { Flow } from '../flow/Flow';
 import type { DraftGuard } from '../flow/HeadnoteSheet';
-import { Knot } from '../knot';
+import { Settings } from '../settings';
 import { MemoryTab } from '../memory/MemoryModal';
 import { Library } from '../library/Library';
 import { meta } from '../log/log';
@@ -753,7 +753,7 @@ function EditionShell({
         )}
       </SlideLayer>
 
-      <Knot
+      <Settings
         services={services}
         day={day}
         onTranslationChanged={onTranslationChanged}

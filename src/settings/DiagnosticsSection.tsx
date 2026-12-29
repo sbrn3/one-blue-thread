@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { formatDiagnosticsForSharing, type SupportSummary } from '../support/diagnostics';
+import { formatDiagnosticsForSharing, type SupportSummary } from './diagnostics';
 import { ActionButton } from '../ui/controls';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';

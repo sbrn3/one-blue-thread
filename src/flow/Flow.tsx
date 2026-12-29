@@ -40,7 +40,7 @@ import { chapterBookName, verseReference } from '../text/canon';
 import { bundledChapterCount, bundledVerseIds } from '../text';
 import { loadJournal, type Canon, type JournalSnapshot } from '../tapestry/history';
 import type { Verse } from '../text/provider';
-import { TranslationSection, translationName } from '../knot/TranslationSection';
+import { TranslationSection, translationName } from '../settings/TranslationSection';
 import { ArrivalZone, RunningTitle, runningTitle } from './ArrivalZone';
 import { ScriptureZone, type ChapterTermCue, type ScriptureZoneHandle } from './ScriptureZone';
 import { StudyHint } from './StudyHint';
