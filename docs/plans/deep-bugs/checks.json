@@ -1,0 +1,44 @@
+[
+  {
+    "id": "C1",
+    "kind": "auto",
+    "ask": "Repeated DB opens return one handle, failed PRAGMAs close the handle and never cache it, and migrate runs once per handle (retrying if it throws)",
+    "expect": "Tests pass",
+    "test": "test/dbHandle.test.ts + test/ui-contracts.test.ts"
+  },
+  {
+    "id": "C2",
+    "kind": "auto",
+    "ask": "planSyncWindow(..., rearm: true) and cold-start Notifier.sync() re-register all future nudges and future cards-waiting without cancelling first or duplicating, recover from mid-rearm failure, handle off/paused/denied and clearAll races, and skip redundant reschedules on later foregrounds/switches",
+    "expect": "Tests pass",
+    "test": "test/notify.test.ts"
+  },
+  {
+    "id": "C3",
+    "kind": "auto",
+    "ask": "EditionRoot uses narrow session selectors, ScriptureZone and ArrivalZone are memoized, session.seal() avoids wasted intermediate sealing: true emission, and all seal-flow/study-notes contracts stay green",
+    "expect": "Tests pass",
+    "test": "test/session.test.ts + test/ui-contracts.test.ts"
+  },
+  {
+    "id": "C4",
+    "kind": "auto",
+    "ask": "Full automated gate passes including import boundaries and brand-voice checks",
+    "expect": "Tests pass and TypeScript is clean",
+    "test": "npm test + npm run typecheck"
+  },
+  {
+    "id": "C5",
+    "kind": "in_use",
+    "ask": "In daily reading on the owner's phone, changing text/display size never crashes, reminders arrive after a Force stop and reopen without rebooting, and sealing feels immediate",
+    "expect": "Zero SQLite crashes on config changes, reminders fire on schedule after Force stop + reopen, and no noticeable freeze when sealing"
+  },
+  {
+    "id": "C6",
+    "kind": "you",
+    "ask": "On your phone after release, seal one reading and judge whether moving from the seal button to the reading journal feels prompt and smooth",
+    "why": "Human perception of responsiveness and motion on real phone hardware goes beyond software-rendered emulator timings",
+    "pass": "The journal slides in promptly with no ~1 s hang, no flash at the origin, and the cloth reveals normally",
+    "fail": "The screen still pauses noticeably before the journal slides in, flashes, or drops the cloth reveal"
+  }
+]
