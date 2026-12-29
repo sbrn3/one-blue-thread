@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { statusFor } from '../src/flow/useVerseStudy';
+import { statusFor } from '../src/read/useVerseStudy';
 
 // study-notes S02 device check B06: "Bookmarked." on 4:12 never shows on a followed 4:11.
 describe('statusFor (study-notes S02)', () => {

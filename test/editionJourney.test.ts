@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Backup } from '../src/backup';
 import type { CryptoLike } from '../src/backup/crypto';
 import type { BackupIO, RecoverySnapshotHandle, RecoverySnapshotInfo } from '../src/backup/io';
-import { parsePlace, PLACE_KEY, placeFor, restoreAnchor, serializePlace, type VerseId } from '../src/flow/readingPlace';
+import { parsePlace, PLACE_KEY, placeFor, restoreAnchor, serializePlace, type VerseId } from '../src/read/readingPlace';
 import { getHeadnote, latestSeal } from '../src/headnote';
 import { listEntries, saveBookmark, saveDraft, savePassageNote } from '../src/library/entries';
 import type { SqlDb } from '../src/log/db';

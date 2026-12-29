@@ -25,7 +25,7 @@ import {
   type SealOutcome,
   type SealPageEvent,
   type SealPageState,
-} from '../src/flow/sealPage';
+} from '../src/read/sealPage';
 import { setSessionClock, useSession } from '../src/state/session';
 import { journalSnapshot, type Canon } from '../src/tapestry/history';
 import { replayFromSnapshot, sealStart, stepWeave } from '../src/tapestry/replay';
@@ -40,7 +40,7 @@ import { eligibleChoices } from '../src/tapestry/choices';
 import { BundledProvider } from '../src/text';
 import type { BundledBible } from '../src/text/provider';
 import { paneDrawn, restingPlaceAt, type RunShape } from '../src/ui/pageMotion';
-import { CLOTH_MAX_WIDTH, offerSheetWidth, offerThumbSize } from '../src/flow/journalLayout';
+import { CLOTH_MAX_WIDTH, offerSheetWidth, offerThumbSize } from '../src/read/journalLayout';
 
 // seal-flow S03 — the seal's two pages inside Read. The pure page model is fed
 // the real session's results (a test database, an injected clock); the held
@@ -458,7 +458,7 @@ describe('S04 carry-in 1: exactly one Read page is drawn at rest, never none (pa
     expect(src).toMatch(/const drawn = paneDrawn\(id, \{ key: shown \? id : '', previous: wasShown\.current \? id : null, pair, started, holdIncoming: true \}\);/);
     expect(src).toMatch(/<SlidePane slide=\{slide\} id=\{id\} restAtOrigin style=\{styles\.keptPane\} pointerEvents="box-none" collapsable=\{false\}>/);
     expect(src).toMatch(/const x = restAtOrigin \? restingPlaceAt\(me, r, w, t\) : placeAt\(me, r, w, t\);/);
-    const flow = readFileSync(join(__dirname, '..', 'src', 'flow', 'Flow.tsx'), 'utf8');
+    const flow = readFileSync(join(__dirname, '..', 'src', 'read', 'Read.tsx'), 'utf8');
     expect(flow.match(/<SlideSection slide=\{pages\} id="(passage|journal)" shown=\{pageKey === '\1'\} restStyle=\{styles\.paneAway\}/g)?.length).toBe(2);
   });
 });
@@ -498,7 +498,7 @@ describe('S04: the one verse offer (offerDecision)', () => {
 
   it('a replay\'s completion never stands in for the seal\'s own reveal', () => {
     // DismissalZone: only done('seal') / the seal run ending sets sealRevealEnded.
-    const zone = readFileSync(join(__dirname, '..', 'src', 'flow', 'DismissalZone.tsx'), 'utf8');
+    const zone = readFileSync(join(__dirname, '..', 'src', 'read', 'DismissalZone.tsx'), 'utf8');
     expect(zone).toMatch(/setReplayStatus\('complete'\);\s*\/\/[^\n]*\n\s*if \(mode === 'seal'\) setSealRunEnded\(true\);/);
     expect(zone).toMatch(/sealRevealEnded: sealRunEnded,/);
     expect(zone).not.toMatch(/revealOver\(/);

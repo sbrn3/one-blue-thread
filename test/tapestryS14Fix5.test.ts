@@ -218,7 +218,7 @@ describe('rowImages: a bounded cache of in-memory images', () => {
   it('is cleared with the cloth’s pictures (replaced database, restore, a pick that reloads)', () => {
     const tap = code('src/ui/art/Tapestry.tsx');
     expect(tap.slice(tap.indexOf('export function clearTapestryPictures'), tap.indexOf('type SkPath'))).toMatch(/clearRowImages\(\);/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/useEffect\(\(\) => \{\s*clearTapestryPictures\(\);[\s\S]*?\}, \[db\]\);/);
   });
 
@@ -288,7 +288,7 @@ describe('My tapestries rows draw a Skia image on a small Canvas, never a data U
   });
 
   it('the offer sheet keeps its data-URI thumbnails through RN Image (about five, static)', () => {
-    const dz = code('src/flow/DismissalZone.tsx');
+    const dz = code('src/read/DismissalZone.tsx');
     expect(dz).toMatch(/<TapestryThumbnail\b/);
     expect(dz).not.toMatch(/TapestryPieceThumbnail/);
   });

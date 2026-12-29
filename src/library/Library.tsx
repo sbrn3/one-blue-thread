@@ -1,6 +1,6 @@
 import { memo, type MutableRefObject, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, FlatList, InteractionManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
-import type { DraftGuard } from '../flow/HeadnoteSheet';
+import type { DraftGuard } from '../read/HeadnoteSheet';
 import { BookReadings } from './BookContents';
 import { ChapterPage, type ChapterReference } from './ChapterViewer';
 import { MakeReadingAction } from './MakeReadingAction';

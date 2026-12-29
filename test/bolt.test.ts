@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { deriveBolt, finishedBookWindow } from '../src/flow/bolt';
+import { deriveBolt, finishedBookWindow } from '../src/read/bolt';
 import type { SqlDb } from '../src/log/db';
 import { Log, meta } from '../src/log/log';
 import { migrate } from '../src/log/schema';

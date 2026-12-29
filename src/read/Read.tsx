@@ -110,7 +110,7 @@ import { useNotesFollow } from './useNotesFollow';
 import { useVerseStudy } from './useVerseStudy';
 import { visibleTermCues } from '../study/selection';
 
-interface FlowProps {
+interface ReadProps {
   services: Services;
   /**
    * Read is the showing tab (interface-audit S10). Offscreen it stays mounted
@@ -160,7 +160,7 @@ const JOURNAL_CANON: Canon = { verseIds: bundledVerseIds, chapterTotal: bundledC
 // is also reachable any time via the knot (W5), independent of
 // today's seal.
 // seal-flow S05: memoised, so a shell render (the Library's offscreen mount) never re-renders Read mid-seal.
-export const Flow = memo(function Flow({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, dueCount, onTapestries, onLaunched, overlayOpen = false, backRef, busyRef }: FlowProps) {
+export const Read = memo(function Read({ services, active, day, topSignal = 0, onChapters, onTranslationChanged, onOpenSettings, settingsAttention = false, draftGuard, onMemory, dueCount, onTapestries, onLaunched, overlayOpen = false, backRef, busyRef }: ReadProps) {
   mark('flowRender');
   const { db, log, text, study, memory, notifier } = services;
   const session = useSession();
@@ -307,7 +307,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
     [log, session.book, session.chapter, session.sittingIndex, today],
   );
 
-  // interface-audit S11 — the line the reader left (src/flow/readingPlace.ts).
+  // interface-audit S11 — the line the reader left (src/read/readingPlace.ts).
   // Each verse reports its box; once the whole sitting is measured and its
   // font is in, the stored place is restored once per sitting, without
   // counting as reading. The place is written on scroll end, tab exit and
@@ -481,7 +481,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   }, []);
 
   const scriptureRef = useRef<ScriptureZoneHandle>(null);
-  // study-notes S01: the verse sheet's state and actions (src/flow/useVerseStudy.ts).
+  // study-notes S01: the verse sheet's state and actions (src/read/useVerseStudy.ts).
   // A new chapter or portion closes it; a Memory change does not.
   const focusVerse = useCallback((id: VerseId) => scriptureRef.current?.focusVerse(id), []);
   const verseStudy = useVerseStudy({
@@ -505,7 +505,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   const spacer = contextVerse !== null ? Math.max(spacerMax.current, covered) : 0;
   spacerMax.current = spacer;
 
-  // study-notes S02: the note keeps up with the reading (src/flow/useNotesFollow.ts).
+  // study-notes S02: the note keeps up with the reading (src/read/useNotesFollow.ts).
   // What brought the sheet's verse: a tap, an arrow, or following.
   const movedRef = useRef<'tap' | 'step' | 'follow'>('tap');
   const followVerse = verseStudy.rangePreview ? null : contextVerse;
@@ -565,7 +565,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
       }
 
       // study-notes S01: the end counts only when it is seen above the docked sheet,
-      // never under a full page (src/flow/readingProgress.ts readingEndReached).
+      // never under a full page (src/read/readingProgress.ts readingEndReached).
       if (!scrollEndFired.value) {
         const share = readingEndReached({
           offset: event.contentOffset.y,
@@ -601,7 +601,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
 
   // A sitting short enough to fit on screen never scrolls, so the scroll
   // handler above would never mark it started or finished and the seal would
-  // stay locked. Judge it from layout instead (src/flow/readingProgress.ts).
+  // stay locked. Judge it from layout instead (src/read/readingProgress.ts).
   // Plain mirrors of the two heights: a shared value read on the JS thread
   // right after a JS-thread write can still return its previous value.
   const checkFitsOnScreen = useCallback(() => {
@@ -702,7 +702,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
   const clothWidth = journalClothWidth(frameWidth, insets.right);
   const warmFor = `${dbId}|${today}|${session.readingId}|${warmEpoch}|${Math.round(clothWidth)}`;
   // seal-flow S03 — Read's two pages, the passage and the reading's journal
-  // (src/flow/sealPage.ts). The model lives in a ref so a seal's await can
+  // (src/read/sealPage.ts). The model lives in a ref so a seal's await can
   // read the attempt it began; each accepted change re-renders once.
   const pageRef = useRef<SealPageState | null>(null);
   const [, setPageTick] = useState(0);
@@ -896,7 +896,7 @@ export const Flow = memo(function Flow({ services, active, day, topSignal = 0, o
       if (peekHeldCloth(warmed.prior.imageKey) !== null) return;
       return holdPriorImage(warmed.prior, session.chapter, clothWidth, (e) => logErrorQuietly(db, 'seal-flow: held image failed', e));
     }
-    // S14 re-review M1: stepped, one placement per idle callback (src/flow/warmPrior.ts).
+    // S14 re-review M1: stepped, one placement per idle callback (src/read/warmPrior.ts).
     return warmPrior(
       db,
       JOURNAL_CANON,

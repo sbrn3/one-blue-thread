@@ -226,7 +226,7 @@ describe('tapestry-art S14 — incremental pick replay', { timeout: 120_000 }, (
   it('the app clears the memo on a restore and on a replaced database', () => {
     const root = readFileSync(join(__dirname, '..', 'src/ui/EditionRoot.tsx'), 'utf8');
     expect(root).toMatch(/clearPickReplayMemo\(\);\s*dispatch\(\{ type: 'restored' \}\)/);
-    const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    const flow = readFileSync(join(__dirname, '..', 'src/read/Read.tsx'), 'utf8');
     expect(flow).toMatch(/useEffect\(\(\) => \{\s*clearTapestryPictures\(\);\s*clearPickReplayMemo\(\);/);
   });
 });
@@ -572,11 +572,11 @@ describe('tapestry-art S14 re-review — the cold replay runs a placement per st
     expect(library).toMatch(/const expired = status === 'ready' && data !== null && current && entry\?\.res\.status === 'missing';/);
     expect(library).toMatch(/status === 'error' \|\| failedHere \? \(\s*<TapestryState title="Tapestries unavailable" line="Your readings are safe\." action=\{\{ label: 'Try again', onPress: retry \}\} \/>/);
     expect(library).toMatch(/artwork=\{artwork && !failed\.has\(item\.key\)\}/);
-    const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    const flow = readFileSync(join(__dirname, '..', 'src/read/Read.tsx'), 'utf8');
     // seal-flow S02: Read no longer reads the open cloth at all (the stepped reader stays for other callers).
     expect(flow).not.toMatch(/\bloadOpenCloth\(|loadOpenClothSteps\(/);
     // seal-flow S03: the journal's held bands are read warm in one helper, stepped on idle callbacks only.
-    const warm = readFileSync(join(__dirname, '..', 'src/flow/warmPrior.ts'), 'utf8');
+    const warm = readFileSync(join(__dirname, '..', 'src/read/warmPrior.ts'), 'utf8');
     expect(warm).not.toMatch(/\bloadOpenCloth\(/);
     expect(warm.match(/loadOpenClothSteps\(/g)).toHaveLength(1);
     expect(warm).toMatch(/runSteps\(\s*\(\) => loadOpenClothSteps\(db, canon, target\),\s*onIdle,/);
@@ -639,9 +639,9 @@ describe('tapestry-art S14 re-review — the picker, the save check and replay r
   });
 
   it('the app gives the picker the seal’s sitting, and savePick takes no session list', () => {
-    const zone = readFileSync(join(__dirname, '..', 'src/flow/DismissalZone.tsx'), 'utf8');
+    const zone = readFileSync(join(__dirname, '..', 'src/read/DismissalZone.tsx'), 'utf8');
     expect(zone).toMatch(/sittingIds: pickState\.sittingIds,/);
-    const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    const flow = readFileSync(join(__dirname, '..', 'src/read/Read.tsx'), 'utf8');
     expect(flow).not.toMatch(/sittingIds/);
     const src = readFileSync(join(__dirname, '..', 'src/log/tapestry.ts'), 'utf8');
     expect(src).not.toMatch(/options\.sittingIds/);

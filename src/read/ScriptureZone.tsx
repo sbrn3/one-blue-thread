@@ -116,7 +116,7 @@ export const ScriptureZone = forwardRef<ScriptureZoneHandle, ScriptureZoneProps>
         nodes.push(
           // Inline term stays intrinsically sized: tapping the whole verse
           // (below) opens VerseContextSheet, whose Dictionary section lists
-          // this same article as a full-size 44pt chip (Flow.tsx wires the
+          // this same article as a full-size 44pt chip (Read.tsx wires the
           // same study.termsForVerses() cue into VerseContextSheet's
           // `related` prop; see VerseContextSheet.tsx styles.chip).
           <Text

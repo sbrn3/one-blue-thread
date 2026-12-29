@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { openingOffset, restoreAnchor, type ReadingPlace, type VerseBox } from '../src/flow/readingPlace';
+import { openingOffset, restoreAnchor, type ReadingPlace, type VerseBox } from '../src/read/readingPlace';
 import { loadSealPickState } from '../src/log/tapestry';
 import { wovenWithDetails } from '../src/tapestry/clothCache';
 import { detailCrop } from '../src/tapestry/details';
@@ -121,7 +121,7 @@ describe('fix 1a: a thumbnail on a known page is filled with that colour, then J
     expect(row).toMatch(/ground=\{ground\}/);
     const page = read('src/ui/Page.tsx');
     expect(page).toMatch(/const ground = usePageGround\(tone\);/);
-    const dz = read('src/flow/DismissalZone.tsx');
+    const dz = read('src/read/DismissalZone.tsx');
     expect(dz).toMatch(/backgroundColor: palette\.paper[\s\S]*<TapestryThumbnail[\s\S]*ground=\{palette\.paper\}/);
   });
 
@@ -215,7 +215,7 @@ describe('fix 1b: a byte-budget cache that never re-encodes a held key', () => {
   it('is still cleared on a replaced database and a pick that reloads (clearTapestryPictures)', () => {
     const tap = read('src/ui/art/Tapestry.tsx');
     expect(tap.slice(tap.indexOf('export function clearTapestryPictures'), tap.indexOf('type SkPath'))).toMatch(/clearThumbnailImages\(\);/);
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/useEffect\(\(\) => \{\s*clearTapestryPictures\(\);[\s\S]*?\}, \[db\]\);/);
     expect(flow).toMatch(/pickFailureReloads\(res\.reason\)\) \{[\s\S]*?clearTapestryPictures\(\);/);
   });
@@ -397,7 +397,7 @@ describe('fix 3: a new day’s chapter opens at the top, not at the last chapter
   });
 
   it('Flow opens each portion through openingOffset with the current scroll position', () => {
-    const flow = read('src/flow/Flow.tsx');
+    const flow = read('src/read/Read.tsx');
     expect(flow).toMatch(/const y = openingOffset\(anchor, boxes, viewportHeightRef\.current, scrollY\.value\);\s*if \(y === null\) return;/);
   });
 });

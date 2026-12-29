@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followPause } from '../src/flow/followPause';
+import { followPause } from '../src/read/followPause';
 
 // study-notes S02: the note follows after the line rests 180 ms, and never once
 // following has stopped (proofreader F1: Close mid-fling, a full page).

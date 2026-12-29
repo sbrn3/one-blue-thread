@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
-import { deriveBolt } from '../flow/bolt';
+import { deriveBolt } from '../read/bolt';
 import type { SqlDb } from '../log/db';
 import type { Log } from '../log/log';
 import { logicalToday } from '../log/time';

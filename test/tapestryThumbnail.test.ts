@@ -191,7 +191,7 @@ describe('surfaces in the offer sheet and journal (source contract)', () => {
   });
 
   it('the offer sheet renders thumbnails only through TapestryThumbnail', () => {
-    const dz = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
+    const dz = readFileSync(join(ROOT, 'src/read/DismissalZone.tsx'), 'utf8');
     expect(dz).not.toMatch(/react-native-skia|<Canvas\b/);
   });
 });
@@ -257,7 +257,7 @@ describe('thumbnail queue (S09 freeze 2)', () => {
 
 describe('the offer sheet is drawn in-tree (S09 freeze 2)', () => {
   const sheet = readFileSync(join(ROOT, 'src/ui/Sheet.tsx'), 'utf8');
-  const dz = readFileSync(join(ROOT, 'src/flow/DismissalZone.tsx'), 'utf8');
+  const dz = readFileSync(join(ROOT, 'src/read/DismissalZone.tsx'), 'utf8');
   const root = readFileSync(join(ROOT, 'src/ui/EditionRoot.tsx'), 'utf8');
 
   it('the offer uses <Sheet inTree>, so no RN Modal (separate Android window) opens over the journal', () => {

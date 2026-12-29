@@ -16,10 +16,10 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 /** Drawn only on the reader: every colour comes from the palette. */
 const READER_ONLY = [
-  'src/flow/ChapterOpening.tsx',
-  'src/flow/SealZone.tsx',
-  'src/flow/DismissalZone.tsx',
-  'src/flow/StudyHint.tsx',
+  'src/read/ChapterOpening.tsx',
+  'src/read/SealZone.tsx',
+  'src/read/DismissalZone.tsx',
+  'src/read/StudyHint.tsx',
   'src/study/VerseContextSheet.tsx',
   'src/ui/ReadingOptions.tsx', // study-notes S03: Reading options, docked over the reader
   'src/ui/WhatsNewPopup.tsx', // whats-new-popup S01: the card after an update, in the reading light (scrim aside)
@@ -45,7 +45,7 @@ const SHARED = [
   'src/ui/UnravelRing.tsx',
   'src/ui/SwitchRow.tsx', // small-bugs S01: moved from ReminderSection; also the Backup encryption row
   'src/brand/BrandOrigin.tsx',
-  'src/flow/HeadnoteSheet.tsx',
+  'src/read/HeadnoteSheet.tsx',
   'src/library/Library.tsx',
   'src/library/BookShelf.tsx',
   'src/library/ReadingHistory.tsx',
@@ -106,7 +106,7 @@ describe('reading-path surfaces follow the reading light', () => {
 });
 
 describe('the whole shell shares the reading light (edition-fidelity F6)', () => {
-  it('EditionRoot wraps the entire shell (Flow, Settings, MemoryTab, Library, ThreadTabs) in ReaderTone', () => {
+  it('EditionRoot wraps the entire shell (Read, Settings, MemoryTab, Library, ThreadTabs) in ReaderTone', () => {
     const code = read('src/ui/EditionRoot.tsx');
     const open = code.indexOf('<ReaderTone>');
     const close = code.indexOf('</ReaderTone>');
@@ -115,7 +115,7 @@ describe('the whole shell shares the reading light (edition-fidelity F6)', () =>
     const shellIdx = code.indexOf('<EditionShell');
     expect(shellIdx).toBeGreaterThan(open);
     expect(shellIdx).toBeLessThan(close);
-    for (const part of ['<Flow', '<Settings', '<MemoryTab', '<Library', '<ThreadTabs']) {
+    for (const part of ['<Read ', '<Settings', '<MemoryTab', '<Library', '<ThreadTabs']) {
       expect(code, part).toContain(part);
     }
   });
@@ -139,7 +139,7 @@ describe('the whole shell shares the reading light (edition-fidelity F6)', () =>
   });
 
   it('HeadnoteSheet follows the active light instead of resetting the tone', () => {
-    const code = read('src/flow/HeadnoteSheet.tsx');
+    const code = read('src/read/HeadnoteSheet.tsx');
     expect(code).not.toMatch(/<ReaderPalette\.Provider value=\{null\}>/);
     expect(code).toMatch(/useReaderPalette\(\)/);
   });

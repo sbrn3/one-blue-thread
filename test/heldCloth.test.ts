@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { heldClothKey, holdClothImage, peekHeldCloth, releaseHeldCloth } from '../src/ui/art/heldCloth';
-import { CLOTH_BLEED, CLOTH_MAX_WIDTH, ZONE_GUTTER, journalClothWidth } from '../src/flow/journalLayout';
+import { CLOTH_BLEED, CLOTH_MAX_WIDTH, ZONE_GUTTER, journalClothWidth } from '../src/read/journalLayout';
 import { tokens } from '../src/ui/tokens';
 import { H, W } from '../src/tapestry/scene';
 
@@ -62,14 +62,14 @@ describe('the journal cloth width is the column’s own (E11: whole hanging, nev
   });
 
   it('the journal lays out with these very constants and gives the cloth this width', () => {
-    const zone = readFileSync(join(__dirname, '..', 'src/flow/DismissalZone.tsx'), 'utf8');
+    const zone = readFileSync(join(__dirname, '..', 'src/read/DismissalZone.tsx'), 'utf8');
     expect(zone).toMatch(/import \{ CLOTH_BLEED, ZONE_GUTTER, journalClothWidth, offerSheetWidth, offerThumbSize \} from '\.\/journalLayout';/);
     expect(zone).toMatch(/zone: \{[^}]*paddingHorizontal: ZONE_GUTTER,/);
     expect(zone).toMatch(/cloth: \{[^}]*marginHorizontal: -CLOTH_BLEED,/);
     expect(zone).toMatch(/const clothWidth = journalClothWidth\(windowWidth, insets\.right\);/);
     expect(zone).toMatch(/width=\{clothWidth\}\s+onActivate=/);
     expect(zone).not.toMatch(/const CLOTH_BLEED =/);
-    const flow = readFileSync(join(__dirname, '..', 'src/flow/Flow.tsx'), 'utf8');
+    const flow = readFileSync(join(__dirname, '..', 'src/read/Read.tsx'), 'utf8');
     // Read's container pads only the right inset: the column's one inset.
     expect(flow).toMatch(/paddingTop: insets\.top, paddingBottom: insets\.bottom, paddingRight: insets\.right \}/);
     expect(flow).toMatch(/const clothWidth = journalClothWidth\(frameWidth, insets\.right\);/);
