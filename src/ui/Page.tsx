@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppearance } from './Appearance';
 import { IconButton } from './controls';
 import { LineIcon } from './LineIcon';
+import { usePaneFocusable } from './paneFocus';
 import { ReaderPalette, useReaderPalette } from './readerPalette';
 import { tokens } from './tokens';
 
@@ -151,6 +152,7 @@ export function usePageGround(tone: PageTone = 'paper'): string {
 /** A full page: the one owner of safe-area insets for whatever it holds. */
 export function Page({ children, header, footer, tone = 'paper', scroll = true, scrollRef, scrollEnabled, contentStyle, onScroll, initialScroll = 0 }: PageProps) {
   const insets = useSafeAreaInsets();
+  const paneFocusable = usePaneFocusable();
   // The start offset is applied once, on the first content layout (contentOffset alone is unreliable on Android).
   const own = useRef<ScrollView | null>(null);
   const placed = useRef(initialScroll <= 0);
@@ -185,7 +187,8 @@ export function Page({ children, header, footer, tone = 'paper', scroll = true, 
           scrollEventThrottle={onScroll ? 32 : undefined}
           contentContainerStyle={[styles.scrollContent, footer ? null : { paddingBottom: insets.bottom }]}
           keyboardShouldPersistTaps="handled"
-          scrollEnabled={scrollEnabled}
+          focusable={paneFocusable}
+          scrollEnabled={(scrollEnabled ?? true) && paneFocusable}
         >
           {body}
         </ScrollView>

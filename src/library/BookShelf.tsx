@@ -7,6 +7,7 @@ import { BookCover } from '../ui/art/Binding';
 import { RuledRow } from '../ui/controls';
 import { useMotion } from '../ui/motion';
 import { isSliding, SlideRun } from '../ui/PageSlide';
+import { usePaneFocusable } from '../ui/paneFocus';
 import { byPalette, useReaderPalette } from '../ui/readerPalette';
 import { tokens } from '../ui/tokens';
 import { bookTitleLines, shelfColumns } from './shelfLayout';
@@ -207,6 +208,7 @@ function Row({ book, onOpenBook, onResume }: { book: ShelfBook; onOpenBook: (id:
 
 export function BookShelf({ books, layout, onOpenBook, onResume, header, footer }: BookShelfProps) {
   const { width, fontScale } = useWindowDimensions();
+  const paneFocusable = usePaneFocusable();
   const columns = shelfColumns(layout, width, fontScale);
   return (
     <FlatList
@@ -227,6 +229,7 @@ export function BookShelf({ books, layout, onOpenBook, onResume, header, footer 
       ListFooterComponent={footer}
       initialNumToRender={6}
       windowSize={5}
+      scrollEnabled={paneFocusable}
       contentContainerStyle={styles.content}
       style={styles.fill}
     />
