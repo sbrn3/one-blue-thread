@@ -5,6 +5,10 @@ changed, why, and anything the next session needs to know.
 
 ---
 
+## 2026-12-30 — The letters of Peter, Book Editions Wave 2
+
+The owner chose 1 and 2 Peter for the next pair. Both share the sea landscape today. To make them recognisable even without colour, the first letter follows a flock through a stone arch and the second sets a lamp below a mountain and the morning star. Both reuse existing verse pictures and the shared edition support planned for Ruth and Jonah. See the [approved plan](docs/plans/book-editions-peter/plan.html).
+
 ## 2026-12-26 — save-merge: Later becomes Bookmark (built, not yet released)
 
 Orchestrator `claude-20261225-0609` built the approved save-merge plan (`adbc4b9`) on `feat/save-merge`, based on `feat/tapestry` (its book-end slice edits code tapestry changed; the PR follows tapestry's merge).

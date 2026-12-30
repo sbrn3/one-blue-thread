@@ -1,0 +1,108 @@
+{
+  "wave": 2,
+  "slug": "book-editions-peter",
+  "books": [
+    "1peter",
+    "2peter"
+  ],
+  "model": "atlas.js",
+  "grid": {
+    "w": 760,
+    "h": 504,
+    "y0": 41,
+    "y1": 420,
+    "headerRatio": "292/760"
+  },
+  "fixtures": {
+    "1peter": [
+      "Seal 1 and keep 1:24.",
+      "Split 2 so a sitting starts at verse 5 and choose 2:5 there. A full sitting may show 2:4 instead.",
+      "Seal 3 and choose the ship from 3:20. Seal 4 and 5."
+    ],
+    "2peter": [
+      "Seal 1 without a pick. Seal 2 and choose 2:6. Complete 3.",
+      "Reread 1 with the sky woven. Keep 1:19 if available."
+    ],
+    "partial": "Separate example, two full chapters of each letter, missed days before chapter 2, no picks. The guides and mend widths are illustrative."
+  },
+  "plates": [
+    {
+      "id": "pair",
+      "file": "plates/pair.png",
+      "kind": "cloth",
+      "attests": "Day, both completed readings with optional details"
+    },
+    {
+      "id": "dawn",
+      "file": "plates/dawn.png",
+      "kind": "cloth",
+      "attests": "Both hangings at dawn"
+    },
+    {
+      "id": "dusk",
+      "file": "plates/dusk.png",
+      "kind": "cloth",
+      "attests": "Both hangings at dusk"
+    },
+    {
+      "id": "night",
+      "file": "plates/night.png",
+      "kind": "cloth",
+      "attests": "Crescent above the lake, morning star above the pass"
+    },
+    {
+      "id": "mixed",
+      "file": "plates/mixed.png",
+      "kind": "cloth",
+      "attests": "Five and three bands in the light sequences in atlas.js"
+    },
+    {
+      "id": "partial",
+      "file": "plates/partial.png",
+      "kind": "cloth",
+      "attests": "Two chapters sealed in each, bare warp, sample mends, no optional details"
+    },
+    {
+      "id": "placement",
+      "file": "plates/placement.png",
+      "kind": "geometry",
+      "attests": "Example support areas and protected focal points on plain cloth"
+    },
+    {
+      "id": "bindings",
+      "file": "plates/bindings.png",
+      "kind": "cover",
+      "attests": "Enlarged foil and bookmarks"
+    },
+    {
+      "id": "shelf",
+      "file": "plates/shelf.png",
+      "kind": "cover",
+      "attests": "112 px sample covers and small bookmarks"
+    },
+    {
+      "id": "ink-day",
+      "file": "plates/ink-day.png",
+      "kind": "ink",
+      "attests": "Eight fixed Read windows in day ink"
+    },
+    {
+      "id": "ink-night",
+      "file": "plates/ink-night.png",
+      "kind": "ink",
+      "attests": "Eight fixed Read windows in night ink"
+    },
+    {
+      "id": "details",
+      "file": "plates/details.png",
+      "kind": "swatch",
+      "attests": "Five samples cropped at 216:156 from woven art"
+    },
+    {
+      "id": "phone",
+      "file": "plates/phone.png",
+      "kind": "layout",
+      "attests": "The day study at 390 px wide"
+    }
+  ]
+}

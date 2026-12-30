@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1 Peter &amp; 2 Peter · Book editions · One Blue Thread</title>
+<style>
+@font-face{font-family:Title;src:url(../../thread/NewsreaderDisplay-Medium.ttf)}
+@font-face{font-family:Title;src:url(../../thread/NewsreaderDisplay-Italic.ttf);font-style:italic}
+@font-face{font-family:Book;src:url(../../thread/Newsreader-Regular.ttf)}
+@font-face{font-family:Sans;src:url(../../thread/SchibstedGrotesk-Regular.ttf)}
+@font-face{font-family:Sans;src:url(../../thread/SchibstedGrotesk-SemiBold.ttf);font-weight:600}
+:root{color-scheme:dark;--night:#0c172b;--line:#364058;--gold:#f1cb88;--text:#f8efdb;--muted:#bcc7d8;--slab:#152540}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Sans,Arial,sans-serif;color:var(--text);background:var(--night)}
+h1,h2,h3,h4,p,figure{margin:0;font-weight:400}
+a,button,input,label{touch-action:manipulation}button,input{font:inherit;color:inherit;accent-color:var(--gold)}
+a{color:inherit;text-decoration:none}a:hover{color:var(--gold);text-decoration:underline;text-underline-offset:4px}
+button,label{cursor:pointer}button{background:none;border:none;padding:0;min-height:44px}
+:focus-visible{outline:3px solid #99d2ff;outline-offset:4px}
+header,main,footer{width:min(91%,1350px);margin:auto}
+header,nav,.flex,.heading,footer,.brand,.control,.title,.legend,.mark,.steps,.toolbar,.choice,dialog form{display:flex;align-items:center}
+header,footer,.heading,.flex,.title,dialog form{justify-content:space-between;gap:18px}
+header{height:78px;border-bottom:1px solid var(--line)}.brand{font:25px Title,Georgia,serif;gap:12px}
+.brand svg{width:38px;color:var(--gold)}
+nav{gap:30px}nav,footer,.steps,.control{font-size:13px;color:var(--muted)}nav a:last-child,footer a{color:var(--gold)}
+.intro{align-items:flex-end;margin:42px 0 33px;flex-wrap:wrap}
+.kicker{font:600 11px/1.45 Sans,sans-serif;color:var(--gold);letter-spacing:.16em;text-transform:uppercase}
+h1,h2,h3,.title,dialog h2{font-family:Title,Georgia,serif;line-height:1.04;letter-spacing:-.025em}
+h1{font-size:clamp(44px,5vw,72px);margin:10px 0 -8px}
+h1 em,.title i{color:var(--gold)}h2{font-size:clamp(33px,3.4vw,48px)}h3{font-size:31px}
+h4{font:23px/1.15 Title,Georgia,serif}
+.toolbar{gap:10px;flex-wrap:wrap}.choice{gap:1px;border:1px solid #49546b;border-radius:5px;padding:3px;background:#101e35}
+.choice button{font-size:13px;min-width:44px;padding:0 16px;border-radius:3px;color:#d9e2f1}
+button:hover,button:focus-visible{background:#263750}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:var(--gold);color:#0b1b33;font-weight:600}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(26px,3.7vw,60px)}
+.edition{border-top:1px solid #877356;padding-top:20px}
+.title{justify-content:flex-start;gap:13px}
+.title i{font-size:clamp(22px,2.1vw,30px);font-weight:400}
+.title h2{font-size:clamp(31px,3.1vw,43px)}
+.title span{width:4px;height:4px;background:var(--gold);transform:rotate(45deg)}
+.small{font-size:13px;color:var(--muted)}
+canvas,svg{display:block;width:100%;height:auto}
+.enlarge{cursor:zoom-in;display:block;width:100%;position:relative}
+.enlarge:hover{background:none}
+.enlarge::after{content:'⤢';position:absolute;bottom:12%;right:8px;opacity:0;display:grid;place-items:center;font-size:24px;background:var(--night);border:1px solid var(--gold);width:39px;height:39px;border-radius:4px}
+.enlarge:hover::after,.enlarge:focus-visible::after{opacity:1}
+.art{margin:12px 0 6px}.art canvas{aspect-ratio:760/504}
+.desc{font:19px/1.35 Book,Georgia,serif;color:#ebe7dc;max-width:32em}
+.control{flex-wrap:wrap;gap:5px 18px}.control label{display:inline-flex;align-items:center;gap:7px;min-height:44px}
+input[type=checkbox]{width:16px;height:16px;margin:0}
+.steps{gap:12px;justify-content:space-between;flex-wrap:wrap;margin-top:14px;padding-top:9px;border-top:1px solid var(--line)}
+.steps button{min-width:44px;border:1px solid transparent;border-radius:3px}
+.steps button[aria-pressed=false]{border-color:#43506a}
+.steps div{display:flex;gap:4px}
+.subtle{border:1px solid #4a576c;padding:0 13px;border-radius:4px;font-size:13px}
+.mapkey{max-width:700px;margin-top:6px}
+section+section{margin-top:54px;border-top:1px solid #635b51;padding-top:35px}
+.heading{flex-wrap:wrap;margin-bottom:26px}.heading h2{margin:8px 0 0}
+.mark{justify-content:center;gap:9%;background:#14233c;padding:28px 16px 25px;margin-bottom:18px}
+.mark button{width:37%;max-width:207px}.mark button+button{width:28%;max-width:155px}
+.mark svg{filter:drop-shadow(0 8px 9px #060c1bb0)}.mark button:hover{background:none}
+.binding h3{font-size:25px;margin-bottom:6px}.swatch{display:inline-block;margin-right:6px;vertical-align:-1px;width:13px;height:13px;border:1px solid #ffffff50;border-radius:50%}
+#ink-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:26px 20px}
+figcaption{margin-top:10px;font:19px/1.3 Book,Georgia,serif}
+figcaption small,.legend{font:13px/1.5 Sans,sans-serif;color:var(--muted)}figcaption small{display:block;margin:6px 0 3px}
+.legend{margin:10px 0 0;gap:8px;max-width:750px}
+#details-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:20px}
+#details-grid p{font-size:13px;color:var(--muted);line-height:1.45;margin-top:7px}
+footer{margin:44px auto 0;border-top:1px solid var(--line);padding:25px 0 40px;flex-wrap:wrap}
+dialog{border:1px solid #5e6480;border-radius:5px;width:min(96%,1200px);max-width:96vw;max-height:95dvh;padding:18px;background:var(--night);color:var(--text)}
+dialog::backdrop{background:#020713e6}dialog h2{font-size:29px}
+#big>*{max-height:76dvh;object-fit:contain;width:100%;height:auto}#big svg{height:72dvh}
+dialog form{margin-bottom:15px}
+@media(max-width:1080px){.intro{margin-top:30px}.choice button{padding:0 11px}.pair{gap:30px}.steps{gap:8px}.steps button{min-width:40px}.steps div{gap:2px}.heading{align-items:flex-start}#details-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){.pair{grid-template-columns:1fr;gap:37px}.intro{gap:24px;margin-bottom:25px}.title h2{font-size:34px}.title i{font-size:26px}nav{gap:12px}header{height:68px}nav a:not(:last-child){display:none}.mark button{max-width:174px}.mark button+button{max-width:136px}.steps button{min-width:44px}.control{gap:2px 16px}.heading{gap:15px}#details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.desc{font-size:18px}section+section{margin-top:33px}}
+@media(max-width:460px){.choice{width:100%}.choice button{flex:1;padding:0 5px;font-size:12px}.toolbar{width:100%}.brand{font-size:22px;gap:7px}.brand svg{width:31px}.steps{display:block}.steps div{margin-top:6px;gap:4px}.steps div button{flex:1;min-width:0}.control{column-gap:12px}.title{gap:10px}.title i{font-size:23px}.title h2{font-size:30px}.art{margin-top:10px}.small{font-size:12px}.heading h2{font-size:33px}.binding h3{font-size:24px}#details-grid{gap:20px 13px}h1{font-size:clamp(36px,11vw,47px)}dialog{padding:10px}dialog h2{font-size:21px}}
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M0 16L24 1l24 15-24 15zM7 16L24 6l17 10-17 10z"/><path d="M24 9q0 7 8 7-8 0-8 7 0-7-8-7 8 0 8-7" fill="currentColor"/></svg>One Blue Thread</div>
+  <nav aria-label="Study"><a href="#bindings">Bindings</a><a href="#read">Engravings</a><a href="#details">Verse details</a><a href="plan.html">View plan ↗</a></nav>
+</header>
+<main>
+  <section aria-labelledby="title">
+    <div class="flex intro">
+      <div><div class="kicker">Book editions &nbsp; / &nbsp; Wave 02</div><h1 id="title">The letters of <em>Peter</em></h1></div>
+      <div class="toolbar"><div class="choice" id="lights" role="group" aria-label="Light for both tapestries"></div></div>
+    </div>
+    <noscript>The drawings need JavaScript enabled.</noscript>
+    <div id="gallery" class="pair"></div>
+    <p class="small mapkey" id="guide" hidden>Turquoise outlines show example placement areas. Coral outlines mark features kept clear. These guides stay off the finished cloth.</p>
+    <p class="small" id="mix" hidden>Mixed light follows the seals from the bottom up. 1 Peter uses dawn, day, dusk and two nights. 2 Peter uses dawn, dusk and night.</p>
+  </section>
+  <section id="bindings">
+    <div class="heading"><div><div class="kicker">Library &nbsp; / &nbsp; Opening</div><h2>Covers &amp; bookmarks</h2></div><button class="subtle" id="size" aria-pressed="false">Show at shelf size</button></div>
+    <div id="shelf" class="pair"></div>
+  </section>
+  <section id="read">
+    <div class="heading"><div><div class="kicker">Read &nbsp; / &nbsp; Eight chapter openings</div><h2>Engravings in ink</h2></div>
+      <div class="choice" id="inks" role="group" aria-label="Reading light for engravings"></div></div>
+    <div id="ink-grid"></div>
+    <p class="legend">Each chapter opens on a crop of its landscape. The final chapter pulls back. Your reading history only changes the cloth.</p>
+  </section>
+  <section id="details">
+    <div class="heading"><div><div class="kicker">After the seal &nbsp; / &nbsp; Optional</div><h2>Details from the verses</h2>
+      <p class="legend">These examples use the World English Bible. Each needs room on woven cloth. The flock, arch, lamp and morning star belong to the scene even when you skip every choice.</p></div></div>
+    <div id="details-grid"></div>
+  </section>
+</main>
+<footer><span>Design study · Sample readings · All artwork drawn locally</span><a href="#top">Back to the tapestries ↑</a></footer>
+<dialog id="zoom" aria-labelledby="zoom-title"><form method="dialog"><h2 id="zoom-title"></h2><button class="subtle">Close ×</button></form><div id="big"></div></dialog>
+<script src="atlas.js"></script>
+<script src="loom.js"></script>
+<script src="bindings.js"></script>
+<script src="fold.js"></script>
+<script src="lamp.js"></script>
+<script src="study.js"></script>
+<script src="gallery.js"></script>
+</body>
+</html>

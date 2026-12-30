@@ -1,0 +1,77 @@
+{
+  "plan": "book-editions-peter",
+  "checks": [
+    {
+      "id": "A1",
+      "kind": "auto",
+      "ask": "Can the two bindings be identified independently of colour?",
+      "expect": "Each has its own unborrowed stamp. Cover, emblem and opening agree. Only the two Peter bindings change.",
+      "test": "test/artRegistry.test.ts test/tapestryCanon.test.ts"
+    },
+    {
+      "id": "A2",
+      "kind": "auto",
+      "ask": "Does 1 Peter use the lakeside scene throughout?",
+      "expect": "Five bottom-up bands, five exact windows, complete landscape, mixed lights, partial sitting, gap, replay and deterministic output.",
+      "test": "test/tapestryFirstPeter.test.ts"
+    },
+    {
+      "id": "A3",
+      "kind": "auto",
+      "ask": "Does 2 Peter use the mountain scene throughout?",
+      "expect": "Three bands and windows. One lamp and one morning star remain even without optional details. No framed scenes.",
+      "test": "test/tapestrySecondPeter.test.ts"
+    },
+    {
+      "id": "A4",
+      "kind": "auto",
+      "ask": "Which details can be offered?",
+      "expect": "WEB flowers, stones, ship, stars and village only when supported. Woven area, earlier choices, first eligible verse, translation labels and blank results respected.",
+      "test": "test/tapestryWords.test.ts test/tapestryFirstPeter.test.ts test/tapestrySecondPeter.test.ts"
+    },
+    {
+      "id": "A5",
+      "kind": "auto",
+      "ask": "Can existing readings still be shown after the upgrade?",
+      "expect": "Previously legal picks resolve with the same book, chapter, verse and symbol on the new art. Restart and restore agree. No projection writes. Stale and failed choices remain safe.",
+      "test": "test/tapestryJourney.test.ts"
+    },
+    {
+      "id": "A6",
+      "kind": "auto",
+      "ask": "Does all art still resolve offline?",
+      "expect": "66 bindings, six dedicated books, 60 shared books, 1,189 chapter views. Valid geometry and deterministic app plate export. Unknown book and wrong chapter total use existing fallbacks.",
+      "test": "test/tapestryCanon.test.ts test/tapestryLight.test.ts test/tapestryDetails.test.ts test/editionPlateScript.test.ts"
+    },
+    {
+      "id": "A7",
+      "kind": "auto",
+      "ask": "Is the release note valid?",
+      "expect": "A short entry for the actual tag describes both editions.",
+      "test": "test/whatsNew.test.ts"
+    },
+    {
+      "id": "I1",
+      "kind": "in_use",
+      "ask": "How do the pictures sit on a small phone and tablet?",
+      "expect": "Stamp and title separate, chapter framing intact, seams and fringe clear, and the two subjects legible across lights.",
+      "observe": "Inspector records widths, example count and deviations against the paired plates in Library, Read, journal and replay."
+    },
+    {
+      "id": "I2",
+      "kind": "in_use",
+      "ask": "How does the reading flow work with accessibility settings?",
+      "expect": "Large text stays legible. Decorative art adds no focus stops. With reduced motion the same cloth is immediately available.",
+      "observe": "Record the tested font scales, TalkBack path and reduced-motion examples, plus anything unobserved."
+    },
+    {
+      "id": "Y1",
+      "kind": "you",
+      "ask": "At phone size, can you recognise each letter with the titles hidden?",
+      "expect": "The two bindings and the two landscapes are easy to pair.",
+      "why": "This is a visual judgement about recognition.",
+      "pass": "The crook and arch lead to the flock, the lamp and star to the mountain.",
+      "fail": "The title or colour alone is needed to tell them apart."
+    }
+  ]
+}
