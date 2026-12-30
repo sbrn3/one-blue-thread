@@ -200,7 +200,7 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
 
 <div id="how" class="panel">
 <h2>How native keyboard focus works</h2>
-<span class="state planned">Planned: the design, not yet built</span>
+<span class="state built">Built 2026-12-30 · v0.14.22 (5/5 emulator PASS)</span>
 <p class="lead">The question it answers: <strong>Can a hardware-keyboard user Tab straight into open sheets without silent stops — and Tab out of Read to the bottom tabs and docked study notes?</strong></p>
 
 <div class="who-legend">
@@ -276,16 +276,16 @@ code { font-family: ui-monospace, "Cascadia Code", Menlo, monospace; font-size: 
     <li><input type="checkbox"><span><strong>T3 (#137) — Covered scroller Tab skip:</strong> With a hardware keyboard on the emulator, open in-tree sheets over Read (passage &amp; journal), Library, and Memory, and press Tab; also open a docked study-note sheet over Read → <strong>pass:</strong> zero silent Tab stops on covered scrollers, and Read still scrolls while docked · <strong>fail:</strong> Tab stops silently behind a covering sheet or docked sheet freezes Read scrolling.</span></li>
     <li><input type="checkbox"><span><strong>T4 (#152) — Rebuilt APK &amp; Read Tab escape:</strong> Rebuild and install <code>dev-client.yml</code> (<code>abi=x86_64</code>) APK, launch cleanly, turn TalkBack off, press Tab on Read, and repeat with a docked study-note sheet → <strong>pass:</strong> clean launch, Tab reaches bottom <code>ThreadTabs</code> from Read, and Tab reaches the docked sheet's Close button, rows, and actions · <strong>fail:</strong> startup crash or Tab stays trapped inside Read's <code>ScrollView</code>.</span></li>
   </ul>
-  <p>Approved 2026-12-29; checks pending build. Live status lives in <a href="PROGRESS.md">PROGRESS.md</a>.</p>
+  <p>Built and verified 2026-12-30 on <code>dev-client.yml</code> (<code>abi=x86_64</code>, run <code>52634250487</code>): 5/5 emulator checks PASS. Live status lives in <a href="PROGRESS.md">PROGRESS.md</a>.</p>
 </div>
 
 <script>
 const UNIT = 'slice';
-const NOW = 'Approved 2026-12-29 — handed off to the Foreman (#84), queued after accessibility (5fcb6d7).';
+const NOW = 'Built 2026-12-30 — both slices done, dev-client x86_64 APK verified (5/5 PASS), shipped in v0.14.22 (#137, #152).';
 const GROUPS = [
-  { title: 'Native Keyboard Focus Fixes', goal: 'Queued after accessibility (5fcb6d7) · S02 rebuilds dev-client APK', steps: [
-    { no: '1', name: 'Covered scroller Tab skip', state: 'planned', does: 'Bind scrollEnabled to PaneFocus on vertical scrollers so Android clears native view.isFocusable behind covering sheets (#137).', get: 'Zero silent Tab stops behind open sheets.' },
-    { no: '2', name: 'Android focusSearch plugin', state: 'planned', does: 'Config plugin disables enableCustomFocusSearchOnClippedElementsAndroid via dangerouslyForceOverride (#152).', get: 'Tab leaves Read for bottom tabs and docked study notes.' },
+  { title: 'Native Keyboard Focus Fixes', goal: 'Built on feat/native-keyboard-focus · dev-client x86_64 run 52634250487', steps: [
+    { no: '1', name: 'Covered scroller Tab skip', state: 'done', does: 'Bind scrollEnabled to PaneFocus on vertical scrollers so Android clears native view.isFocusable behind covering sheets (#137).', get: 'Zero silent Tab stops behind open sheets.' },
+    { no: '2', name: 'Android focusSearch plugin', state: 'done', does: 'Config plugin disables enableCustomFocusSearchOnClippedElementsAndroid via dangerouslyForceOverride (#152).', get: 'Tab leaves Read for bottom tabs and docked study notes.' },
   ]},
 ];
 const STATES = { done: '✓ Done', active: '● In progress', planned: '○ Planned' };
