@@ -65,7 +65,8 @@ otherwise a new session given only `AGENTS.md`, the exec protocol and the slice.
 | --- | --- | --- |
 | 🟢 follows an existing pattern | `slice-builder` | Sonnet |
 | 🟡 high-effort | `slice-builder-hard` | Opus |
-| needs the owner, a live check, or the Foreman's context (e.g. final audit) | `inline` | Foreman |
+| live check of a built slice | `inspector` | Sonnet |
+| needs the owner or the Foreman's context (e.g. final audit) | `inline` | Foreman |
 
 Bounded read-only lookups during planning or review may go to `scout` (Haiku).
 Serial delegation needs no worktree: the worker edits the stage branch checkout.

@@ -87,7 +87,31 @@ and ships; the owner may reword it later.
 **Workers.** Work one slice at a time from the plan's `exec.md`. Each worker runs in a
 fresh context: a subagent if your tool has one (e.g. Claude subagents, Codex subagents,
 Antigravity `invoke_subagent`), otherwise a new session given only `AGENTS.md`, the exec
-protocol and the slice (an Inspector also gets `docs/agents/device.md`). A slice has three roles:
+protocol and the slice (an Inspector also gets `docs/agents/device.md`).
+
+**Use the named workers and their models.** Each job below has a profile in `.claude/agents/`.
+Claude Code loads these only when the session starts inside the repository.
+
+| Job | Profile | Claude model |
+| --- | --- | --- |
+| Ordinary slice or fix | `slice-builder` | Sonnet |
+| 🟡 slice or fix | `slice-builder-hard` | Opus |
+| Live check | `inspector` | Sonnet |
+| Review of a risky slice or C4 plan | `proofreader` | Opus |
+| Lookup or bounded question | `scout` | Haiku |
+| Records after shipping | `librarian` | Sonnet |
+
+- Before the first worker of a session, check that these profiles are available. If they are
+  missing, tell the owner and suggest restarting inside the worktree named for the build.
+- If you continue without them, give a general worker the matching profile's instructions **and
+  set its model explicitly** from the table. A general worker with no model set inherits the
+  session's model, which can use up a plan's limits quickly.
+- Use Sonnet for a job the table doesn't cover. Use Opus outside its rows only when a Sonnet
+  worker has failed on the same problem, and say so in the worker's label.
+- In a tool without these models, match the same split: a low-cost model for lookups, a
+  mid-range one for ordinary work and the strongest for 🟡 slices and proofreading.
+
+A slice has three roles:
 
 - **Builder** (worker): builds the slice. It never commits and never checks its own work
   on a device. For a visual slice it views the plan's mockups first, holds the output to
@@ -96,7 +120,7 @@ protocol and the slice (an Inspector also gets `docs/agents/device.md`). A slice
 - **Foreman**: reviews the diff, runs the gate, commits, edits the queue, and makes
   the stop calls the plan reserves for the owner. It keeps its own context for judgement,
   not for driving screens.
-- **Inspector** (a separate worker): runs the slice's device check on the emulator only
+- **Inspector** (a separate worker, `inspector`): runs the slice's device check on the emulator only
   (pin the serial, e.g. `ANDROID_SERIAL=emulator-5554`, so the owner's phone is never
   touched), with synthetic data. It reports pass/fail per item and at most three
   screenshot paths; the Foreman looks at those images itself before recording the
