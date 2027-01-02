@@ -1,6 +1,6 @@
 ---
 name: scout
-description: Read-only fan-out for plan work: find callers, symbols, test patterns, or run a bounded audit question. Returns a short answer with paths and line numbers. Cannot edit.
+description: "Read-only fan-out for plan work: find callers, symbols, test patterns, or run a bounded audit question. Returns a short answer with paths and line numbers. Cannot edit."
 model: haiku
 effort: low
 tools: Read, Grep, Glob
